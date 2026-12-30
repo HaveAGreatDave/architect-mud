@@ -1,6 +1,6 @@
 {
   "a": "zone_echelon_foyer",
-  "b": "zone_echelon_suite",
+  "b": "zone_echelon_study",
   "blocked": false,
   "dir": "north",
   "id": "conn_echelon_foyer_north_cyd1",

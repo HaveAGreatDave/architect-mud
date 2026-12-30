@@ -1,0 +1,9 @@
+{
+  "a": "zone_scw_1052_981",
+  "b": "zone_scw_1052_982",
+  "blocked": true,
+  "dir": "south",
+  "id": "conn_scw_1052_981_south",
+  "lockable": false,
+  "one_way": false
+}

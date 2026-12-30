@@ -1,0 +1,20 @@
+{
+  "blurb": "Red rock, marked with white rings where the acid rain stood.",
+  "color": "#c4553a",
+  "id": "scarletwastes",
+  "landmark": null,
+  "name": "the Scarletwastes",
+  "prefixes": [],
+  "regions": [
+    "region_scarletwastes"
+  ],
+  "signature": [
+    "Grit blows across the rock and ticks against your boots.",
+    "The air smells of rust, with something sour under it.",
+    "An engine revs a long way off, then cuts out.",
+    "Dry thorn rattles in the wind."
+  ],
+  "skyline": null,
+  "sort": 230,
+  "wealth": "poor"
+}

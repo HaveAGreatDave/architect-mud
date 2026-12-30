@@ -3,7 +3,6 @@
   "description": "A narrow way between houses, barely two abreast, with washing strung over it and a drain channel cut down the middle of the packed ground. A cat owns the sunny end.",
   "exits": {
     "east": "zone_scw_1043_969",
-    "south": "zone_scw_1042_970",
     "west": "zone_scw_1041_969"
   },
   "flags": {

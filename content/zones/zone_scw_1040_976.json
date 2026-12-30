@@ -3,7 +3,6 @@
   "description": "Water butts and a hand pump, and a rota nailed to the post beside it with everybody's name on it and a great many ticks.",
   "exits": {
     "east": "zone_scw_1041_976",
-    "north": "zone_scw_1040_975",
     "south": "zone_scw_1040_977",
     "west": "zone_scw_1039_976"
   },

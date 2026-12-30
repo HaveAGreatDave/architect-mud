@@ -381,10 +381,11 @@ function redactAnswer(text, answer) {
 }
 
 // Districts with enough authored copy to be quoted on air. Sorted by id for the same
-// reason the retail pool is: the registry's key order is not a stable contract.
+// reason the retail pool is: the registry's key order is not a stable contract. A district
+// that stands for a whole region is left out, because the question is "which part of town".
 function districtPool() {
   return Object.values(DISTRICTS)
-    .filter(d => d?.id && d.name && String(d.blurb || '').trim())
+    .filter(d => d?.id && d.name && String(d.blurb || '').trim() && !d.regions?.length)
     .map(d => ({ id: d.id, name: d.name, blurb: d.blurb }))
     .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 }

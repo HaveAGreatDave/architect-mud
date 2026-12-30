@@ -1,0 +1,9 @@
+{
+  "a": "zone_echelon_engineering",
+  "b": "zone_echelon_control",
+  "blocked": false,
+  "dir": "east",
+  "id": "conn_echelon_corridor_east_control",
+  "lockable": true,
+  "one_way": false
+}

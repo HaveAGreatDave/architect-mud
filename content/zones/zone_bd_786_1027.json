@@ -1,0 +1,24 @@
+{
+  "ambient_theme": "wasteland",
+  "description": "Right under the Lookout's slot. The black plates above you are lapped like slates, and up close you can see the hammer marks and the soot worked into the paint.",
+  "exits": {
+    "east": "zone_bd_787_1027",
+    "north": "zone_bd_786_1026",
+    "west": "zone_bd_785_1027"
+  },
+  "flags": {
+    "ambient_pool": "blackdamp_camp",
+    "emp_shadow": true,
+    "lawless": true,
+    "no_spawn": true,
+    "region_id": "region_blackdamp",
+    "terrain": "ash"
+  },
+  "grid_x": 786,
+  "grid_y": 1027,
+  "grid_z": 0,
+  "id": "zone_bd_786_1027",
+  "map_id": "map_world",
+  "name": "Under the Lookout",
+  "parent_zone": null
+}

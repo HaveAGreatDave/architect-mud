@@ -306,7 +306,7 @@ function renderDistrictInspector() {
       <b>${esc(d.name || d.id)}</b><span class="pill">district</span>
     </div>
     <div class="help">${esc(d.id)} · ${meta.tiles ?? 0} tile(s)
-      — ${meta.authoredTiles ?? 0} painted, ${meta.prefixTiles ?? 0} by legacy id prefix</div>
+      — ${meta.authoredTiles ?? 0} painted, ${meta.prefixTiles ?? 0} by legacy id prefix, ${meta.regionTiles ?? 0} as their region's default</div>
     ${meta.isFallback ? `<div class="help">This is the engine's fallback: any tile that
       names no district and matches no prefix reads as this one. Editing its prose edits
       what ${state.districtStats?.unassigned ?? 0} unclassified tiles say.</div>` : ''}
@@ -1260,7 +1260,7 @@ canvas.addEventListener('mousemove', (e) => {
   const seam = z && seamLabel(state.portals[z.id]);
   // In the district view the readout answers that view's question: which district,
   // and whether the tile was painted into it or merely inherits it from its id.
-  const SOURCE_WORDS = { authored: 'painted', prefix: 'by legacy id prefix', unknown: 'NO SUCH DISTRICT' };
+  const SOURCE_WORDS = { authored: 'painted', prefix: 'by legacy id prefix', region: "its region's default", unknown: 'NO SUCH DISTRICT' };
   const dis = z && state.view === 'districts'
     ? (z.district?.id
         ? `${state.districtById.get(z.district.id)?.name || z.district.id} (${SOURCE_WORDS[z.district.source] || z.district.source})`

@@ -1,0 +1,211 @@
+{
+  "ambient_events": [
+    "The horizon tilts a degree in the glass, and comes back.",
+    "Light off the water moves along the ceiling.",
+    "Music from another deck, too low to name."
+  ],
+  "ambient_theme": "indoors",
+  "bg_color": "#161210",
+  "color": "#f2e8d8",
+  "description": "The main saloon, the biggest room aboard. Two long cream sofas face each other across a black table, with a chandelier hung over it. The bar is at the aft end on the port side and a fire opposite. The rest is glass. The fore terrace is FORWARD (NORTH). The stair landing is AFT (SOUTH).",
+  "exits": {
+    "north": "zone_echelon_terrace",
+    "south": "zone_echelon_landing"
+  },
+  "flags": {
+    "always_lit": true,
+    "building_name": "The Echelon",
+    "echelon": true,
+    "echelon_view": true,
+    "floor": "boards",
+    "is_building": true,
+    "is_interior": true,
+    "needs_power": true,
+    "open_house": "room",
+    "room": {
+      "balcony": false,
+      "d": 9.95,
+      "decor": {
+        "art": [
+          {
+            "at": 2.2,
+            "h": 0.8,
+            "lamp": true,
+            "seed": 41,
+            "w": 1.5,
+            "wall": "back",
+            "y": 1.86
+          }
+        ],
+        "ceiling": {
+          "band": 0.6,
+          "drop": 0.18,
+          "hex": "#e2d8c6",
+          "kind": "panels",
+          "trim": "#b8913e"
+        },
+        "downlights": [
+          [
+            0,
+            6.3,
+            0.5
+          ],
+          [
+            -3.1,
+            8.05,
+            0.55
+          ],
+          [
+            -2.15,
+            8.05,
+            0.55
+          ],
+          [
+            -1.2,
+            8.05,
+            0.55
+          ],
+          [
+            2.2,
+            8.9,
+            0.6
+          ],
+          [
+            0,
+            9.2,
+            0.5
+          ],
+          [
+            0,
+            0.6,
+            0.4
+          ]
+        ],
+        "edgelight": {
+          "hex": "#ffcf8a",
+          "k": 1.3
+        },
+        "lights": [
+          {
+            "at": [
+              0,
+              3.3
+            ],
+            "drop": 0.55,
+            "k": 1.5,
+            "r": 0.7,
+            "tiers": 2
+          }
+        ],
+        "plants": [
+          [
+            -3.25,
+            0.5,
+            1
+          ],
+          [
+            3.25,
+            0.5,
+            1
+          ]
+        ],
+        "rug": {
+          "at": [
+            0,
+            3.3
+          ],
+          "d": 4.4,
+          "hex": "#d8cbb2",
+          "w": 5.2
+        },
+        "standards": [
+          {
+            "at": [
+              -3.3,
+              1.5
+            ],
+            "h": 1.6,
+            "k": 0.5
+          },
+          {
+            "at": [
+              3.3,
+              1.5
+            ],
+            "h": 1.6,
+            "k": 0.5
+          },
+          {
+            "at": [
+              -3.3,
+              5.15
+            ],
+            "h": 1.6,
+            "k": 0.5
+          },
+          {
+            "at": [
+              3.3,
+              5.15
+            ],
+            "h": 1.6,
+            "k": 0.5
+          }
+        ],
+        "walls": {
+          "hex": "#6e4c34",
+          "kind": "walnut",
+          "on": [
+            "back"
+          ]
+        }
+      },
+      "face": 0,
+      "finish": "fine",
+      "glass": [
+        "front",
+        "left",
+        "right"
+      ],
+      "ground": "teak",
+      "h": 3,
+      "hull": {
+        "sides": [
+          [
+            0,
+            3.9,
+            3.67
+          ],
+          [
+            9.95,
+            3.9,
+            3.67
+          ]
+        ]
+      },
+      "mood": {
+        "air": 0.2,
+        "bounce": 1.2,
+        "fill": 1.26,
+        "gain": 1.55
+      },
+      "studio": false,
+      "tone": {
+        "accent": "#b8913e",
+        "ceiling": "#e2d8c6",
+        "trim": "#0b0b0b",
+        "wall": "#2f2620"
+      },
+      "w": 7.8
+    },
+    "world_exit_zone": "zone_echelon_exterior",
+    "yacht": true
+  },
+  "grid_x": 0,
+  "grid_y": -1,
+  "grid_z": 2,
+  "id": "zone_echelon_saloon",
+  "map_id": "map_echelon",
+  "name": "Echelon: Main Saloon",
+  "parent_zone": "zone_echelon_exterior"
+}

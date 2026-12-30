@@ -307,6 +307,8 @@ function actionsHTML(table, game, viewerId, isSpectator) {
     }
     btns.push(btn('resign', 'RESIGN', 'danger'));
   } else {
+    const again = game ? table.rematchState() : null;
+    if (again?.can && !again.asked.includes(viewerId)) btns.push(btn('rematch', again.asked.length ? 'ACCEPT REMATCH' : 'REMATCH', 'ok'));
     btns.push(btn('leave', 'LEAVE TABLE'));
   }
   return `<div class="chess-actions">${btns.join('')}${viewControlsHTML(game)}</div>`;

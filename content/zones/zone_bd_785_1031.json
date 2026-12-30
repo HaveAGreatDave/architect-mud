@@ -1,0 +1,23 @@
+{
+  "ambient_theme": "wasteland",
+  "description": "Steam drifts over you from the heap of rock next to you, wet and warm. The rock underneath it is running with water.",
+  "exits": {
+    "east": "zone_bd_786_1031",
+    "north": "zone_bd_785_1030"
+  },
+  "flags": {
+    "ambient_pool": "blackdamp_camp",
+    "emp_shadow": true,
+    "lawless": true,
+    "no_spawn": true,
+    "region_id": "region_blackdamp",
+    "terrain": "ash"
+  },
+  "grid_x": 785,
+  "grid_y": 1031,
+  "grid_z": 0,
+  "id": "zone_bd_785_1031",
+  "map_id": "map_world",
+  "name": "Beside the Vent",
+  "parent_zone": null
+}

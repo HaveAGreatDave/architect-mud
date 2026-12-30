@@ -269,6 +269,20 @@
         "Go on, then. Let me set them up again.",
         "Oh, you play? Sit. I was losing to myself anyway."
       ],
+      "againDrawn": [
+        "Yes. One of us has to win this.",
+        "All right. Somebody's losing this time."
+      ],
+      "againLost": [
+        "Yes. Again. I wasn't concentrating.",
+        "Good. Sit there. You're not leaving on that.",
+        "You'd better. That one doesn't count."
+      ],
+      "againWon": [
+        "You want another one? All right.",
+        "Sure. I've got all night.",
+        "Again? I like you."
+      ],
       "ahead": [
         "I'm a bit better here, I think.",
         "This is nice. I'm enjoying this.",
@@ -401,6 +415,10 @@
         "There. Your turn.",
         "I always do this one. It works."
       ],
+      "offer": [
+        "Yeah, I play. Do you want a game?",
+        "I've got a board out, if you want a game."
+      ],
       "openKing": [
         "King's pawn. Everybody does king's pawn.",
         "Straight down the middle. Good, I like a fight."
@@ -413,6 +431,10 @@
       "openQueen": [
         "Queen's pawn. This is going to be a long one, isn't it?",
         "Oh, you're one of those. Fine."
+      ],
+      "out": [
+        "Not here. The board's at my place. Ask me when I'm home.",
+        "I'd love to, but I'm not at home. Ask me there."
       ],
       "refuse": [
         "I'm in the middle of something. With myself. It's going very well.",

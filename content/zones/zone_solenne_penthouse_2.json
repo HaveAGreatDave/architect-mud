@@ -74,6 +74,12 @@
       ],
       "ground": "stone",
       "h": 3.6,
+      "mood": {
+        "air": 0.2,
+        "bounce": 1.2,
+        "fill": 1.2,
+        "gain": 1.5
+      },
       "stair": {
         "at": [
           0.5,

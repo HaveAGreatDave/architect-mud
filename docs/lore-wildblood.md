@@ -176,18 +176,28 @@ the player to notice.
 
 ## The column
 
-The town's road traffic is three rigs that run together: the Howl, the
-hound-runner and the Slake cart. They run out of the Deadleg yard, up to the
-North Gate and round to the Slake for water. What's built is in
-[proposals/wildblood-column.md](proposals/wildblood-column.md).
+The town's road traffic runs together: the Howl in front, then the drum wagon,
+the Slake cart, two pole trucks and the hound-runner, with two hunters and a
+bike out ahead. They run out of the Deadleg yard, round to the Slake for water,
+and then down every highway there is and home again. What's built is in
+[proposals/scarletwastes-rebuild.md](proposals/scarletwastes-rebuild.md).
 
 - **Rotgas.** Their fuel is a biofuel they brew from the same fungal cultures as
   the blood, carried in skin bladders on the cab roofs and burned through open
   stacks. It's the loudest thing on the road, and the noise is most of the
   reputation. It costs them nothing.
-- **It's a shift, not a war party.** The column is staffed off the same board as
+- **It's a war party, and it's also a shift.** It's staffed off the same board as
   the North Gate mask rack: names against hours, chalked up, with an empty row
   for a recruit. The masks are lined with quilted rag so they don't chafe.
+- **It takes a toll.** Food, fuel and parts don't grow in the wastes and nobody
+  in the city will sell to them, so the road pays. They'd much sooner be paid
+  than fight, they take a share and not the lot, and they'll let you off if
+  you've got nothing. Refuse and they do it the hard way.
+- **The Cages.** Somebody left lying on the void road would be dead by dark, so
+  the crew bring the ones they've beaten home and hang them up till they've
+  come round. The cages look like the worst thing in the town. Hasp Gannow, who
+  works the winch, gives people water and keeps their boots dry. Nobody has
+  ever stayed the night.
 - **The bodywork is the city's.** The Howl carries a Mule freighter's fuselage
   off a wreck, with its Halcyon stripe left on and crossed out in ash. Halcyon
   blue only ever appears on a Wildblood as salvage: a stripe, a pair of goggles,

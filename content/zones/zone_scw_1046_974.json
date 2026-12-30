@@ -2,10 +2,8 @@
   "ambient_theme": "wasteland",
   "description": "Rows of growing beds under a sloped canopy of fine mesh and stretched plastic. Beans up strings, something leafy in flats. A hand-painted board at the row end reads THIS IS NOT A SHORTCUT.",
   "exits": {
-    "east": "zone_scw_1047_974",
     "north": "zone_scw_1046_973",
-    "south": "zone_scw_1046_975",
-    "west": "zone_scw_1045_974"
+    "south": "zone_scw_1046_975"
   },
   "flags": {
     "ambient_pool": "scarletwastes_tank_row",

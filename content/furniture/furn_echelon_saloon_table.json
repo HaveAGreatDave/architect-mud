@@ -1,0 +1,42 @@
+{
+  "description": "A low black table with a brass edge. Three art books are stacked on it, and a bowl of matches from every hotel in Coldwater.",
+  "flags": {
+    "aliases": [
+      "table",
+      "books",
+      "matches",
+      "coffee table"
+    ],
+    "interactions": [
+      "examine"
+    ],
+    "look": {
+      "arche": "table",
+      "dims": [
+        1.7,
+        1,
+        0.4
+      ],
+      "form": "cocktail",
+      "wear": 0.04,
+      "wood": "#2b1b13"
+    },
+    "spot": {
+      "at": [
+        0,
+        3.3
+      ],
+      "turn": 90
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_echelon_saloon_table",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "the low table",
+  "object_type": "furniture",
+  "power_draw_kw": null,
+  "price": null,
+  "zone_id": "zone_echelon_saloon"
+}

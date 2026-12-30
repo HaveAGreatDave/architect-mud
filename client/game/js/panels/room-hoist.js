@@ -18,10 +18,12 @@
 // on the floor. Nothing here shapes a vehicle. They come into the beasts batch (gl/room-beasts.js), which carries its
 // own glows for the beacons.
 import { loadCss } from '../../../shared/dom.js';
-import { loadAircraft3d, aircraftFaces, standFaces, faceBaseRgb, liveryPalette, truckLivery } from './aircraft3d-lazy.js';
+import { loadAircraft3d, aircraftFaces, standFaces, liveryPalette, truckLivery } from './aircraft3d-lazy.js';
+import { floorFaces, layVehicle } from './vehicle-floor.js';
 import { podracerLook, podracerLivery } from './podracer-model.js';
 import { vtx, lin, MAT } from './gl/ballpark-mesh.js';
-import { bayOf } from '../../../shared/room-layout.js';
+import { bayOf, roomFree, roomNearFree } from '../../../shared/room-layout.js';
+import { PAD_LIFT, PAD_PAINT, padRadius, liftAt, liftPhase, liftFaces, shaftFor, feetAt } from '../../../shared/pad-lift.js';
 import { createHangarKiosk } from './room-hangar-kiosk.js';
 import { keyText } from '../../../shared/keybinds.js';
 
@@ -57,11 +59,13 @@ const WORDS = {
   podracer: { board: 'Climb into the', back: 'Roll it back', ask: 'Ask the yard', bring: 'Roll one out:', none: 'Nothing of yours kept in this bay.',
     state: ['in the yard', 'rolling out', 'out', 'rolling back'], coming: 'Rolling out', going: 'Rolling back' },
 };
-const wordsOf = (kind) => WORDS[kind] || WORDS.truck;
+// (out of doors with no lift, `stand.from` 'deck': the yard brings one round)
+const YARD_WORDS = { ...WORDS.truck, back: 'Send it back', ask: 'Ask the yard', bring: 'Have one brought round:', none: 'Nothing of yours kept here.',
+  state: ['in the rows', 'coming round', 'out', 'going back'], coming: 'Coming round', going: 'Going back' };
+const wordsOf = (kind, from) => (kind === 'truck' && from === 'deck' ? YARD_WORDS : WORDS[kind] || WORDS.truck);
 
 const seg = (t, a, b) => (t - a) / (b - a);
 const ease = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
-const hex = (c) => '#' + c.slice(0, 3).map((v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0')).join('');
 // the way each wall is from the middle of the room, in its u and v (left is -u, front is v = 0)
 const OUT = { front: [0, -1], back: [0, 1], left: [-1, 0], right: [1, 0] };
 
@@ -86,7 +90,10 @@ function modelOf(look) {
   }
   let f0 = Infinity, f1 = -Infinity, g0 = Infinity, g1 = -Infinity, h0 = Infinity, h1 = -Infinity;
   for (const fc of faces) for (const p of fc.p) { f0 = Math.min(f0, p[0]); f1 = Math.max(f1, p[0]); g0 = Math.min(g0, p[1]); g1 = Math.max(g1, p[1]); h0 = Math.min(h0, p[2]); h1 = Math.max(h1, p[2]); }
-  const m = faces.length ? { cls, faces: faces.map((fc) => ({ p: fc.p, col: lin(hex(faceBaseRgb(fc, pal) || [120, 120, 120])), glass: fc.role === 'glass' || fc.role === 'window' || fc.role === 'canopy' })),
+  // how far out from its middle it reaches, any way round: it turns as it goes down a pad's shaft
+  let sweep = 0;
+  for (const fc of faces) for (const p of fc.p) sweep = Math.max(sweep, Math.hypot(p[0] - (f0 + f1) / 2, p[1] - (g0 + g1) / 2));
+  const m = faces.length ? { cls, sweep, faces: floorFaces(faces, pal),
     f0, f1, g0, g1, h0, h1, c: [(f0 + f1) / 2, (g0 + g1) / 2, (h0 + h1) / 2] } : null;
   if (_model.size > 12) _model.delete(_model.keys().next().value);
   _model.set(key, m);
@@ -109,6 +116,7 @@ export function createRoomHoist({ host, send, walker, project = null, onUse = nu
   panel.addEventListener('click', (e) => { const b = e.target.closest('button[data-cmd]'); if (b) { send(b.dataset.cmd); b.blur(); } });
   board.addEventListener('click', () => { if (board.dataset.cmd) { send(board.dataset.cmd); board.blur(); } });
 
+  let well = null;   // a pad's shaft as it was last drawn: { at [u, v], R, depth, open 0..1 }
   let V = null, L = null, t0 = 0, tDown = 0, ready = false, box = null, near = null, shown = '', ver = 0;
 
   const kindOf = () => V?.kind || 'truck';
@@ -127,7 +135,7 @@ export function createRoomHoist({ host, send, walker, project = null, onUse = nu
   const moving = (now) => { const lf = V?.lift; if (!lf) return false; const k = level(now); return lf.down != null ? k > 0 : k < 1; };
 
   function paintPanel() {
-    const lf = V?.lift, mine = V?.mine || [], W = wordsOf(kindOf());
+    const lf = V?.lift, mine = V?.mine || [], W = wordsOf(kindOf(), fromOf());
     const up = lf && lf.down == null && level() >= 1, rising = lf && lf.down == null && !up, sinking = lf && lf.down != null;
     const shop = V?.shop || [];
     const key = JSON.stringify([lf?.id, lf?.mine, up, rising, sinking, mine.map((t) => t.id), shop.map((t) => [t.id, t.afford])]);
@@ -145,7 +153,7 @@ export function createRoomHoist({ host, send, walker, project = null, onUse = nu
     if (shop.length && !lf) body += `<p class="rh-note">For sale here:</p>` + shop.map((t) => `<button type="button" class="rh-buy"${t.afford ? '' : ' disabled'} data-cmd="${esc(t.cmd)}">${esc(t.name)} · ${esc(String(t.price))}₵</button>`).join('');
     const st = W.state[up ? 2 : rising ? 1 : sinking ? 3 : 0];
     panel.setAttribute('aria-label', 'The ' + String(V?.label || 'lift').toLowerCase());
-    panel.innerHTML = `<div class="rh-head"><b>${esc(V?.label || 'LIFT')}</b><span>${esc(st)}</span></div>${body}`;
+    panel.innerHTML = `<div class="rh-head"><b>${esc(fromOf() === 'deck' && kindOf() === 'truck' ? 'YARD' : V?.label || 'LIFT')}</b><span>${esc(st)}</span></div>${body}`;
   }
   const boardCmd = (lf) => lf.board || `drive ${lf.id}`;
 
@@ -155,14 +163,20 @@ export function createRoomHoist({ host, send, walker, project = null, onUse = nu
     if (!S) return Math.min(TRUCK_H / Math.max(1e-6, m.h1 - m.h0), TRUCK_MAX_L / Math.max(1e-6, m.f1 - m.f0));
     const len = m.f1 - m.f0, wid = m.g1 - m.g0, tall = m.h1 - m.h0;
     const fit = Math.min(S.len / Math.max(1e-6, len), S.wid / Math.max(1e-6, wid), Math.max(1, (L?.spec?.h || 8) - 0.5) / Math.max(1e-6, tall));
-    return Math.min(fit, (TRUE_LEN[m.cls] || S.len) / Math.max(1e-6, len));
+    const s = Math.min(fit, (TRUE_LEN[m.cls] || S.len) / Math.max(1e-6, len));
+    // (on a pad the opening's a fixed size, and she goes down it turning)
+    return onPad() ? Math.min(s, (padR() - 0.15) / Math.max(1e-6, m.sweep)) : s;
   }
+  // AN OPEN PAD'S LIFT (docs/proposals/pad-lifts.md): an aircraft's floor lift out of doors. Its opening is the pad's own,
+  // the same whoever is on it, since it's marked on the deck; indoors the lift is cut to what's on it.
+  const onPad = () => !!L?.spec?.open && kindOf() === 'aircraft' && fromOf() === 'below';
+  const padR = () => padRadius(standOf());
   // the vehicle's nose and right-hand side in the room's u and v
   const axes = () => { const F = OUT[faceOf()] || OUT.front; return { F, R: [-F[1], F[0]] }; };
   // where its middle is now: on the stand, or on its way in from the wall it comes through
   function centreAt(k, m, s) {
     const [u, v] = spot(), from = fromOf();
-    if (from === 'below') return [u, v];
+    if (from === 'below' || from === 'deck') return [u, v];
     const D = OUT[from] || OUT.back, hu = (L?.spec?.w || 16) / 2, d = L?.spec?.d || 20;
     // how far it has to come: from just behind that wall, its far end out of sight
     const toWall = D[0] ? (D[0] > 0 ? hu - u : u + hu) : (D[1] > 0 ? d - v : v);
@@ -199,7 +213,8 @@ export function createRoomHoist({ host, send, walker, project = null, onUse = nu
     }
     kiosk?.load(Lnew, vehicles);
     // where the display is, it's the way in: the corner panel would only say it twice
-    panel.hidden = !V || !!(kiosk?.active);
+    // (`sight`: seen from the next room, plugins/roomstage standInSight, so there's nothing here to press)
+    panel.hidden = !V || !!V.sight || !!(kiosk?.active);
     // a showroom's display cars (room-display.js draws them, as part of the room): solid where they stand.
     // ⚠ THE SQUARE INSIDE THE PLINTH, NOT ROUND IT. The plinth is round and the box was its whole square, so its corners
     // held you off empty floor most of a metre from the turntable's edge; this one's corners are on the rim.
@@ -213,7 +228,7 @@ export function createRoomHoist({ host, send, walker, project = null, onUse = nu
     // a slip is water whether or not there's a boat in it: you can't walk into it
     const S = standOf();
     setSolid('water', V && S?.water ? S.box : null);
-    if (!V) { board.hidden = true; setSolid('body', null); box = null; near = null; ver++; return; }
+    if (!V) { board.hidden = true; setSolid('body', null); for (const i of [0, 1, 2]) setSolid('ring' + i, null); box = null; well = null; near = null; ver++; return; }
     shown = '';
     paintPanel();
     ver++;
@@ -232,8 +247,10 @@ export function createRoomHoist({ host, send, walker, project = null, onUse = nu
     }
   }
 
-  /** Into the beasts batch: the stand, the vehicle where it is, its door, and the beacons while it moves. */
-  function into(b, now = performance.now()) {
+  /** Into the beasts batch: the stand, the vehicle where it is, its door, and the beacons while it moves. `glass` takes a
+   * pad's guard glass, which is drawn see-through after the rest. */
+  function into(b, now = performance.now(), glass = null) {
+    well = null;
     const B = bayOf(L?.spec);
     // a shed's platform is always somewhere: flush with the floor with nothing on it, else where the lift has it
     if (L && B) shedPlate(b, B, V?.lift ? level(now) : 1);
@@ -245,11 +262,12 @@ export function createRoomHoist({ host, send, walker, project = null, onUse = nu
     const m = lf && ready ? modelOf(lf.look || { cls: 'truck', variant: lf.variant, paint: lf.paint, grime: lf.grime }) : null;
     const k = level(now), go = moving(now);
     const s = m ? scaleOf(m) : 1;
-    const lift = from === 'below';
+    // (`deck`: an open pad with nothing under it and no wall to come through, a ship's. She's stood on it, and that's all)
+    const lift = from === 'below', bare = from === 'deck';
     // AN AIRCRAFT'S FLOOR LIFT IS A CAROUSEL: the deck parts, the turntable comes up turning, the locks go home
     const carousel = lift && !B && kind === 'aircraft', C6 = carousel ? carouselAt(now) : null;
-    const shaft = m ? Math.max(SHAFT, (m.h1 - m.h0) * s + 1.2) : SHAFT;
-    const y = carousel ? -shaft * (1 - C6.rise) : lift ? -(B ? B.lift.rise : SHAFT) * (1 - k) : 0;
+    const shaft = shaftFor(m ? (m.h1 - m.h0) * s : 0);
+    const y = carousel ? feetAt(C6.P, shaft) + 0.008 : lift ? -(B ? B.lift.rise : SHAFT) * (1 - k) : 0;
     // the stand's size: the vehicle's, plus an apron round it; the box (or a default) before the model's in
     const hl = m ? (m.f1 - m.f0) * s / 2 + APRON : (S ? S.len / 2 : 4.5), hw = m ? (m.g1 - m.g0) * s / 2 + APRON : (S ? S.wid / 2 : 1.9);
     const W = (a, c, h) => L.world(a, c, h);
@@ -269,7 +287,7 @@ export function createRoomHoist({ host, send, walker, project = null, onUse = nu
     };
     const [p0, p1, q0, q1] = pad;
     // (a truck shed has its own, painted round its well)
-    if (!B && !carousel) { edge(p0 - fr, p1 + fr, q0 - fr, q0); edge(p0 - fr, p1 + fr, q1, q1 + fr); edge(p0 - fr, p0, q0, q1); edge(p1, p1 + fr, q0, q1); }
+    if (!B && !carousel && !bare) { edge(p0 - fr, p1 + fr, q0 - fr, q0); edge(p0 - fr, p1 + fr, q1, q1 + fr); edge(p0 - fr, p0, q0, q1); edge(p1, p1 + fr, q0, q1); }
     if (S?.water) {
       // the slip: dark water a hand under the quay, with bands of lighter sheen. Still: the batch is only
       // built again while something moves, and a ripple isn't worth a rebuild a frame
@@ -282,7 +300,9 @@ export function createRoomHoist({ host, send, walker, project = null, onUse = nu
         flat(q, 0.005, lin('#143a40'), MAT.GLOSS);
       }
     } else if (carousel) {
-      drawCarousel(b, [u, v], Math.max(hl, hw) + 0.4, C6, y, now);
+      const R = onPad() ? padR() : Math.max(hl, hw, m ? m.sweep * s : 0) + 0.4;
+      well = { at: [u, v], R, depth: shaft, open: C6.P.open };
+      drawCarousel(b, glass, [u, v], R, shaft, C6, now);
     } else if (lift && !B) {
       // the hole, while there's one: the plate is somewhere under the floor (a shed's is its own: shedPlate)
       if (k < 0.999) flat(boxAt([u, v], hl, hw), 0.004, lin('#050505'), MAT.MATTE);
@@ -291,7 +311,7 @@ export function createRoomHoist({ host, send, walker, project = null, onUse = nu
     }
     // the big door in the wall it comes through: a dark opening while it moves, a shut steel door otherwise
     // its size is the stand's, so it's the same door open or shut, whatever is behind it
-    if (!lift) {
+    if (!lift && !bare) {
       const D = OUT[from] || OUT.back, across = S ? (D[0] ? S.box[3] - S.box[2] : S.box[1] - S.box[0]) : 6;
       drawDoor(b, from, Math.max(4, across * 0.9), Math.min((L.spec.h || 6) - 0.6, Math.max(3.2, across * 0.4)), go, S?.water);
     }
@@ -303,24 +323,13 @@ export function createRoomHoist({ host, send, walker, project = null, onUse = nu
       const sink = S?.water ? -(m.h1 - m.h0) * s * 0.28 : kind === 'podracer' ? 0.35 : 0;
       const O = W(c[0], c[1], y + 0.012 + sink);
       const place = (p) => { const f = (p[0] - m.c[0]) * s, g = (p[1] - m.c[1]) * s, h = (p[2] - m.h0) * s; return [O[0] + WF[0] * f + WR[0] * g, O[1] + h, O[2] + WF[2] * f + WR[2] * g]; };
-      const C = place(m.c);
-      for (const fc of m.faces) {
-        const q = fc.p.map(place);
-        if (q.length < 3) continue;
-        const a = sub(q[1], q[0]), e = sub(q[2], q[0]);
-        let n = [a[1] * e[2] - a[2] * e[1], a[2] * e[0] - a[0] * e[2], a[0] * e[1] - a[1] * e[0]];
-        const nl = Math.hypot(n[0], n[1], n[2]) || 1; n = [n[0] / nl, n[1] / nl, n[2] / nl];
-        const mid = q.reduce((acc, p) => [acc[0] + p[0] / q.length, acc[1] + p[1] / q.length, acc[2] + p[2] / q.length], [0, 0, 0]);
-        if ((mid[0] - C[0]) * n[0] + (mid[1] - C[1]) * n[1] + (mid[2] - C[2]) * n[2] < 0) n = [-n[0], -n[1], -n[2]];
-        const mat = fc.glass ? MAT.GLOSS : MAT.SATIN;
-        for (let j = 1; j + 1 < q.length; j++) for (const p of [q[0], q[j], q[j + 1]]) vtx(b, p, n, uv, fc.col, mat);
-      }
+      layVehicle(b, m, place);
       // the tug under an aircraft's nose and the dolly under a racer, while they're being moved
-      if (go && kind === 'aircraft' && !carousel) block(b, [c[0] + F[0] * (hl + 0.9), c[1] + F[1] * (hl + 0.9)], 1.1, 0.7, 1.0, lin('#e0b020'));
+      if (go && kind === 'aircraft' && !carousel && !bare) block(b, [c[0] + F[0] * (hl + 0.9), c[1] + F[1] * (hl + 0.9)], 1.1, 0.7, 1.0, lin('#e0b020'));
       if (kind === 'podracer') block(b, c, Math.max(0.8, hw - APRON - 0.4), Math.max(1, hl - APRON - 0.6), 0.22, lin('#3a3d42'));
     }
     // the beacons at the corners of the stand, going round while it moves
-    if (go) {
+    if (go && !carousel && !bare) {   // (a pad's lift has its own, round the rim)
       const on = Math.floor(now / 350) % 2;
       b.lights = (b.lights || []).concat([[p0 - fr, q0 - fr], [p1 + fr, q1 + fr], [p1 + fr, q0 - fr], [p0 - fr, q1 + fr]].filter((_, i) => i % 2 === on)
         .map(([a, e]) => ({ p: W(a, e, 0.6), c: [1.0, 0.62, 0.12], r: 6 })));
@@ -332,79 +341,65 @@ export function createRoomHoist({ host, send, walker, project = null, onUse = nu
     // (a shed's well is open round the truck all the way up, so the whole plate is walled off until it's flush)
     box = (lift && B ? (lf && k < 0.999 ? pad : k > 0.02 ? body : null)
       : lift ? (k > 0.02 ? body : k < 0.999 && lf ? boxAt([u, v], hl, hw) : null) : (k > 0.05 && !S?.water ? body : null));
+    // A PAD'S OPENING IS WALLED OFF ALL ROUND WHILE IT MOVES, at its guard glass, from before the leaves part until after
+    // they've met: three boxes with their corners on the circle, which is as near round as boxes get
+    const ringed = carousel && lf && C6.P.moving;
+    if (ringed) box = null;
     setSolid('body', box);
+    for (const [i, a] of [Math.PI / 8, Math.PI / 4, Math.PI * 3 / 8].entries()) {
+      const r = ringed ? well.R + (onPad() ? PAD_LIFT.GUARD_OUT : 0.1) : 0;
+      setSolid('ring' + i, ringed ? [u - r * Math.cos(a), u + r * Math.cos(a), v - r * Math.sin(a), v + r * Math.sin(a)] : null);
+    }
+  }
+  // Where somebody stood on a pad as it starts to move has to get to, [u, v], or null when they're clear of it
+  function stepOff(at) {
+    if (!at || !well || !L?.solid?.some((q) => q._hoist === 'ring0')) return null;
+    const r = well.R + PAD_LIFT.GUARD_OUT + (L.radius || 0.25) + 0.06;
+    if (Math.hypot(at[0] - well.at[0], at[1] - well.at[1]) > r || roomFree(L, at[0], at[1])) return null;
+    return roomNearFree(L, at[0], at[1], well.R * 2 + 1);
   }
 
-  // WHERE THE CAROUSEL IS, from the stand's clock: 'e' is how far through its move (0 to 1, on the way up or down),
-  // 'open' how far the deck's leaves have drawn back, 'rise' how far up the turntable is, 'spin' its turn in
-  // radians (0 when it's up, facing the stand's way), 'locked' once the locks are home. Down is the same, backwards.
+  // WHERE A PAD'S LIFT IS, from the stand's clock: 'e' is how far through its move (0 to 1, either way) and P where
+  // everything is (client/shared/pad-lift.js liftPhase, which the street and the ride read too). Down is up backwards.
   function carouselAt(now) {
-    const lf = V?.lift, ms = V?.moveMs || 14000;
-    if (!lf) return { e: 0, t: 0, open: 0, rise: 0, spin: 0, locked: false, down: false };
-    const down = lf.down != null, e = Math.max(0, Math.min(1, (now - (down ? tDown : t0)) / ms)), t = down ? 1 - e : e;
-    const open = down ? ease(seg(t, 0.06, 0.2)) : ease(seg(t, 0.03, 0.17));
-    const rise = ease(seg(t, 0.2, 0.84));
-    return { e, t, open, rise, spin: (1 - rise) * Math.PI * 2.5, locked: t >= 0.88, down };
+    const lf = V?.lift, ms = V?.moveMs || PAD_LIFT.MS;
+    const down = lf?.down != null, e = lf ? Math.max(0, Math.min(1, (now - (down ? tDown : t0)) / ms)) : 1;
+    const P = lf ? liftAt(down ? 'down' : 'up', e) : liftPhase(0);
+    return { e, P, rise: P.rise, spin: P.spin, locked: P.locked, down };
   }
   const turned = ({ F, R }, a) => { const c = Math.cos(a), s2 = Math.sin(a); return { F: [F[0] * c - F[1] * s2, F[0] * s2 + F[1] * c], R: [R[0] * c - R[1] * s2, R[0] * s2 + R[1] * c] }; };
 
-  // THE CAROUSEL ON THE FLOOR: a hazard ring round the well; the well, black, where the two deck leaves have drawn
-  // back from; the turntable riding in it, ribbed steel with spokes that show it turning; and the lamps on the rim,
-  // amber while it moves, green once it's locked. Under the floor the room's own floor hides it, as the lift's plate.
-  function drawCarousel(b, [u, v], R, c, y, now) {
-    const W = (a, e, h) => L.world(a, e, h), up = [0, 1, 0], uv = [0, 0], N = 48;
-    const tri = (p, q, r, col, mat) => { for (const x of [p, q, r]) vtx(b, x, up, uv, col, mat); };
-    const ring = (r0, r1, h, colOf, mat, a0 = 0) => {
-      for (let i = 0; i < N; i++) {
-        const A0 = a0 + i / N * Math.PI * 2, A1 = a0 + (i + 1) / N * Math.PI * 2, col = colOf(i);
-        const P = (a, r) => W(u + Math.cos(a) * r, v + Math.sin(a) * r, h);
-        tri(P(A0, r0), P(A0, r1), P(A1, r1), col, mat); tri(P(A0, r0), P(A1, r1), P(A1, r0), col, mat);
-      }
-    };
-    const amber = lin('#e8a818'), ink = lin('#141416');
-    ring(R, R + 0.35, 0.011, (i) => (i % 2 ? ink : amber), MAT.MATTE);
-    ring(R + 0.35, R + 0.45, 0.012, () => lin('#8a9096'), MAT.METAL);
-    // the well, wherever the leaves aren't
-    if (c.rise < 0.999 && c.open > 0.001) ring(0, R, 0.011, () => lin('#040405'), MAT.MATTE);   // over the floor's paint, which mustn't cross the hole
-    // the two leaves: each the half of the disc on its side, cut back toward the rim as it draws away
-    if (c.open < 0.999 && c.rise < 0.999) {
-      const n = 24, keep = 1 - c.open;
-      const hz = (x) => Math.sqrt(Math.max(0, R * R - x * x));
-      for (const side of [-1, 1]) for (let i = 0; i < n; i++) {
-        // strips across, from the rim in toward the middle, only as far as the leaf still reaches
-        const x0 = side * R * (1 - keep * i / n), x1 = side * R * (1 - keep * (i + 1) / n);
-        const q = [[x0, -hz(x0)], [x1, -hz(x1)], [x1, hz(x1)], [x0, hz(x0)]].map(([a, e]) => W(u + a, v + e, 0.013));
-        const col = lin(i === n - 1 ? '#d8a018' : (i % 2 ? '#5a5f65' : '#62676d'));
-        tri(q[0], q[1], q[2], col, MAT.PLATE); tri(q[0], q[2], q[3], col, MAT.PLATE);
-      }
+  // THE LIFT ITSELF, off the one shape every view draws (client/shared/pad-lift.js liftFaces): two leaves that part under
+  // her, the shaft, the platform she rides, and the leaves closing over her. Its floor is a hole in the room's while
+  // they're open (gl/pad-well.js, off 'well' below). Across the seam is the vehicle's right, along it is its nose.
+  const MATS = { plate: MAT.PLATE, metal: MAT.METAL, matte: MAT.MATTE, glass: MAT.GLOSS };
+  function drawCarousel(b, glass, [u, v], R, depth, c, now) {
+    const { F, R: X } = axes(), O = L.world(u, v, 0), wx = sub(L.world(u + X[0], v + X[1], 0), O), wz = sub(L.world(u + F[0], v + F[1], 0), O);
+    const put = (p) => [O[0] + wx[0] * p[0] + wz[0] * p[2], O[1] + p[1], O[2] + wx[2] * p[0] + wz[2] * p[2]];
+    const turn = (n) => [wx[0] * n[0] + wz[0] * n[2], n[1], wx[2] * n[0] + wz[2] * n[2]];
+    const pad = onPad();
+    for (const f of liftFaces(c.P, { R, depth, paint: pad ? L?.spec?.decor?.pad?.hex || PAD_PAINT : null, guard: pad,
+      blink: Math.floor(now / 350) % 2 === 0 })) {
+      const into2 = f.m === 'glass' ? glass : b;
+      if (!into2) continue;
+      const q = f.p.map(put), n = turn(f.n), base = lin(f.c), col = f.k === 1 ? base : base.map((x) => x * f.k), mat = f.glow ? MAT.EMISSIVE : MATS[f.m];
+      for (let j = 1; j + 1 < q.length; j++) for (const p of [q[0], q[j], q[j + 1]]) vtx(into2, p, n, [0, 0], col, mat);
     }
-    // the turntable: the deck, its spokes and the rim, turning with the aircraft. Flush, it's the floor
-    if (c.rise > 0.001 || !c.open) {
-      const h = Math.min(0.016, y + 0.016);
-      ring(0, R, h, (i) => lin(i % 2 ? '#43484e' : '#4a4f55'), MAT.PLATE, -c.spin);
-      for (let k = 0; k < 8; k++) {
-        const a = -c.spin + k / 8 * Math.PI * 2, d = [Math.cos(a), Math.sin(a)], s2 = [-d[1] * 0.06, d[0] * 0.06];
-        const q = [[s2[0], s2[1]], [d[0] * R * 0.97 + s2[0], d[1] * R * 0.97 + s2[1]], [d[0] * R * 0.97 - s2[0], d[1] * R * 0.97 - s2[1]], [-s2[0], -s2[1]]].map(([a2, e]) => W(u + a2, v + e, h + 0.002));
-        const col = lin(k === 0 ? '#e8a818' : '#7d848b');
-        tri(q[0], q[1], q[2], col, MAT.METAL); tri(q[0], q[2], q[3], col, MAT.METAL);
-      }
-      ring(R * 0.94, R, h + 0.003, () => lin('#9aa2aa'), MAT.METAL, -c.spin);
-    }
-    // the rim lamps: eight, chasing amber while it moves, steady green once it's locked up, off at rest
+    // the light its lamps throw: chasing amber round the rim while it moves, steady green once it's locked up
     const lit = V?.lift && c.e < 1 ? 'move' : V?.lift && c.locked && !c.down ? 'lock' : null;
     if (lit) {
       const on = Math.floor(now / 140) % 8;
       b.lights = (b.lights || []).concat(Array.from({ length: 8 }, (_, i) => i).filter((i) => lit === 'lock' || (i - on + 8) % 8 < 2).map((i) => {
-        const a = i / 8 * Math.PI * 2;
-        return { p: W(u + Math.cos(a) * (R + 0.2), v + Math.sin(a) * (R + 0.2), 0.25), c: lit === 'lock' ? [0.25, 1, 0.4] : [1, 0.6, 0.1], r: 5 };
+        const a = (i + 0.5) / 8 * Math.PI * 2;
+        return { p: L.world(u + Math.cos(a) * (R + 0.2), v + Math.sin(a) * (R + 0.2), 0.25), c: lit === 'lock' ? [0.25, 1, 0.4] : [1, 0.6, 0.1], r: 5 };
       }));
     }
   }
 
-  // THE CAROUSEL'S NOISES, on its own clock: the klaxon, the deck leaves grinding back, the rams' hum while it rises,
-  // and the locks going home, chunk chunk CHUNK (down: the locks let go first, and the leaves close last)
-  const CUES_UP = [[0, 'klaxon'], [0.03, 'deck'], [0.2, 'rams'], [0.86, 'chunk'], [0.895, 'chunk'], [0.93, 'chunkBig'], [0.96, 'hiss']];
-  const CUES_DOWN = [[0, 'klaxon'], [0.02, 'chunk'], [0.05, 'chunkBig'], [0.08, 'hiss'], [0.12, 'rams'], [0.8, 'deck'], [0.95, 'chunk']];
+  // THE LIFT'S NOISES, on its own clock: the klaxon and the guard glass, the leaves grinding back, the rams under her, the
+  // leaves again, and the locks going home, chunk CHUNK. The same both ways round (down: the locks let go first).
+  const CUES_UP = [[0, 'klaxon'], [0.05, 'deck'], [0.18, 'rams'], [0.86, 'deck'], [0.955, 'chunk'], [0.965, 'chunkBig'], [0.98, 'hiss']];
+  const CUES_DOWN = [[0, 'klaxon'], [0.02, 'chunk'], [0.035, 'chunkBig'], [0.04, 'deck'], [0.16, 'rams'], [0.83, 'deck'], [0.95, 'chunkBig'], [0.98, 'hiss']];
   let cueKey = '', cueAt = -1;
   function carouselSounds(now) {
     const lf = V?.lift;
@@ -412,7 +407,7 @@ export function createRoomHoist({ host, send, walker, project = null, onUse = nu
     const c = carouselAt(now), key = lf.id + (c.down ? ':d' : ':u');
     // came in part way through: don't play what's already passed
     if (key !== cueKey) { cueKey = key; cueAt = c.e > 0.05 ? c.e : -1; }
-    const ms = (V?.moveMs || 14000) / 1000;
+    const ms = (V?.moveMs || PAD_LIFT.MS) / 1000;
     for (const [at, cue] of c.down ? CUES_DOWN : CUES_UP) if (at > cueAt && at <= c.e) playCue(cue, ms);
     cueAt = c.e;
   }
@@ -424,14 +419,14 @@ export function createRoomHoist({ host, send, walker, project = null, onUse = nu
       for (let i = 0; i < 4; i++) layers.push({ delay: i * 0.42, waveform: 'square', freq: i % 2 ? 392 : 523, filter: { type: 'bandpass', freq: 900, q: 1.1 }, adsr: { a: 0.01, d: 0.05, s: 0.9, r: 0.06 }, duration: 0.36, gain: 0.16 });
       sfx('sfx_hangar_klaxon', 1.8, layers, 0.55);
     } else if (cue === 'deck') {
-      const d = ms * 0.15;
+      const d = ms * 0.11;
       sfx('sfx_hangar_deck', d + 0.4, [
         { waveform: 'noise', noiseMix: 1, filter: { type: 'lowpass', freq: 320, q: 0.8 }, adsr: { a: 0.15, d: 0.2, s: 0.8, r: 0.3 }, duration: d, gain: 0.3 },
         { waveform: 'sawtooth', freq: 46, pitchBend: { to: 52, time: d }, filter: { type: 'lowpass', freq: 220, q: 1 }, adsr: { a: 0.2, d: 0.2, s: 0.7, r: 0.3 }, duration: d, gain: 0.12 },
         { waveform: 'noise', noiseMix: 1, filter: { type: 'bandpass', freq: 2600, q: 3 }, adsr: { a: 0.3, d: 0.3, s: 0.2, r: 0.2 }, duration: d, gain: 0.03 },
       ], 0.6);
     } else if (cue === 'rams') {
-      const d = ms * 0.64;
+      const d = ms * 0.66;
       sfx('sfx_hangar_rams', d + 0.6, [
         { waveform: 'sine', freq: 41, pitchBend: { to: 55, time: Math.min(2, d * 0.3) }, adsr: { a: 0.6, d: 0.4, s: 0.85, r: 0.8 }, duration: d, gain: 0.34 },
         { waveform: 'triangle', freq: 82, pitchBend: { to: 110, time: Math.min(2, d * 0.3) }, adsr: { a: 0.7, d: 0.4, s: 0.6, r: 0.6 }, duration: d, gain: 0.06 },
@@ -488,7 +483,7 @@ export function createRoomHoist({ host, send, walker, project = null, onUse = nu
 
   /** Each frame: the panel's word, and the key to climb in when you're beside your own vehicle on the floor. */
   function frame(now = performance.now()) {
-    kiosk?.frame(now);
+    kiosk?.frame(now);   // (it puts its buttons away by itself when `walker` says you're in another room)
     if (!V) return;
     carouselSounds(now);
     paintPanel();
@@ -499,15 +494,15 @@ export function createRoomHoist({ host, send, walker, project = null, onUse = nu
     const cmd = lf ? boardCmd(lf) : '';
     if (by && board.dataset.cmd !== cmd) {
       board.dataset.cmd = cmd;
-      board.innerHTML = `<kbd>${esc(keyText('foot.ride'))}</kbd>${esc(wordsOf(kindOf()).board)} ${esc(lf.name)}`;
+      board.innerHTML = `<kbd>${esc(keyText('foot.ride'))}</kbd>${esc(wordsOf(kindOf(), fromOf()).board)} ${esc(lf.name)}`;
     }
   }
 
   // H beside it presses that button (freelook-view.js footRide). True when there was one to press.
   const ride = () => { if (board.hidden || !board.dataset.cmd) return false; send(board.dataset.cmd); return true; };
 
-  return { load, into, frame, kiosk, ride, moving: (now) => moving(now ?? performance.now()), get active() { return !!V; }, get ver() { return ver; },
-    dispose() { kiosk?.dispose(); panel.remove(); board.remove(); setSolid('body', null); setSolid('water', null); } };
+  return { load, into, frame, kiosk, ride, stepOff, get well() { return well; }, get onPad() { return onPad(); }, moving: (now) => moving(now ?? performance.now()), get active() { return !!V; }, get ver() { return ver; },
+    dispose() { kiosk?.dispose(); panel.remove(); board.remove(); setSolid('body', null); setSolid('water', null); for (const i of [0, 1, 2]) setSolid('ring' + i, null); } };
 }
 
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];

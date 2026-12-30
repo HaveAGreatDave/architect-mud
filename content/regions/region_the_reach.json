@@ -2,6 +2,9 @@
   "base_terrain": "scrub",
   "climate_bias": null,
   "defaults": {},
+  "doors": {
+    "style": "timber"
+  },
   "grid_z": 0,
   "id": "region_the_reach",
   "name": "The Reach"

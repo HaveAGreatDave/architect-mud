@@ -1,0 +1,10 @@
+{
+  "content": "<svg viewBox=\"0 0 1920 1080\" width=\"1920\" height=\"1080\" xmlns=\"http://www.w3.org/2000/svg\">\n  <title>Hard Landing</title>\n  <rect width=\"1920\" height=\"1080\" fill=\"#000\"/>\n  <image href=\"/assets/titles/hard-landing.webp\" x=\"219\" y=\"-205\" width=\"1485\" height=\"1485\"/>\n</svg>",
+  "created_at": "1798400000",
+  "description": "",
+  "id": "hard_landing_title",
+  "name": "hard_landing_title",
+  "tags": [],
+  "type": "svg",
+  "updated_at": "1798400000"
+}

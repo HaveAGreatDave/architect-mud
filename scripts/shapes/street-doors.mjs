@@ -139,6 +139,21 @@ for (const kind of Object.keys(DOOR_KINDS)) {
     if (drawn === before) fail(`${kind} (open ${open}, night ${night}, portal ${portal}, dark ${dark}) drew nothing`);
   }
 }
+// ...and every style of a place's own (client/shared/door-styles.js), glazed and not, with a fanlight and without
+const { DOOR_STYLES, doorLeaves, slid } = await import('../../client/shared/door-styles.js');
+for (const style of Object.keys(DOOR_STYLES)) for (const kind of ['hololock', 'glasslock']) for (const open of [0, 0.5, 1]) for (const night of [0, 1]) for (const fan of [false, true]) {
+  const v = { mapCenter: { x: 0, y: 0 }, streetDoors: [door(kind, { open, look: { style, ...(fan ? { fanlight: true, trim: '#5a4430' } : {}) }, fit: fan ? 'model' : 'room', locked: !!night })] }, before = drawn;
+  try { drawStreetDoors(ctx, cam, v, 1000, night, null); } catch (e) { fail(`${style} ${kind} (open ${open}, night ${night}) threw: ${e.message}`); continue; }
+  if (drawn === before) fail(`${style} ${kind} (open ${open}, night ${night}) drew nothing`);
+}
+// a leaf never leaves its doorway: not past the jambs, the head or the floor, at any width a street door is
+for (const style of Object.keys(DOOR_STYLES)) for (const [half, H] of [[0.45, 2.05], [0.6, 2.5], [1.6, 4]]) for (const glass of [false, true]) for (const l of doorLeaves(style, { half, H, glass }) || []) {
+  if (Math.hypot(...l.way) !== 1 || !(l.dist > 0)) fail(`${style}: a leaf goes nowhere`);
+  for (const p of l.parts) {
+    if (!(p.d >= 0 && p.d < 0.04)) fail(`${style}: a part stands ${p.d} m proud, which comes out through the wall`);
+    for (const [x, y] of p.poly || [[p.x0, p.y0], [p.x1, p.y1]]) for (const open of [0, 0.5, 1]) { const [X, Y] = slid(l, x, y, open, half, H); if (!(Math.abs(X) <= half + (open ? 0.09 : 0.001) + (p.poly ? 0.09 : 0)) || !(Y >= -1e-6 && Y <= H + 1e-6)) fail(`${style} ${half}x${H}: a leaf's corner is at ${X.toFixed(3)}, ${Y.toFixed(3)} with the door ${open} open`); }
+  }
+}
 if (bad) fail(`the door kinds projected ${bad} corner(s) that aren't numbers`);
 
 // ── 4. a door taller than its room's doorway, from inside ───────────────────────────────────────────

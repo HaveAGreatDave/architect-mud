@@ -1,0 +1,22 @@
+{
+  "ambient_theme": "wasteland",
+  "description": "The trail runs west along the foot of a low bank. Past the end of the bank you can see the whole of Mount Cinder, smoking.",
+  "exits": {
+    "east": "zone_bd_788_1011",
+    "west": "zone_bd_786_1011"
+  },
+  "flags": {
+    "ambient_pool": "blackdamp_trail",
+    "emp_shadow": true,
+    "lawless": true,
+    "no_spawn": true,
+    "region_id": "region_blackdamp",
+    "terrain": "ash"
+  },
+  "grid_x": 787,
+  "grid_y": 1011,
+  "grid_z": 0,
+  "id": "zone_bd_787_1011",
+  "map_id": "map_world",
+  "parent_zone": null
+}

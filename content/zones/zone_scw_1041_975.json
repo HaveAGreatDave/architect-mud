@@ -2,10 +2,7 @@
   "ambient_theme": "wasteland",
   "description": "Dwellings packed shoulder to shoulder: plate, hide, rammed earth, every roof pitched the same steep angle into the same run of tin gutter. Doorways are curtained against the grit. Somebody has planted something in a cut-down drum by a step and it's being watered.",
   "exits": {
-    "east": "zone_scw_1042_975",
-    "north": "zone_scw_1041_974",
-    "south": "zone_scw_1041_976",
-    "west": "zone_scw_1040_975"
+    "south": "zone_scw_1041_976"
   },
   "flags": {
     "ambient_pool": "scarletwastes_tank_row",

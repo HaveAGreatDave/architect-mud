@@ -131,7 +131,11 @@ export function buildingGraph({ zones, maps, specOf = () => null, world = 'map_w
 }
 
 function doorKind(z, dir, t, fanout) {
-  if (fanout > 1) return 'lift';
+  // several rooms one way is a lift's doors, unless the room says where on that wall each one's door is
+  // (`flags.room.doors[dir]` as { <zone id>: metres }): then it's a wall with two doors in it, each walked like any other
+  // (the Solenne's roof, open round both sides of its lift house)
+  const own = z.flags?.room?.doors?.[dir], placed = own && typeof own === 'object' && !Array.isArray(own) && (Number.isFinite(Number(own[t.id])) || (Array.isArray(own[t.id]) && own[t.id].length === 2));   // (or two hatches in one floor, each its [u, v])
+  if (fanout > 1 && !(placed && !z.flags?.elevator && !t.flags?.elevator)) return 'lift';
   const back = OPPOSITE[dir];
   if (back && exitTargets(t.exits, back).includes(z.id)) return 'straight';
   for (const d of Object.keys(t.exits || {})) {
@@ -234,7 +238,7 @@ export function roomOpenings(b, plan, zoneId, parked = null) {
       continue;
     }
     if (side && sw && (side.wall === 'floor' || side.wall === 'ceiling') && d.kind !== 'lift') {
-      const mine = d.from === zoneId, other = mine ? d.to : d.from;
+      const mine = d.from === zoneId, other = mine ? d.to || d.next || null : d.from;
       const dir = mine ? d.dir : (b.doors.find((x) => x.from === zoneId && x.to === other)?.dir ?? null);
       if (dir === 'up' || dir === 'down') out.push({ kind: 'stairwell', wall: sw.wall, a: r2(sw.at - sw.w / 2), b: r2(sw.at + sw.w / 2), dir, to: other, ...(d.names?.[other] ? { name: d.names[other] } : {}) });
       continue;
@@ -341,6 +345,12 @@ export function buildingView(bld, zoneId, spec, { specOf, nameOf = () => '', par
     if (!s || !at) continue;
     neighbours.push({ zone: o.to, name: nameOf(o.to), spec: { ...withDoorways(s, roomOpenings(bld.b, bld.plan, o.to, zoneId)), ...at } });
   }
+  // and the room behind a window in an inside wall (room-layout.js `twoway` with `to`), as a shell: no doorway leads to it
+  for (const q of own.twoway || []) {
+    if (!q.to || !bld.plan.rooms[q.to] || neighbours.some((n) => n.zone === q.to)) continue;
+    const s = specOf(q.to), at = placeFrom(bld.plan, zoneId, q.to);
+    if (s && at) neighbours.push({ zone: q.to, name: nameOf(q.to), far: true, spec: { ...withDoorways(s, roomOpenings(bld.b, bld.plan, q.to)), ...at } });
+  }
   // ⚠ THROUGH A HALL, THE ROOMS OFF IT TOO (`far`). A small room you only pass through (a flat's entry hall, 2.3 by
   // 5.4 m) showed its other doorways black until you crossed into it, and the room past it popped in at the line.
   // So the rooms one door past a small next room on the same floor come too, placed from here, and are drawn as
@@ -364,10 +374,11 @@ export function buildingLayout(b, { zones, specOf }) {
 
   // a stair's place in a room's own frame, [u, v], from `flags.room.doors.up`/`down`, or null. A room with a flight
   // up (`flags.room.stair`) has it at the flight's top, so the room above stands with its `down` there
-  const stairOf = (id, dir) => {
+  // (`doors.down` as { <zone id>: [u, v] } where two flights come up through one floor, keyed by the room each is from)
+  const stairOf = (id, dir, to) => {
     const st = dir === 'up' ? specOf(Z.get(id))?.stair : null;
     if (st) return flightOf(st, specOf(Z.get(id)).h).head;
-    const v = Z.get(id)?.flags?.room?.doors?.[dir]; return Array.isArray(v) && v.length === 2 && v.every(Number.isFinite) ? v : null;
+    const q = Z.get(id)?.flags?.room?.doors?.[dir], v = q && typeof q === 'object' && !Array.isArray(q) ? q[to] : q; return Array.isArray(v) && v.length === 2 && v.every(Number.isFinite) ? v : null;
   };
   // The flight between placed rooms `lower` and `upper`, on the plan: its bottom step's middle and the way it
   // climbs as [x, z], and its numbers (flightOf). Null when the room below has none. It has to stand in the room
@@ -485,7 +496,7 @@ export function buildingLayout(b, { zones, specOf }) {
       const next = dir === 'up' ? A.floor + A.h : A.floor - s.h, fm = Number(Z.get(to)?.flags?.room?.floor_m);
       // the way back from a room that set its own height comes down to where the other room already stands
       const back = Number.isFinite(Number(Z.get(from)?.flags?.room?.floor_m)) && rooms[to] && (dir === 'up' ? rooms[to].floor >= next : rooms[to].floor <= next) ? rooms[to].floor : null;
-      const y = back ?? (Number.isFinite(fm) && (dir === 'up' ? fm >= next : fm <= next) ? fm : next), mine = stairOf(from, dir), theirs = stairOf(to, OPPOSITE[dir]);
+      const y = back ?? (Number.isFinite(fm) && (dir === 'up' ? fm >= next : fm <= next) ? fm : next), mine = stairOf(from, dir, to), theirs = stairOf(to, OPPOSITE[dir], from);
       if (!mine && !theirs) return { cx: ax, cz: az, y };
       const [px, pz] = mine ? fromMid(A.face, A.d, mine) : [0, 0], [qx, qz] = theirs ? fromMid(face, B.d, theirs) : [0, 0];
       return { cx: r2(ax + px - qx), cz: r2(az + pz - qz), y };
@@ -505,27 +516,29 @@ export function buildingLayout(b, { zones, specOf }) {
     if (to) recorded.add(key);
     const A = rooms[from];
     if (dir === 'up' || dir === 'down') {
-      const [mx, mz] = mid(A), st = stairOf(from, dir), [px, pz] = st ? fromMid(A.face, A.d, st) : [0, 0], cx = mx + px, cz = mz + pz;
+      const [mx, mz] = mid(A), st = stairOf(from, dir, to), [px, pz] = st ? fromMid(A.face, A.d, st) : [0, 0], cx = mx + px, cz = mz + pz;
       const at = [r2(cx), dir === 'up' ? r2(A.floor + A.h) : A.floor, r2(cz)];
       const sides = { [from]: { wall: dir === 'up' ? 'ceiling' : 'floor' } };
       if (rooms[to]) sides[to] = { wall: dir === 'up' ? 'floor' : 'ceiling' };
       const flight = kind === 'door' && rooms[to] ? (dir === 'up' ? flightIn(from, to) : flightIn(to, from)) : null;
       // (what each room is called, for the line on a stairs door's card: a room with no plan has no other way to say)
-      const names = !flight && (rooms[from]?.stairwell || rooms[to]?.stairwell) ? { [from]: placeName(Z.get(from)?.name), [to]: placeName(Z.get(to)?.name) } : null;
-      doors.push({ kind: kind === 'door' ? 'stairs' : kind, from, dir, to, at, sides, ...(flight ? { flight } : {}), ...(names ? { names } : {}) });
+      // (into another building there's no room to stand here, so `to` is null and `next` is where it goes, as below)
+      const there = to || next, names = !flight && (rooms[from]?.stairwell || rooms[to]?.stairwell) ? { [from]: placeName(Z.get(from)?.name), [there]: placeName(Z.get(there)?.name) } : null;
+      doors.push({ kind: kind === 'door' ? 'stairs' : kind, from, dir, to, at, sides, ...(flight ? { flight } : {}), ...(!to && next && rooms[from]?.stairwell ? { next } : {}), ...(names ? { names } : {}) });
       return;
     }
     const side = sideOf(A, dir);
     if (!side) { problems.push({ kind: 'diagonal', zone: from, dir, to }); return; }
     // a street door can be a pair of automatic glass doors, as wide as it says (flags.room.street_door)
-    const sd = kind === 'front' ? streetDoorOf(from) : null, dw = sd ? sd.w : kind === 'door' ? Math.max(doorWOf(from, dir), doorWOf(to, OPPOSITE[dir])) : kind === 'link' ? doorWOf(from, dir) : DOOR_W;
+    const sd = kind === 'front' ? streetDoorOf(from) : null, dw = sd ? sd.w : kind === 'door' ? Math.max(doorWOf(from, dir), doorWOf(to, OPPOSITE[dir])) : kind === 'link' || (kind === 'front' && Number.isFinite(Number(Z.get(from)?.flags?.room?.door_w?.[dir]))) ? doorWOf(from, dir) : DOOR_W;   // (a street gate as wide as its room says: the impound lot's)
     const [nx, nz] = COMPASS[side], aDeep = side === backOf(A.face) ? A.deep : 0;
     if (kind === 'door' && rooms[to] && !aDeep && (wholeOf(from, dir) || wholeOf(to, OPPOSITE[dir]))) {
       // the stretch of wall the two rooms share, along the axis the wall runs
       const B = rooms[to], bSide = SIDE[norm(BEARING[side] + 180)], k = nz ? 0 : 4;
       const lo = Math.max(A.box[k], B.box[k]), hi = Math.min(A.box[k + 1], B.box[k + 1]), dw = r2(hi - lo - 0.04);
       if (dw >= DOOR_W && !(bSide === backOf(B.face) && B.deep)) {
-        const w = opening(from, A, side, 0), m = r2((lo + hi) / 2), wallAt = nz ? [m, w[1], w[2]] : [w[0], w[1], m];
+        const w = opening(from, A, side, 0, 0), m =   // (no width: it's as wide as the wall, so there's no door to fit)
+           r2((lo + hi) / 2), wallAt = nz ? [m, w[1], w[2]] : [w[0], w[1], m];
         const g = ROOM_GAP, sides = { [from]: { ...onWalls(A, wallAt, dw), whole: true }, [to]: { ...onWalls(B, [wallAt[0] + nx * g, wallAt[1], wallAt[2] + nz * g], dw), whole: true } };
         doors.push({ kind, from, dir, to, at: wallAt, sides, whole: true });
         return;

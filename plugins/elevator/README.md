@@ -37,9 +37,9 @@ step obeys. `cmdFloor` runs the move-gate chain (`runMoveGates`) against the des
 before the doors seal, marked `bypassEncumbrance` so the walking laws (pacing cadence,
 carry weight) stay out of it. A blocking gate refuses at the panel — that's how a
 `flags.residents_only` amenity floor is private by lift as well as by door, with nothing to
-author here. The Solenne's stop for its sky pad is the hall in front of it
-(`zone_solenne_hall_45`), which carries the pad's own `residents_only`, so the panel still
-refuses a non-resident.
+author here. No floor carries it today: the Solenne's roof is one open deck
+([solenne-roof.md](../../docs/proposals/solenne-roof.md)), and what's the residents' there is
+the airfield, not the floor.
 
 `n` is the number shown on the panel and typed by the player (`floor 54`); it is **independent** of the destination zone's `grid_z`. The content is still responsible for wiring real exits (an `up` multi-exit to every floor, each floor's `in` back to the car, and an `out` to the lobby) so NPC pathfinding and the zone-connectivity validator stay happy — this plugin only adds the numbered, teleporting convenience layer on top.
 

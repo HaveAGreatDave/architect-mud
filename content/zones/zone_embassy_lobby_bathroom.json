@@ -37,6 +37,10 @@
       "face": 0,
       "ground": "tile",
       "h": 3.2,
+      "mood": {
+        "air": 0.15,
+        "gain": 1.35
+      },
       "studio": false,
       "tone": {
         "ceiling": "#d8d2c4",

@@ -3,9 +3,11 @@
 // narration builders are safe no-ops for players who haven't opted in. The full
 // Hold'em flow is exercised live in-game; here we pin the accessibility seam.
 import { query } from '../../server/models/db.js';
-import { world } from '../../server/engine/world.js';
+import { world, cacheTransientFurniture, dropTransientFurniture } from '../../server/engine/world.js';
 import { commands, _test } from './index.js';
 import * as practice from './chess-practice.js';
+import { readChess, chessTalk, _test as talkTest } from './chess-talk.js';
+import { parse } from '../parley/parse.js';
 import { textModePlayers, isTextMode, narrateTurn, narrateStreet, narrateDeal } from './text-mode.js';
 import { getEnvironmentState } from '../../server/engine/environment.js';
 
@@ -284,6 +286,20 @@ async function chessRegress(check) {
   check('chess: a repeated position is playable', r.ok, `${r.failed}: ${r.error}`);
   check('chess: threefold repetition draws', g.result?.reason === 'threefold repetition',
     JSON.stringify(g.result));
+
+  // The ep square a double push leaves only makes a position different when a pawn could take there.
+  g = newGame();
+  r = play(g, ['e4', 'Nf6', 'Nc3', 'Ng8', 'Nb1', 'Nf6', 'Nc3', 'Ng8', 'Nb1']);
+  check('chess: an ep square nobody can use is the same position', r.ok && g.result?.reason === 'threefold repetition',
+    JSON.stringify(g.result));
+  g = newGame('4k3/8/8/8/3p4/8/4P3/4K2N w - - 0 1');
+  r = play(g, ['e4', 'Kd8', 'Ng3', 'Ke8', 'Nh1', 'Kd8', 'Ng3', 'Ke8', 'Nh1']);
+  check('chess: one that could be used is a different position', r.ok && !g.result, JSON.stringify(g.result));
+
+  // Pawns only go slantwise to take: on a man there, or in passing.
+  g = newGame();
+  check("chess: a pawn can't go slantwise to an empty square", !g.handleMove('white', 'e2d3').ok && !g.handleMove('white', 'e2f3').ok);
+  check("chess: nor take straight ahead", !generateMoves(parseFen('4k3/8/8/4p3/4P3/8/8/4K3 w - - 0 1')).some(m => toAlgebraic(m.from) === 'e4'));
 
   // Resignation.
   g = newGame();
@@ -573,13 +589,81 @@ async function chessRegress(check) {
   prac.game.resign(`chessbot:${reg.id}`); prac._finish();
   clearTimeout(prac._startTimer); clearTimeout(prac._rematchTimer); clearTimeout(prac._botMoveTimer); prac._clearTurnTimer?.();
   check('beaten: he likes you less', (stranger._relations.get(reg.id)?.warmth || 0) < warm0, JSON.stringify(stranger._relations.get(reg.id)));
+  // (across the board they've just played on he'll go again, the rematch checks below; it's once you've got up)
+  prac.seats[0] = null;
   const again = await practice.challengeRegular(prac, stranger);
-  check("beaten: and won't play you again yet", !again.ok && !!again.line, JSON.stringify(again));
+  check("beaten: and once you're up from the board he won't play you again yet", !again.ok && !!again.line, JSON.stringify(again));
   const was = reg.zone_id;
   reg.zone_id = 'zone_somewhere_else_entirely';
   check("challenge: away from home, they can't be asked", practice.regularHome(prac) === null);
   check('challenge: a yes holds until they sit down or it runs out', practice.promised({ _practice: { invited: new Map([['p', Date.now() + 1000]]) } }) && !practice.promised({ _practice: { invited: new Map([['p', Date.now() - 1]]) } }) && !practice.promised({}));
   reg.zone_id = was;
+
+  // ── a yes brings them, wherever in their home they are ──
+  // Each of these used to say yes and never come: their own routine won't walk somebody who is sitting down, paused,
+  // about to turn in, or inside the start-up stagger.
+  {
+    const NEXT = `zone_chess_next_${process.pid}`;
+    world.zones.set(NEXT, { id: NEXT, name: 'Next Room', npcs: new Set(), players: new Set(), flags: {} });
+    prac.config.practice.home = [NEXT];
+    const summoned = [], summon = prac.summonBot;
+    prac.summonBot = async (n) => { summoned.push(n.id); return { ok: true }; };
+    const place = (z) => { for (const id of [ZONE, NEXT]) world.zones.get(id).npcs.delete(reg.id); world.zones.get(z).npcs.add(reg.id); reg.zone_id = z; };
+    const states = {
+      'sitting down': () => { reg.posture = 'sitting'; reg.sittingOn = 'a sofa'; },
+      'paused': () => { reg._ai.waitUntil = Date.now() + 3_600_000; },
+      'about to turn in': () => { reg._ai.bedtimeAt = Date.now() + 60_000; },
+      'held at start-up': () => { reg._bootHoldUntil = Date.now() + 240_000; },
+    };
+    for (const [what, set] of Object.entries(states)) {
+      prac.seats = prac.seats.map(() => null); prac.game = null; prac._incomingBots = []; prac._practice = null; summoned.length = 0;
+      place(NEXT); reg._ai = {}; reg.posture = 'standing'; reg.sittingOn = null; reg._bootHoldUntil = 0;
+      set();
+      const yes = await practice.challengeRegular(prac, stranger);
+      const up = (reg.posture || 'standing') === 'standing' && !reg._ai.waitUntil && !reg._ai.bedtimeAt && !reg._bootHoldUntil;
+      prac.seats[0] = { playerId: stranger.id, handle: 'Stranger', isBot: false, seatIdx: 0, chips: 0, buyIn: 0 };
+      practice.practiceTick(prac);
+      check(`fetch: ${what} in the next room, a yes gets them up and over`, yes.ok && up && summoned.length === 1, JSON.stringify({ yes, up, summoned }));
+    }
+    practice.practiceTick(prac, Date.now() + 1000);
+    check('fetch: and they are sent for once, not every second', summoned.length === 1, String(summoned.length));
+    summoned.length = 0; prac._practice = null;
+    practice.practiceTick(prac);
+    check('fetch: a stranger who only sat down brings nobody', !summoned.length);
+    prac.seats[0] = { playerId: friend.id, handle: 'Friend', isBot: false, seatIdx: 0, chips: 0, buyIn: 0 };
+    practice.practiceTick(prac);
+    check('fetch: somebody they know does', summoned.length === 1);
+    prac.seats = prac.seats.map(() => null); prac._practice = null; summoned.length = 0;
+    reg._combatTargetId = 'x'; reg._ai = { waitUntil: Date.now() + 60_000 };
+    await practice.challengeRegular(prac, friend);
+    check("fetch: a fight isn't dropped for a game", reg._ai.waitUntil > Date.now() && !summoned.length);
+    delete reg._combatTargetId;
+
+    // ── asked in your own words (chess-talk.js) ──
+    const read = (l, o) => readChess(parse(l, { names: ['Regress', 'Regular'] }).text, o);
+    const reads = (want, lines, o) => { const bad = lines.filter((l) => read(l, o) !== want); check(`chess talk: ${lines.length} lines read as ${want}`, !bad.length, bad.map((l) => `"${l}" → ${read(l, o)}`).join(', ')); };
+    reads('ask', ['Chess?', 'chess, Regular?', 'play me at chess', 'fancy a game?', 'Fancy a game of chess?', 'want to play chess', 'do you want to play', 'do you wanna play some chess', "let's play chess", 'rematch', 'play again?',
+      'I bet I can beat you at chess', "you can't beat me", 'game of chest?', 'how about a game', "why don't we play chess", 'Not busy? Fancy a game', "I'd like to play chess", 'can you play chess with me', 'another game?', 'set up the pieces',
+      'I challenge you', 'can you teach me chess', 'game?', "you're rubbish at chess, play me"]);
+    reads('talk', ['do you play chess?', 'who taught you chess?', 'I like chess', 'nice chess set', 'are you good at chess', 'chess is boring', 'thanks for the game of chess', 'not now, chess later', 'who beat you at chess']);
+    reads(null, ['I hate chess', "I don't want to play chess", "I don't fancy a game", 'fancy a game of poker?', 'want to play cards', 'did you see the game last night', 'who won the game', 'play that song again', 'I could take you', 'let us play a trick on him', 'hello', 'yes']);
+    reads('ask', ['yes', 'yeah', 'sure', "you're on", 'go on then', 'why not', 'I would love to'], { offered: true });
+    reads(null, ['no', 'no thanks', 'not now', 'maybe later', "I don't play"], { offered: true });
+
+    place(NEXT); reg._ai = {}; prac._practice = null; talkTest.offers.clear();
+    const tell = (p, l) => chessTalk(prac, reg, p, parse(l, { names: ['Regress', 'Regular'] }));
+    const offer = tell(stranger, 'do you play chess?');
+    check('chess talk: talk of chess gets an offer, not a game', offer?.key === 'chess:offer' && !practice.promised(prac), JSON.stringify(offer));
+    const taken = tell(stranger, 'yeah, sure');
+    check('chess talk: and a yes to it is a challenge', taken?.key === 'chess:yes' && taken.ended && practice.promised(prac), JSON.stringify(taken));
+    check('chess talk: a yes to nothing is only a yes', tell(friend, 'yes') === null);
+    prac._practice.sore = new Map([[friend.id, Date.now() + 60_000]]);
+    check("chess talk: still sore, it's a no with a line", tell(friend, 'rematch')?.key === 'chess:no');
+    reg.zone_id = 'zone_somewhere_else_entirely';
+    check('chess talk: away from the board, they say so', tell(stranger, 'fancy a game of chess?')?.key === 'chess:out' && tell(stranger, 'I like chess') === null);
+    place(ZONE); prac.summonBot = summon; prac.config.practice.home = undefined; reg._ai = undefined;
+    prac.seats = prac.seats.map(() => null); prac._practice = null; talkTest.offers.clear(); world.zones.delete(NEXT);
+  }
 
   // ── what the room is sent, the furniture's config, Stockfish and its fallback ──
   const playFrom = (fen, ...mvs) => { const g = new ChessGame({ startFen: fen }); g.startGame([{ seatIdx: 0, playerId: 'w', handle: 'W' }, { seatIdx: 1, playerId: 'b', handle: 'B' }]); for (const m of mvs) { const r = g.handleMove(g.getCurrentActor().playerId, m); if (!r.ok) throw new Error(`${m}: ${r.error}`); } return g; };
@@ -635,6 +719,121 @@ async function chessRegress(check) {
     check('talk: your opening is remarked on', open.includes('openKing'), open.join());
     check('talk: taking your queen comes before anything else', q[0] === 'tookQueen' && q.includes('giveCheck'), q.join());
     check('talk: so is castling', c.includes('youCastle'), c.join());
+  }
+
+  // ── a table with no regular: any two players who sit down ──
+  // Both chairs share a name, as a café's do. Sat in by the typed verb, seen through the hooks the room reads.
+  {
+    const HALL = `zone_chess_pair_${process.pid}`, TID = `chess_regress_${process.pid}_pair`, id = (k) => `furn_${TID}_${k}`;
+    const { commands: verbs } = await import('../interactions/index.js');
+    const { gatherHookSync } = await import('../../server/engine/plugins.js'), { setPosture } = await import('../../server/engine/posture.js');
+    const { getBroadcast, setBroadcast } = await import('../../server/engine/messaging.js'), { chessBotId } = await import('./bot-chess.js');
+    world.zones.set(HALL, { id: HALL, name: 'Pair Room', npcs: new Set(), players: new Set(), flags: {} });
+    const row = (k, name, flags) => cacheTransientFurniture({ id: id(k), zone_id: HALL, name, object_type: 'furniture', flags: { game_table_id: TID, ...flags } });
+    row('top', 'Board', { look: { arche: 'table', form: 'games' }, spot: { at: [2, 2], turn: 0 } });
+    row('a', 'Twin Chair', { interactions: ['sit'], seat_idx: 0, spot: { at: [2, 1.1], turn: 180 } });
+    row('b', 'Twin Chair', { interactions: ['sit'], seat_idx: 1, spot: { at: [2, 2.9], turn: 0 } });
+    const pair = new ChessTable({ id: TID, zone_id: HALL, name: 'Pair Board', game_type: 'chess', config: { minBet: 0 }, state: '{}', phase: 'WaitingForPlayers' });
+    const [ann, bo, cy] = ['Ann', 'Bo', 'Cy'].map((h) => ({ id: `chess_${h.toLowerCase()}_${process.pid}`, handle: h, current_zone: HALL, posture: 'standing', credits: 0 }));
+    for (const q of [ann, bo, cy]) { world.players.set(q.id, q); world.zones.get(HALL).players.add(q.id); }
+    const sit = (q, what) => verbs.sit(what.split(' '), `sit ${what}`, q, () => {});
+    const board = () => gatherHookSync('room.boards', HALL).map((x) => x?.[id('top')]).find(Boolean);
+    const chairOf = (q) => gatherHookSync('room.tablePeople', HALL).flat().find((x) => x?.id === q.id)?.on || null;
+    const still = () => { clearTimeout(pair._startTimer); clearTimeout(pair._rematchTimer); pair._clearTurnTimer?.(); };
+    const settled = () => new Promise((r) => setTimeout(r, 20));
+
+    await sit(ann, 'twin chair');
+    check('pair: the first to sit waits, and the board says for whom', pair.seatedIndex(ann.id) === 0 && board()?.waiting?.join() === ann.id && !board().ready, JSON.stringify(board()));
+    await sit(bo, 'twin chair');
+    check('pair: the same name typed again is the other chair', pair.seatedIndex(bo.id) === 1, JSON.stringify(pair.seats.map((q) => q?.handle)));
+    check('pair: two sat down is a game about to start, for nothing', pair.phase === 'Ready' && board().ready === true && pair.stake === 0);
+    check('pair: each is drawn in their own chair', chairOf(ann) === id('a') && chairOf(bo) === id('b'), `${chairOf(ann)} ${chairOf(bo)}`);
+    const full = await sit(cy, 'twin chair');
+    check('pair: a third is told it is taken', pair.seatedIndex(cy.id) < 0 && /taken/.test(full?.message || ''), JSON.stringify(full));
+
+    // up before it starts: the chair is anybody's
+    setPosture(bo, 'standing'); await settled();
+    check('pair: up before the game, the chair is free', pair.seatedIndex(bo.id) < 0 && pair.phase === 'WaitingForPlayers', `${pair.phase}`);
+    await sit(cy, id('b'));
+    check('pair: and a chair named by its id is that chair', pair.seatedIndex(cy.id) === 1);
+
+    still(); pair._begin();
+    let v = board();
+    const sideOf = (q) => (v.white === q.id ? 'w' : v.black === q.id ? 'b' : null), atFront = () => (v.white === ann.id) === !v.turned;
+    check('pair: the two of them have the two sides', [sideOf(ann), sideOf(cy)].sort().join() === 'b,w', JSON.stringify([v.white, v.black]));
+    check('pair: the set faces whichever chair White is in', atFront(), JSON.stringify([v.white, v.turned]));
+    const [W, B] = sideOf(ann) === 'w' ? [ann, cy] : [cy, ann];
+    check("pair: Black can't move first", !pair.processMove(B.id, 'e7e5').ok);
+    check('pair: White moves, and the room is told whose hand it was', pair.processMove(W.id, 'e2e4').ok && board().mover === W.id && board().turn === 'b', JSON.stringify(board().mover));
+    check('pair: then Black', pair.processMove(B.id, 'e7e5').ok && board().mover === B.id && board().turn === 'w');
+
+    // up in the middle of one: still your seat and your clock, and sitting back down carries on
+    setPosture(cy, 'standing'); await settled();
+    check('pair: up in a game, the seat is held', pair.seatedIndex(cy.id) === 1 && pair.phase === 'InProgress' && chairOf(cy) === null);
+    await sit(cy, 'twin chair');
+    check('pair: and sat back down, it is your own chair', pair.seatedIndex(cy.id) === 1 && chairOf(cy) === id('b') && !pair.seats[1].away, String(chairOf(cy)));
+
+    // over: the board stays as it ended until they've both asked for another
+    const can = () => board()?.again;
+    check('rematch: not in the middle of a game', /isn't over/.test(pair.askRematch(W.id).error || ''));
+    let was = v.white;
+    pair.resign(B.id);
+    check('rematch: offered to both when somebody wins', can()?.can === true && !can().asked.length && board().over, JSON.stringify(can()));
+    check('rematch: one asking is a question, the board still up', pair.askRematch(B.id).on === false && can().asked.join() === B.id && board().over, JSON.stringify(can()));
+    check('rematch: asked twice, it is up to the other', !pair.askRematch(B.id).ok);
+    check('rematch: the other saying yes sets the men out', pair.askRematch(W.id).on === true && pair.phase === 'Ready' && !pair.game && board().ready === true, pair.phase);
+    still(); pair._begin(); v = board();
+    check('rematch: the colours swap and the set turns round with them', v.white !== was && atFront(), JSON.stringify([was, v.white, v.turned]));
+    was = v.white;
+    pair.offerDraw(W.id); pair.respondDraw(B.id, true);
+    check('rematch: after a draw as well', can()?.can === true && board().result.winner === null);
+    // the winner leaves with the loser still asking: nobody to play, and the board is set out for the next
+    pair.askRematch(ann.id);
+    setPosture(cy, 'standing'); await settled();
+    check('rematch: the other one gone, it is off', pair.seatedIndex(cy.id) < 0 && can()?.can === false && !can().asked.length && !pair.askRematch(ann.id).ok, JSON.stringify(can()));
+    await sit(bo, 'twin chair');
+    check('rematch: and somebody new sitting down is a new game', pair.phase === 'Ready' && !pair.game && board().waiting?.length === 2, pair.phase);
+    still(); pair._begin();
+    await pair.leaveTable(bo.id);
+    check('rematch: nobody is offered one with somebody who walked out', pair.phase === 'GameComplete' && can()?.can === false, JSON.stringify(can()));
+    still();
+
+    // a stake is put up again, so it has to be there
+    {
+      const T2 = `${TID}_paid`, paid = new ChessTable({ id: T2, zone_id: HALL, name: 'Paid Board', game_type: 'chess', config: { minBet: 50 }, state: '{}', phase: 'WaitingForPlayers' });
+      paid.seats = [ann, bo].map((q, i) => ({ playerId: q.id, handle: q.handle, chips: 0, buyIn: 0, seatIdx: i }));
+      paid._begin(); paid.resign(bo.id);
+      ann.credits = 50; bo.credits = 10;
+      check('rematch: a stake you cannot cover is no rematch', /haven't got it/.test(paid.askRematch(bo.id).error || '') && paid.askRematch(ann.id).ok && paid.rematchState().stake === 50);
+      clearTimeout(paid._startTimer); paid._clearTurnTimer(); activeTables.delete(T2);
+    }
+
+    // a table's regular says yes, win or lose, and has something to say about it
+    {
+      const T3 = `${TID}_reg`, npcId = `npc_chess_again_${process.pid}`, said = [];
+      const npc = { id: npcId, name: 'Again Regular', zone_id: HALL, flags: { chess_lines: { againLost: ['LOST AGAIN'], againWon: ['WON AGAIN'], lost: ['LOST'], won: ['WON'] } } };
+      world.npcs.set(npcId, npc);
+      const home = new ChessTable({ id: T3, zone_id: HALL, name: 'Home Board', game_type: 'chess', config: { minBet: 0, practice: { npc: npcId } }, state: '{}', phase: 'WaitingForPlayers' });
+      const prev = getBroadcast(); setBroadcast((z, m, ex, to) => { if (m?.message) said.push(String(m.message)); });
+      const botId = chessBotId(npcId), waits = () => new Promise((r) => setTimeout(r, 1650)), quiet = () => { clearTimeout(home._startTimer); clearTimeout(home._botMoveTimer); home._clearTurnTimer(); };
+      try {
+        home.seats = [{ playerId: ann.id, handle: 'Ann', chips: 0, buyIn: 0, seatIdx: 0 }, { playerId: botId, npcId, handle: npc.name, isBot: true, chips: 0, buyIn: 0, seatIdx: 1, persona: {} }];
+        home._begin(); quiet(); home.resign(botId);
+        const first = home.askRematch(ann.id); await waits();
+        check('rematch: beaten, the regular plays again', first.ok && home.phase === 'Ready' && !home.game && said.some((m) => /LOST AGAIN/.test(m)), `${home.phase} ${said.join(' | ')}`);
+        quiet(); home._begin(); quiet(); said.length = 0; home.resign(ann.id);
+        home.askRematch(ann.id); await waits();
+        check('rematch: and having beaten you', home.phase === 'Ready' && said.some((m) => /WON AGAIN/.test(m)), `${home.phase} ${said.join(' | ')}`);
+        quiet(); home._begin(); quiet(); home.resign(botId);
+        const spoken = practice.askRegular(home, ann);
+        await spoken.seat?.(); await waits();
+        check('rematch: asked for out loud across the board, the same', spoken.ok && spoken.line === 'LOST AGAIN' && home.phase === 'Ready', `${spoken.line} ${home.phase}`);
+      } finally { quiet(); setBroadcast(prev); activeTables.delete(T3); world.npcs.delete(npcId); }
+    }
+    activeTables.delete(TID);
+    for (const q of [ann, bo, cy]) world.players.delete(q.id);
+    for (const k of ['top', 'a', 'b']) dropTransientFurniture(id(k));
+    world.zones.delete(HALL);
   }
 
   activeTables.delete(prac.id);

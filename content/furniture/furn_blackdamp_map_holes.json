@@ -1,0 +1,37 @@
+{
+  "description": "Sixty boxes of rolled paper: roads, drains, who sees what from which window, and the hours the buses run. One box is labelled \"Wrong\", and it's the fullest.",
+  "flags": {
+    "aliases": [
+      "pigeonholes",
+      "papers",
+      "boxes",
+      "rolls"
+    ],
+    "interactions": [
+      "examine"
+    ],
+    "look": {
+      "arche": "prop",
+      "dims": [
+        3.4,
+        0.4,
+        2.4
+      ],
+      "form": "pigeonholes"
+    },
+    "spot": {
+      "at": [
+        -0.6,
+        7.72
+      ],
+      "turn": 0
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_blackdamp_map_holes",
+  "name": "the pigeonholes",
+  "object_type": "fixture",
+  "price": 0,
+  "zone_id": "zone_blackdamp_map"
+}

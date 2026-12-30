@@ -1,0 +1,279 @@
+{
+  "ambient_events": [
+    "A chain swings on the gantry and taps the plate.",
+    "Something in the Wraith's back lets go of its charge with a small, sour snap.",
+    "Ash ticks on the lid of the shaft overhead."
+  ],
+  "ambient_theme": "indoors",
+  "description": "A cavern with a floor of welded plate, and a round shaft in the roof where aircraft come down on their platform. The Wraith stands at the back in a gantry, six metres of black plate on one leg. The other leg is lying on a cloth beside it, with a lot of bolts in tins.",
+  "exits": {
+    "east": "zone_blackdamp_lower",
+    "south": "zone_blackdamp_steam"
+  },
+  "flags": {
+    "building_name": "Blackdamp",
+    "emp_shadow": true,
+    "floor": "metal",
+    "is_interior": true,
+    "lawless": true,
+    "no_spawn": true,
+    "region_id": "region_blackdamp",
+    "room": {
+      "balcony": false,
+      "cave": {
+        "deck": {
+          "half": 8.1
+        },
+        "ribAt": [
+          1.4,
+          16.9
+        ],
+        "rough": 1.15,
+        "rows": [
+          [
+            0,
+            7.2,
+            6.4,
+            0
+          ],
+          [
+            3,
+            8.9,
+            7.9,
+            0
+          ],
+          [
+            9,
+            9.5,
+            8.4,
+            0
+          ],
+          [
+            14,
+            9.2,
+            8.2,
+            0
+          ],
+          [
+            18,
+            7.8,
+            7,
+            0
+          ]
+        ],
+        "seed": 1203,
+        "vents": [
+          {
+            "h": 1,
+            "side": "left",
+            "v": 5.6,
+            "w": 4.2,
+            "y": 1.5
+          }
+        ]
+      },
+      "d": 18,
+      "decor": {
+        "downlights": false,
+        "pad": {
+          "at": [
+            3,
+            6
+          ],
+          "r": 3.9
+        },
+        "rug": false,
+        "works": {
+          "boards": [
+            {
+              "h": 1.05,
+              "lines": [
+                "Yours",
+                "Not yours",
+                "The big one: no"
+              ],
+              "side": "right",
+              "title": "Down here",
+              "v": 2.6,
+              "w": 1.5,
+              "y": 1.7
+            }
+          ],
+          "lamps": [
+            {
+              "at": [
+                -5.4,
+                12.2
+              ],
+              "k": 1.3,
+              "kind": "bulb",
+              "y": 3.6
+            },
+            {
+              "at": [
+                -2.6,
+                15.2
+              ],
+              "k": 1.1,
+              "kind": "bulb",
+              "y": 3.2
+            },
+            {
+              "at": [
+                -6.6,
+                9
+              ],
+              "k": 1.1,
+              "kind": "bulb",
+              "y": 3.4
+            },
+            {
+              "at": [
+                5.4,
+                13.6
+              ],
+              "k": 1.1,
+              "kind": "bulb",
+              "y": 3
+            },
+            {
+              "kind": "oil",
+              "side": "right",
+              "v": 9.6,
+              "y": 1.72
+            },
+            {
+              "kind": "oil",
+              "side": "right",
+              "v": 14.2,
+              "y": 1.72
+            },
+            {
+              "kind": "oil",
+              "side": "left",
+              "v": 2.2,
+              "y": 1.72
+            }
+          ],
+          "lines": [
+            {
+              "every": 1.35,
+              "kind": "cable",
+              "n": 7,
+              "side": "right",
+              "y": 3.2
+            },
+            {
+              "bare": [
+                [
+                  4.2,
+                  5.6
+                ]
+              ],
+              "gauges": [
+                [
+                  5.3,
+                  0.6
+                ]
+              ],
+              "kind": "pipe",
+              "r": 0.055,
+              "side": "right",
+              "v0": 0.8,
+              "v1": 9.6,
+              "valves": [
+                4.9
+              ],
+              "y": 0.8
+            }
+          ],
+          "shafts": [
+            {
+              "at": [
+                3,
+                6
+              ],
+              "drop": 1.3,
+              "r": 4.2
+            }
+          ],
+          "tags": [
+            {
+              "h": 0.12,
+              "side": "right",
+              "text": "Gallery",
+              "v": 11.6,
+              "y": 2.62
+            }
+          ],
+          "tools": [
+            {
+              "h": 0.92,
+              "side": "right",
+              "v": 15.4,
+              "w": 1.75,
+              "y": 1.62
+            }
+          ]
+        }
+      },
+      "door_w": {
+        "east": 2.4,
+        "south": 1.5
+      },
+      "doors": {
+        "east": -2.5999999999999996,
+        "south": 0.6
+      },
+      "face": 0,
+      "finish": "fine",
+      "h": 8.6,
+      "mood": {
+        "air": 0.05,
+        "bounce": 1.1,
+        "fill": 2.5,
+        "gain": 2.7
+      },
+      "stand": {
+        "at": [
+          3,
+          6
+        ],
+        "face": "back",
+        "from": "deck",
+        "kind": "aircraft_below",
+        "len": 7.2,
+        "wid": 7.2
+      },
+      "studio": false,
+      "tone": {
+        "ceiling": "#4a4648",
+        "floor": "#dfe5ee",
+        "metal": "#b08d45",
+        "trim": "#5a5f66",
+        "wall": "#dde5f2"
+      },
+      "w": 20,
+      "windowless": true
+    },
+    "senses": {
+      "smell": [
+        "grease and aircraft fuel",
+        6
+      ],
+      "sound": [
+        "wind, coming down the shaft",
+        5
+      ]
+    },
+    "under_pad": "zone_bd_788_1031",
+    "world_exit_zone": "zone_bd_786_1029"
+  },
+  "grid_x": -1,
+  "grid_y": 2,
+  "grid_z": -1,
+  "id": "zone_blackdamp_hangar",
+  "map_id": "map_int_blackdamp",
+  "name": "The Hangar",
+  "parent_zone": "zone_bd_786_1029"
+}

@@ -42,7 +42,18 @@ c (0.3 amused): Then hello from both of us.
 h (0.7 happy): Baseball! We've got a whole show of it! I'm {host}!
 c (0.3 happy): And I'm {cohost}. Evening.
 h (0.55): Is that all you've got for them?
-c (0.35 amused): Good evening.`,
+c (0.35 amused): Good evening.
+
+h (0.7 happy): It's {show}! Come on in, get comfortable, we've got baseball!
+c (0.3): I'm comfortable.
+h (0.55 laughing): Not you! Them!
+
+h (0.65 happy): Hello, everybody! I'm {host}, this is {show}, and {cohostFirst}'s got his good shoes on!
+c (0.35 amused): They can't see my shoes.
+h (0.55 laughing): I wanted them to know!
+
+h (0.7 happy): Welcome back to {show}! We've been talking baseball for an hour already!
+c (0.3): He has. I've been nodding.`,
 
   'results.intro': `
 h (0.6 happy): {games} games today, and we'll show you all of them. Ready?
@@ -116,7 +127,17 @@ h (0.5 laughing): That's how he keeps score, folks!
 if homerCount >= 5
 h (0.75 happy): {homersSaid}! {homersSaid} in one ball game! {winnerThe} win it, {score}!
 c (0.35 annoyed): I don't like it. Somebody think of the pitchers.
-h (0.55 laughing): I'm thinking of the home runs!`,
+h (0.55 laughing): I'm thinking of the home runs!
+
+h (0.65 happy): {winnerThe} take it, {score}! Did you see any of this one?
+c (0.3): I saw the whole thing. I had a blanket.
+h (0.5): Was it any good?
+c (0.35 happy): It was a very good blanket.
+
+h (0.65 happy): Put it in the books! {winnerThe} {w}, {loserThe} {l}!
+c (0.3): {loserThe} had a couple of chances in there.
+h (0.5): They did!
+c (0.3): You don't get them back, either.`,
 
   'final.close': `
 h (0.75 happy): One run! One run in it! {winnerThe} {w}, {loserThe} {l}!
@@ -146,7 +167,10 @@ c (0.3 amused): They'd gone to bed.
 
 if leadChanges >= 2
 h (0.75 happy): {leadChanges} times the lead changed hands! {leadChanges}! And it's {winnerThe} by a run!
-c (0.4 amused): I stopped writing it down.`,
+c (0.4 amused): I stopped writing it down.
+
+h (0.7 happy): {score}! {winnerThe} by one! I've got no fingernails left!
+c (0.35): I walked round the block in the eighth. I couldn't look.`,
 
   'final.blowout': `
 h (0.65 happy): {winnerThe} by {marginSaid}! It finished {score}!
@@ -189,7 +213,12 @@ c (0.4 laughing): They're showing it, Chip. It's on.
 
 c (0.4): I want to talk about this pitch.
 h (0.7 happy): I want to talk about the grand slam!
-c (0.4 amused): Same thing, Chip. It's the same thing.`,
+c (0.4 amused): Same thing, Chip. It's the same thing.
+
+h (0.9 happy): Bases full, {pitcher} on the mound, and {player} hits it out of here!
+c (0.45): Four runs. One swing. I need to lie down.
+h (0.75 laughing): You gave up a few of these!
+c (0.4 amused): We don't need to go into the number.`,
 
   'replay.late': `
 if tied = true
@@ -218,7 +247,20 @@ c (0.35): Here's the play I liked.
 h (0.65 happy): {player}! That put {teamThe} in front for good!
 c (0.35): No panic. He just did his job.
 h (0.5 amused): You could do that with a little more excitement.
-c (0.45 amused): He did his job!`,
+c (0.45 amused): He did his job!
+
+h (0.75 happy): {player}, {whenIn}, and this is the one that did it!
+c (0.35): I turned to the fella beside me and said "that's the game."
+h (0.55): What did he say?
+c (0.35 amused): He asked me to sit down.
+
+c (0.35): {pitcher} is going to think about this one all winter.
+h (0.7 happy): {player} is going to talk about it all winter!
+
+h (0.7 happy): {scoreThen}, and that's how it changed! {player}!
+c (0.35): You can feel it in the park. Everybody gets up at once.
+h (0.65 happy): I got up!
+c (0.35 amused): You were up anyway.`,
 
   'replay.walkoff': `
 h (0.85 happy): Last swing of the night, everybody on their feet, and it's {player}!
@@ -228,7 +270,403 @@ c (0.5 laughing): Oh, he's at the bottom of that pile. Poor guy.
 
 h (0.9 happy): A walk-off! {player} sends everybody home!
 c (0.45): You know what I like? The guys running in from the bullpen. They've got the farthest to go.
-h (0.7 laughing): And they always get there last!`,
+h (0.7 laughing): And they always get there last!
+
+h (0.9 happy): That's the ball game! {player}! Everybody out of the dugout!
+c (0.45): Look at {otherThe} walking off. They don't look back. You never look back.
+h (0.7 happy): And {teamThe} are never going to stop jumping!`,
+
+  toss: `
+h (0.65 happy): We've got the tape! {playerLast}, {whenIn}!
+c (0.35): Oh, good. I wanted to see that again.
+
+h (0.65 happy): Let's have a look at it! Ready?
+c (0.3): Let me find my glasses.
+h (0.5 laughing): They're on your head!
+
+c (0.35): Have we got pictures?
+h (0.65 happy): We've got pictures! Here we go!
+
+h (0.65 happy): Roll it! This is a good one!
+c (0.3 amused): You say that about all of them.
+h (0.5 happy): They're all good ones!
+
+h (0.6 happy): Here's how {teamThe} did it!
+c (0.35): Keep an eye on the pitcher. I always do.
+
+c (0.35): Show them the {playerLast} one.
+h (0.65 happy): I was just about to!
+
+h (0.65 happy): To the park! Here's {playerLast}!
+c (0.3): I'll be quiet for this.
+h (0.5 laughing): You're always quiet!
+
+h (0.6 happy): Where were you for this one?
+c (0.35 amused): In line for a pretzel.
+h (0.55 laughing): Then you'd better watch it now!`,
+
+  'replay.homer': `
+h (0.8 happy): {player} gets into one! Back, back, and it's gone!
+c (0.35): He was sitting on that {pitch}. He knew.
+h (0.65 happy): {feet} feet, they measured it!
+
+h (0.8 happy): Here's {player}, {whenIn}! Listen to this one come off the bat!
+c (0.35): {mph} miles an hour. Poor {pitcher}.
+h (0.6 laughing): You always feel for the pitcher!
+c (0.35): Somebody's got to.
+
+c (0.35): Watch {pitcher}'s shoulders after he lets this go.
+h (0.75 happy): I'm watching the ball! It's gone!
+c (0.35 amused): He knew it before you did.
+
+h (0.8 happy): {player}! That's a home run! That's way out of here!
+c (0.35): You don't even run on those. You just stand there and look.
+h (0.65 laughing): He did stand there!
+c (0.35 amused): I'd have said something.
+
+if runs = two
+h (0.8 happy): {player} with a man on, and make that two!
+c (0.35): That's the walk before it. That's what gets you.
+h (0.6): It's always the walk!
+c (0.35): It's always the walk.
+
+if runs = three
+h (0.85 happy): Two men on, and {player} clears the lot of them! Three-run homer!
+c (0.4): That's a bad feeling. You turn round and you've got three fellas to watch go by.
+
+if runs = one
+h (0.75 happy): Nobody on, nobody out of his seat, and then {player} does this!
+c (0.35): Solo shot. As a pitcher, you can live with those.
+h (0.55 amused): You lived with a lot of them!
+c (0.35 amused): I lived with a great many.
+
+h (0.75 happy): {player} takes {pitcher} deep, {whenIn}!
+c (0.35): Now look at it slow. See his hands? They're so quiet.
+h (0.6 happy): And then they're not!
+
+h (0.8 happy): That made it {scoreThen}! {player} for {teamThe}!
+c (0.35): I had my eye on a fella in the front row. He dropped his whole dinner.
+h (0.6 laughing): Did he catch the ball?
+c (0.35 amused): No. He didn't get the ball or the dinner.
+
+c (0.35): Hang on. Let me see where that was.
+h (0.75 happy): Right down the middle! {player} doesn't miss those!
+c (0.35): Nobody misses those. I wouldn't have missed that.`,
+
+  'replay.bat': `
+h (0.7 happy): {player} with a {hit}, and here comes the run!
+c (0.35): That's good hitting. He didn't try to do too much.
+
+h (0.7 happy): Here's {player} off {pitcher}, {whenIn}!
+c (0.35): He just goes and gets it. Look at that.
+h (0.6 happy): And {teamThe} are running!
+
+c (0.35): I like this one. It isn't fancy.
+h (0.65 happy): {player}! A {hit}! That brings one in!
+c (0.35): Everybody wants the home run. This wins you ball games.
+
+if men has
+h (0.7 happy): {men}, and it's {player} coming up!
+c (0.35): You need him to hit it somewhere nobody's standing.
+h (0.7 happy): He did exactly that!
+
+h (0.7 happy): {scoreThen} after this {hit} from {playerLast}!
+c (0.35): {pitcher} made a decent pitch there. Sometimes they hit it anyway.
+h (0.55): That must drive you crazy!
+c (0.35 amused): I'm sitting here, aren't I?
+
+if hit = double
+h (0.75 happy): {player} finds the gap! He's going to be standing up at second!
+c (0.35): I'd have needed a taxi.
+h (0.6 laughing): You'd have needed a snack!
+c (0.35 amused): That too.
+
+if hit = triple
+h (0.85 happy): {player} rounds second! He's going! He's going for third!
+c (0.45 happy): Triples are the best thing in this game. Everybody's running and nobody knows where.
+h (0.7 happy): And he's in there!
+
+if hit = single
+h (0.65 happy): Base hit, {player}! The run scores!
+c (0.35): Look at that slow. It's just a nice easy swing.
+h (0.55): Do you think he was guessing?
+c (0.35): He was. He guessed right.`,
+
+  'replay.strikeout': `
+c (0.45 happy): This one's mine. I asked for this one.
+h (0.65 happy): {player} against {victim}, {whenIn}!
+c (0.45 happy): Watch the {pitch}. Goodbye.
+h (0.6 laughing): He waved at the screen, folks!
+
+if men has
+h (0.7 happy): {men}, two strikes, and {player} needs this one!
+c (0.45): Now you find out about a fella.
+h (0.75 happy): He got him! Strike three!
+c (0.45 happy): There. That's a big-league pitch.
+
+if velo >= 96
+h (0.75 happy): {velo} miles an hour! {velo}!
+c (0.45 happy): You can't hit what you can't see. {victim} didn't see that.
+h (0.6): Did you ever throw that hard?
+c (0.35 amused): Downhill.
+
+h (0.7 happy): {player} sits {victim} down with the {pitch}!
+c (0.45 happy): Look at it in slow motion. It just falls off the table.
+h (0.55 happy): You love this!
+c (0.45 happy): I do. I love this.
+
+if looking = yes
+h (0.7 happy): He just stood there! {victim} never moved the bat!
+c (0.45 happy): What was he supposed to do? That's a perfect pitch.
+h (0.6 laughing): He could've swung at it!
+
+c (0.4): You see the catcher there? He didn't even move the glove.
+h (0.65 happy): {player} hit it right on the button!
+c (0.4 happy): That's the prettiest thing in baseball, right there.`,
+
+  'replay.doubleplay': `
+h (0.7 happy): Here's a beauty! Two for the price of one!
+c (0.35): One, and two. That's a pitcher's best friend.
+h (0.55 happy): I thought I was your best friend!
+c (0.35 amused): You're up there.
+
+h (0.7 happy): On the ground, there's one, and there's two! {teamThe} turn it!
+c (0.4 happy): Nice and quick. Look at those feet at second base.
+
+c (0.35): {pitcher} was in a lot of trouble here.
+h (0.7 happy): And then he wasn't!
+c (0.35): One pitch. You go from sweating to sitting down.
+
+h (0.7 happy): {player} hits it right at them! Double play!
+c (0.35): He hit it well, too. That's just mean.
+h (0.55): Do you feel bad for him?
+c (0.35): He's a hitter. No.`,
+
+  'replay.catch': `
+h (0.8 happy): Look at this! Look at the {fielder}! He got it!
+c (0.45 happy): Oh, my goodness.
+h (0.7 happy): {victim} can't believe it!
+c (0.4): I can't either, and I've seen it four times.
+
+if how = diving
+h (0.8 happy): He's never getting there! He dives! He's got it!
+c (0.45 happy): That's a clean shirt gone.
+h (0.65 laughing): Worth it!
+
+if wall has
+h (0.85 happy): That ball's gone! It's gone! It's in his glove!
+c (0.45 laughing): He took it right off the shelf!
+h (0.75 happy): {victim} was already in his trot!
+c (0.4): Then he had to trot somewhere else.
+
+if ground has
+h (0.75 happy): Hot shot to the {fielder}, and down he goes to get it!
+c (0.4 happy): Now watch him get up. That's the hard part.
+h (0.55): Getting up?
+c (0.35 amused): It is for me.
+
+c (0.4): If I'm that pitcher, I'm buying the {fielder} a steak.
+h (0.75 happy): Look at it slow! He's flat out!
+c (0.4 happy): Two steaks.
+
+if how = reaching
+h (0.75 happy): He's running out of room! He reaches over the rail, and he's got it!
+c (0.4 laughing): He nearly got somebody's popcorn too.
+h (0.6 laughing): Show some respect for the popcorn!`,
+
+  'replay.steal': `
+h (0.75 happy): There he goes! {player} takes off for {base}!
+c (0.4): Watch his first step. That's where you steal it.
+h (0.7 happy): Safe! And it isn't close!
+
+h (0.7 happy): {player} has been thinking about it, and now he's going!
+c (0.35): The pitcher didn't look over. You've got to look over.
+h (0.65 happy): He's in there! That's {base} base!
+
+c (0.4): I never could hold a runner. Drove me crazy.
+h (0.7 happy): Nobody's holding this one! {player} slides in safe!
+c (0.4 amused): Oh, now I'm mad all over again.`,
+
+  'replay.caught': `
+h (0.7 happy): {player} is off! And he's in trouble!
+c (0.45 happy): Out by a mile. What a throw.
+h (0.6 laughing): Long walk back to the dugout!
+
+c (0.4): He got greedy here.
+h (0.7 happy): {player} tries it, and they've got him!
+c (0.4 happy): I like that. I like that a lot.
+
+h (0.7 happy): {player} thinks he can make it! What do you think?
+c (0.4): I think he's out.
+h (0.65 laughing): You've seen it already!
+c (0.35 amused): I thought so the first time too.`,
+
+  'react.homer': `
+h (0.65 happy): I could watch that all day!
+c (0.35 amused): You have been. You had it on in the car.
+
+h (0.65 happy): What do you throw him next time?
+c (0.35): The rosin bag.
+
+c (0.35): I gave one up like that. Fella still sends me a card.
+h (0.6 surprised): What's it say?
+c (0.35 amused): "Thanks again."
+
+h (0.6 happy): How far do you think that would've gone with the wind behind it?
+c (0.35): Somebody's kitchen.
+
+h (0.65 happy): Do you ever just want to grab a bat?
+c (0.35): I hit one home run. My whole life. One.
+h (0.65 surprised): You never told me that!
+c (0.35 amused): I'm telling you now. It was a good day.`,
+
+  'react.bat': `
+c (0.35): That's how you win. Little things like that.
+h (0.55 happy): It didn't look little to me!
+
+h (0.6 happy): Was that a good pitch or a bad pitch?
+c (0.35): Good pitch. Better swing.
+h (0.55): That's kind of you!
+c (0.35 amused): I'm in a good mood.
+
+h (0.6 happy): He looks so relaxed up there!
+c (0.35): He isn't. Nobody is. You just get good at hiding it.`,
+
+  'react.strikeout': `
+h (0.6 happy): You've gone all misty!
+c (0.4 happy): I've got something in my eye.
+h (0.55 laughing): It's a strikeout, folks! He's crying at a strikeout!
+
+c (0.4 happy): I'd like that one framed.
+h (0.55 happy): Where would you put it?
+c (0.35): Over the stove. I'm there the most.
+
+h (0.6): What do you say to the hitter after that?
+c (0.35): Nothing. You look at the sky. Drives them nuts.`,
+
+  'react.catch': `
+h (0.65 happy): How do you even practise that?
+c (0.35): You fall down a lot.
+
+c (0.4): I had a fella behind me who could do that. I sent his kids birthday presents.
+h (0.6 laughing): You did not!
+c (0.35): Every year!
+
+h (0.65 happy): Would you have dived for it?
+c (0.35 amused): I'd have pointed at it.`,
+
+  'react.doubleplay': `
+h (0.6 happy): That's so quick! How do they do that?
+c (0.35): They don't think. The minute you think, you throw it in the seats.
+
+c (0.35): I'd have hugged every one of them.
+h (0.55 laughing): You did use to hug everybody!
+c (0.35 amused): It was a friendly club.`,
+
+  react: `
+h (0.6 happy): Isn't that great? I think that's great!
+c (0.35 amused): I can tell.
+
+c (0.35): Good ball game, that one.
+h (0.55 happy): You enjoyed yourself!
+c (0.35): I did. I had two hot dogs.
+
+h (0.6 happy): Did you ever do anything like that?
+c (0.35): No. I watched somebody do it, though. Good seat.`,
+
+  'top.intro': `
+h (0.7 happy): It's the plays of the day! {count} of them, best one last!
+c (0.35): Did I get a vote?
+h (0.55 laughing): You were asleep!
+c (0.35 amused): I was resting.
+
+h (0.7 happy): Time for the countdown! The {count} best plays we've got!
+c (0.35): Is there a strikeout in it?
+h (0.55 amused): You'll have to wait and see!
+
+h (0.7 happy): {count} plays, and I've had a terrible time putting them in order!
+c (0.35): He called me twice.
+h (0.55 laughing): You didn't pick up!
+c (0.35 amused): I know.`,
+
+  'top.call': `
+h (0.7 happy): Number {rank}!
+
+h (0.7 happy): In at number {rank}!
+
+c (0.35): Number {rank}. I like this one.
+
+h (0.7 happy): Here's number {rank}!
+
+if rank = one
+h (0.85 happy): And number one! Here it is!
+
+if rank = one
+c (0.4 happy): Number one. We didn't argue about this one.
+
+c (0.35): Number {rank}. I'd have moved it up.
+
+h (0.65 happy): And at {rank}, take a look at this!`,
+
+  banter: `
+c (0.3): Have you tried the new vending machine?
+h (0.5): No! Is it good?
+c (0.35 annoyed): It took my money.
+h (0.5 laughing): So that was you banging on it!
+
+h (0.55 happy): What've you got in the bag?
+c (0.3): Nothing.
+h (0.5 amused): It smells like onions!
+c (0.35 amused): It's an onion thing.
+
+c (0.3): I fell asleep on the bus this morning.
+h (0.5): Did you miss your stop?
+c (0.3): No. I got on at the wrong one.
+
+h (0.5): Do you still throw a ball around?
+c (0.3): With my grandson. He's six.
+h (0.55 happy): How's he look?
+c (0.3 amused): Better than me.
+
+c (0.3): Is it cold in here?
+h (0.5): I'm fine!
+c (0.3): I'm going to put my coat on.
+h (0.5 laughing): You're on television!
+
+h (0.55 happy): My neighbour says hello! She says you've got a lovely voice!
+c (0.35 surprised): Does she?
+h (0.5 amused): She's eighty-four!
+c (0.35 happy): Tell her thank you.
+
+h (0.5): You ever keep anything from your playing days?
+c (0.3): My glove. My knee brace.
+h (0.5 amused): You're wearing the knee brace!
+c (0.3): I am.
+
+c (0.35): They've stopped doing the soup downstairs.
+h (0.45 surprised): Which soup?
+c (0.35 sad): The good soup.
+h (0.45): I'm sorry, {cohostFirst}.
+
+h (0.55 happy): I got a parking ticket right outside the building!
+c (0.3): By the hydrant?
+h (0.5): There's a hydrant?
+c (0.35 amused): There's a hydrant, Chip.
+
+h (0.5): What time did you get up today?
+c (0.3): Five.
+h (0.5 surprised): Why?
+c (0.3): I don't know. It just happens now.
+
+c (0.3): I read your column.
+h (0.55 happy): You did? What did you think?
+c (0.3): There's two Ts in "committed."
+h (0.5 laughing): That's what you got out of it?
+
+h (0.55 happy): I'm thinking of growing a moustache!
+c (0.3): Don't.
+h (0.5): You didn't even think about it!
+c (0.35 amused): I thought about it very fast.`,
 
   why: `
 card flow
@@ -329,7 +767,12 @@ c (0.3 amused): Their uniforms are clean.
 c (0.3): I always read this thing from the bottom up.
 h (0.45 surprised): Why?
 c (0.3 amused): That's where I usually was.
-h (0.5 laughing): Well, up at the top it's {leaderThe}!`,
+h (0.5 laughing): Well, up at the top it's {leaderThe}!
+
+c (0.3): Who's winning?
+h (0.6 happy): {leaderThe}! {leaderRecord}!
+c (0.3): Who was winning last time I asked?
+h (0.5 laughing): You ask me every day!`,
 
   'table.close': `
 if gap != no
@@ -357,7 +800,12 @@ if second has
 h (0.6 happy): {player} is out in front with {stat}, and {second} is chasing him!
 c (0.3): {secondStat}. That's not far off.
 h (0.5 happy): We've got a race!
-c (0.35 amused): He's going to make a chart. I can see it.`,
+c (0.35 amused): He's going to make a chart. I can see it.
+
+h (0.65 happy): Look who's on top! {player}, with {stat}!
+c (0.3): I pitched to a fella like that. You walk him and you say sorry to the next guy.
+h (0.5 laughing): You apologised?
+c (0.3): It's polite.`,
 
   'story.intro': `
 h (0.6 happy): Let's go round the league! What's caught your eye?
@@ -632,5 +1080,13 @@ h (0.55 laughing): Good night, everybody!
 
 h (0.6 happy): We're out of time! {cohostFirst}, any last words?
 c (0.3): I'd like to thank the lady who does the sandwiches.
-h (0.6 laughing): For {show}, I'm {host}. Good night!`,
+h (0.6 laughing): For {show}, I'm {host}. Good night!
+
+h (0.6 happy): That's our time! Thanks for having us in your living room!
+c (0.3 amused): Nice couch.
+h (0.55 laughing): Good night from {show}!
+
+h (0.6 happy): We've got to go! {cohostFirst}'s putting his coat on!
+c (0.3): My bus is in six minutes.
+h (0.55 laughing): Good night, everybody! This was {show}!`,
 };

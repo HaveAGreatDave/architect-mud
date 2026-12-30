@@ -1,0 +1,35 @@
+{
+  "description": "There's a small still on the box and something dripping in it. The blanket has three round holes in it, each with a neat hem.",
+  "flags": {
+    "aliases": [
+      "bed",
+      "bunk",
+      "blanket",
+      "stills"
+    ],
+    "interactions": [
+      "examine",
+      "sit",
+      "lie"
+    ],
+    "look": {
+      "arche": "bed",
+      "dress": "stills",
+      "form": "ironbed"
+    },
+    "spot": {
+      "at": [
+        -1.85,
+        4.85
+      ],
+      "turn": 90
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_blackdamp_bed03",
+  "name": "a bed with a chemistry problem",
+  "object_type": "fixture",
+  "price": 0,
+  "zone_id": "zone_blackdamp_bunks"
+}

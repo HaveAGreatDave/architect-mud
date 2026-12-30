@@ -1,0 +1,22 @@
+{
+  "ambient_theme": "wasteland",
+  "description": "The path dips and the wind drops. It's quiet enough here to hear the ash settling.",
+  "exits": {
+    "north": "zone_bd_788_1009",
+    "south": "zone_bd_788_1011"
+  },
+  "flags": {
+    "ambient_pool": "blackdamp_trail",
+    "emp_shadow": true,
+    "lawless": true,
+    "no_spawn": true,
+    "region_id": "region_blackdamp",
+    "terrain": "ash"
+  },
+  "grid_x": 788,
+  "grid_y": 1010,
+  "grid_z": 0,
+  "id": "zone_bd_788_1010",
+  "map_id": "map_world",
+  "parent_zone": null
+}

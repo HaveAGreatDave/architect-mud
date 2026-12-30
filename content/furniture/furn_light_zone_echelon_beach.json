@@ -1,0 +1,18 @@
+{
+  "description": "A blue strip let into the skirting all the way round, bright enough to swim home by.",
+  "flags": {
+    "interactions": [
+      "switch"
+    ]
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_light_zone_echelon_beach",
+  "light_type": "overhead",
+  "lumen_output": 900,
+  "name": "the waterline lighting",
+  "object_type": "light",
+  "power_draw_kw": 8,
+  "price": 0,
+  "zone_id": "zone_echelon_beach"
+}

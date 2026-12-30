@@ -23,7 +23,7 @@ const KINDS = new Set(['set', 'sequence', 'show']);
 
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
-  '.json': 'application/json; charset=utf-8', '.png': 'image/png', '.woff2': 'font/woff2', '.svg': 'image/svg+xml', '.wasm': 'application/wasm',
+  '.json': 'application/json; charset=utf-8', '.png': 'image/png', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.woff2': 'font/woff2', '.svg': 'image/svg+xml', '.wasm': 'application/wasm',
 };
 const mimeOf = (p) => MIME[/\.[a-z0-9]+$/i.exec(p)?.[0]?.toLowerCase()] || 'application/octet-stream';
 const send = (res, code, body, type) => { res.writeHead(code, { 'content-type': type, 'cache-control': 'no-store' }); res.end(body); };
@@ -87,7 +87,7 @@ const server = createServer(async (req, res) => {
   try {
     const url = new URL(req.url, 'http://localhost'), path = url.pathname;
     if (req.method === 'GET' && (path === '/' || path === '/index.html')) return send(res, 200, await readFile(join(HERE, 'index.html')), MIME['.html']);
-    if (req.method === 'GET' && /^\/(studio\.js|studio\.css|scene\.js|scene\.css|scene-pose\.js|face-reel\.html)$/.test(path)) return send(res, 200, await readFile(join(HERE, path.slice(1))), mimeOf(path));
+    if (req.method === 'GET' && /^\/(studio\.js|studio\.css|scene\.js|scene\.css|scene-pose\.js|action\.js|face-reel\.html|film-sheet\.html)$/.test(path)) return send(res, 200, await readFile(join(HERE, path.slice(1))), mimeOf(path));
     if (req.method === 'GET' && path === '/bsm-studio.html') return send(res, 200, await readFile(join(ROOT, 'client', 'game', 'bsm-studio.html')), MIME['.html']);
     if (req.method === 'GET' && path === '/bsm-compiler.js') return send(res, 200, await readFile(join(ROOT, 'client', 'devpanel', 'js', 'bsm-compiler.js')), MIME['.js']);
 

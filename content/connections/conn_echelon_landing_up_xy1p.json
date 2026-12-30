@@ -1,6 +1,6 @@
 {
   "a": "zone_echelon_landing",
-  "b": "zone_echelon_bridge",
+  "b": "zone_echelon_sky",
   "blocked": false,
   "dir": "up",
   "id": "conn_echelon_landing_up_xy1p",

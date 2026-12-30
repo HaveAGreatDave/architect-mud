@@ -10,6 +10,8 @@ Engineering notes for the GLASS renderer (`client/game/js/panels/windshield.js` 
 - [Jumping on foot (`foot-jump.js`)](#jumping-on-foot-foot-jumpjs)
 - [Looking down: the ground behind the eye](#looking-down-the-ground-behind-the-eye-groundbehind)
 - [The draw limit goes by the eye](#the-draw-limit-goes-by-the-eye-farline)
+- [A walker's plants stay put (`scatterThin`, 2026-12-29)](#a-walkers-plants-stay-put-scatterthin-2026-12-29)
+- [The trim's ring goes by the eye (`RENDER_TUNE.lodEye`, 2026-12-29)](#the-trims-ring-goes-by-the-eye-render_tunelodeye-2026-12-29)
 - [Standing camera (`freecam.js` `stand` mode)](#standing-camera-freecamjs-stand-mode)
 - [Vantages (`plugins/freelook`, `flags.telescope`)](#vantages-pluginsfreelook-flagstelescope)
 - [Echelon superstructure (`YACHT_TIERS`)](#echelon-superstructure-yacht_tiers)
@@ -142,6 +144,9 @@ Engineering notes for the GLASS renderer (`client/game/js/panels/windshield.js` 
 - [Glow radius floor and lamp halos](#glow-radius-floor-and-lamp-halos)
 - [Ground shader lights on dry nights](#ground-shader-lights-on-dry-nights)
 - [The street kit's night](#the-street-kits-night)
+- [Dust on the wind (`RENDER_TUNE.dust`, `dustHalf`)](#dust-on-the-wind-render_tunedust-dusthalf)
+- [The highway's signs](#the-highways-signs)
+- [The South Gate, the inspection plaza and the no-fly block](#the-south-gate-the-inspection-plaza-and-the-no-fly-block)
 - [The street kit up close](#the-street-kit-up-close)
 - [Where the slum's paving gives out (`RENDER_TUNE.slumGround`)](#where-the-slums-paving-gives-out-render_tuneslumground)
 - [The slum's clutter (`RENDER_TUNE.slumStuff`)](#the-slums-clutter-render_tuneslumstuff)
@@ -207,6 +212,32 @@ Since 2026-12-08 GLASS is the only renderer for rooms. Every room you walk into 
 ⚠ **Only when the page paints the room (2026-12-18).** The faces are ImageBitmaps on an object that holds the room, which can't be posted, so the street worker (`footWorkerInside`) drops `pano` from its view for good and draws the real city through the glass. The outlook kept painting about twenty faces a second that nothing showed. In Residence 24 that was a third copy of the city: 460 to 860 MB of heap, about 700 MB of textures and buffers and 2,800 canvases. Stopping it took the renderer process from 4.0-4.7 GB to 3.2-3.4 GB and the GPU process from about 4.5 GB to 2.5 GB, and the worker's paint went from 9.5 to 8.3 ms at 60 fps (`scripts/perf/mem-probe.mjs`). `owPanoWanted` is `!footWorkerWanted`: the outlook starts when the worker fails or doesn't take the room, and stops when it does.
 
 **Trying a room.** The Room Lab on the Modelshop (`/room-lab.html?zone=…`) walks any room in `content/` in GLASS with no server, and `__interiors({ zone })` on the Modelshop's front page draws a building's rooms as a still. `npm run oneworld:coverage` counts the rooms GLASS takes, and `scripts/client/interiors-smoke.mjs` holds the sums and the wiring.
+
+### A room bigger than its building
+
+From the street a room near you is drawn as a flat box in its building, until a door or window shows the real one. Some rooms are bigger than the tile their building stands on (Buzzard Field's hangar is 26 by 24 m in an 18 m tile), so the box stood out in the yard as a plain block and came and went as you walked. `sticksOut` in glass/interiors-near.js marks a room that pokes more than a metre out of its building's footprint, and from outside it's drawn only through its doors and windows (`shut`). In a sample of 30 buildings, 19 of 81 rooms stuck out.
+
+### Aboard a ship
+
+A ship's lower deck cuts the sea out of the ground pass (`shipHoldWash`), and that replaces every other hole in the ground. It applies only when you're aboard. Once the Echelon's rooms had been sent, it also filled in the hole under every room ashore, so grey pavement showed through the clone lab's floor.
+
+### The floor's pull, and the lines it drew on the walls
+
+The room you're in is drawn nearer the eye than it is, so its floor beats the street's ground pass. Until 2026-12-30 that
+was `polygonOffset(-2, -16)` on the whole room. The -2 pulls each face by its own slope, and a face seen edge on has a
+huge one, so the end of a wall section came through whatever stood in front of it: hairlines up the wall beside doors
+and windows, goods showing through a shelf's end panel, and skirtings and cornices thinned by the floor and ceiling.
+
+- **Only the floor takes the slope half now.** It's constant in depth across a flat floor, so `floorPullOf`
+  (gl/interiors.js) works it out from the camera, and the vertex shader gives it to faces that point up within 6 cm of
+  the floor. Everything still takes the 16 units.
+- **A mark on the floor has to say it faces up** (`n: [0, 1, 0]`), or the floor covers it. Stains and floor marks do.
+- **The pull had been hiding comic lines.** Boards side by side each have a line round their far edge, which is drawn a
+  pixel or two along and so over the next board. A bar's boarded front seen at a slant went solid ink. In a room a line
+  now takes the depth of where it lands (`landed` in gl/ink.js, `uInkEye.w` 2), up to half a metre back. The bright
+  outline on what F works on doesn't.
+- `INTERIOR_LIGHT.floorPull` 0 puts back the old way for both, to compare. `interiors-smoke` holds the floor's pull to
+  what `polygonOffset` gave it.
 
 ### A room under the street
 
@@ -322,6 +353,28 @@ A test that starts by teleporting to the spot can't see this fault, because a te
 
 Gate: "the draw limit goes by the eye" in `scripts/shapes/freecam.mjs`.
 
+**The two halves of a road ask one function.** The window's own road and the floor shader's far road past it each worked out how far the near one reaches, and from a high seat they disagreed: the highway was missing from about 34 tiles ahead to 62. `groundReach(v, cam, winR)` answers for both now, and the shader takes it as `uRoadNear`.
+
+## A walker's plants stay put (`scatterThin`, 2026-12-29)
+
+Under load the frame governor leaves out up to 55% of the tiles that carry plants, rocks and trees (`govThin`). The same tiles go every frame only while it holds still. The street on foot opens at full, so at 25 fps 92 of the 165 plants round the Coyote's Rest went in the first two seconds, in four jumps, and came back a few at a time whenever you looked somewhere cheap. `FOOT_TUNE.scatterThin` is 0, so on foot none go. It costs about 0.5 ms of a build in the scrub and 2 in the thickest wood (headless).
+
+A plant's card was also cut at 2 m of depth, which is right for a cab's bonnet. A walker (`cam.nearMax`) sees it whole to a metre off, and it fades to nothing by half a metre (`walkerFade`). It goes by range, so turning doesn't change it.
+
+Gate: `scripts/shapes/foot-plants.mjs`.
+
+## The trim's ring goes by the eye (`RENDER_TUNE.lodEye`, 2026-12-29)
+
+On GLASS Lite a building further than `liteLod` (8 tiles) from the ring's centre drops its small faces: window frames, sills, railings, and on some buildings the arches and doors. The centre was the window's, so a walker 9 to 18 tiles from it saw the trim go from the building beside them (The Carriage House, 15 tiles off, lost its arches, doors and lamps).
+
+With `lodEye` 3, a free camera's ring is centred on the eye's tile and moves once the eye is more than 3 tiles from it (gl/world.js `ringCentre`). A building within 4 tiles always has its trim. The new detail is packed a little each frame (`massStep`), the old one still drawn until then. 0 is the window's centre for everybody.
+
+- **A cockpit keeps the window's centre.** A new window comes every 3 seconds there, and at speed the ring would move more often than that.
+- **The far ring (`farLod`, 26 tiles) stays on the window's centre.** It never comes nearer the eye than 8 tiles.
+- **`fine: 1` on a registry row** (glass/model-registry.js) keeps a building's small faces at any range. The Thornwarren has it because its small faces are skulls, chains and bones: without it they go from the gate towers at six tiles. It costs about 0.2 ms of GPU time in the town.
+- ⚠ **A `__benchRoute` on foot can't show this fault**, because it moves the window every tile. Hold the window still with `viewAdd`.
+- `footwork` counts each move: on a clean checkout the switch raises the Halcyon ride's `floatsMedian` from 160,531 to 187,951 and `floatsP95` from 503,233 to 558,787. That case crosses the city at 6 tiles a second, so the ring moves every 30 frames; the walk case is too short for a move and doesn't change. The ride's first move also writes 16 million floats in one frame, which a real card doesn't do: the gate's fake GL has 16 texture layers, so one new surface packs the whole city again. On an RTX 2070 Super the same ride's moves took 1 to 5 ms on their own frame and 1 to 3 ms on each of the next few.
+
 ## Standing camera (`freecam.js` `stand` mode)
 
 `freecam.js` has a `stand` mode: the feet are on something, the eye height is passed in, and there's a leash. The mouse, rim push, lens, speed ladder, idle fade and key routing are unchanged; only three things about where the eye may be are different.
@@ -417,6 +470,8 @@ Buildings fade out over the last `HAZE_BAND` tiles of the draw distance. The mas
 - ⚠ **A cloud is never a black shape** (2026-12-24). City light was all a night cloud had, so one over dark country, or in front of a dusk sky or the aurora, came out darker than everything behind it. `cloudSkyLight` adds the light of the sky over it: the dome, a floor for the stars and airglow, the moon and the aurora. The cloud volume (`uSkyLit`), the card deck's tints and the far bank (`uFill`) all take it. Under a solid overcast it fades out, so a deck over dark country is still near black from below. The bank's share goes in through the inverse of its tone curve, which otherwise takes about two thirds of anything that dark. `cloud-bank-smoke` fails if a cloud's shaded side is well under the sky behind it.
 - **Fades in.** It comes in between `sky.night` 0.55 and 0.9, after the lamps. Above the cloud base the deck is the volume's alone (`ovc` 0). `nightSky: 0` is the night as it was before.
 - **The far sea.** The floor's sheen takes the full Fresnel term at night (`uSheenK`). Water reflects 0.58 of the sky at 85° from straight down and 0.80 at 88°, so the far sea goes to the horizon's value and doesn't stop dark under it.
+- **The aurora is read by direction** (2026-12-29). `drawAurora` paints the whole sky, once round and up to the zenith, on a 1200×300 canvas, and the sky shader samples it by where each pixel looks (`uAur`). It was a picture the size of a level frame, so a banked craft saw its square edge across the sky (32° on a hover bike).
+- ⚠ **Whatever fills the sky has to reach the corners of a banked frame.** A banked frame is drawn bigger by `_frameOverscan` and turned. A layer drawn by direction is right already; one with a camera of its own takes the overscan and is pasted with `glBlitOver`, as the cloud volume now is (`glCloudVolPass`, `overscan`). Look at a new one at 32° and at 90°.
 - **`__nightSky()`** in the console gives this frame's numbers: the fade, the overcast, the deck's height in tiles, the haze, the sources and the light they carry, the zenith, and the horizon at four headings.
 - **Measured** on the Modelshop street at 917,909, eye 3 tiles up, heading 200, 01:00. Each pair is the sky just above the horizon over the far sea just below it.
 
@@ -898,6 +953,7 @@ A context lost mid-session is already recovered: `glWorldPass` sees `view.lost()
 
 - `glHoldKeep` copies the frame so far (sky, ground, the city, just after `glBlit`) into a canvas per `GL_ID`, every good frame. `glHoldShow` lays it down on a frame whose pass returned nothing or threw, and on a frame that drew no faces straight after frames that had some (the new scene still baking), without replacing the held copy. The canvas's own lights then paint over it as usual.
 - `RENDER_TUNE.glHold` is how long it stands in, 3 seconds; 0 turns it off. A pass that never recovers goes back to showing the gap after that.
+- A frame with no faces is only held over when its window has a building in it (`GL_HOLD_BUILT`, 2026-12-30). Step out from under a cloak in open country and there's rightly no mass; held, that was three seconds of a frozen picture of what you'd just left.
 - Cost, measured in the game at 669×742: 0.005 ms of CPU and about 0.06 ms of GPU a copy.
 - Trap: test it with `WEBGL_lose_context` on `glLastFrame().canvas` in the game, not the route bench. A loss on the bench's shared canvas takes every later route with it until the page reloads.
 
@@ -1002,6 +1058,7 @@ Lights, strokes and billboards size themselves in pixels and convert with `2.0 /
 - Trap: it's exactly zero at dpr 1, which every headless harness (`dom-stub` sets `devicePixelRatio: 1`) and every Modelshop scene uses (the same trap as the camera matrix built in canvas units). Sweep ratios.
 - The bake canvas must also rasterise at `_frameDpr`, or the landmark is the right size but soft: `markBillboard` and `bakeContacts` do; their size guards stay on the CSS box (a fact about the view, not the display).
 - One funnel, `pushBillboard`, instead of four producers.
+- ⚠ **A card is also pixels at the lens its build was made at.** On foot and from a window the street is built about ten times a second and redrawn in between with the newest camera, so through a zoom everything grew but the cards, which held their size and jumped at each build. It was the South Gate, the biggest card in view (2026-12-28). A build keeps its focal length (`splitKeep`, `fl`), and a redraw's camera carries the change as `zoomK`, which `gl/billboards.js` sizes every card by. `park-trees.mjs` checks it.
 - `drawMarquee`'s push is unreachable and is a stated exception in the gate: `bldgStyle` only returns arch `marquee` for bt bar/club/casino, a present bt always takes the table over the biome, and all three have `TYPE_MODEL` arms, so `modelFor` answers first and `drawBuilding`'s `case 'marquee'` never runs.
 
 ## Road fading
@@ -1088,6 +1145,19 @@ On by default since 2026-10-18 (off on the phone tier). On, the atlas gets a twi
 - b is constant across a tile. The page is minified with LINEAR filtering, and a blend of two family indices is a third, unrelated family. Glass is r, mixed by the shader; never a second family in b.
 - b is an index, so the dusk page is painted with g scaled, never blended on a canvas, which could round b.
 - Unit 4 is bound on every draw, to the page or to null. A sampler reads whatever its unit holds, branch or no branch, and a render target left there is a dropped draw (see "A pass that didn't draw").
+
+### The layers as you walk
+
+With `RENDER_TUNE.glAtlasArray` on (every desktop), each surface is a layer of a texture array and the packed page is only what the layers are copied from. Since 2026-12-29:
+
+- **A new surface goes up on a small page of its own** (`buildAtlas(ft)` in gl/world.js), and only its layers are filled. The whole page used to be uploaded again for one new shop: 50 ms in the frame, and 77 ms with sharp walls on it. It's 0.2 to 2.5 ms now, and up to about 60 ms where a jump brings in fifty or more at once.
+- **A new anchor keeps the layers.** Every nine tiles or so the mass is packed again whole, and the page was rebuilt with it. Layers don't move, so they stay.
+- **Layers the window has left are dropped by a full rebuild**, which comes when they'd pass a quarter of what the window needs, plus 32.
+- **An array that runs out of layers is copied into a bigger one on the GPU** (`copyLayers` in gl/core/texture-array.js).
+- **The 2-D pages are freed once the last layer is filled**, on the GPU and as canvases. ⚠ So whatever adds a layer uploads a page first, and an append's page holds the new surfaces only: `setAtlasLayers` never reads it for a layer before `from`.
+- ⚠ Nothing is appended while `g.layerJob` is still filling a build, or the layers it hadn't reached would stay empty.
+
+To check a change here, compare the layers and not the picture, which moves: hash every layer of all four arrays after a walk, build the same place whole (toggle `wallSharp`), and every hash of the second has to be in the first.
 
 ### Materials on a flat face: three that surprise
 
@@ -1211,7 +1281,9 @@ On by default, off on the phone tier, and it needs `glMat`. Window frames, glazi
 A vehicle's exterior has one material number per face: positive is a metal (a mirror tinted by its colour), negative a clear coat (untinted, strongest at grazing), 0 flat. A glossy coat (`coatGloss` in `gl/solids.js`: none at satin −0.1 and rubber, all of it from metallic −0.3) also takes its own sun highlight and a wider grazing sheen, outside only and never on a flat plate; without it a gloss paint caught 30% of a chrome highlight and read as poster paint. `metalKOf` in [client/shared/vehicle-materials.js](../../client/shared/vehicle-materials.js) decides it; `gl/solids.js` draws it per pixel and `reflectEnv` per face on the 2-D path. The Drake is the standard, and `npm run shapes:smoke` runs [vehicle-materials.mjs](../../scripts/shapes/vehicle-materials.mjs), which fails if her materials change.
 
 - **The mesh file says what each part is made of.** A paint slot takes `mat` (a word from `VEHICLE_MATS`: chrome, polished, blued, bare, steel, exhaust, the coats, matte, rubber, glass; or a number). A mesh takes `finish`, the factory paintwork for every face with no `mat`. The Drake's slots carry her numbers and she has no `finish`, which keeps her exactly as she shipped.
-- **The owner's paint decides its own finish.** A fixed slot keeps the mesh's material under any livery. A slot the owner can paint keeps the factory finish only while the factory paint is on it; repainted, it takes the booth's finish. A metal slot that's also paint (the Drake's candy shell) stays metal.
+- **The owner's paint decides its own finish.** A fixed slot keeps the mesh's material under any livery. A slot the owner can paint keeps the factory finish only while the factory paint is on it; repainted, it takes the booth's finish. A metal slot that's also paint (the Drake's candy shell) stays metal, unless it's `plated` (the Courser's hull): then a repaint covers the metal.
+- **A loft can be `smooth`** (`smoothFaces` in vehicle-mesh.js), so it's lit as the curve it stands for. Each face carries a normal, a shade and an outward `cen` for its corners, and `drawAircraftModel` sends a lit colour a corner (`vc`, read by `writeQuad` in `gl/solids.js`). An edge over 60 degrees stays an edge. It's on the Courser only, and a face that has been hinged or folded is drawn flat. A depot's stand and a showroom's floor lay it through `vehicle-floor.js`, which writes the same normals and paint into the room's batch and gives metal under a colour the room's chrome (material 45). The hangar's display does it in `hangar-kiosk-craft.js`. The dealership arm's own cars stay flat, since they're only drawn from about 30 m off; nearer, the room's are seen through the glass. The 2-D turntable (`paintTurntable`) fills flat polygons, so it shows facets too. `room-stand.mjs` checks the stand, the floor and the display.
+- Trap: three separate things draw a vehicle's facets, and fixing one leaves the others. The light is baked a face at a time, a face with no `cen` can be lit inside out, and the booth's finish is worked out a face at a time (`finishCoat` in aircraft3d.js, whose metallic grain is a random shade a facet). Ask `faceBaseRgb(face, pal, i)` for the paint at a corner. `vehicle-materials.mjs` fails if two smooth faces disagree at a corner they share.
 - Trap: the engine used to match the Drake's slot names on every mesh. `belly` and `seam` are slots on the Mule, the Leviathan, the Reaper and the Shrike, so their bellies were 0.4 mirrors and the Reaper's guns took her chrome. A name means nothing now; say it in the file.
 - Trap: a role is what a face does, not what it's made of. Tyres are role `gear`, a 0.45 metal, so `pushWheel` stamps them `mk: rubber` and the caps `polished`. A gelcoat `mk` on a boat is paint and a livery coat replaces it; a fixed fitting or a tyre keeps its own.
 - A port held against its old builder (`portedFrom`) is compared without its `finish` (`compileMesh(..., { finish: false })`): the builder drew geometry and never declared one.
@@ -2071,6 +2143,8 @@ GLASS 2 comes first here, and GLASS 1 may be the plainer picture. The 3-D cabin 
 - Deck height is one function. `YACHT_DECK_Z` (windshield.js) and `DECK_PAD_Z` (cockpit.js, which restated `YACHT_H` as a literal 1.7) were two constants; with a heaving deck that means a helicopter landing on a deck that isn't there. `DECK_PAD_Z` is deleted, `yachtPadZ()` is the one answer, and the gate fails if the constant returns.
 - The attitude is a fitted plane, never the slope at a point. A 60 m hull spans much of an 8.6-tile swell and bridges it. Three samples (bow and both quarters) give heave, pitch and roll, applied at `drawYacht`'s single `lift()` so hull, superstructure, pad, rails, mast and lights move together.
 - A hull takes up a fraction of the geometric wave slope (the effective wave slope coefficient). At 1.0 she rolled 29.9°, a knockdown. At 0.55 with caps, `sea.mjs` measures 11.1° roll and 11.0° pitch at worst in a gale on every push.
+- **Inside her, it's the sea that tilts** (`glass/ship-lean.js`, `owLean` in freelook-view.js). The camera takes her roll and pitch, and her rooms take whatever keeps them still on the picture. ⚠ That isn't the same turn: a camera's roll is the finished picture rotated, and the lens is wider across than up, so giving the rooms the true turn sheared them by 59 px at 4 degrees. The map is worked back through the lens and is exact. `gl/world.js` is told it (`glInteriorLean`), so `glInteriorProject` and `glInteriorVP` answer for the picture as drawn.
+- ⚠ A rolled picture has a border round it and a level one hasn't, so a roll passing through level remade every GL target (a 230 ms frame). While she's rolling the camera is never quite level, and for four seconds after.
 - Wake foam follows the surface. A flat `z = 0.003` left foam hanging over troughs and buried under crests.
 - Trap: the physics must not depend on the floor having drawn. The first cut read amplitude and clock from state `drawMode7Floor` publishes, which never runs under the DOM stub, so the hull measured dead flat. Amplitude comes from the tune, the clock from `now`.
 - Trap: the sea is drawn in the map window's frame. `gl/water.js` samples it at `uA + aOff`, the camera's ground point with no window centre added, so a hull samples at its tile less `mapCenter` (the cockpit's `mapOffset`). The Drake sampled at her world tile and rode a stretch of sea nobody draws. `drake-water.js` now uses `seaFramePos`, and `drakeSeaAmps` (cockpit.js) scales her swell by `hullSeaGains`, the mesh's own gate (shelter, waterness, surf).
@@ -2993,7 +3067,26 @@ Trap: the floor's `gl_FragDepth` is one value for all MSAA samples, while a road
 
 Turn it off with `gain`, never `RENDER_TUNE.glLights` 0. That flag skips `pickLights`, whose list also feeds the wet road and the mirror, so it would remove every neon reflection on a rainy street. `gain` is read by the wall term alone; at 0 `wallLights` is null and the mass shader's light loop costs nothing. On the frozen frame the picked list was identical and the road band moved 0.00%. To restore it, set `gain` back (0.18 last shipped) together with `washK`, whose product with `gain` is the facade glow's 0.18.
 
-`signR` was 0.15 at first, too short to see on the Modelshop street at any strength; 0.35 shows at strength 2 to 4. The `sign` strength is still to be judged on a sign-heavy street.
+`signR` was 0.15 at first, too short to see on the Modelshop street at any strength; 0.35 shows at strength 2 to 4. On a sign-heavy street 0.35 reached 20 m and turned whole buildings pink, so since 2026-12-29 it's 0.045, about two metres, at strength 14 (see the next section).
+
+## Lamps and signs as highlights
+
+`RENDER_TUNE.glShine` (1; 0 on phones, night only, and it needs `glCluster` 1) is three things that let neon and street lamps light a night street without bringing the wall wash back.
+
+- **A highlight by material.** Every light in the grid shows as its own reflection in what's polished: bare metal and glass on a wall (gl/context.js), a car's paint and chrome, and the street kit's walkway panels (gl/solids.js). The lobe is `lampSpec` in `gl/core/glsl/lampspec.js`, shared by both. It's as wide as the surface is rough and scaled down as it widens, and brick, stone, render and board (gloss 16 and under) take none. Strength is `LIGHT_TUNE.shine`. In the comic look it's a flat shape, except on glass: a whole pane stepped at once was a flat cyan card.
+- **Neon tubes are lights.** A tube is a stroke, and only sprites were in the light list, so a shopfront edged in tube lit nobody under it. `gl/tube-light.js` gathers the glowing, coloured strokes within six tiles into a point of light per quarter tile and hue (about 10 to 40 on a shopping street, 96 at most). They're added to the wall's grid only and carry `lamp` alone, so the road, the rain and the fog read exactly what they were tuned on. The close-up people take them too, ranked by what each puts on the nearest person, since they've 13 lamps between them.
+- **A sign on its own wall**, `LIGHT_TUNE.sign` and `signR`, about two metres round it.
+
+Traps:
+
+- A tube behind you isn't in the stroke list, because its building isn't drawn, so somebody you're facing went dark as you turned from the sign. `tubeCands` remembers the tubes within `TUBE_LIGHT.keep` by their place in the world until you look where one was and it's gone, or walk off.
+- The sign term's cap is applied to the colour whole. A channel at a time, a strong green sign turned its wall grey.
+- That cap sits a little over the wall's daylight colour (0.12), or a sign on black paint, which is most of them, lit nothing.
+- A car's own lamps sit on its skin, so a light within half a metre of the paint adds no highlight.
+
+It costs 0.4 to 0.7 ms of GPU time a frame at 1080p on an RTX 2070 Super, measured on two shopping streets on GLASS Lite with the switch flipped every frame (passes it doesn't touch read 0). Most of that is walls, and it was more until matte walls were left out. Time it with nothing else on the GPU: a training job alongside made it read 27 ms.
+
+`scripts/shapes/lampspec.mjs` checks all of it but the look. Tune `LIGHT_TUNE` (gl/world.js), `LAMP_SPEC` and `TUBE_LIGHT` live on the Modelshop street.
 
 ## Light slot fades
 
@@ -3012,9 +3105,58 @@ gl/fog-vol.js marches every pixel's ray to the first thing it hits, in 20 steps,
 - **Thickness is `fogDensity`**: the street haze (`fogGround`) squared over a clear sky's, plus the rain falling now. Fog is about 0.21 a tile, ash 0.1, a storm 0.08, rain 0.05. A clear day is under `FOG_LEAST` and the pass doesn't run; a clear night keeps a little for the lamps' glow.
 - **The colour is never fixed.** Until 2026-12-15 it was 0.05 grey with a density floor of 0.08, so every weather put the same dim mask over the city from seven tiles out.
 - **It stops at the frame's own depth** (`hdr.depthCopy`), so people and cars near you stay clear of the fog behind them, and a room you're in stays clear. Without the float target it falls back to the SSAO prepass's depth, the buildings alone. It needs `glSsao` on either way, for the matrix.
+- **A plant's card is in that depth while there's fog or dust.** A card writes none otherwise, so until 2026-12-30 the fog over the ground behind a cactus was drawn across the front of it. `gl/world.js` sets `depth` on the scatter when either pass runs.
 - **It's laid over as premultiplied colour**, alpha included, so it covers the sky behind the GL buffer by as much as it's thick.
 
 To judge it in the Modelshop: `__street({ x: 917, y: 909, heading: 90, seat: 'free', weather: 'fog' })`, painted a dozen times so the shaders finish compiling.
+
+## Dust on the wind (`RENDER_TUNE.dust`, `dustHalf`)
+
+Built 2026-12-29. On by default, off on the phone tier (it needs the frame's depth). [gl/dust.js](../../client/game/js/panels/gl/dust.js) draws what a wind does to bare dry ground: sand running along it in long thin streaks that bend and split, veils of finer dust lifting where a gust crosses, and a haze that thickens with the wind. It's one pass over the frame, half size, worked out along each pixel's ray to the first thing it hits, so a post or a person stands in front of the dust behind them.
+
+It replaced the dust sheets in gl/drift.js, which were cards facing the camera, up to 84 m wide and 14 m tall, and crossed the Reach at about 500 m/s in a six-knot breeze.
+
+- **The wind is `windFromView`**, the one the flags and windsocks read. Nothing moves under about 9 kt and the pass doesn't run. The haze and the veils' height grow with it, and all of it is up at 32 kt.
+- ⚠ **Never the clock times the wind.** The clock runs to 86,400 seconds, so a gust that rises a twentieth in a second moves a thing placed that way by an hour's travel. `windRun` in `client/shared/wind-gust.js` is the gust summed over time: take the difference of two and times it by the mean speed. The tumbleweeds had the same fault and roll on an added-up distance now (`weedRun`), along the wind's mean direction (`way`), or every gust's veer swings them sideways.
+- ⚠ **Two patterns take turns** (`dustPatterns`), each fading in as the other goes, and each keeps one direction and one pin on the ground for its nine seconds. Turned with the wind as it veers, a single pattern swings past sideways at the far end.
+- **What gives dust** is `dustGround`: bare dry country half as much as the windiest halo (`driftAt`), dirt nearly that, tarmac out in the country what blows over it from beside. A building, water, grass and a city's slabs give none, so none blows through a room. Rain, snow or fog stops it, and so does wet ground.
+- **Its colour is the ground's own**, made paler, lit by the hour's sky and sun and brighter toward the sun.
+- ⚠ **`dustNoise` holds the amounts themselves.** Don't shape a channel after reading it: its mips average it, and a streak too far off to see still has to add its share.
+- **Cards lay their shape in the depth while dust is up** (world.js, before `drawBillboards`). A cactus writes no depth otherwise, and the sand drew across the front of it.
+- **It costs** about 0.35 ms on the GPU at 1920×1080 when it blows, against 0.05 ms for the sheets, and nothing in a calm.
+- **Tune it** with `DUST_TUNE`. `sandH`, `hazeH`, `steps`, `reach` and `top` are compiled in, so they need a reload.
+
+gl/drift.js keeps the tumbleweeds, the dust devils (one or two in all the country you can see on a hot afternoon, never within 180 m) and a thin plume off the lee edge of a roof (`dustEdges`, off the ledges the birds stand on). On foot, the devils that mark thermals keep 160 m off too; from the air they draw as before.
+
+**The dust strip.** Buzzard Field's markings were orange drums and standing boards, painted on the 2-D canvas over the finished frame, so they showed in front of whoever stood in the way. They're limed boards lying in the ground pass now (`stripBoards`), and a strip tile that is also a street takes none: Buzzard Field's north tile is the Reach's Main Street.
+
+Gate: [scripts/shapes/dust.mjs](../../scripts/shapes/dust.mjs). To look at it, take `__street({ x: 907, y: 1041, heading: 200, seat: 'free', eyeH: 0.1035, capture: true })`, set `view.wxField.wind` to `{ dir: 220, kph: 45 }` and paint it with the clock stepped. Judge it moving: a still doesn't show the fault it had.
+
+## The highway's signs
+
+Built 2026-12-30. A destination board and a kilometre post were painted on the 2-D canvas, over the finished picture, so they showed in front of people, trucks and clouds. A board past a tile and a half was a flat card with one depth. On GL both are solid pieces now: [glass/road-signs.js](../../client/game/js/panels/glass/road-signs.js) builds the legs, box, bezel, solar panel, lamps and plates, and `drawSignGL` in windshield.js keeps them on the GPU as a mark (`markKept`). They cast shadows, and the depth buffer decides what hides what.
+
+- **The lettering is one picture laid on the board**, painted by `drawRoadSign` or `drawKmPost` through a flat camera square to it, so there's still one painter. It's kept until the words, the side or the night change.
+- **The picture comes in six sizes**, 32 to 1,024 pixels wide, and the one drawn is the next up from the sign's width on screen. The decal pages have no mips, so one big picture shimmers from the road.
+- **The bake sets the tier and the power itself.** Both are left over from the last building drawn, and a picture painted under a cheap tier would be kept with no lettering.
+- **The painters' canvas path is only for a frame with no solid layer** (`marksGPU` 0, or no GL).
+
+It costs nothing extra: 16.1 ms a frame against 17.2 with a board and a post 60 m off at 1080p, because the old card was painted and uploaded again every frame. The gate is `scripts/shapes/road-signs.mjs`, and `signhand.mjs` checks the lettering's face.
+
+## The South Gate, the inspection plaza and the no-fly block
+
+Built 2026-12-30, the same way as [the highway's signs](#the-highways-signs) and for the same reason. Within a tile or two of you each was painted on the 2-D canvas over the finished picture, so it stood in front of people and trucks, and the gate's rail and gallery showed through the roof of the lock's tube. All three are solid pieces on GL now.
+
+- **The pieces are pure modules:** [glass/south-gate.js](../../client/game/js/panels/glass/south-gate.js) and [glass/weigh-station.js](../../client/game/js/panels/glass/weigh-station.js), built from the boxes and drums in [glass/mark-solids.js](../../client/game/js/panels/glass/mark-solids.js), which the signs use too. `drawSouthGateGL`, `drawPlazaGL` and `drawNoFlyGL` in windshield.js keep the solid part (`markKept`'s static pass) and draw the rest each frame.
+- **Whatever moves is light, never a face.** The gate's fields and lit panels, the scanner's band and the plates' edge strips go to `CURTAIN_SINK`, where the depth buffer hides them. A segment there can start off the ground (`z0`), for the field in the gate's arch.
+- **A light laid on a picture has to be a picture too.** The decals draw after the curtain's lights, so the gantry's arrows are decals pushed after its board. As lights they were painted over.
+- **`markLights` sets the tier and the power** for a mark's lamps. Both are left over from the last building drawn, so a lamp could go out as you turned your head.
+- **Its steel is paler than steel in the open**, because the gate stands in the shade of the tube's roof.
+- **The gantry's board says it on both sides**, with the arrows toward the ramp on each. From behind the old one was mirrored.
+- **The scanner's light clears as you reach the arch**, or it washes the whole screen as you drive through.
+- `drawSouthGate`, `drawPlazaPart` and `drawSearchlights` are the canvas's own drawing, for a frame with no solid layer. A change of shape goes in the modules first.
+
+Only the gate is in the game today: `HIGHWAY_PLAZAS` in plugins/trucking/plaza.js is off, and no zone sets `airspace_restricted`. It costs nothing extra at 1080p: 21.9 to 25.8 ms a frame 16 m from the gate against 24 to 30.8, and 19.2 against 20.5 beside the plaza. The gate is `scripts/shapes/mark-solids.mjs`.
 
 ## The street kit up close
 

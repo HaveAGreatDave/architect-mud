@@ -1,0 +1,38 @@
+{
+  "description": "A short counter with a rack of mugs over it. Every mug is clean and every mug is stained.",
+  "flags": {
+    "aliases": [
+      "counter",
+      "mugs",
+      "mess counter"
+    ],
+    "interactions": [
+      "lean",
+      "examine"
+    ],
+    "look": {
+      "arche": "surface",
+      "dims": [
+        0.86,
+        0.48,
+        0.92
+      ],
+      "form": "counter",
+      "wear": 0.04
+    },
+    "spot": {
+      "along": 1.22,
+      "wall": "back"
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_echelon_crew_counter",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "the mess counter",
+  "object_type": "furniture",
+  "power_draw_kw": null,
+  "price": null,
+  "zone_id": "zone_echelon_crew"
+}

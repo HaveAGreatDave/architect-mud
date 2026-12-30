@@ -1,0 +1,41 @@
+{
+  "description": "Two rails of suits and stage coats in order of colour, black to black. OPEN it to hang something up.",
+  "flags": {
+    "aliases": [
+      "suit rail",
+      "suits",
+      "coats",
+      "rail",
+      "wardrobe"
+    ],
+    "container": 100000,
+    "interactions": [
+      "open"
+    ],
+    "look": {
+      "arche": "wardrobe",
+      "dims": [
+        2.4,
+        0.62,
+        2.3
+      ],
+      "form": "valet",
+      "wear": 0.04,
+      "wood": "#2b1b13"
+    },
+    "spot": {
+      "along": 1.46,
+      "wall": "left"
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_echelon_dressing_rail",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "the suit rail",
+  "object_type": "container",
+  "power_draw_kw": null,
+  "price": null,
+  "zone_id": "zone_echelon_dressing"
+}

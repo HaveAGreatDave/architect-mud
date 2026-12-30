@@ -14,7 +14,9 @@
 //   stations   [f, rg, rvT, rvB, cz, boxy] nose to tail: a super-ellipse section, as emitLoft's
 //   sides      the loft's side count. The glass is whole faces of the loft, so this fixes every pane
 //   glass      { windscreen, side, rear? }: each { f: [aft, fore], a: [low, high] }. `f` ends on
-//              stations and `a` on face edges. The side glass is mirrored for the left
+//              stations and `a` on face edges. The side glass is mirrored for the left. Side glass wholly on
+//              the door can give `outline` too, its true shape inside `f` and `a`: a CONVEX run of [f, a], anticlockwise
+//              (along the waist going forward, then up and back along the top)
 //   door       { f: [aft, fore], aLo, aHi, hinge, swing, roof? }: hinge is 'front' (a car door), 'rear'
 //              (a coach door), 'scissor' (lifts on its front edge) or 'roof' (a gull wing). `roof` is
 //              { f: [aft, fore], a }: the piece of roof that goes with the door, from its top edge up to
@@ -63,6 +65,40 @@ export function doorwayOf({ sides, door: D }) {
   return { f, a, roof, has, outline };
 }
 
+// ── POLYGONS IN (f, angle) ───────────────────────────────────────────────────
+// A convex cell cut by a half plane (`s` >= 0 is kept), and a convex cell less a convex anticlockwise hole, as
+// convex pieces. The cockpit cuts its panes out of its walls with these, and the exterior its glass out of a door.
+const area2 = (P) => { let s = 0; for (let i = 0; i < P.length; i++) { const a = P[i], b = P[(i + 1) % P.length]; s += a[0] * b[1] - b[0] * a[1]; } return s / 2; };
+export function clipHalf(poly, s) {
+  const out = [];
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i], b = poly[(i + 1) % poly.length], sa = s(a), sb = s(b);
+    if (sa >= 0) out.push(a);
+    if ((sa >= 0) !== (sb >= 0)) {
+      const t = sa / (sa - sb);
+      out.push(a.map((v, k) => v + (b[k] - v) * t));
+    }
+  }
+  return out;
+}
+const sideOf = (a, b) => (p) => (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]);
+export function subtractConvex(cell, hole) {
+  const pieces = [];
+  let rest = cell;
+  for (let i = 0; i < hole.length && rest.length >= 3; i++) {
+    const side = sideOf(hole[i], hole[(i + 1) % hole.length]);
+    const out = clipHalf(rest, (p) => -side(p));
+    if (out.length >= 3 && Math.abs(area2(out)) > 1e-12) pieces.push(out);
+    rest = clipHalf(rest, side);
+  }
+  return pieces;
+}
+export function intersectConvex(cell, hole) {
+  let rest = cell;
+  for (let i = 0; i < hole.length && rest.length >= 3; i++) rest = clipHalf(rest, sideOf(hole[i], hole[(i + 1) % hole.length]));
+  return rest.length >= 3 && Math.abs(area2(rest)) > 1e-12 ? rest : null;
+}
+
 export function makeCabin(C) {
   const stations = C.stations.map(([f, rg, rvT, rvB, cz, boxy]) => ({ f, rg, rvT, rvB, cz, boxy }));
   const sides = C.sides;
@@ -103,13 +139,14 @@ export function makeCabin(C) {
   // The glass as rectangles in (f, angle), both sides: what the cockpit cuts out of its walls.
   function panes() {
     const G = C.glass, out = [{ id: 'windscreen', f: G.windscreen.f, a: G.windscreen.a }];
-    out.push({ id: 'side', f: G.side.f, a: G.side.a }, { id: 'side', f: G.side.f, a: [180 - G.side.a[1], 180 - G.side.a[0]] });
+    const O = G.side.outline;
+    out.push({ id: 'side', f: G.side.f, a: G.side.a, ...(O && { outline: O }) }, { id: 'side', f: G.side.f, a: [180 - G.side.a[1], 180 - G.side.a[0]], ...(O && { outline: O.map(([f, a]) => [f, 180 - a]).reverse() }) });
     if (G.rear) out.push({ id: 'rear', f: G.rear.f, a: G.rear.a });
     return out;
   }
   function glassAt(f, aDeg) {
     const a = ((aDeg % 360) + 540) % 360 - 180;
-    for (const p of panes()) if (f >= p.f[0] && f <= p.f[1] && a >= p.a[0] && a <= p.a[1]) return p.id;
+    for (const p of panes()) if (f >= p.f[0] && f <= p.f[1] && a >= p.a[0] && a <= p.a[1] && (!p.outline || p.outline.every((q, i, l) => sideOf(q, l[(i + 1) % l.length])([f, a]) >= -1e-9))) return p.id;
     return null;
   }
   // The loft's face indices k (k spans k*step to (k+1)*step degrees) covering [a0, a1].

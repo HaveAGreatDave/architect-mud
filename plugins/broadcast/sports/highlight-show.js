@@ -13,10 +13,10 @@
 //
 // Pure: regress builds a show from made-up seasons.
 
-import { gamedayPayloads } from './baseball-gameday.js';
 import { passes, fillable, fill as fillFrom, tokensIn } from '../../../client/shared/sequence.js';
 import { talkHold } from '../sequences.js';
 import { nickOf } from './facts.js';
+import { candidatesOf, cutReel, finish, REEL_SECS } from './highlight-reel.js';
 
 const NUM = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
 const word = (n) => (n >= 0 && n < NUM.length ? NUM[n] : String(n));
@@ -137,80 +137,16 @@ export function storylineFor(sport, rows, results, a, b) {
   return seasonStorylines(sport, rows, results).find((t) => t.clubs.includes(a) || t.clubs.includes(b)) || null;
 }
 
-// ── the game, read ────────────────────────────────────────────────────────────
-// The plays a show replays: the booth cuts (`cuts`, sports/facts.js boothCuts) and the play
-// that decided it. Each { kind, player, team, when, play, home, away, score }.
-export function replaysOf(sport, game, cuts = []) {
-  const out = [], beats = game.beats || [];
-  const when = (b) => (sport === 'hockey' ? (b.section === 'OT' ? 'overtime' : `${b.section || ''} period`.trim()) : `${b.half === 'top' ? 'top' : 'bottom'} of the ${ordinal(b.inning)}`);
-  for (const c of cuts) out.push({ kind: c.cut, player: c.player, team: c.team, loser: c.loser || '', tied: !!c.tied, when: when(c.beat), play: c.play || c.beat?.kind || '', beat: c.beat || null });
-  // the decider: the last play after which the winner was ahead for good
-  const winA = game.awayScore > game.homeScore;
-  let decider = null;
-  for (const b of beats) {
-    const isScore = sport === 'hockey' ? b.type === 'goal' : (b.type === 'atbat' || b.type === 'run') && b.awayScore != null;
-    if (!isScore) continue;
-    const lead = (b.awayScore ?? 0) - (b.homeScore ?? 0);
-    const ahead = winA ? lead > 0 : lead < 0;
-    if (!ahead) decider = null;
-    else if (!decider) decider = b;
-  }
-  if (decider) {
-    const player = sport === 'hockey' ? decider.shooter : (decider.type === 'run' && decider.runner ? decider.runner : decider.batter);
-    const team = sport === 'hockey' ? decider.teamName : decider.battingName;
-    if (player && !out.some((r) => r.player === player && r.when === when(decider))) {
-      out.push({ kind: 'decider', player, team: team || '', when: when(decider), play: decider.kind || '', walkoff: !!decider.walkoff, ot: decider.section === 'OT', beat: decider });
-    }
-  }
-  return out.slice(0, 4);
-}
+// how long before a replay's called its tape goes to the picture (ms)
+const CUE_MS = 6000;
 
-// ── the play, as the game view stages it ─────────────────────────────────────────
-// A replay card carries the play's own gameday payload, so the TV stages it in the real rink or
-// park (gameday-rink.js, gameday-grandstand.js) with the clubs in their kits, rather than
-// drawing a diagram. Hockey's is the fields the rink reads off the narrator's (hockey-narrator.js
-// `gameday`); Deadball's is the payload the broadcast sent (baseball-gameday.js). Null for a
-// play the views can't stage.
-const RINK_PLAYS = new Set(['goal', 'fight', 'death', 'boards', 'slash', 'injury']);
-export function hockeyPlayPayload(b, game) {
-  if (!b || !RINK_PLAYS.has(b.type)) return null;
-  const away = game.away || {}, home = game.home || {};
-  const att = b.teamName === home.name ? home : away, def = att === home ? away : home;
-  const sideOf = (team) => (team ? (team === away.name ? 'att' : 'def') : '');
-  return {
-    sport: 'hockey', replay: true, type: b.type, kind: b.kind || b.type, strength: b.strength || 'even',
-    shooter: b.shooter || b.player || '', goalie: b.goalie || '', assist: b.assist || '',
-    rush: b.rush || '', rushNames: Array.isArray(b.rushNames) ? b.rushNames.slice() : null, shotType: b.shotType || '', shotLabel: b.shotLabel || '',
-    possession: b.type === 'goal' ? b.possession || null : null,
-    attackingTeam: b.teamName || '', defendingTeam: b.oppName || '', attackingAbbr: abbr(b.teamName), defendingAbbr: abbr(b.oppName),
-    awayTeam: away.name || '', homeTeam: home.name || '', awayAbbr: abbr(away.name), homeAbbr: abbr(home.name),
-    awayColours: away.profile?.colours || null, homeColours: home.profile?.colours || null,
-    attackingColours: att.profile?.colours || null, defendingColours: def.profile?.colours || null,
-    section: b.section || '', clock: b.clockStr || '', clockSecs: b.clock ?? 0, period: b.period ?? 0,
-    awayScore: b.awayScore ?? 0, homeScore: b.homeScore ?? 0,
-    winner: b.winner || '', loser: b.loser || '', winnerTeam: b.winnerTeam || '', loserTeam: b.loserTeam || '',
-    winnerSide: b.type === 'fight' ? (b.winnerTeam === away.name ? 'att' : 'def') : '',
-    fighters: Array.isArray(b.fighters) ? b.fighters.slice() : null, exchange: b.exchange || null,
-    ending: b.ending || '', pullAt: b.pullAt ?? -1, draw: !!b.draw, hurt: !!b.hurt, loserWound: b.loserWound || '', winnerWound: b.winnerWound || '',
-    hitter: b.hitter || '', victim: b.victim || b.player || '', hitterTeam: b.hitterTeam || '', victimTeam: b.victimTeam || b.teamName || '',
-    victimSide: sideOf(b.victimTeam || b.teamName), hitterSide: sideOf(b.hitterTeam),
-    hitStyle: b.hitStyle || '', slashAt: b.slashAt || '', caught: !!b.caught,
-    injured: b.type === 'injury' || b.type === 'death', wound: b.wound || '', woundPart: b.woundPart || '', sever: !!b.sever,
-  };
+// ── the plays ────────────────────────────────────────────────────────────────
+const whenIn = (w) => (w === 'overtime' ? 'in overtime' : `in the ${String(w).replace(/^(1st|2nd|3rd)\b/, (m) => ({ '1st': 'first', '2nd': 'second', '3rd': 'third' }[m]))}`);
+// A game's plays worth running back, with the tape of each (sports/highlight-reel.js).
+export function reelOf(sport, game, tape) {
+  if (!tape || !game?.beats?.length) return [];
+  return candidatesOf(sport, game).map((c) => finish(c, tape.play(game.beats[c.i], c.i))).filter(Boolean);
 }
-// Deadball's payloads for a game, worked out once per game and looked up by beat.
-const _parkPlays = new WeakMap();
-export function baseballPlayPayload(b, game) {
-  if (!b || !game) return null;
-  let m = _parkPlays.get(game);
-  if (!m) {
-    try { m = gamedayPayloads(game, game.seed ?? 0, { abbr, ordinal: (n) => ordinal(n) || String(n) }).atbat; } catch { m = new Map(); }
-    _parkPlays.set(game, m);
-  }
-  const p = m.get(b);
-  return p ? { ...p, replay: true } : null;
-}
-const playPayload = (sport, b, game) => (sport === 'hockey' ? hockeyPlayPayload(b, game) : baseballPlayPayload(b, game));
 
 // A pool's entry as turns: { if, card, turns: [{ role, text, excite, mood }] }. A row may write one as a plain
 // string (the lead says it), a list of [role, text], or in full, which is what talkFromText (client/shared/
@@ -235,17 +171,30 @@ export function cardData(gfx, facts) {
 
 // ── the show ──────────────────────────────────────────────────────────────────
 // `def` the magazine row's content; `cast` { host, cohost } names (the row's '{announcer}' and
-// '{analyst}' filled from the script); `day` { results: [{ game, venue }], label } the games to
+// '{analyst}' filled from the script); `day` { results: [{ game, venue, tape }], label } the games to
 // recap; `rows` the table; `results` the season; `extras` the sport's fold (leaders);
-// `upcoming` [{ away, home, when, final }]; `cutsOf(game)` the booth cuts; `factsOf(game)` everything the booth
+// `upcoming` [{ away, home, when, final }]; `factsOf(game, tape)` everything the booth
 // knows at the end of one (sports/facts.js factsAt), which a conversation can ask about and say; `key` seeds it.
-// Returns { lines: [{ speaker, text, excite, mood, graphic, scorebug, hold }], hosts, guests }.
-export function buildHighlightShow({ def, sport, cast, day, rows = [], results = [], extras = {}, upcoming = [], cutsOf = () => [], factsOf = () => null, clubs = {}, key = '' }) {
-  const pools = def.pools || {}, rand = showRand(`${def.id}|${key}`);
+//
+// The loop airs several EDITIONS of a show, and `memory` (one object, handed to each in turn) is what
+// the ones before this ran: the plays, the conversations, the guests, the stories, and the look of the
+// last replay. An even edition goes game by game, each game's score, its reel, and how it was won. An
+// odd one counts down the best plays left. The table, the leaders, the stories and the guest take
+// turns: half of them in one edition, the other half in the next.
+//
+// A replay goes: the tape's cued on the line before it (`cue`, so the picture's ready when it's called),
+// the hosts talk over it, and after some of them they're back on the set with it running on the monitor
+// beside them (`react`). No two replays running are of the same thing, from one game to the next too.
+//
+// Returns { name, lines: [{ speaker, text, excite, mood, graphic, scorebug, hold }], hosts, guests }.
+export function buildHighlightShow({ def, sport, cast, day, rows = [], results = [], extras = {}, upcoming = [], factsOf = () => null, clubs = {}, key = '', edition = 0, memory = {} }) {
+  const pools = def.pools || {}, rand = showRand(`${def.id}|${key}|${edition}`);
   const lines = [], brand = { show: def.name, colour: def.colour || '#e8c040', accent: def.accent || '#ffffff', sport };
   const host = cast.host, cohost = cast.cohost;
   const unitPl = sport === 'hockey' ? 'goals' : 'runs';
-  const used = new Set();
+  const M = memory;
+  M.used ??= new Map(); M.turn ??= 0; M.seen ??= new Set(); M.last ??= ''; M.guests ??= new Set(); M.told ??= new Set(); M.reels ??= new Map();
+  const counts = {};   // how many of each look this edition's run
   // a club in the tokens can be said three ways: {club} the full name, {clubThe} "the Goons", {clubNick} "Goons"
   const teams = new Set([...rows.map((r) => r.team), ...Object.keys(clubs)]);
   const spoken = (tok) => {
@@ -256,124 +205,202 @@ export function buildHighlightShow({ def, sport, cast, day, rows = [], results =
   // whose turn it is: h/c/g (the guest) or a name
   const who = (role, guest) => (role === 'h' ? host : role === 'c' ? cohost : role === 'g' ? guest?.name : role);
   const card = (page, data, dur) => ({ overlayType: 'sportsfx', kind: 'show', page, ...brand, ...data, duration: dur });
-  let lastGraphic = null;
-  const say = (speaker, text, graphic = null, scorebug = null, { excite = 0, mood = '' } = {}) => {
+  const first = (n) => String(n || '').split(' ')[0];
+  const lastName = (n) => { const w = String(n || '').split(' '); return w[w.length - 1]; };
+  let seg = '';
+  const say = (speaker, text, graphic = null, scorebug = null, { excite = 0, mood = '' } = {}, hold = talkHold(text)) => {
     if (!speaker || !text) return;
-    if (graphic) lastGraphic = graphic;
-    lines.push({ speaker, text, graphic, scorebug, ...(excite ? { excite } : {}), ...(mood ? { mood } : {}), hold: talkHold(text) });
+    lines.push({ speaker, text, graphic, scorebug, ...(excite ? { excite } : {}), ...(mood ? { mood } : {}), hold, seg });
   };
-  // A thread from a pool: one conversation that fits what's known, and not one already had. Its graphic is up for
-  // as long as they talk about it.
-  const thread = (poolKey, tok, graphic = null, scorebug = null, { lead = 'h', guest = null } = {}) => {
-    const data = spoken({ host, cohost, hostFirst: first(host), cohostFirst: first(cohost), guest: guest?.name || '', guestFirst: first(guest?.name), guestRole: guest?.role || '', ...tok });
-    const all = (pools[poolKey] || []).map((t, i) => ({ id: `${poolKey}#${i}`, t: asTalk(t, lead) }))
-      .filter(({ t }) => passes(t.if, data) && t.turns.every((u) => fillable(u.text, data)) && (!t.card || cardStands(def.cards?.[t.card]?.gfx, data)));
-    const rest = all.filter((x) => !used.has(x.id)), src = rest.length ? rest : all;
-    if (!src.length) return false;
+  // One conversation from the first of `keys` with something fresh in it that fits what's known; once they've all been
+  // had, one from the third that was had longest ago.
+  const choose = (keys, data, lead) => {
+    const all = [].concat(keys).map((k) => (pools[k] || []).map((t, i) => ({ id: `${k}#${i}`, t: asTalk(t, lead) }))
+      .filter(({ t }) => passes(t.if, data) && t.turns.every((u) => fillable(u.text, data)) && (!t.card || cardStands(def.cards?.[t.card]?.gfx, data))));
+    let src = all.map((list) => list.filter((x) => !M.used.has(x.id))).find((list) => list.length);
+    if (!src) { const had = all.flat().sort((x, y) => M.used.get(x.id) - M.used.get(y.id)); src = had.slice(0, Math.ceil(had.length / 3)); }
+    if (!src.length) return null;
     // one written for what happened is twice as likely as one that would do for any game
-    const { id, t } = pickOf(rand, src.flatMap((x) => (x.t.if?.length ? [x, x] : [x])));
-    used.add(id);
-    const said = t.turns.map((u) => ({ ...u, text: tidy(fillFrom(u.text, data)) }));
-    const span = Math.min(45, said.reduce((s, u) => s + talkHold(u.text), 0) / 1000);
+    const got = pickOf(rand, src.flatMap((x) => (x.t.if?.length ? [x, x] : [x])));
+    M.used.delete(got.id); M.used.set(got.id, ++M.turn);
+    return got.t;
+  };
+  // A thread: a conversation, with its graphic up for as long as they talk about it. `least` is how long the picture
+  // needs (s), which the gaps between the lines make up; `call` a pool whose line goes ahead of it.
+  const thread = (keys, tok, graphic = null, scorebug = null, { lead = 'h', guest = null, least = 0, call = null } = {}) => {
+    const data = spoken({ host, cohost, hostFirst: first(host), cohostFirst: first(cohost), guest: guest?.name || '', guestFirst: first(guest?.name), guestRole: guest?.role || '', ...tok });
+    const t = choose(keys, data, lead);
+    if (!t) return false;
+    const ahead = call ? choose(call, data, lead) : null;
+    const said = [...(ahead?.turns || []), ...t.turns].map((u) => ({ ...u, text: tidy(fillFrom(u.text, data)) }));
+    const talk = said.map((u) => talkHold(u.text)), short = least * 1000 - talk.reduce((s, n) => s + n, 0);
+    const holds = short > 0 ? talk.map((n) => n + Math.min(4000, Math.ceil(short / talk.length / 1000) * 1000)) : talk;
+    const span = Math.min(45, holds.reduce((s, n) => s + n, 0) / 1000);
     const own = t.card && def.cards?.[t.card] ? card('panel', { label: def.cards[t.card].label || '', gfx: def.cards[t.card].gfx, data: cardData(def.cards[t.card].gfx, data), text: [def.cards[t.card].label || ''] }, 12) : graphic;
-    said.forEach((u, i) => say(who(u.role, guest), u.text, i === 0 && own ? { ...own, span } : null, scorebug, u));
+    said.forEach((u, i) => say(who(u.role, guest), u.text, i === 0 && own ? { ...own, span } : null, scorebug, u, holds[i]));
     return true;
   };
-  const whenIn = (w) => (w === 'overtime' ? 'in overtime' : `in the ${String(w).replace(/^(1st|2nd|3rd)\b/, (m) => ({ '1st': 'first', '2nd': 'second', '3rd': 'third' }[m]))}`);
   const rowOf = (team) => rows.find((r) => r.team === team) || null;
   const rankOf = (team) => rows.findIndex((r) => r.team === team) + 1;
   const tale = (team) => ({ name: team, record: recOf(sport, rowOf(team)), rank: rankOf(team) || null, form: formOf(results, team).slice(-5) });
 
-  const first = (n) => String(n || '').split(' ')[0];
-  // ── the open
-  thread('open', { show: def.name, day: day.label || 'today', games: word(day.results.length) }, card('open', { tagline: def.tagline || '', hosts: [host, cohost] }, 9));
-
-  // ── the results, each with its replays
-  if (!day.results.length) thread('results.none', {});
-  else thread(day.yesterday ? 'results.yesterday' : 'results.intro', { games: word(day.results.length) });
-  const allCuts = [];
-  for (const { game, venue } of day.results) {
+  // ── the games, read once and kept for the later editions
+  const games = day.results.map(({ game, venue, tape }) => {
+    if (M.reels.has(game)) return M.reels.get(game);
     const { away, home, awayScore: as, homeScore: hs } = game;
     const winner = as > hs ? away.name : home.name, loser = winner === away.name ? home.name : away.name;
     const margin = Math.abs(as - hs), w = Math.max(as, hs), l = Math.min(as, hs);
-    const bug = { sport, away: away.name, home: home.name, awayAbbr: abbr(away.name), homeAbbr: abbr(home.name), awayScore: as, homeScore: hs, status: 'FINAL' };
-    const facts = factsOf(game) || {};
-    const tok = { ...facts, winner, loser, w, l, score: `${w} to ${l}`, venue: venue || '', margin, marginSaid: word(margin), unit: unitPl, away: away.name, home: home.name, awayScore: as, homeScore: hs };
-    const kind = margin >= (sport === 'hockey' ? 4 : 6) ? 'final.blowout' : margin === 1 ? 'final.close' : 'final';
-    const fin = card('final', { away: tale(away.name), home: tale(home.name), awayScore: as, homeScore: hs, winner, venue: venue || '',
-      ...(facts.byPeriod?.length ? { cols: facts.byPeriod, nicks: [facts.awayNick, facts.homeNick], paint: [facts.awayPaint, facts.homePaint], sting: def.name, totals: sport === 'hockey' ? [`T: ${as} | ${hs}`, `S: ${facts.shotsAway} | ${facts.shotsHome}`] : [`R: ${as} | ${hs}`, `H: ${facts.hitsAway} | ${facts.hitsHome}`] } : {}) }, 12);
-    if (!thread(kind, tok, fin, bug)) thread('final', tok, fin, bug);
-    const reps = replaysOf(sport, game, cutsOf(game));
-    reps.forEach((r, i) => {
-      allCuts.push({ ...r, beat: undefined, game });
-      const rtok = { ...tok, player: r.player, team: r.team, other: r.team === away.name ? home.name : away.name, when: r.when, whenIn: whenIn(r.when), tied: !!r.tied, loserName: r.loser || '' };
-      const g = card('replay', { replay: { kind: r.kind, player: r.player, team: r.team, when: r.when, play: r.play, seed: `${r.player}|${r.when}`, n: i + 1, of: reps.length, ot: !!r.ot, walkoff: !!r.walkoff, gd: playPayload(sport, r.beat, game) }, away: tale(away.name), home: tale(home.name), awayScore: as, homeScore: hs }, 14);
-      const k = r.kind === 'decider' ? (r.walkoff ? 'replay.walkoff' : r.ot ? 'replay.ot' : 'replay.decider') : `replay.${r.kind}`;
-      if (!thread(k, rtok, g, bug)) thread('replay', rtok, g, bug);
+    const facts = factsOf(game, tape) || {};
+    const G = {
+      game, facts, away: away.name, home: home.name, as, hs, winner, margin, venue: venue || '', reel: reelOf(sport, game, tape),
+      bug: { sport, away: away.name, home: home.name, awayAbbr: abbr(away.name), homeAbbr: abbr(home.name), awayScore: as, homeScore: hs, status: 'FINAL' },
+      tok: { ...facts, winner, loser, w, l, score: `${w} to ${l}`, venue: venue || '', margin, marginSaid: word(margin), unit: unitPl, away: away.name, home: home.name, awayScore: as, homeScore: hs },
+    };
+    for (const p of G.reel) p.id = `${M.reels.size}|${p.i}`;
+    M.reels.set(game, G);
+    return G;
+  });
+  const shown = [];   // what this edition's run back, for whoever rings in about it
+
+  // ── a replay
+  // Cue the tape CUE_MS or so before it's called, under whatever's up there, so it's been rolled off screen by then.
+  // Never on the replay before: that one has the machine to itself.
+  const cue = (gd) => {
+    let at = lines.length - 1, ms = lines[at]?.hold || 0;
+    while (ms < CUE_MS && at > 0 && lines[at].graphic?.page !== 'replay' && !lines[at].graphic?.cue && lines[at - 1].graphic?.page !== 'replay' && !lines[at - 1].graphic?.cue) ms += lines[--at].hold;
+    const l = lines[at];
+    if (!l) return;
+    if (l.graphic) l.graphic = { ...l.graphic, cue: gd }; else l.graphic = card('cue', { cue: gd }, 1);
+  };
+  const ownLines = new Set(['caught', 'hit.hurt', 'death']);   // a kind no other line will do for
+  const keysOf = (base, p) => (p.grave ? [pools[`${base}.${p.kind}`]?.length ? `${base}.${p.kind}` : `${base}.grave`] : ownLines.has(p.kind) ? [`${base}.${p.kind}`] : [...new Set([`${base}.${p.kind}`, `${base}.${p.look}`, base])]);
+  const playTok = (p, G) => ({ ...G.tok, ...p.tok, player: p.player, playerLast: lastName(p.player), team: p.team || '', other: p.other || '', when: p.when, whenIn: whenIn(p.when), tied: !!p.tied, loserName: p.loser || '' });
+  const info = (p, more = {}) => ({ kind: p.kind, look: p.look, label: p.label, tag: p.tag || '', player: p.fielder ? `The ${p.fielder}` : p.player, team: p.team || '', loser: p.loser || '', when: p.when, section: p.section, clock: p.clock, score: p.score, chips: p.chips, grave: !!p.grave, ...more });
+  const roll = (p, G, { n = 0, of = 0, rank = 0, call = null } = {}) => {
+    const tok = { ...playTok(p, G), n: word(n), rank: rank ? word(rank) : '' };
+    const at = lines.length;
+    const g = card('replay', { replay: info(p, { n, of, rank, gd: p.gd }), hosts: [host, cohost], away: { name: G.away }, home: { name: G.home }, text: [`${p.label}: ${p.fielder ? `the ${p.team} ${p.fielder}` : p.player}, ${p.when}${p.clock ? `, ${p.clock} left` : ''}`] }, 12);
+    if (!thread(keysOf('replay', p), tok, g, rank ? null : G.bug, { least: REEL_SECS[p.look] || 14, call })) return false;
+    // (the line before the ones that call it)
+    const mine = lines.splice(at); cue(p.gd); lines.push(...mine);
+    M.seen.add(p.id); M.last = p.look; counts[p.look] = (counts[p.look] || 0) + 1;
+    shown.push({ ...p, gd: null });
+    return true;
+  };
+  // Back on the set, the two of them with it running on the monitor beside them.
+  const react = (p, G) => thread(keysOf('react', p), playTok(p, G), card('react', { replay: info(p), away: { name: G.away }, home: { name: G.home }, label: p.label,
+    gfx: [{ kind: 'monitor', source: 'feed', tag: 'REPLAY', title: '{title}', sub: '{sub}' }], data: { title: p.fielder ? `The ${p.fielder}` : p.player, sub: `${p.label} · ${p.section}${p.clock ? ` ${p.clock}` : ''}` }, text: [] }, 12), G.bug);
+
+  // ── the open
+  seg = 'TOP OF THE SHOW';
+  thread('open', { show: def.name, day: day.label || 'today', games: word(day.results.length) }, card('open', { tagline: def.tagline || '', hosts: [host, cohost] }, 9));
+
+  // ── the results
+  const left = games.flatMap((G) => G.reel.filter((p) => !M.seen.has(p.id)).map((p) => ({ ...p, must: false, G })));
+  const best = edition % 2 && (pools['top.intro'] || []).length ? cutReel(left.sort((x, y) => x.weight - y.weight), { max: 5, last: M.last, counts, rand, field: 12 }) : [];
+  seg = 'THE SCORES';
+  if (!games.length) thread('results.none', {});
+  else if (best.length >= 3) {
+    // the countdown: the best that's left from anywhere, the best of it last
+    seg = 'PLAYS OF THE DAY';
+    thread('top.intro', { count: word(best.length), day: day.label || 'today' }, card('top', { count: best.length, clubs: [...new Set(games.flatMap((G) => [G.away, G.home]))].slice(0, 6), text: [`Top ${best.length} plays`] }, 9));
+    best.forEach((p, i) => {
+      const rank = best.length - i;
+      roll(p, p.G, { n: i + 1, of: best.length, rank, call: 'top.call' });
+      if (rank === 1 || (rank === 3 && rand() < 0.6)) react(p, p.G);
     });
-    // how it was won: a chart of the game, and the two of them over it
-    thread('why', tok, null, bug);
+  } else {
+    thread(day.yesterday ? 'results.yesterday' : 'results.intro', { games: word(games.length) });
+    const max = games.length > 2 ? 3 : games.length > 1 ? 4 : 5;
+    for (const G of games) {
+      seg = `${G.bug.awayAbbr} ${G.as}, ${G.bug.homeAbbr} ${G.hs}`;
+      const { facts } = G;
+      const kind = G.margin >= (sport === 'hockey' ? 4 : 6) ? 'final.blowout' : G.margin === 1 ? 'final.close' : 'final';
+      thread([kind, 'final'], G.tok, card('final', { away: tale(G.away), home: tale(G.home), awayScore: G.as, homeScore: G.hs, winner: G.winner, venue: G.venue,
+        ...(facts.byPeriod?.length ? { cols: facts.byPeriod, nicks: [facts.awayNick, facts.homeNick], paint: [facts.awayPaint, facts.homePaint], sting: def.name, totals: sport === 'hockey' ? [`T: ${G.as} | ${G.hs}`, `S: ${facts.shotsAway} | ${facts.shotsHome}`] : [`R: ${G.as} | ${G.hs}`, `H: ${facts.hitsAway} | ${facts.hitsHome}`] } : {}) }, 14), G.bug);
+      const fresh = G.reel.filter((p) => !M.seen.has(p.id));
+      const cut = cutReel(fresh, { max, last: M.last, counts, rand });
+      if (cut.length && rand() < 0.6) thread('toss', playTok(cut[0], G), null, G.bug);
+      cut.forEach((p, i) => {
+        if (!roll(p, G, { n: i + 1, of: cut.length })) return;
+        if (i === cut.length - 1 || (i % 2 === 1 && rand() < 0.5)) react(p, G);
+      });
+      // how it was won: a chart of the game, and the two of them over it
+      thread('why', G.tok, null, G.bug);
+    }
   }
 
-  // the middle, in an order of the day's own
+  // the middle: half of what there is to talk about, the other half next time, in an order of the day's own
   const segments = [];
   // ── the table
   if (rows.length) segments.push(() => {
+    seg = 'THE TABLE';
     const [a, b] = rows, z = rows[rows.length - 1];
     const tok = { leader: a.team, leaderRecord: recSaid(sport, a), second: b?.team || '', secondRecord: recSaid(sport, b), last: z.team, lastRecord: recSaid(sport, z), gap: word(Math.abs(ptsOf(sport, a) - ptsOf(sport, b || a))), unit: sport === 'hockey' ? 'points' : 'games' };
-    thread(Math.abs(ptsOf(sport, a) - ptsOf(sport, b || a)) <= (sport === 'hockey' ? 3 : 2) && (pools['table.close'] || []).length ? 'table.close' : 'table', tok, card('table', { rows: rows.map((r, i) => ({ rank: i + 1, team: r.team, record: recOf(sport, r), pts: sport === 'hockey' ? (r.points || 0) : ((r.runs_for || 0) - (r.runs_against || 0)), form: formOf(results, r.team).slice(-5) })) }, 16));
+    const tight = Math.abs(ptsOf(sport, a) - ptsOf(sport, b || a)) <= (sport === 'hockey' ? 3 : 2);
+    thread(tight ? ['table.close', 'table'] : 'table', tok, card('table', { rows: rows.map((r, i) => ({ rank: i + 1, team: r.team, record: recOf(sport, r), pts: sport === 'hockey' ? (r.points || 0) : ((r.runs_for || 0) - (r.runs_against || 0)), form: formOf(results, r.team).slice(-5) })) }, 16));
   });
   // ── the leaders
   const leaders = leadersOf(sport, extras);
   if (leaders.length) segments.push(() => {
+    seg = 'THE LEADERS';
     const top = leaders[0];
     thread('leaders', { player: top.name, stat: top.said, second: leaders[1]?.name || '', secondStat: leaders[1]?.said || '' }, card('leaders', { title: sport === 'hockey' ? 'SCORING LEADERS' : 'BATTING LEADERS', leaders: leaders.slice(0, 5) }, 14));
   });
-  // ── the storylines, two or three
+  // ── the storylines, two of them, the ones nobody's told yet first
   const stories = seasonStorylines(sport, rows, results);
   if (stories.length) segments.push(() => {
+    seg = 'THE STORIES';
+    const idOf = (s) => `${s.key}|${s.clubs.join('|')}`, told = new Set();
+    if (stories.every((s) => M.told.has(idOf(s)))) M.told.clear();
     thread('story.intro', {});
-    const told = new Set();
     for (const s of stories) {
-      if (told.size >= 3) break;
-      if (told.has(s.key) || !(pools[`story.${s.key}`] || []).length) continue;
-      told.add(s.key);
+      if (told.size >= 2) break;
+      if (told.has(s.key) || M.told.has(idOf(s)) || !(pools[`story.${s.key}`] || []).length) continue;
+      told.add(s.key); M.told.add(idOf(s));
       thread(`story.${s.key}`, s.tok, card('story', s.card, 14));
     }
   });
-  // ── the guest
+  // ── the guest, nobody who's been on already
   const came = [];   // whoever's on, for the set to have ready ({ name, role, look, phone })
-  const guests = def.guests || [];
-  const formers = def.formers || [];
-  const star = allCuts.find((c) => c.kind !== 'fight' && c.kind !== 'death');
+  const fresh = (list) => list.filter((g) => !M.guests.has(g.name));
+  const star = [...shown, ...games.flatMap((G) => G.reel)].find((p) => ['goal', 'homer', 'bat'].includes(p.look) && !M.guests.has(p.player));
+  const guests = fresh(def.guests || []), formers = fresh(def.formers || []);
   const guestKinds = shuffle(rand, ['reporter', 'former', 'player']).filter((k) => (k === 'reporter' ? guests.length : k === 'former' ? formers.length : !!star));
   if (guestKinds.length) segments.push(() => {
+    seg = 'THE GUEST';
     const kind = guestKinds[0];
     const s0 = stories[0] || null;
+    const on = (g) => { came.push(g); M.guests.add(g.name); return g; };
     if (kind === 'player') {
-      const g = { name: star.player, role: `${star.team}`, phone: true };
-      came.push(g);
+      const g = on({ name: star.player, role: `${star.team}`, phone: true });
       thread('guest.player', { player: star.player, team: star.team, when: star.when, whenIn: whenIn(star.when) }, card('guest', { guest: g.name, role: g.role, label: 'ON THE LINE', phone: true }, 10), null, { guest: g });
     } else if (kind === 'former') {
-      const g = pickOf(rand, formers);
-      came.push(g);
+      const g = on(pickOf(rand, formers));
       const tok = s0 ? { ...s0.tok, story: s0.key } : {};
       thread(s0 && (pools[`guest.former.${s0.key}`] || []).length ? `guest.former.${s0.key}` : 'guest.former', { ...tok, club: tok.club || rows[0]?.team || '', formerClub: g.club || '' }, card('guest', { guest: g.name, role: g.role || `Former ${g.club || 'player'}`, label: 'IN STUDIO' }, 10), null, { guest: g });
     } else {
-      const g = pickOf(rand, guests);
-      came.push(g);
+      const g = on(pickOf(rand, guests));
       const s = stories[1] || s0;
       const tok = s ? s.tok : {};
       thread(s && (pools[`guest.reporter.${s.key}`] || []).length ? `guest.reporter.${s.key}` : 'guest.reporter', { ...tok, club: tok.club || rows[0]?.team || '' }, card('guest', { guest: g.name, role: g.role || 'Reporter', label: 'THE NOTEBOOK' }, 10), null, { guest: g });
     }
   });
-  for (const seg of shuffle(rand, segments)) seg();
+  const order = shuffle(showRand(`${def.id}|${key}|bill`), segments), half = Math.ceil(order.length / 2);
+  const bill = order.length < 3 ? order : edition % 2 ? order.slice(half) : order.slice(0, half);
+  bill.forEach((run, i) => {
+    run();
+    // and now and then they just talk
+    if (i === 0) { seg = def.name.toUpperCase(); thread('banter', { day: day.label || 'today' }); }
+  });
 
-  // ── coming up
+  // ── coming up: all of it in a full show, the next one in a countdown
   if (upcoming.length) {
-    thread('ahead.intro', { games: word(upcoming.length) });
+    seg = 'COMING UP';
+    const list = upcoming.slice(0, edition % 2 ? 1 : 3);
+    thread('ahead.intro', { games: word(list.length) });
     const said = new Set();   // a story's told about one of the games, not all of them
-    for (const u of upcoming.slice(0, 3)) {
+    for (const u of list) {
       const s = seriesOf(results, u.away, u.home);
       const plays = (t) => t === u.away || t === u.home;
       const st = stories.find((t) => !said.has(t.key) && (pools[`ahead.story.${t.key}`] || []).length && (t.key === 'rivalry' ? t.clubs.every(plays) : plays(t.clubs[0])));
@@ -387,9 +414,18 @@ export function buildHighlightShow({ def, sport, cast, day, rows = [], results =
     }
   }
   // ── the close
+  seg = 'GOOD NIGHT';
   thread('close', { show: def.name }, card('close', { tagline: def.tagline || '', hosts: [host, cohost] }, 9));
-  void lastGraphic;
-  return { lines, guests: came, hosts: [...new Set(lines.map((l) => l.speaker).filter(Boolean))] };
+
+  // THE RAIL along the foot of the picture: what's on, what's next and the scores. It rides every
+  // graphic, so a set turned on in the middle has it at the next one.
+  const scores = games.map((G) => [G.bug.awayAbbr, G.as, G.bug.homeAbbr, G.hs]);
+  lines.forEach((l, i) => {
+    if (!l.graphic) return;
+    const next = lines.slice(i).find((x) => x.seg !== l.seg)?.seg || '';
+    l.graphic = { ...l.graphic, rail: { now: l.seg, next, scores } };
+  });
+  return { name: def.name, lines, guests: came, hosts: [host, cohost] };
 }
 
 // The league's leaders from the sport's fold: hockey by points, Deadball by home runs then

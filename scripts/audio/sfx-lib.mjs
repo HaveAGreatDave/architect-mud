@@ -56,13 +56,16 @@ export const knock = ({ at = 0, freq = 220, decay = 0.07, level = 0.35, q = 1.8 
 // A sub: the low end under a big thing, felt more than heard. Never alone.
 export const sub = ({ at = 0, freq = 45, decay = 0.4, level = 0.4, from = 1.6 } = {}) => thump({ at, freq, from, drop: 0.06, decay, level });
 // A struck object: decaying partials at the object's ratios (docs: fm-sound-matching.md has
-// tables). `base` the fundamental; `decay` the lowest partial's, higher ones shorter.
+// tables). `base` the fundamental; `decay` the lowest partial's, higher ones shorter. It must
+// never carry a `waveform`: the engine plays that instead and ignores `modes` (see `voiced`).
+// The strike is noise, so it's seeded like any other (reseed renumbers it), or the cue's level
+// would depend on what was rendered before it.
 export const RATIOS = {
   metal: [1, 2.76, 5.4, 8.93, 13.34], bar: [1, 2.76, 5.4, 8.93], glass: [1, 2.32, 4.25, 6.63, 9.38],
   wood: [1, 2.57, 4.64, 6.98], bell: [0.5, 1, 1.19, 1.5, 2, 2.5, 3], plate: [1, 1.59, 2.14, 2.3, 2.65, 2.92, 3.16, 3.5],
 };
 export const ring = ({ at = 0, base = 800, ratios = RATIOS.metal, decay = 0.6, level = 0.4, hardness = 0.8, strike = 0.15, tilt = 0.7 } = {}) => ({
-  ...at0(at), gain: level,
+  ...at0(at), gain: level, ...(strike > 0 ? { noiseSeed: 1 } : {}),
   modes: {
     hardness, strike,
     partials: ratios.slice(0, 8).map((r, i) => ({ freq: +(base * r).toFixed(2), decay: +(decay / Math.pow(1 + r, 0.55)).toFixed(4), gain: +Math.pow(tilt, i).toFixed(4) })),
@@ -172,8 +175,12 @@ export const hum = ({ freq = 60, level = 0.2, cutoff = 700, harmonics = 0.5, wob
 ];
 
 // ── the cue ─────────────────────────────────────────────────────────────────
-// Flattens the layers, names a waveform on every layer (the Rack writes one onto any that
-// don't), and sets a default per-play variation by category: a sound that fires again and
+// Flattens the layers and names a waveform on each (the Rack writes one onto any that don't),
+// except a struck one: buildLayer only rings `modes` on a layer with no waveform, and until
+// 2026-12-28 this named one there too, so every `ring` played as a 440 Hz sine.
+export const voiced = (layers) => layers.flat(Infinity).filter(Boolean)
+  .map((l) => (l.modes ? l : { waveform: l.noiseMix >= 1 ? 'noise' : 'sine', ...l }));
+// A cue also gets a default per-play variation by category: a sound that fires again and
 // again shouldn't be the same samples. `duration` is the hold before release.
 export const VARY = {
   ui: { pitch: 18, gain: 0.8 }, combat: { pitch: 70, time: 0.08, filter: 150, gain: 1.5 },
@@ -193,7 +200,7 @@ function reseed(layers, id) {
   });
 }
 export function cue({ id, name, category = 'misc', priority = 5, duration = 0.1, layers, vary, loop, send, retro, sparkle, duck }) {
-  const flat = reseed(layers.flat(Infinity).filter(Boolean).map((l) => ({ waveform: l.modes ? 'sine' : l.noiseMix >= 1 ? 'noise' : 'sine', ...l })), id);
+  const flat = reseed(voiced(layers), id);
   const config = { duration, layers: flat };
   const v = vary === undefined ? (loop ? null : VARY[category] || null) : vary;
   if (v) config.vary = v;

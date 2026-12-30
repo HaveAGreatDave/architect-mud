@@ -1,0 +1,36 @@
+{
+  "description": "A bench in grey velvet by the starboard glass. It's where guests wait to be called in.",
+  "flags": {
+    "aliases": [
+      "bench"
+    ],
+    "interactions": [
+      "sit"
+    ],
+    "look": {
+      "arche": "bench",
+      "dims": [
+        1.5,
+        0.52,
+        0.46
+      ],
+      "fabric": "#6a7078",
+      "form": "bench",
+      "wear": 0.04
+    },
+    "spot": {
+      "along": 2.3,
+      "wall": "back"
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_echelon_landing_bench",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "the landing bench",
+  "object_type": "furniture",
+  "power_draw_kw": null,
+  "price": null,
+  "zone_id": "zone_echelon_landing"
+}

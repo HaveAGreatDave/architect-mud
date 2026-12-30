@@ -1,0 +1,43 @@
+{
+  "description": "A single bed with a red blanket. A paperback is face down on the pillow.",
+  "flags": {
+    "aliases": [
+      "bed",
+      "aft bed",
+      "single bed",
+      "paperback"
+    ],
+    "interactions": [
+      "lie",
+      "sit",
+      "sleep"
+    ],
+    "look": {
+      "arche": "bed",
+      "dims": [
+        0.9,
+        1.86,
+        0.56
+      ],
+      "dress": "berth",
+      "fabric": "#8a332e",
+      "form": "platform",
+      "wear": 0.04,
+      "wood": "#4a3020"
+    },
+    "spot": {
+      "along": 2,
+      "wall": "left"
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_echelon_cabin_starboard_bed_2",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "the aft bed",
+  "object_type": "furniture",
+  "power_draw_kw": null,
+  "price": null,
+  "zone_id": "zone_echelon_cabin_starboard"
+}

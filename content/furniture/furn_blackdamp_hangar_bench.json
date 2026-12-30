@@ -1,0 +1,32 @@
+{
+  "description": "A bench with a drawing pinned to it. The drawing shows two legs. A pencil note says, \"Agreed. When?\"",
+  "flags": {
+    "aliases": [
+      "bench",
+      "drawing",
+      "note",
+      "drawings"
+    ],
+    "interactions": [
+      "examine"
+    ],
+    "look": {
+      "arche": "surface",
+      "form": "fitbench"
+    },
+    "spot": {
+      "at": [
+        -7.9,
+        9.4
+      ],
+      "turn": 90
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_blackdamp_hangar_bench",
+  "name": "the Wraith bench",
+  "object_type": "fixture",
+  "price": 0,
+  "zone_id": "zone_blackdamp_hangar"
+}

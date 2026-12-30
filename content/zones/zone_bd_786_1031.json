@@ -1,0 +1,24 @@
+{
+  "ambient_theme": "wasteland",
+  "description": "The south side of the camp. The ground starts to climb toward the mountain just past the posts.",
+  "exits": {
+    "east": "zone_bd_787_1031",
+    "north": "zone_bd_786_1030",
+    "west": "zone_bd_785_1031"
+  },
+  "flags": {
+    "ambient_pool": "blackdamp_camp",
+    "emp_shadow": true,
+    "lawless": true,
+    "no_spawn": true,
+    "region_id": "region_blackdamp",
+    "terrain": "ash"
+  },
+  "grid_x": 786,
+  "grid_y": 1031,
+  "grid_z": 0,
+  "id": "zone_bd_786_1031",
+  "map_id": "map_world",
+  "name": "Blackdamp, South Side",
+  "parent_zone": null
+}

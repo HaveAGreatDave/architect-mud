@@ -1,12 +1,13 @@
 {
   "ambient_events": [],
   "ambient_theme": "wasteland",
-  "description": "Thick thorn, twice head height, laced through salvage. A place where it was cut has grown back closed and ugly.",
+  "description": "Buses and freight boxes piled higher than a house and laced together with living thorn. In one place somebody cut a way in, and it has grown back closed and ugly.",
   "exits": {},
   "flags": {
     "building_name": "The Thorn Wall",
     "building_type": "ruins",
-    "floors": 1,
+    "entrance": "north",
+    "floors": 4,
     "lawless": true,
     "no_spawn": true,
     "radiation": 20,

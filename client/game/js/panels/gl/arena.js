@@ -833,7 +833,7 @@ export function createArenaRenderer(canvas, overlay, W0, ice, opts = {}) {
       for (const [gx, dir, side] of [[GOAL_X[0], -1, 'a'], [GOAL_X[1], 1, 'h']]) {
         // (a net the ice crew have off its pegs is drawn where they have it, and not once it's out the gate)
         const o = W.nets && W.nets[side];
-        if (!(o && o.out)) M.buildNet(d, B.netm, gx + (o ? o.dx : 0), dir, MID_Y + (o ? o.dy : 0), NET_HALF, NET_DEPTH, NET_H, (W.netBulge[side] || 0) * 0.7);
+        if (!(o && o.out)) M.buildNet(d, B.netm, gx + (o ? o.dx : 0), dir, MID_Y + (o ? o.dy : 0), NET_HALF, NET_DEPTH, NET_H, (W.netBulge[side] || 0) * 0.7, W.netDent && W.netDent[side], W.t);
       }
       kenOn = false;
       if (W.zamboni) {
@@ -865,7 +865,7 @@ export function createArenaRenderer(canvas, overlay, W0, ice, opts = {}) {
         const p = drawnAt(W, b);
         shadow(p[0], p[1], b.rag ? 2.6 : b.kind === 'goalie' ? 1.7 : 1.3);
       }
-      if (!W.puck.hidden) { const pp = drawnPuck(W); M.buildPuck(d, { x: pp[0], y: pp[1], z: pp[2] }); shadow(pp[0], pp[1], 0.35); tail(eye, pp); }
+      if (!W.puck.hidden) { const pp = drawnPuck(W); const pk = W.puck; M.buildPuck(d, { x: pp[0], y: pp[1], z: pp[2], rot: pk.rot, spin: pk.spin, tilt: pk.tilt, ax: pk.ax }); shadow(pp[0], pp[1], 0.35); tail(eye, pp); }
       for (const x of W.debris) M.buildDebris(d, x, W.kits[x.side] || W.kits.a);
       for (const l of W.limbs) { const o = bodyOpts(W, l.owner || { side: l.side }); if (o.kit) { o.heads = headsTo(); if (o.goalie) { o.maskSlot = maskSlot(o); o.maskBatch = B.masks; } M.buildSevered(d, l, o, B.jers); } }
       if (W.stretcher) M.buildStretcher(d, W.stretcher);

@@ -1,0 +1,39 @@
+{
+  "description": "A small walnut desk. The drawer has a torch, a sewing kit and a menu for a restaurant that closed.",
+  "flags": {
+    "aliases": [
+      "desk",
+      "drawer",
+      "menu"
+    ],
+    "interactions": [
+      "examine",
+      "lean"
+    ],
+    "look": {
+      "arche": "surface",
+      "dims": [
+        1.2,
+        0.5,
+        0.76
+      ],
+      "form": "desk",
+      "wear": 0.04,
+      "wood": "#4a3020"
+    },
+    "spot": {
+      "along": 1.35,
+      "wall": "front"
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_echelon_cabin_starboard_desk",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "the cabin desk",
+  "object_type": "furniture",
+  "power_draw_kw": null,
+  "price": null,
+  "zone_id": "zone_echelon_cabin_starboard"
+}

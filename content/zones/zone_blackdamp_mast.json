@@ -1,0 +1,136 @@
+{
+  "ambient_theme": "indoors",
+  "description": "The cloak comes from this room. A rack of coils and a copper rotor as big as a cartwheel fill the back wall, and seven cables go out through the plate to the seven posts. The hair on your arms stands up. A steel door in the corner opens on a ladder, which goes a long way down.",
+  "exits": {
+    "down": "zone_blackdamp_hall",
+    "south": "zone_bd_788_1028"
+  },
+  "flags": {
+    "ambient_pool": "blackdamp_below",
+    "building_name": "The Mast House",
+    "building_type": "bd_mast_house",
+    "emp_shadow": true,
+    "floor": "metal",
+    "is_building": true,
+    "is_interior": true,
+    "lawless": true,
+    "no_spawn": true,
+    "region_id": "region_blackdamp",
+    "room": {
+      "balcony": false,
+      "cover": {
+        "ceiling": "plate",
+        "wall": "plate"
+      },
+      "d": 5.4,
+      "decor": {
+        "downlights": false,
+        "rug": false,
+        "works": {
+          "boxes": [
+            {
+              "side": "right",
+              "text": "Posts 1 to 7",
+              "v": 1.3,
+              "y": 1.5
+            }
+          ],
+          "frame": {
+            "iron": true,
+            "step": 1.8
+          },
+          "lamps": [
+            {
+              "at": [
+                0.4,
+                2.4
+              ],
+              "kind": "bulb",
+              "y": 2.15
+            },
+            {
+              "kind": "oil",
+              "side": "left",
+              "v": 1.1,
+              "y": 1.6
+            }
+          ],
+          "lines": [
+            {
+              "every": 1.35,
+              "kind": "cable",
+              "n": 7,
+              "side": "right",
+              "y": 2.2
+            },
+            {
+              "every": 1.7,
+              "kind": "knob",
+              "side": "left",
+              "y": 2.25
+            }
+          ]
+        }
+      },
+      "doors": {
+        "south": 0.25
+      },
+      "face": 180,
+      "finish": "fine",
+      "ground": "chequer",
+      "h": 2.7,
+      "mood": {
+        "air": 0.07,
+        "bounce": 1.2,
+        "fill": 2.4,
+        "gain": 2.6
+      },
+      "stairwell": {
+        "at": 3.29,
+        "label": "Ladder",
+        "sign": "side",
+        "w": 0.95,
+        "wall": "back"
+      },
+      "studio": false,
+      "tone": {
+        "ceiling": "#3d4144",
+        "floor": "#6d7376",
+        "metal": "#b08d45",
+        "trim": "#3c4145",
+        "wall": "#4d5256"
+      },
+      "w": 8,
+      "windowless": true
+    },
+    "senses": {
+      "smell": [
+        "hot varnish, off the coils",
+        6,
+        true
+      ],
+      "sound": [
+        "seven cables humming, not quite together",
+        7,
+        true
+      ]
+    },
+    "way_in": {
+      "dir": "down",
+      "needs": {
+        "flag": "null_q6_done",
+        "min": 200,
+        "org": "ideology_null"
+      },
+      "say": "The door to the ladder is bolted from the other side. You can hear pens scratching, a long way under it."
+    },
+    "world_exit_zone": "zone_bd_788_1028"
+  },
+  "grid_x": 0,
+  "grid_y": 0,
+  "grid_z": 0,
+  "id": "zone_blackdamp_mast",
+  "map_id": "map_int_blackdamp_mast",
+  "name": "The Mast House",
+  "parent_zone": "zone_bd_788_1028"
+}

@@ -119,7 +119,7 @@
       <label><span><input type="checkbox" id="useT"> butt</span> <input type="range" id="butt" min="0" max="1" step="0.1" value="0.5"></label>
       <label title="leg length: each thigh and shin this much longer than the base figure's, the feet where the clip put them (figure-proportion.js); 1.1 is the middle of the roll"><span><input type="checkbox" id="useLL"> legs</span> <input type="range" id="legLen" min="0.85" max="1.25" step="0.01" value="1.1"></label>
       <label title="torso length: the spine and chest this much longer than the base figure's; 0.97 is the middle of the roll"><span><input type="checkbox" id="useTL"> torso</span> <input type="range" id="torsoLen" min="0.85" max="1.15" step="0.01" value="0.97"></label>
-      <label>changes <select id="muts"><option value="">by person</option><option value="all">all of them</option><option value="claws">claws</option><option value="spindly">spindly hands</option><option value="none">none</option></select></label>
+      <label>changes <select id="muts"><option value="">by person</option><option value="all">all of them</option><option value="claws">claws</option><option value="spindly">spindly hands</option><option value="vine1">living thorn, buds</option><option value="vine2">living thorn, half open</option><option value="vine3">living thorn, open</option><option value="none">none</option></select></label>
     </fieldset>
     <fieldset><legend>Head</legend>
       <label>hair <select id="hair"><option value="">by person</option><option value="0">cropped</option><option value="1">neat</option><option value="2">tousled</option><option value="3">long</option><option value="4">quiff</option></select></label>
@@ -447,7 +447,7 @@ function draw(now) {
   const EACH = FIGURE_CUT_NAMES;
   recs = recs.map((r, i) => {
     const g = $('gear').value, gear = g === 'none' ? { belt: false } : g === 'all' ? { belt: true, strap: true, pouch: true, pads: true, gloves: true } : r.key.gear;
-    const mu = $('muts').value, body = mu === 'all' ? { mighty: 'R', thorn: true, horns: true, claws: true, teeth: true, goggles: true } : mu === 'claws' ? { claws: true } : mu === 'spindly' ? { spindly: true, claws: true } : mu === 'none' ? null : r.key.body;
+    const mu = $('muts').value, body = mu === 'all' ? { mighty: 'R', thorn: true, horns: true, claws: true, teeth: true, goggles: true } : mu === 'claws' ? { claws: true } : mu === 'spindly' ? { spindly: true, claws: true } : /^vine\d$/.test(mu) ? { thorn: true, vine: +mu[4] } : mu === 'none' ? null : r.key.body;
     const key = { ...r.key, gear, body, faceHd: $('faceHd').checked && r.key.level === 'hd', ...(cut ? { cut: cut === 'each' ? EACH[(i + (+$('seed').value || 0)) % EACH.length] : cut } : {}), ...(hair !== '' ? { style: +hair } : {}), ...(wear ? { wear } : {}) };
     if (g) r = { ...r, gloves: g === 'all' };
     // which body: the fitted one in 'fitted', the right-hand one in 'old / fitted', the old one otherwise

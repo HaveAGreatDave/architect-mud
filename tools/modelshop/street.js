@@ -28,6 +28,7 @@
 // and they are deliberately a different file.
 import { paintWindshield, RENDER_TUNE, tagArtwork, tagWordList, tagHandList, tagFaceList } from '/client/game/js/panels/windshield.js';
 import { installGL, glLastFrame } from '/client/game/js/panels/gl/install.js';
+import { m2t } from '/client/shared/world-scale.js';
 import { interiorRoomsOf } from '/client/game/js/panels/room-interiors.js';
 
 let _world = null, _uninstall = null, _canvas = null;
@@ -415,6 +416,8 @@ export async function interiors(opts = {}) {
   const gx = data.tile.x, gy = data.tile.y, view = { ...(opts.view || {}), interiorRooms: rooms };
   // outside: a tile out from its street door, facing it, with the door drawn as the street view on foot draws it
   // (the leaves, and the rooms through it: gl/interiors.js portals). `open` 0..1 parts the leaves.
+  // a yard is its building's own model (room-layout.js `yard`), so the model stays and nothing is cut
+  if (r.L.spec?.yard) opts = { ...opts, keep: true };
   const side = data.rooms[0].frame?.side ?? 180, rad = side * Math.PI / 180;
   if (opts.outside) {
     const at = { x: gx + Math.round(Math.sin(rad)), y: gy - Math.round(Math.cos(rad)), heading: (side + 180) % 360, eyeH: 0.1, ...opts, seat: 'free', view };
@@ -431,13 +434,23 @@ export async function interiors(opts = {}) {
     const doors = await streetDoorOf(data, gx, gy, side, opts), d = doors?.[0], deep = d ? d.back - 0.47 : 0;
     const kr = d ? interiorRoomsOf(data, { shift: [d.cx * d.E[1] + deep * d.E[0], -d.cx * d.E[0] + deep * d.E[1]] }) : rooms;
     const q = kr.find((x) => x.zone === zone) || kr[0], M = q.M;
+    // `locks`: every doorway of this room with its door in it (panels/room-lock.js stillDoors): 'locked', or 0 to 1 of the way open
+    if (opts.locks != null) {
+      const [{ buildLocks }, { liftDoorBatch }, { doorwaysOf }] = await Promise.all([import('/client/game/js/panels/gl/room-lock.js'), import('/client/game/js/panels/gl/room-mesh.js'), import('/client/shared/room-layout.js')]);
+      const L = opts.style ? { ...q.L, spec: { ...q.L.spec, door_style: opts.style } } : q.L, ways = doorwaysOf(q.L.spec), list = ways.filter((o) => o.to && !o.lift).map((o) => ({ to: o.to, dir: o.dir, locked: opts.locks === 'locked', glass: o.kind === 'front' }));
+      const geo = buildLocks(L, ways, list), shut = 1 - (Number(opts.locks) || 0);
+      q.lockExtra = { batch: liftDoorBatch(geo.leaves, list.map(() => shut), geo.fixed), ver: (window.__lockVer = (window.__lockVer || 0) + 1) };
+    }
     const [u, v] = opts.at || [0, Math.min(q.L.d - 0.5, 1.2)], P = q.L.world(u, v, 1.6);
     const ex = M[0] * P[0] + M[4] * P[1] + M[8] * P[2] + M[12], ey = M[1] * P[0] + M[5] * P[1] + M[9] * P[2] + M[13];
     const ez = M[2] * P[0] + M[6] * P[1] + M[10] * P[2] + M[14];
     const k = M[6], floorM = M[14] / k + (q.L.floor || 0), h = Number(q.L.spec?.h) || 3;
-    const roomCut = { x: 0, y: 0, rad: 0, half: 4, back: 4, z0: k * (floorM - 0.15), z1: k * (floorM + h + 0.15), tx: 0, ty: 0, reach: 0.52 };
+    // (its yard kept, and the storey under a well in its floor taken, as insideCut has them)
+    const { cutAhead } = await import('/client/game/js/panels/glass/interiors-near.js'), cf = q.L.spec?.cut_front;
+    const wellTo = (q.L.spec?.openings || []).find((o) => o.kind === 'stair' && o.wall === 'floor')?.to, under = wellTo ? Number(kr.find((x) => x.zone === wellTo)?.L.spec?.h) || h : 0;
+    const roomCut = { ...(cf >= 0 ? cutAhead(q.L, M, cf) : { x: 0, y: 0, rad: 0, half: 4, back: 4 }), z0: k * (floorM - under - 0.15), z1: k * (floorM + h + 0.15), tx: 0, ty: 0, reach: 0.52 };
     const heading = opts.heading ?? (data.rooms.find((x) => x.zone === q.zone)?.frame?.face ?? 0);
-    return street({ ...opts, at: null, x: gx, y: gy, seat: 'free', off: { x: ex, y: ey }, eyeH: ez, heading, view: { ...view, interiorRooms: kr, interiorInside: true, roomCut, ...(doors ? { streetDoors: doors } : {}) } });
+    return street({ ...opts, at: null, x: gx, y: gy, seat: 'free', off: { x: ex, y: ey }, eyeH: ez, heading, view: { ...view, interiorRooms: kr, interiorInside: true, roomCut: q.L.spec?.yard ? null : roomCut, ...(doors ? { streetDoors: doors } : {}) } });
   }
   // the eye in that room, carried to the tile by the room's own matrix
   const [u, v] = opts.at || [0, Math.min(r.L.d - 0.5, 1.2)], P = r.L.world(u, v, 1.6), M = r.M;
@@ -471,9 +484,15 @@ async function streetDoorOf(data, gx, gy, side, opts) {
   const g = measureDoorway(gx, gy, cell, E, Math.abs(o.b - o.a) || 2, groundObstructionAt, 0.09 / 1.6, look?.cx || 0, bay, look?.h || 0);
   if (!g.leaves) return null;
   const glass = !!DOOR_KINDS[kind]?.glass;
+  // from inside the leaves are the size of the room's own doorway, as freelook-view.js doorLeaves says (doorHeadZ)
+  const { frontHeadOf, frontLeafOf } = await import('/client/game/js/panels/gl/room-mesh.js'), METRE = m2t(1);
+  const up = (m) => ((Number(entry.frame?.entry?.floor) || 0) + m) * METRE;
+  const inside = opts.outside || sd.through ? {} : { headZ: up(frontHeadOf(entry.spec, o)), leafZ: up(frontLeafOf(entry.spec, o)) };
+  // the style its place gives it (client/shared/door-styles.js), or one to try: `style`
+  const { isDoorStyle } = await import('/client/shared/door-styles.js'), style = isDoorStyle(opts.style) ? opts.style : entry.spec.door_style;
   console.log('__interiors door', JSON.stringify({ kind, fit: g.fit, cx: g.cx, wall: g.wall, plane: g.plane, back: g.back, half: g.half, sill: g.sill, top: g.top }));
   return [{ x: gx, y: gy, E, plane: g.plane, wall: g.wall, back: g.back, half: g.half, sill: g.sill, top: g.top, cx: g.cx, fit: g.fit, open: opts.open ?? 0, glass, kind,
-    ...(kind === 'swing' ? { swing: true } : {}), ...(glass ? {} : { bars: true }), look }];
+    ...(sd.through ? {} : { w: Math.abs(o.b - o.a) }), ...inside, ...(kind === 'swing' ? { swing: true } : {}), ...(glass ? {} : { bars: true }), look: style && style !== 'steel' ? { ...(look || {}), style } : look }];
 }
 
 if (typeof window !== 'undefined') {

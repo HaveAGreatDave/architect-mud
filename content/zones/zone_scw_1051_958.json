@@ -4,8 +4,7 @@
   "exits": {
     "east": "zone_scw_1052_958",
     "north": "zone_scw_1051_957",
-    "south": "zone_scw_1051_959",
-    "west": "zone_scw_1050_958"
+    "south": "zone_scw_1051_959"
   },
   "flags": {
     "ambient_pool": "scarletwastes_the_grey_thicket",

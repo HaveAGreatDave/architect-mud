@@ -1,0 +1,9 @@
+{
+  "a": "zone_echelon_terrace",
+  "b": "zone_echelon_saloon",
+  "blocked": false,
+  "dir": "south",
+  "id": "conn_echelon_terrace_south_saloon",
+  "lockable": true,
+  "one_way": false
+}

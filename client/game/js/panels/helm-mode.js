@@ -6,11 +6,12 @@
 // settable here — they're the real sim's, streamed in. Dependency-free: the game passes callbacks
 // (onSail/onExit) so this module never imports net/dispatch, and the standalone rig can drive it.
 //
-// openHelm({ mount, gx, gy, heading, sky, transitMs, accent, onSail(dir), onExit() }) → controller
+// openHelm({ mount, gx, gy, heading, way, sky, accent, onSail(deg, bell), onSailTo(x, y, bell), onStop(), onExit() }) → controller
 // isHelmActive() — dispatch guards room look/move renders on this (mirrors isFlightSimActive()).
 // helmSetSky(sky) / helmEndTransit(gx,gy) — the server streams the live sky + confirms arrivals.
 
 import { openHelmChase } from './helm-view.js';
+import { TILE_M } from '../../../shared/world-scale.js';
 import { createHelmWheel } from './helm-wheel.js';
 import { bindBigScreenButton, BIGSCREEN_GLYPH, BIGSCREEN_TITLE } from './bigscreen.js';
 import { bindSeatRungs, clearSeatRungs } from './seat-ladder.js';
@@ -23,9 +24,9 @@ import { keyText, pressed } from '../../../shared/keybinds.js';
 // still applies it synchronously on first open. See loadCss in client/shared/dom.js.
 const HELM_CSS = await loadCss(new URL('./helm-mode.css', import.meta.url));
 
-// The passage length is now the server's authoritative `ms` (distance × the throttle bell), streamed
-// on helm_underway; the telegraph derives a local placeholder timer from the same bell math and the
-// server's helm_arrived releases the lock precisely.
+// Where she is comes to the view with her knots (glass/ships.js). What comes here is what she's been TOLD (`way`, from
+// plugins/yacht wayNow): a heading to hold, or a course and how long it should take. The console asks and the server
+// answers: nothing here moves her.
 let _helm = null;
 export function isHelmActive() { return !!_helm; }
 // The server streams the live sim sky (real weather field) while the helm is open, and confirms an
@@ -36,10 +37,9 @@ export function helmSetContacts(list) { _helm?.ctrl?.setContacts(list); }
 // What a helm is sent beside the window: the towers and the highway past it, the region's grade and
 // the people on the quay. Any key absent keeps what it had.
 export function helmSetFar(msg) { _helm?.ctrl?.setFar(msg); }
-export function helmEndTransit(gx, gy) { _helm?.ctrl?.endTransit(gx, gy); }
-// The server confirms a passage's true vector (direction + tile count) so the chase view glides her
-// the whole distance — fired for the telegraph AND a typed `sail`, so either path animates the helm.
-export function helmBeginTransit(dir, tiles, ms, cruise, path) { _helm?.ctrl?.beginTransit(dir, ms, ms, tiles, cruise, path); }
+export function helmSetWay(way) { _helm?.setWay?.(way); }
+// The order was refused (no water there): the lever and the wheel go back to what she's doing
+export function helmHold(way) { _helm?.setWay?.(way, true); }
 
 export function ensureHelmStyles() {
   // Reuse the tag if present, but ALWAYS rewrite its content — never early-return. A stale style
@@ -52,10 +52,6 @@ export function ensureHelmStyles() {
 }
 
 const CARD = { 0: 'N', 45: 'NE', 90: 'E', 135: 'SE', 180: 'S', 225: 'SW', 270: 'W', 315: 'NW' };
-const HDG_TO_DIR = { 0: 'N', 45: 'NE', 90: 'E', 135: 'SE', 180: 'S', 225: 'SW', 270: 'W', 315: 'NW' };
-// Tile delta → rhumb letter (for the first leg of a charted course), used to seed the local glide.
-const DELTA_LETTER = { '0,-1': 'N', '1,-1': 'NE', '1,0': 'E', '1,1': 'SE', '0,1': 'S', '-1,1': 'SW', '-1,0': 'W', '-1,-1': 'NW' };
-const dirLetter = (dx, dy) => DELTA_LETTER[Math.sign(dx) + ',' + Math.sign(dy)] || 'N';
 const fmtETA = (ms) => { const s = Math.ceil(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 
 export function openHelm(opts = {}) {
@@ -81,6 +77,7 @@ export function openHelm(opts = {}) {
   const onSailTo = opts.onSailTo || (() => {});   // fires the real `sailto <x> <y> <bell%>` when a charted course is engaged
   const onStop = opts.onStop || (() => {});       // fires the real `stop` — cut the throttle to halt her mid-passage
   const onExit = opts.onExit || (() => {});
+  const onWheel = opts.onWheel || (() => {});     // `helm wheel`: the bridge's own wheel, in the room
 
   mount.innerHTML = `
     <div class="helm-root helm-loading">
@@ -90,12 +87,11 @@ export function openHelm(opts = {}) {
         <span class="helm-chip"><b data-wx>CLEAR</b></span>
         <span class="helm-chip"><b data-time>--:--</b></span>
         <button class="helm-icon" data-chart title="chart a course">🗺</button>
-        <button class="helm-icon" data-seat title="the bridge, stand at the wheel and ride her">⌖</button>
+        <button class="helm-icon" data-wheel title="take the wheel on her bridge">⌖</button>
         <button class="helm-icon" data-fs title="fullscreen, hide the command bar too">⛶</button>
         <button class="helm-icon" data-big title="${BIGSCREEN_TITLE}">${BIGSCREEN_GLYPH}</button>
         <button class="helm-icon exit" data-exit title="leave the helm (${keyText('foot.ride')} or ESC)">✕</button>
       </div>
-      <div class="helm-fp-hint">A D steer · W ahead · S all stop · ⎈ back to the chase</div>
       <div class="helm-dash">
         <div class="helm-console">
           <div class="helm-console-face">
@@ -221,7 +217,7 @@ export function openHelm(opts = {}) {
   // heading as she comes round.
   // Grabbing the wheel to steer by hand overrides any course armed from the chart — so the telegraph
   // then does a plain direction-sail on the wheel's heading, not the stale plotted course.
-  const wheel = createHelmWheel(q('.helm-wheel'), { accent, gear: 8, onSteer: (deg) => { if (plannedTarget) clearCourse(); ctrl.steerBy(deg); }, getHeading: () => ctrl.heading() });
+  const wheel = createHelmWheel(q('.helm-wheel'), { accent, gear: 8, onSteer: (deg) => steer(deg), getHeading: () => ctrl.heading() });
 
   // ── NAV chart — a live top-down basin scope drawn from the chase view's own world window
   // (ctrl.mapSnapshot): land/piers slate, water the dark teal ground, the Echelon a cyan chevron
@@ -279,10 +275,10 @@ export function openHelm(opts = {}) {
   }
   navRaf = requestAnimationFrame(drawNav);
 
-  // ── Heading strip — a compass tape under the lubber showing all eight rhumbs. It rides the boat's
-  // actual heading (marks slide as she comes about); the notch the wheel is locked into lights up so
-  // you can see when you're "in the notch", and the fixed centre lubber turns green the instant she's
-  // settled on it and free to make way (readyDir) — the "you can go now" cue.
+  // ── Heading strip — a compass tape under the lubber showing the eight points. It rides her actual
+  // heading (marks slide as she comes round); the point the wheel is clicked onto lights up, a bug on
+  // the tape marks the course the wheel is asking for, and the fixed centre lubber goes green when her
+  // head is on it.
   const stripCanvas = q('[data-strip]'), stripCtx = stripCanvas.getContext('2d');
   const STRIP_MARKS = [['N', 0], ['NE', 45], ['E', 90], ['SE', 135], ['S', 180], ['SW', 225], ['W', 270], ['NW', 315]];
   let stripAlive = true, stripRaf = 0;
@@ -301,7 +297,7 @@ export function openHelm(opts = {}) {
     stripCtx.strokeStyle = acc(0.22); stripCtx.lineWidth = 1; stripCtx.strokeRect(0.5, 0.5, w - 1, h - 1);
     const heading = ((ctrl.heading() % 360) + 360) % 360;
     const locked = ctrl.lockedDir?.() || null;   // notch the wheel is seated in (lit mark)
-    const ready = ctrl.readyDir?.() || null;      // seated AND come round → green lubber
+    const ready = ctrl.steady();
     const WIN = 70, pxDeg = (w / 2) / WIN;        // ±70° of tape visible across the strip
     stripCtx.textAlign = 'center'; stripCtx.textBaseline = 'middle';
     for (const [lab, deg] of STRIP_MARKS) {
@@ -317,80 +313,82 @@ export function openHelm(opts = {}) {
       else { stripCtx.fillStyle = 'rgba(150,170,185,0.6)'; stripCtx.shadowBlur = 0; }
       stripCtx.fillText(lab, x, h * 0.72); stripCtx.shadowBlur = 0;
     }
-    // Fixed centre lubber — green (go) when she's ready, accent otherwise.
+    // the bug: the course asked for, held at the end of the tape when it's off it
+    const ask = Math.max(-WIN + 4, Math.min(WIN - 4, ((ctrl.demand() - heading + 540) % 360) - 180)), bx = cx - ask * pxDeg;
+    stripCtx.fillStyle = ready ? accentGreen : accLite;
+    stripCtx.beginPath(); stripCtx.moveTo(bx, h - 7); stripCtx.lineTo(bx - 5, h - 1); stripCtx.lineTo(bx + 5, h - 1); stripCtx.closePath(); stripCtx.fill();
+    // Fixed centre lubber: green when she's steady on it, accent otherwise.
     stripCtx.fillStyle = ready ? accentGreen : accent;
     stripCtx.beginPath(); stripCtx.moveTo(cx, 2); stripCtx.lineTo(cx - 4, h * 0.2); stripCtx.lineTo(cx + 4, h * 0.2); stripCtx.closePath(); stripCtx.fill();
   }
   stripRaf = requestAnimationFrame(drawStrip);
 
   // ── Engine telegraph (a real variable throttle) ───────────────────────────────
-  // The knob's HEIGHT is the bell: push it up to get underway, and the higher you push the harder she
-  // steams — a bigger boiling wake AND a shorter passage (the server scales trip time by the bell, so
-  // Full Ahead reaches the same tile in a fraction of a Dead-Slow passage). It holds where you set it
-  // while under way and springs to STOP the moment she arrives.
+  // The knob's HEIGHT is the bell: push it up to get under way, and the higher it stands the harder she
+  // goes. It stays live while she's under way, as the wheel does: move either and she's told again.
+  // It springs to STOP when she's come to rest.
   const tele = q('[data-tele]'), knob = q('[data-knob]'), track = q('.helm-tele-track'), teleLabel = q('[data-telelabel]');
   const KNOBH = 44, PAD = 8;
-  const MS_PER_TILE = () => 2500;   // single speed (slow == fast), mirrors the server (local placeholder timing only)
-  const cruiseFor = (t) => 0.35 + 0.65 * t;                // mirrors the server's visual bell (wake/water/knots)
-  const throttleFor = (c) => Math.max(0, Math.min(1, (c - 0.35) / 0.65));   // invert: cruise → knob position
   const bellName = (p) => p < 0.34 ? 'Dead Slow' : p < 0.67 ? 'Half Ahead' : 'Full Ahead';
-  let knobP = 0, teleDrag = false, engaged = false, dragStartP = 0;
+  let knobP = 0, teleDrag = false, engaged = false;
   // An armed charted course from the chart popup: { gx, gy } absolute destination. While armed, pushing
   // the telegraph steams the whole pathfound course (sailto) instead of the wheel's locked direction.
   let plannedTarget = null;
   const setKnob = (p) => { knobP = Math.max(0, Math.min(1, p)); const rng = track.clientHeight - KNOBH - PAD * 2; knob.style.top = (PAD + (1 - knobP) * rng) + 'px'; };
-  function setUnderway(on) {
-    engaged = on; tele.classList.toggle('engaged', on); wheel.setEnabled(!on);
-    teleLabel.textContent = on ? ('Ahead: ' + bellName(knobP)) : 'Engine Telegraph';
-    if (!on) setKnob(0);   // arrived / moored / stopped → lever springs back to STOP (engaging leaves it where set)
+  const STOP_BAND = 0.2, bellNow = () => Math.round(Math.max(1, Math.min(100, knobP * 100)));
+  function label() {
+    const w = ctrl.way();
+    teleLabel.textContent = teleDrag ? (knobP > STOP_BAND ? bellName(knobP) : engaged ? 'All Stop' : 'Engine Telegraph')
+      : w?.stopping ? 'Stopping' : engaged ? 'Ahead: ' + bellName(knobP) : 'Engine Telegraph';
   }
-  // Cut the throttle mid-passage: fire the real `stop` (the server halts her at the tile she's coasted
-  // to and confirms via helm_arrived) and freeze the local glide at once so the boat responds instantly.
-  function cutThrottle() {
-    ctrl.stopHere?.();      // freeze the local glide now; the server's helm_arrived re-centres authoritatively
-    setUnderway(false);     // lever springs back to STOP, wheel unlocks
-    onStop();               // fire the real `stop` in game
+  function setUnderway(on) { engaged = on; tele.classList.toggle('engaged', on); if (!on && !teleDrag) setKnob(0); label(); }
+  // What the server says she's been told (helm_open, helm_underway, helm_hold, helm_arrived)
+  function setWay(way, refused = false) {
+    ctrl.setWay(way);
+    if (way && !teleDrag && way.bell != null && !way.stopping) setKnob(Math.max(STOP_BAND + 0.02, way.bell));
+    setUnderway(!!way);
+    if (refused) { tele.classList.add('warn'); teleLabel.textContent = "Can't take her there"; setTimeout(() => { tele.classList.remove('warn'); label(); }, 1800); }
   }
-  // Steam an armed charted course: fire the real `sailto`, and optimistically begin the local glide
-  // along the previewed path so the chase view moves at once (the server's helm_underway corrects it).
+  // Hold the wheel's course at the lever's speed. The same call casts her off, turns her and changes her speed.
+  let steerT = 0;
+  function orderHeading() {
+    clearTimeout(steerT); steerT = 0;
+    // (nothing to say if that's what she's already doing)
+    const w = ctrl.way(), deg = ctrl.demand(), bell = bellNow();
+    if (w && !w.stopping && w.hdg === deg && Math.abs(w.bell * 100 - bell) < 1.5) return;
+    onSail(deg, bell);
+  }
+  function steer(deg) {
+    if (plannedTarget) clearCourse();
+    ctrl.steerBy(deg);
+    // Under way the wheel steers her: the order goes once it's been still a moment, not at every degree of the turn
+    if (engaged && !ctrl.way()?.stopping) { clearTimeout(steerT); steerT = setTimeout(orderHeading, 350); }
+  }
+  // All stop: she comes astern till the way's off her, which takes a few of her own lengths
+  function cutThrottle() { clearTimeout(steerT); setKnob(0); onStop(); }
+  // An armed charted course from the chart popup: the server lays it in itself and answers with the course she'll take
   function engageCourse(bellFrac) {
     if (!plannedTarget) return;
-    const t = Math.max(0.15, Math.min(1, bellFrac));
-    const target = plannedTarget, plan = ctrl.plannedCourse();
-    // Optimistic UI FIRST, then the network send — so the throttle/boat respond instantly and a hiccup
-    // in the send can't leave them frozen (the server's helm_underway just corrects the local glide).
-    setKnob(t);
-    if (plan && plan.length >= 2) {
-      const dir = dirLetter(plan[1][0] - plan[0][0], plan[1][1] - plan[0][1]);
-      const estMs = (plan.length - 1) * 5000;   // course pace (5 s/leg); server confirms exact ms via helm_underway
-      ctrl.beginTransit(dir, estMs, estMs, plan.length - 1, cruiseFor(t), plan);
-    }
+    const target = plannedTarget;
+    setKnob(Math.max(STOP_BAND + 0.02, Math.min(1, bellFrac)));
     plannedTarget = null; tele.classList.remove('course');
     setUnderway(true);
     closeChart();
-    onSailTo(target.gx, target.gy, Math.round(t * 100));
+    onSailTo(target.gx, target.gy, bellNow());
   }
   function tryEngage() {
-    // A charted course wins: the map has already picked the heading, so steam it regardless of the wheel.
-    if (plannedTarget) { engageCourse(Math.max(0.15, knobP)); return; }
-    const dir = ctrl.readyDir();
-    if (!dir) { setKnob(0); tele.classList.add('warn'); teleLabel.textContent = 'Steady the helm'; setTimeout(() => { tele.classList.remove('warn'); if (!engaged) teleLabel.textContent = 'Engine Telegraph'; }, 1400); return; }
-    const t = Math.max(0, Math.min(1, knobP));
-    const estMs = MS_PER_TILE(t);   // one-tile manual nudge; the server's helm_underway confirms real ms/cruise, or helm_hold cancels if land is immediately ahead
-    ctrl.beginTransit(dir, estMs, estMs, 1, cruiseFor(t));   // local placeholder (1 tile) matching the server's direct-sail; a hold is fixed at once by helm_hold
-    onSail(dir, Math.round(t * 100));                        // fire the real `sail <dir> <bell%>` in game
+    if (plannedTarget) { engageCourse(knobP); return; }
     setUnderway(true);
+    orderHeading();
   }
-  // The lever is now grabbable even while underway — but the ONLY thing you can do mid-passage is haul
-  // it back to STOP to cut the throttle. You can't re-bell a running passage (the server's pace is
-  // fixed), so a drag that doesn't reach the STOP band just snaps the lever back where it was.
-  const teleDown = (e) => { teleDrag = true; dragStartP = knobP; knob.setPointerCapture?.(e.pointerId); e.preventDefault(); };
-  const teleMove = (e) => { if (!teleDrag) return; const r = track.getBoundingClientRect(); setKnob(1 - (e.clientY - r.top - KNOBH / 2) / (r.height - KNOBH));
-    teleLabel.textContent = engaged ? (knobP <= 0.2 ? 'Cut throttle: All Stop' : 'Ahead: ' + bellName(knobP)) : (knobP > 0.2 ? bellName(knobP) : 'Engine Telegraph'); };
+  const teleDown = (e) => { teleDrag = true; knob.setPointerCapture?.(e.pointerId); e.preventDefault(); };
+  const teleMove = (e) => { if (!teleDrag) return; const r = track.getBoundingClientRect(); setKnob(1 - (e.clientY - r.top - KNOBH / 2) / (r.height - KNOBH)); label(); };
   const teleUp = () => {
     if (!teleDrag) return; teleDrag = false;
-    if (engaged) { if (knobP <= 0.2) cutThrottle(); else setKnob(dragStartP); return; }   // underway: down-to-STOP cuts the throttle; anything else restores the lever
-    if (knobP > 0.2) tryEngage(); else setKnob(0);
+    if (knobP <= STOP_BAND) { if (engaged) cutThrottle(); else setKnob(0); label(); return; }
+    // on a charted course a new bell is the same course again at the new speed; otherwise it's the wheel's heading
+    const w = engaged && !plannedTarget ? ctrl.way() : null;
+    if (w?.to && !w.stopping) { label(); onSailTo(w.to[0], w.to[1], bellNow()); } else tryEngage();
   };
   knob.addEventListener('pointerdown', teleDown);
   addEventListener('pointermove', teleMove); addEventListener('pointerup', teleUp);
@@ -398,7 +396,7 @@ export function openHelm(opts = {}) {
 
   // ── Chart popup — a tablet-styled basin map you tap to plot a course around the shoreline ──
   // Client-side A* over the visible world window gives an instant course preview; engaging it fires
-  // the real `sailto`, and the server re-charts authoritatively (its path corrects the local glide).
+  // the real `sailto`, and the server lays in its own, which has room for the whole of her in it.
   const mapOverlay = q('[data-map]'), mapCanvas = q('[data-mapc]'), mapCtx = mapCanvas.getContext('2d');
   const mapInfo = q('[data-mapinfo]'), mapGoBtn = q('[data-mapgo]'), mapClearBtn = q('[data-mapclear]');
   let mapOpen = false, mapRaf = 0, mapHover = null;
@@ -433,13 +431,13 @@ export function openHelm(opts = {}) {
     }
     return null;
   }
-  function openChart() { if (ctrl.isBusy() || ctrl.isSailing()) return; mapOpen = true; mapOverlay.classList.add('open'); if (!mapRaf) mapRaf = requestAnimationFrame(drawChart); }
+  function openChart() { mapOpen = true; mapOverlay.classList.add('open'); if (!mapRaf) mapRaf = requestAnimationFrame(drawChart); }
   function closeChart() { mapOpen = false; mapOverlay.classList.remove('open'); cancelAnimationFrame(mapRaf); mapRaf = 0; }
   function armCourse(abs) {
     const dest = abs[abs.length - 1];
     plannedTarget = { gx: dest[0], gy: dest[1] };
     ctrl.setPlannedCourse(abs); tele.classList.add('course'); mapGoBtn.disabled = false;
-    mapInfo.innerHTML = `Course charted: <b>${abs.length - 1}</b> legs to <b>${dest[0]} · ${dest[1]}</b>. Get underway, or push the telegraph.`;
+    mapInfo.innerHTML = `Course charted: <b>${Math.round(abs.slice(1).reduce((m, q, i) => m + Math.hypot(q[0] - abs[i][0], q[1] - abs[i][1]), 0) * TILE_M / 10) * 10} m</b> to <b>${dest[0]} · ${dest[1]}</b>. Get underway, or push the telegraph.`;
   }
   function clearCourse() {
     plannedTarget = null; ctrl.setPlannedCourse(null); tele.classList.remove('course');
@@ -450,7 +448,9 @@ export function openHelm(opts = {}) {
     const rows = snap.rows || [], N = rows.length || 1, r = mapCanvas.getBoundingClientRect();
     const rx = Math.floor((e.clientX - r.left) / (r.width / N)), ry = Math.floor((e.clientY - r.top) / (r.height / N));
     if (rx < 0 || ry < 0 || rx >= N || ry >= N) return null;
-    return { rx, ry, rows, N, c: (N - 1) / 2, gx: snap.gx, gy: snap.gy };
+    // (`sx`, `sy`: the cell she's over now, which on a passage isn't the window's middle)
+    const c = (N - 1) / 2;
+    return { rx, ry, rows, N, c, sx: Math.round(c + (snap.sub?.x || 0)), sy: Math.round(c + (snap.sub?.y || 0)), gx: snap.gx, gy: snap.gy };
   };
   function drawChart(now) {
     if (mapOpen) mapRaf = requestAnimationFrame(drawChart);
@@ -504,7 +504,7 @@ export function openHelm(opts = {}) {
     const cell = cellFromEvent(e);
     if (!cell) { clearCourse(); mapInfo.textContent = 'Off the chart: tap open water inside the basin.'; return; }
     if (!cellWater(cell.rows, cell.rx, cell.ry)) { clearCourse(); mapInfo.textContent = "That's dry land: the Echelon can only make way over open water."; return; }
-    const path = previewCourse(cell.rows, cell.c, cell.c, cell.rx, cell.ry);
+    const path = previewCourse(cell.rows, cell.sx, cell.sy, cell.rx, cell.ry);
     if (!path) { clearCourse(); mapInfo.textContent = 'No navigable channel to that tile, pick open water clear of the shore.'; return; }
     armCourse(path.map(([rx, ry]) => [cell.gx + (rx - cell.c), cell.gy + (ry - cell.c)]));
   });
@@ -513,23 +513,8 @@ export function openHelm(opts = {}) {
   mapClearBtn.addEventListener('click', clearCourse);
   mapGoBtn.addEventListener('click', () => engageCourse(Math.max(knobP, 0.6)));
   root.querySelectorAll('[data-chart]').forEach(el => el.addEventListener('click', openChart));
-  // ── THE SEAT ────────────────────────────────────────────────────────────────────────────────
-  //
-  // Chase or bridge. The chase is the right view for admiring a boat and the wrong one for being in
-  // a sea: from behind and above, a wave is a texture on the water and the horizon is nailed to the
-  // frame. On the bridge the eye is ON her, so the horizon goes up and down the window — which is
-  // the whole reason the ride exists and the one thing the chase can never show.
-  //
-  // ⚠ IT REFLECTS THE CONTROLLER RATHER THAN KEEPING ITS OWN FLAG. `ctrl.toggleBridge()` returns
-  // the seat it landed on, so the button cannot get out of step with the view even if something
-  // else moves it.
-  root.querySelectorAll('[data-seat]').forEach((el) => el.addEventListener('click', () => {
-    const on = ctrl && ctrl.toggleBridge ? ctrl.toggleBridge() : false;
-    el.classList.toggle('on', on);
-    root.classList.toggle('helm-bridge', on);
-    el.textContent = on ? '⎈' : '⌖';
-    el.title = on ? 'the bridge: back to the chase camera' : 'the bridge: stand at the wheel and ride her';
-  }));
+  // ⌖ THE WHEEL ON HER BRIDGE, in the room you walk into (room-helm.js). The server shuts this console and puts you there.
+  q('[data-wheel]').addEventListener('click', () => onWheel());
 
   // Orbit / zoom on the sea — the chase cam stays fixed on the boat and arcs around it.
   let drag = false, lx = 0, ly = 0;
@@ -572,25 +557,12 @@ export function openHelm(opts = {}) {
     if (e.target.closest?.('input, textarea, select, [contenteditable]')) return;
     // H leaves the helm, as it leaves any seat (keybinds.js foot.ride)
     if (pressed(e, 'foot.ride')) { e.preventDefault(); closeHelm(); onExit(); return; }
-    if (!root.classList.contains('helm-bridge')) return;
-    const k = e.key.toLowerCase();
-    if ((k === 'a' || k === 'arrowleft' || k === 'd' || k === 'arrowright') && !engaged) {
-      if (plannedTarget) clearCourse();
-      ctrl.steerBy(k === 'a' || k === 'arrowleft' ? -45 : 45); e.preventDefault();
-    } else if ((k === 'w' || k === 'arrowup') && !engaged) {
-      if (knobP <= 0.2) setKnob(0.6);
-      tryEngage(); e.preventDefault();
-    } else if ((k === 's' || k === 'arrowdown') && engaged) { cutThrottle(); e.preventDefault(); }
   };
   addEventListener('keydown', keyH);
 
-  // Restore an in-progress passage (helm opened mid-transit): lock + run out the remaining time,
-  // seeding true progress from the full passage length so the world resumes part-slid (not from 0).
-  if (opts.transitMs > 0) { if (opts.cruise > 0) setKnob(throttleFor(opts.cruise)); ctrl.beginTransit(HDG_TO_DIR[((Math.round(opts.heading || 0) % 360) + 360) % 360] || 'N', opts.transitMs, opts.transitTotal || opts.transitMs, opts.transitTiles || 1, opts.cruise); setUnderway(true); }
+  setWay(opts.way || null);   // opened on her already under way: the lever, the wheel and the course as they stand
 
-  // Live readouts (heading eases + the passage runs on a timer, so poll). The telegraph/wheel lock
-  // tracks her actual under-way state, so a server-driven begin/arrive keeps the console in sync.
-  let wasSailing = engaged;
+  // Live readouts, polled: she's moving between any two of the server's messages
   const poll = setInterval(() => {
     // The console follows the loading screen, both ways: the GPU passes arriving can put a fresh one up
     // after the first has gone.
@@ -600,37 +572,33 @@ export function openHelm(opts = {}) {
     }
     const h = ((Math.round(ctrl.heading()) % 360) + 360) % 360;
     q('[data-hdg]').textContent = CARD[h] ?? (h + '°');
-    q('[data-kn]').textContent = (ctrl.speed() * 20).toFixed(1);
+    q('[data-kn]').textContent = ctrl.knots().toFixed(1);
     const snap = ctrl.mapSnapshot?.();
     if (snap) {
-      // Her committed tile (snap.gx/gy) stays on the DEPARTURE tile until she arrives, so add the live
-      // sub-tile glide (snap.sub) to it — POSITION then counts toward the destination as she crosses,
-      // instead of sitting frozen on the departure tile for the whole passage (read as "not moving").
+      // (snap.gx/gy is the window's middle, and she's `sub` off it)
       const px = Math.round(snap.gx + (snap.sub ? snap.sub.x : 0));
       const py = Math.round(snap.gy + (snap.sub ? snap.sub.y : 0));
       q('[data-pos]').textContent = px + ' · ' + py;
     }
-    const sailing = ctrl.isSailing();
-    if (sailing !== wasSailing) { if (sailing) setKnob(throttleFor(ctrl.cruise())); setUnderway(sailing); wasSailing = sailing; }
     const left = ctrl.transitLeft();
     q('[data-eta]').textContent = left > 0 ? fmtETA(left) : '—';
     q('.helm-readout.eta').classList.toggle('idle', left <= 0);
-    const busy = ctrl.isBusy();
-    q('[data-status]').textContent = sailing ? 'MAKING WAY' : (busy ? 'COMING ABOUT' : 'MOORED');
-    q('.helm-readout.st').classList.toggle('busy', busy);
+    const way = ctrl.way();
+    q('[data-status]').textContent = !way ? 'AT REST' : way.stopping ? 'STOPPING' : (way.to ? ctrl.knots() > 1 || !ctrl.turning() : ctrl.steady()) ? 'MAKING WAY' : 'COMING ROUND';
+    q('.helm-readout.st').classList.toggle('busy', !!way);
     const env = ctrl.env?.();   // live world time/weather for the chips
     if (env) { q('[data-time]').textContent = env.time; q('[data-wx]').textContent = (env.weather || 'clear').toUpperCase(); }
   }, 100);
 
-  _helm = { mount, root, ctrl, wheel, poll, upH, keyH, teleMove, teleUp, fitRO, stopChart: closeChart, stopNav: () => { navAlive = false; cancelAnimationFrame(navRaf); stripAlive = false; cancelAnimationFrame(stripRaf); } };
-  return { ctrl, wheel, close: () => { closeHelm(); onExit(); }, setPosition: (gx, gy) => ctrl.setPosition(gx, gy), setHeading: (h) => ctrl.setHeading(h), setSky: (sky) => ctrl.setSky(sky) };
+  _helm = { mount, root, ctrl, wheel, poll, setWay, stopSteer: () => clearTimeout(steerT), upH, keyH, teleMove, teleUp, fitRO, stopChart: closeChart, stopNav: () => { navAlive = false; cancelAnimationFrame(navRaf); stripAlive = false; cancelAnimationFrame(stripRaf); } };
+  return { ctrl, wheel, close: () => { closeHelm(); onExit(); }, setSky: (sky) => ctrl.setSky(sky) };
 }
 
 export function closeHelm() {
   if (!_helm) return;
   const h = _helm; _helm = null;
   window.dispatchEvent(new Event('pane:released'));  // hand the collapsed pane back to the phone layout
-  clearInterval(h.poll);
+  clearInterval(h.poll); h.stopSteer?.();
   removeEventListener('pointerup', h.upH);
   removeEventListener('keydown', h.keyH);
   removeEventListener('pointermove', h.teleMove);

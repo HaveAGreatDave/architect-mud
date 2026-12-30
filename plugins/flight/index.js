@@ -20,7 +20,7 @@ import { grantSkillIp } from '../../server/engine/ip.js';
 import { registerMoveGate } from '../../server/engine/movement-gates.js';
 import { registerStandKind, standKindDef, standTaken, standVehicles, standAt, raiseStand } from '../../server/engine/vehicle-stand.js';
 import { registerZoneReloadHook } from '../../server/engine/world.js';
-import { invalidateCoordIndex, parkedCraftNear, crewedAircraft, standTileFor, clearHangarTiles, hangarHeading, gearRetracts } from './state.js';
+import { invalidateCoordIndex, parkedCraftNear, crewedAircraft, standTileFor, clearHangarTiles, hangarHeading, gearRetracts, isOpenPad, padOffset, padSpot } from './state.js';
 
 // A DEV-PANEL TILE EDIT MOVES THE WORLD, and `surfaceAt` is an index OVER positions rather than
 // a read THROUGH them — so without this it answers with the world as it stood at boot, for the
@@ -44,7 +44,7 @@ import {
   initFloat, initEngines, enginesAllStable, engineCount, syncEngineTemp,
   ENGINE_IDLE, ENGINE_STABLE_BAND, toDeg, degToCardinal, bearingDeg, groundTheme, vtolOnlyField,
   isContinuous, reconcile, pushContext, contextPayload, bandFromAltitude, effLoadout,
-  RENTAL_BILL_MS, rentalOpFee, fieldFor, nearestAirfield, listAirfields, listRegions, gpsDirectory, worldTerrainMap, craftIsVtol, runwayFor, airfieldForRunway, yachtFieldNear, isGroundRolling,
+  RENTAL_BILL_MS, rentalOpFee, fieldFor, nearestAirfield, listAirfields, chartedRegions, gpsDirectory, worldTerrainMap, craftIsVtol, runwayFor, airfieldForRunway, yachtFieldNear, isGroundRolling,
   isWalkableCabin, isCabinZone, boardCabin, lookPayload, pushWindowTo, closeHud,
   airfieldOf, fieldOpenTo, fieldName, PILOT_IP, acquirableTypes,
 } from './state.js';
@@ -53,10 +53,12 @@ import './hvac.js';   // registers a running cockpit as a climate-controlled cab
 import { boardCompanions } from './companions.js';
 import { describeExterior, rampColorWord, conspicuousnessMult, normalizeLivery } from './livery.js';
 import { aircraftLiveryModel } from '../../client/shared/livery-sets.js';
+import { PAD_LIFT } from '../../client/shared/pad-lift.js';
 import { isHoverCraft, isHoverBike } from '../../client/shared/hover-bikes.js';
 import { packOf } from '../roomstage/pack.js';
 import { districtBiome } from './biomes.js';
 import { rollHazards, commands as hazardCommands } from './hazards.js';
+import { rollVolcano } from './volcano.js';
 import { commands as skydiveCommands, diversNear, lookDown, steer, bailOut, coast } from './skydive.js';
 import { runOnsNear } from '../../server/engine/vehicle-runon.js';
 import { commands as drakeStoreCommands } from './drake-stores.js';
@@ -76,9 +78,10 @@ import {
   cmdTextStatus, cmdTextTakeoff, cmdTextLand,
 } from './textpilot.js';
 import { registerTabletApp } from '../tablet/registry.js';
-import { boardCheck, noteTaken, registerVehicleLock, registerVehicleExit, vehicleExitOf, inReach, standOn, parkedIn, leaveSeat, opensStreet } from '../../server/engine/vehicle-access.js';
+import { boardCheck, noteTaken, IN_POUND, registerVehicleLock, registerVehicleExit, vehicleExitOf, inReach, standOn, parkedIn, leaveSeat, opensStreet } from '../../server/engine/vehicle-access.js';
 import { KT_MS, PACE } from '../../client/shared/world-scale.js';
 import { isPrivateCraft, indexAircraft, unindexAircraft } from './access.js';
+import './tow.js';
 
 // Verb-collision routers (see plugin.json `after`): flight wins `board`/`refuel`
 // and delegates to the prior owner by context.
@@ -237,6 +240,7 @@ async function cmdBoard(args, raw, player, broadcast) {
 
 // May `player` climb into this parked craft (a parkedPool row)? Sync, no query. { ok, stranger, why }.
 function boardGate(found, player) {
+  if (found.custom_data?.towed) return { ok: false, stranger: found.owner_id !== player.id, why: IN_POUND };
   if (found.hangar_id && found.owner_id !== player.id)
     return { ok: false, stranger: true, hangar: true, why: 'That aircraft is locked away in someone else\'s hangar.' };
   if (!isPrivateCraft(found) || liveAircraft.get(found.id)?.occupants?.has(found.owner_id)) return { ok: true, stranger: false };
@@ -283,6 +287,8 @@ async function boardFound(found, player, broadcast, opts = {}) {
   }
   // left in the street, she's where she was left, to the metre: the seat opens where you saw her, not on the tile's middle
   else if (stood && !opts.at && Math.max(Math.abs(stood.x - live.row.grid_x), Math.abs(stood.y - live.row.grid_y)) <= 0.5) { live.fx = stood.x; live.fy = stood.y; }
+  // on a pad that isn't in the middle of its tile (flags.pad_at), she's on the pad
+  if (park && !opts.at && padOffset(park)) { const on = padSpot(park); live.fx = on.x; live.fy = on.y; }
   // ON THE HANGAR FLOOR (hangaract service|launch): she stands on the field's hangar tile, nose to
   // the door, instead of on the ramp. Only her position moves; parked_zone_id stays the field, so
   // every service (paint, fuel, repair) still resolves against it, and the next ordinary board
@@ -392,7 +398,7 @@ async function boardFound(found, player, broadcast, opts = {}) {
 // that pad is the 3D area the bench works in. Null only off a field. Registered into hangars.js
 // rather than imported by it, because this file already imports that one.
 async function boardIntoHangar(player, acId, broadcast) {
-  const field = fieldFor(player);
+  const field = fieldFor(player) || openPadField(player);
   if (!field) return null;
   if (player.aircraftId) return { type: 'emote', message: "You're already aboard." };
   const found = (await parkedPool(field.id)).find(r => r.id === acId);
@@ -405,6 +411,12 @@ async function boardIntoHangar(player, acId, broadcast) {
   return res;
 }
 setHangarBoarder(boardIntoHangar);
+// The field of the open pad you're standing on, whoever's it is: a visitor who came down on a private roof can always
+// get back into their own aircraft and leave. Everything else a field does still asks fieldFor.
+function openPadField(player) {
+  const z = getZone(player.current_zone);
+  return isOpenPad(z) ? getZone(z.flags.hangar_ramp) : null;
+}
 
 // The aircraft's kind of vehicle stand (server/engine/vehicle-stand.js): `callup` in a hangar has the tug pull one
 // of yours parked at this field out onto the floor, where the Room Stage draws it; climbing in is `hangaract launch`,
@@ -414,7 +426,7 @@ registerStandKind('aircraft', {
   isBay: (zone) => !!(zone?.flags?.hangar_interior && zone.flags.room && !(zone.flags.room.kiosk && !zone.flags.room.stand)),
   // a room whose stand says `from: 'below'` brings her up on the floor lift (room-hoist.js plays the carousel:
   // the floor parts, the turntable rises turning, the deck locks); the tug's from the back otherwise
-  from: 'back', label: 'TUG', moveMs: 14000,
+  from: 'back', label: 'TUG', moveMs: PAD_LIFT.MS,
   board: (id) => `hangaract launch ${id}`,
   // what the field's dealer sells, for the hangar's display (`callup list`). One query, on that verb only
   shop: async (player) => {
@@ -433,7 +445,7 @@ registerStandKind('aircraft', {
   },
   busy: (player) => (player.aircraftId ? "You're aboard already." : null),
   list: async (player, zone) => {
-    const field = fieldFor(player);
+    const field = fieldFor(player) || openPadField(player);
     if (!field) return [];
     const { rows } = await query(
       `SELECT a.id, a.name, a.custom_data, a.hangar_id, t.name tname, t.class tclass, t.hardpoints
@@ -441,21 +453,38 @@ registerStandKind('aircraft', {
        WHERE a.parked_zone_id = $1 AND a.owner_id = $2 AND a.is_wreck = 0 ORDER BY a.created_at, a.id`, [field.id, player.id]);
     return rows.filter((r) => r.custom_data?.charter !== true).map((r) => ({
       id: r.id, name: r.name || r.tname,
-      look: { cls: r.tclass, armed: r.tclass === 'heli' && (r.hardpoints || 0) > 0,
-        livery: normalizeLivery(r.custom_data, aircraftLiveryModel(r.tclass, r.hardpoints)) },
+      look: standLook(r, { class: r.tclass, hardpoints: r.hardpoints }),
       ...garageRow(zone?.id, r),
     }));
   },
   words: {
     noun: 'aircraft',
-    up: (name, zone) => (zone?.flags?.room?.stand?.from === 'below'
+    up: (name, zone) => (zone?.flags?.room?.stand?.from === 'deck' ? `The ${name} is unlashed and rolled out onto the pad.`
+      : zone?.flags?.room?.stand?.from === 'below'
       ? `A klaxon goes. The deck plates draw back, and the turntable comes up out of the floor with the ${name} on it, turning, and locks with a bang.`
       : `The tug backs in under the ${name}'s nose, takes the weight and pulls her out onto the hangar floor.`),
-    down: (name, zone) => (zone?.flags?.room?.stand?.from === 'below'
+    down: (name, zone) => (zone?.flags?.room?.stand?.from === 'deck' ? `The ${name} is rolled off the pad and lashed down beside it.`
+      : zone?.flags?.room?.stand?.from === 'below'
       ? `The locks let go with a bang and the turntable takes the ${name} down into the floor. The deck closes over her.`
       : `The tug hooks on and pushes the ${name} back into the hangar's far bay.`),
     none: "Nothing of yours is parked at this field. Buy or hire one at the counter.",
   },
+});
+
+// UNDER A PAD THAT LIFTS: the room its platform comes down into (`flags.under_pad`, the pad's own tile). What you've stored
+// is stood on the platform when you walk in, to look at: she's got into up on the pad, where the switch is, and never here.
+registerStandKind('aircraft_below', {
+  isBay: (zone) => !!zone?.flags?.under_pad, from: 'deck', label: 'PLATFORM', moveMs: PAD_LIFT.MS,
+  board: () => 'callup out',
+  call: () => ({ type: 'emote', message: 'She\'s clamped to the platform, and the switch for it is up on the pad. Go up, and send for her from there.' }),
+  list: async (player, zone) => {
+    const { rows } = await query(
+      `SELECT a.id, a.name, a.custom_data, t.name tname, t.class tclass, t.hardpoints
+       FROM aircraft a JOIN aircraft_types t ON t.id = a.type_id
+       WHERE a.parked_zone_id = $1 AND a.owner_id = $2 AND a.is_wreck = 0 AND a.hangar_id IS NOT NULL ORDER BY a.created_at, a.id`, [zone.flags.under_pad, player.id]);
+    return rows.map((r) => ({ id: r.id, name: r.name || r.tname, look: standLook(r, { class: r.tclass, hardpoints: r.hardpoints }) }));
+  },
+  words: { noun: 'aircraft', none: 'Nothing of yours is down here.' },
 });
 
 // THE TERMINAL'S DISPLAY: the same display as the hangar's (room-hangar-kiosk.js) in a room of the field that has
@@ -544,6 +573,28 @@ async function cmdUnderglow(args, raw, player) {
   return { type: 'emote', message: hex ? `Underglow set to ${hex}.` : 'Underglow off.' };
 }
 
+// OUT ONTO AN OPEN PAD (state.js isOpenPad): she stands on the deck where she came down, and you're on foot beside her
+// in the 3-D view, with the seat's last frame held till it's drawn (`view` on the close). True when it took the
+// player; on a display with no 3-D the caller's own way out runs. `gone`: she's being scrapped, so nothing is stood there.
+async function ontoOpenPad(player, live, { gone = false } = {}) {
+  const zone = getZone(player.current_zone);
+  if (!isOpenPad(zone)) return false;
+  if (!gone && live.row.owner_id && live.row.custom_data?.charter !== true && !live.row.is_wreck)
+    raiseStand(zone.id, live.row.owner_id, { kind: 'aircraft', id: live.row.id, name: live.row.name || live.type.name, look: standLook(live.row, live.type) }, { settled: true });
+  if (textMinigamesSync(player)) return false;
+  const pid = player.id, doors = isHoverCraft(live.type?.class) && !isHoverBike(live.type?.class);
+  sendToPlayer(pid, { type: 'cockpit_close', view: 'room' });
+  detach(player, { restore: false });
+  setTimeout(() => {
+    const p = getLivePlayer(pid);
+    if (p && p.current_zone === zone.id && !p.aircraftId) emit('roomstage.open', { player: p, world: true, beside: true });
+  }, doors ? 1200 : 60).unref?.();
+  return true;
+}
+// what a stand draws of an aircraft: its class, its armed mesh or not, and its paint
+const standLook = (row, type) => ({ cls: type.class, armed: type.class === 'heli' && (type.hardpoints || 0) > 0,
+  livery: normalizeLivery(row.custom_data, aircraftLiveryModel(type.class, type.hardpoints)) });
+
 async function cmdDisembark(args, raw, player, broadcast) {
   const live = player.aircraftId ? liveAircraft.get(player.aircraftId) : null;
   if (!live) {
@@ -562,8 +613,10 @@ async function cmdDisembark(args, raw, player, broadcast) {
   // on climb-out: park it on the tile it's actually on, so you step out where you landed
   // rather than back at the field you took off from (parkAt moves everyone's current_zone).
   if (live.row.airborne && player.seat === 'pilot' && isContinuous(live) && live.cont?.onGround) {
-    const spot = surfaceAt(live.row.grid_x, live.row.grid_y);
-    if (spot && districtBiome(spot) !== 'water') await parkAt(live, spot.id);
+    const under = surfaceAt(live.row.grid_x, live.row.grid_y);
+    // (over water a VTOL that's standing on something is on the Echelon's pad, which is aft of the ship's own tile)
+    const spot = under && districtBiome(under) !== 'water' ? under : craftIsVtol(live) ? yachtFieldNear(live.row.grid_x, live.row.grid_y) : null;
+    if (spot) await parkAt(live, spot.id, { leaving: player.id });
   }
   if (live.row.airborne) return { type: 'emote', message: "You can't step out: you're in the air. <b>bail</b> jumps." };
   const name = live.type.name;
@@ -584,6 +637,12 @@ async function cmdDisembark(args, raw, player, broadcast) {
   // with nobody left in her, the view on foot plays you getting off her (panels/ride-shot.js), and puts you beside her.
   // In a room (a showroom, a hangar) it's the room, for a hover craft; plugins/roomstage answers `roomstage.open`.
   const hover = isHoverCraft(live.type?.class), pid = player.id, zone0 = getZone(player.current_zone);
+  // On a roof pad, never left it: she's still standing on the deck, and you're beside her
+  if (!wasWalkable && await ontoOpenPad(player, live)) {
+    if (liveAircraft.has(live.row.id) && isContinuous(live)) pushContext(live);
+    broadcast(zone0.id, { type: 'zone_event', message: `${player.handle} climbs down out of the ${name}.` }, pid);
+    return { type: 'emote', message: `You climb down out of the ${name}.` };
+  }
   const street = !wasWalkable && !zone0?.flags?.hangar_interior && opensStreet(player, player.current_zone);
   // A hangar with its own screen is walked too, off anything that flies: the bay used to open over it.
   const room = !street && !textMinigamesSync(player) && (hasDisplay(zone0) || (hover && !zone0?.flags?.hangar_interior && zone0?.map_id !== 'map_world'));
@@ -1204,7 +1263,8 @@ function sendFlightSim(player, live) {
     livery: normalizeLivery(live.row.custom_data, aircraftLiveryModel(live.type.class, live.type.hardpoints)),   // paint-bay scheme the external chase model renders in
     deviceName: live.type.name,
     airport: groundTheme(zone), helipad: vtolOnlyField(zone),
-    gx: live.row.grid_x, gy: live.row.grid_y, heading: toDeg(live.row.heading),
+    // (parked on a pad off its tile's middle, that's where the seat opens, or she'd be standing in the lift house)
+    ...(!live.row.airborne && padOffset(getZone(live.row.parked_zone_id)) ? { gx: live.fx, gy: live.fy } : { gx: live.row.grid_x, gy: live.row.grid_y }), heading: toDeg(live.row.heading),
     runway: runwayFor(zone), // real departure runway from the map's centreline tiles (null = VTOL pad / no strip)
     engineOn: !!live.row.engine_on,
     registration: String(live.row.name || live.type.name || 'MAYFLY').toUpperCase(),
@@ -1331,7 +1391,7 @@ async function cmdFlightEvent(args, raw, player, broadcast) {
     // Remember where she left from, so an off-strip landing can be towed home to a field
     // the player actually uses (falls back to the nearest airfield if this is ever lost).
     if (zone?.flags?.airfield_id) live.homeField = zone.id;
-    live.row.airborne = 1; live.row.parked_zone_id = null; live.starving = false; live.runup = false; live.rolloutField = null;
+    live.row.airborne = 1; live.row.parked_zone_id = null; live.starving = false; live.flameout = false; live.ashIn = 0; live.runup = false; live.rolloutField = null;
     unindexAircraft(live.row.id);   // gone from the tile she stood on
     live.lastSync = Date.now();   // fresh unattended-recovery clock at wheels-up
     if (!live.flightStartMs) live.flightStartMs = Date.now();   // trip clock for landing-IP eligibility (persists across touch-and-goes)
@@ -1432,7 +1492,7 @@ async function cmdFlightEvent(args, raw, player, broadcast) {
         const fpm = Math.round(Number(args[2]) || 0);
         crDone = await checkrideEvent(live, 'land', [grade, fpm, field.id], player);
       }
-      await parkAt(live, field.id);
+      await parkAt(live, field.id, { hold: true });
       await awardSkillUse(player.id, 'piloting', PILOT_IP.LANDING);
       await checkContractDelivery(player, live, field.id);
       await checkCargoDropDelivery(player, live, field.id);
@@ -1440,7 +1500,8 @@ async function cmdFlightEvent(args, raw, player, broadcast) {
       // At a real airfield the client opens straight into the hangar bay; off-field — a VTOL
       // or STOL rated for rough fields — they're simply put down where they landed and can walk
       // away, then `embark` the parked craft again to lift back off.
-      for (const pid of [...live.occupants]) { const p = getLivePlayer(pid); if (p) detach(p); }
+      // On an open pad you're on the deck beside her (ontoOpenPad).
+      for (const pid of [...live.occupants]) { const p = getLivePlayer(pid); if (p && !(await ontoOpenPad(p, live, { gone: crDone }))) detach(p); }
       if (crDone) await deleteAircraft(live.row.id);
       return { type: 'noop' };
     }
@@ -1911,6 +1972,8 @@ async function flightTick() {
         // consequences — fuel burn, airspace/combat, overfly noise — while it's grounded;
         // a taxiing plane mustn't "buzz past overhead" or trip no-fly rules.
         const grounded = !!live.cont?.onGround;
+        // Set down on a volcano's slopes she's still where its bombs land.
+        if (grounded && (await rollVolcano(live))) continue;
         if (!grounded) {
           a.fuel = Math.max(0, a.fuel - burnPerTick(a, eff));
           if (a.fuel <= 0 && !live.starving) { live.starving = true; toOccupants(live, '<span class="text-red">⚠ ENGINE OUT: the tank\'s dry. Dead stick. Get it down.</span>'); }
@@ -2225,23 +2288,37 @@ async function describeAirfield(zone, player) {
 // Walking into a walk-in hangar drops you straight at the ops desk — auto-open the
 // bay panel instead of making them type `hangar`. Walking back out (to anywhere,
 // not just the ramp) closes it client-side; re-entering re-opens fresh.
+// who's been looked up for on which open pad, so strolling round a roof doesn't ask the database at every step onto it
+const padAsked = new WeakMap(), PAD_ASK_MS = 5 * 60 * 1000;
+// A PAD WITH A STAND (the dealers' sky pads, the Solenne's roof): your car parked at this field is already standing on
+// it when you walk out, or log in there, not kept below to be called up. One query, on coming into that room only; the
+// floor is one car's, so a stand already taken is left alone. One you've just bought is the exception: the sale's page
+// sent you up here to walk up to it, so it takes the place of another of yours.
+async function standWaiting(actor, zoneId) {
+  const z = getZone(zoneId);
+  if (!actor || actor.aircraftId || z?.flags?.room?.stand?.kind !== 'aircraft' || !z.flags.hangar_ramp || (z.flags.hangar_interior && !isOpenPad(z))) return;
+  const fresh = lastBought(actor.id), free = () => { const S = standAt(zoneId); return !S || (fresh && S.ownerId === actor.id); };
+  const asked = padAsked.get(actor), lately = !fresh && asked?.zone === zoneId && Date.now() - asked.at < PAD_ASK_MS;
+  if (!free() || lately) return;
+  padAsked.set(actor, { zone: zoneId, at: Date.now() });
+  // (one put away in the garage under the pad stays there till it's asked for)
+  const mine = (await standKindDef('aircraft').list(actor, z).catch(() => [])).filter((v) => !v.below), it = mine.find((v) => v.id === fresh);
+  if (it) forgetBought(actor.id);
+  const pick = it || (standAt(zoneId) ? null : mine[mine.length - 1]);
+  if (!pick || !free()) return;
+  padAsked.delete(actor);   // (the wait is for finding nothing: with her gone from the deck, the next look is worth asking)
+  raiseStand(zoneId, actor.id, { kind: 'aircraft', ...pick }, { settled: true });
+}
 on('zone.entered', async ({ actor, zone: zoneId, from }) => {
   const z = getZone(zoneId);
-  if (z?.flags?.hangar_interior) { await pushHangarBay(actor, null, { arrived: true }); return; }
-  // AN OPEN PAD WITH A STAND (the dealer's Sky Pad): your car parked at this field is already standing on it when you
-  // walk out, not kept below to be called up. One query, on entering that room only; the floor is one car's, so a
-  // stand already taken is left alone. One you've just bought is the exception: the sale's page sent you up here to
-  // walk up to it, so it takes the place of another of yours.
-  if (z?.flags?.room?.stand?.kind === 'aircraft' && z.flags.hangar_ramp && actor && !actor.aircraftId) {
-    const fresh = lastBought(actor.id), free = () => { const S = standAt(zoneId); return !S || (fresh && S.ownerId === actor.id); };
-    if (free()) {
-      const mine = await standKindDef('aircraft').list(actor).catch(() => []), it = mine.find((v) => v.id === fresh);
-      if (it) forgetBought(actor.id);
-      const pick = it || (standAt(zoneId) ? null : mine[mine.length - 1]);
-      if (pick && free()) raiseStand(zoneId, actor.id, { kind: 'aircraft', ...pick }, { settled: true });
-    }
+  await standWaiting(actor, zoneId);
+  if (z?.flags?.under_pad && actor && !standAt(zoneId)) {   // one query, on walking into this room only
+    const mine = await standKindDef('aircraft_below').list(actor, z).catch(() => []), it = mine[mine.length - 1];
+    if (it && !standAt(zoneId)) raiseStand(zoneId, actor.id, { kind: 'aircraft_below', ...it }, { settled: true });
   }
-  if (from && getZone(from)?.flags?.hangar_interior) sendToPlayer(actor.id, { type: 'hangar_close' });
+  // (an open pad is a deck you stroll on: its display is there to walk up to, and nothing opens by itself)
+  if (z?.flags?.hangar_interior) { if (!isOpenPad(z) || (actor && textMinigamesSync(actor))) await pushHangarBay(actor, null, { arrived: true }); return; }
+  if (from && !isOpenPad(getZone(from)) && getZone(from)?.flags?.hangar_interior) sendToPlayer(actor.id, { type: 'hangar_close' });
 });
 
 // Reconnect resume — a hard refresh (or any dropped connection) tears down the
@@ -2283,6 +2360,7 @@ on('player.login', async ({ id }) => {
     else pushHud(live);
     return;
   }
+  await standWaiting(player, player.current_zone);
 });
 
 // ── Resume a flight the server forgot ─────────────────────────────────────────
@@ -2337,7 +2415,7 @@ async function cmdTestFly(args, raw, player) {
   const zone = getZone(player.current_zone);
   const field = fieldFor(player);
   if (!field) return { type: 'emote', message: 'Stand at an airfield (or in its hangar) to conjure a test aircraft.' };
-  const inHangar = !!zone?.flags?.hangar_interior;
+  const inHangar = !!zone?.flags?.hangar_interior && !isOpenPad(zone);   // an open pad has no garage: she's on the deck, and you're in her seat
   const wanted = (args[0] || '').toLowerCase();
   const { rows } = await query("SELECT id, name, fuel_capacity FROM aircraft_types WHERE (id=$1 OR lower(name)=$1) AND class <> 'wreck'", [wanted]);
   if (!rows.length) {
@@ -2649,7 +2727,7 @@ function buildDeadhead(player) {
     fx: live.fx ?? gx, fy: live.fy ?? gy, hdg: toDeg(live.row.heading), moving: !!live.row.airborne,
     // Region rectangles for the map's zoomed-out mode. Sent every push (they're memoised server-side
     // and tiny) so the toggle is instant and client-side — no round trip to change view.
-    regions: listRegions().map(r => ({ id: r.id, name: r.name, terrain: r.terrain,
+    regions: chartedRegions().map(r => ({ id: r.id, name: r.name, terrain: r.terrain,
       minX: r.minX, maxX: r.maxX, minY: r.minY, maxY: r.maxY, cx: r.cx, cy: r.cy })),
     world: worldTerrainMap(),   // coarse whole-world terrain the map paints under everything else
     charted: live.navDest ? (live.navDest.loiter
@@ -2792,7 +2870,7 @@ export const specializedActions = [
 export const hooks = {
   'zone.describeRoom': describeAirfield,
   // One of yours pulled out onto a hangar's floor by the tug, for the Room Stage (server/engine/vehicle-stand.js). Sync, RAM.
-  'room.vehicles': (zoneId, player) => standVehicles(zoneId, player, 'aircraft') ?? standVehicles(zoneId, player, 'aircraft_desk') ?? standVehicles(zoneId, player, 'sdeck'),
+  'room.vehicles': (zoneId, player) => standVehicles(zoneId, player, 'aircraft') ?? standVehicles(zoneId, player, 'aircraft_desk') ?? standVehicles(zoneId, player, 'aircraft_below') ?? standVehicles(zoneId, player, 'sdeck'),
   // Where our crewed machines are, for anything that needs to reach a vehicle at
   // a coordinate rather than a player in a zone. One consumer today — the EMP
   // pulse, which lands somewhere and takes the electronics of whatever was in

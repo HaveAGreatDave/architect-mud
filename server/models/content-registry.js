@@ -156,7 +156,7 @@ export const REGISTRY = [
   // and sensory pool that come with it. Member zones link via flags.district.
   // 'boot' because districtFor() is called per move, per describe and per ambience
   // beat: the registry is loaded once into memory and read synchronously from there.
-  { table: 'districts', class: 'content', pk: ['id'], readTier: 'boot' },
+  { table: 'districts', class: 'content', pk: ['id'], readTier: 'boot', omitWhenNull: ['regions'] },
   // Authored connections (spec §1.4) — the things grid geometry cannot say: a link
   // the grid does not imply, a link that runs one way, a WALL between two tiles
   // that touch. Contiguous walkable ground authors nothing, which is why 21,203

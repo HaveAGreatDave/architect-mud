@@ -88,6 +88,9 @@
       "face": 0,
       "finish": "fine",
       "h": 4.13,
+      "mood": {
+        "air": 0.3
+      },
       "stair": {
         "at": [
           -1.55,

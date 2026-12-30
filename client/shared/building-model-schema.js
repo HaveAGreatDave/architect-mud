@@ -394,8 +394,8 @@ export const ADORN_SCHEMA = {
   // is about a third, the way the hand-written arms dim theirs.
   glowPool: { geom: { cx: 'fh', cy: 'fh', z: 'h' }, required: ['z'], plain: { rgb: 'string', s: 'number', day: 'number' } },
   helideck: { geom: { cx: 'fh', cy: 'fh', z: 'h', r: 'fh' }, required: ['z', 'r'], plain: { glow: 'string', paint: 'string', yaw: 'number' } },
-  // A rooftop pad that is also a lift (windshield.js liftPad): the helideck at rest; while a `pad_lift` ride runs on the tile, a
-  // painted well of `half` with the pad going `depth` down it.
+  // A rooftop pad that is also a lift (windshield.js liftPad): the helideck, with its lights set outside the opening. The roof
+  // opening is glass/pad-lifts.js's, at the size the server sends; `half` and `depth` are still accepted and nothing reads them.
   liftPad: { geom: { cx: 'fh', cy: 'fh', z: 'h', r: 'fh', half: 'fh', depth: 'h' }, required: ['z', 'r'], plain: { glow: 'string', paint: 'string', yaw: 'number' } },
   latticeTower: { geom: { cx: 'fh', cy: 'fh', z0: 'h', z1: 'h', r0: 'fh', r1: 'fh' }, required: ['z0', 'z1', 'r0', 'r1'],
     // `rgb` is "r,g,b" and re-tints the whole lattice. Omitted, it is the broadcast mast's own pale

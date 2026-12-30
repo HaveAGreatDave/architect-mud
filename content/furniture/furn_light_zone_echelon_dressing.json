@@ -1,0 +1,18 @@
+{
+  "description": "A line of small warm bulbs at head height, kind to whoever is under them.",
+  "flags": {
+    "interactions": [
+      "switch"
+    ]
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_light_zone_echelon_dressing",
+  "light_type": "overhead",
+  "lumen_output": 800,
+  "name": "the dressing lights",
+  "object_type": "light",
+  "power_draw_kw": 6,
+  "price": 0,
+  "zone_id": "zone_echelon_dressing"
+}

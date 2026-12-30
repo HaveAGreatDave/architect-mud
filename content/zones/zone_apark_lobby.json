@@ -19,8 +19,8 @@
     "is_interior": true,
     "world_exit_zone": "zone_district_923_904",
     "room": {
-      "w": 10,
-      "d": 4.9,
+      "w": 11.8,
+      "d": 9.39,
       "h": 3.4,
       "face": 90,
       "finish": "plain",
@@ -29,7 +29,7 @@
       "balcony": false,
       "doors": {
         "east": 0,
-        "in": 0
+        "in": 4.72
       },
       "street_door": {
         "kind": "sliding",

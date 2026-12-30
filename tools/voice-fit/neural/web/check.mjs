@@ -14,12 +14,13 @@ const bin = buf(join(dir, 'parity.bin')), arr = ([at, n]) => new Float32Array(bi
 const worst = (a, b) => { let m = 0; for (let i = 0; i < b.length; i++) m = Math.max(m, Math.abs(a[i] - b[i])); return m; };
 let bad = 0;
 for (const size of ['f16', 'int8']) {
-  const v = await NeuralVoice.load(buf(join(dir, `voice-${size}.bin`)));
+  const v = await NeuralVoice.load(buf(join(dir, `voice-${size}.bin`))); v.soft = { spread: 0, loose: 0, flutter: 0 };      // PyTorch has the voice as it was trained
   let inW = 0, melW = 0, melSum = 0, melN = 0, sig = 0, err = 0, ms = 0, secs = 0, pieces = 0;
   for (const l of idx) {
     const line = { ...l.line, tracks: arr(l.tracks) }, inp = v.inputs(line, l.speaker);
     if (inp.T !== l.T) { console.error(`frames ${inp.T}, PyTorch ${l.T}`); bad++; }
     inW = Math.max(inW, worst(inp.cond, arr(l.cond)), worst(inp.f0, arr(l.f0)) / 100);
+    inp.effort.fill(l.line.effort || 0); inp.loud.fill(0);                             // PyTorch had it flat; inputs() moves it with the pitch
     const mel = v.acoustic(inp, l.speaker), m = arr(l.melOut);
     melW = Math.max(melW, worst(mel, m)); for (let i = 0; i < m.length; i++) melSum += Math.abs(mel[i] - m[i]); melN += m.length;
     const y = v.vocoder(m, arr(l.f0), l.T), x = arr(l.audio);

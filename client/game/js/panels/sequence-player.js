@@ -29,6 +29,7 @@ import { mouthTrack, textTrack, mouthAt } from '../../../shared/lip-sync.js';
 import { isMood, moodSpec } from '../../../shared/expressions.js';
 import { effortFromLine } from '../../../shared/delivery.js';
 import { applyDress, dressSet, dressAt } from '../../../shared/stage-dress.js';
+import { isStaged } from '../../../shared/stage-action.js';
 import { sampleTrack, layPose } from '../../../shared/pose-keys.js';
 import { ACTOR_BONES, actorPoseAt, actorPoseSkin, actorPoseJoints } from './actor3d.js';
 
@@ -36,6 +37,7 @@ import { ACTOR_BONES, actorPoseAt, actorPoseSkin, actorPoseJoints } from './acto
 const RIG = { bones: ACTOR_BONES, joints: actorPoseJoints };
 
 const PIP_MS = 80;       // a second camera, twelve times a second
+const FEED_MS = 33;      // the feed's picture is only copied, so it moves as the feed does
 const WALL_MS = 66;      // the live feed on the wall
 const TURN_K = 0.1;      // how fast a body turns to whoever's talking, a frame
 const MONO = 'grayscale(1) contrast(1.18) brightness(1.06)';   // a set's `picture: 'mono'`
@@ -46,8 +48,8 @@ const wrapAngle = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 // `onFrame` is called straight after each frame is drawn, while its picture is still in the buffer: a
 // set in the Room Stage copies it from there (room-tv.js), since a WebGL picture is gone after the task.
 // `onAir` false draws a set as the room it is, never in black and white (the studio floor, room-studio.js).
-export function createSequencePlayer(host, { mode = 'clock', phone = false, beats = 1, feed = null, photo = null, crest = null, foot = 0, speak = null, onBeat = null, onRoll = null, onEnd = null, onFrame = null, onAir = true, gl = null } = {}) {
-  const canvas = document.createElement('canvas');
+export function createSequencePlayer(host, { mode = 'clock', phone = false, beats = 1, feed = null, photo = null, crest = null, foot = 0, speak = null, onBeat = null, onRoll = null, onEnd = null, onFrame = null, onAir = true, gl = null, fps = 0, canvas: given = null } = {}) {
+  const canvas = given || document.createElement('canvas');   // (`canvas`: one whose programs are compiled, room-renderer.js warmRoomCanvas)
   canvas.className = 'sq-canvas';
   canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:block';
   const veil = document.createElement('canvas');       // the outgoing picture, under a dissolve or a wipe
@@ -61,7 +63,8 @@ export function createSequencePlayer(host, { mode = 'clock', phone = false, beat
   const hostGl = typeof gl === 'function' ? gl() : gl;
   // ⚠ FULL SCREEN SHOWS `canvas` ITSELF, which on GLASS's context nothing draws on: while the set is full screen each
   // frame is put on it (render) through the host's own buffer (gl/core/present.js), with no read-back.
-  const fullOn = () => { const f = document.fullscreenElement; return !!(hostGl && f && f.contains(host)); };
+  // So it is while the set's a box over a replay (tv-stage.js `box`), which the wall set paints with the page.
+  const fullOn = () => { const f = document.fullscreenElement; return !!(hostGl && ((f && f.contains(host)) || host.classList.contains('tv-stage-box'))); };
   const sizeOf = () => {
     const dpr = Math.min(phone ? 1.5 : 2, window.devicePixelRatio || 1);
     const w = Math.max(1, Math.round(canvas.clientWidth * dpr)), h = Math.max(1, Math.round(canvas.clientHeight * dpr));
@@ -93,7 +96,7 @@ export function createSequencePlayer(host, { mode = 'clock', phone = false, beat
   const footNow = () => Math.max(0, Math.min(0.32, +(typeof foot === 'function' ? foot(canvas.clientWidth || canvas.width, canvas.clientHeight || canvas.height, S.tl) : foot) || 0));
   const aspectNow = () => canvas.width / Math.max(1, canvas.height);
   const clearOf = (it, f = footNow()) => (it.clear ? { ...it.clear, foot: f } : null);
-  let places = new Map(), placeKey = '';
+  let places = new Map(), placeKey = '', footSet = '';
   function placed(list) {
     if (!S.seq.clear) return list;
     const aspect = aspectNow(), f = footNow(), key = `${aspect.toFixed(3)}|${f.toFixed(3)}`;
@@ -108,7 +111,7 @@ export function createSequencePlayer(host, { mode = 'clock', phone = false, beat
   wallCanvas.width = 1024; wallCanvas.height = 384;
   const blank = document.createElement('canvas'); blank.width = blank.height = 2;
 
-  let S = null, raf = 0, last = 0, playing = false, t = 0, beatNow = -1, lastPip = 0, lastWall = 0, wallKey = '', cueLimit = Infinity, trans = null;
+  let S = null, raf = 0, last = 0, playing = false, t = 0, beatNow = -1, lastPip = 0, lastFeed = 0, lastWall = 0, wallKey = '', cueLimit = Infinity, trans = null;
   const lips = new Map(), turned = new Map(), facedAt = new Map();
 
   // ── live: the beats are made as the lines air ──
@@ -213,7 +216,7 @@ export function createSequencePlayer(host, { mode = 'clock', phone = false, beat
       const r = Object.keys(S.cast).find((k) => S.cast[k].name === p.name || (p.billed && String(S.cast[k].name).toLowerCase() === String(p.billed).toLowerCase()));
       if (r) { if (String(S.cast[r].id || '').startsWith('viewer:')) S.cast[r] = p; } else if (!p.later && !p.heard) seat(p.name);
     }
-    for (const r of bodiesAt(null)) figureAhead(figurePeople(SET_FRAME, [r], 0, { level: phone ? 'lite' : 'hd' })[0].key);
+    for (const r of bodiesAt(null)) builtAhead(r);
     return true;
   }
   // a beat made now, as the line or the direction airs
@@ -385,7 +388,10 @@ export function createSequencePlayer(host, { mode = 'clock', phone = false, beat
     L.run = 0;
     const shot = upShot ? { ...upShot, ...(fresh && U.sting ? { cut: 'sting' } : {}) } : dir ? { ...dir, on: dir.on.length || dir.frame === 'full' ? dir.on : role ? [role] : [] }
       : hold ? { ...L.prev, move: 'none', cut: 'cut' } : autoShot(S.set, S.seq, role, { prev: L.prev, prevRole: L.prevRole, said, n: L.n++ });
-    const first = role && !said;
+    // his name goes up on his first line, or on the next one that has the foot of the picture free (a guest's own
+    // card is his name)
+    const low = !!U?.list.some((it) => ['name', 'low'].includes(regionOf(it.g))), first = role && !low && (!said || !!L.due?.has(role));
+    if (role && low && !said && !L.looks.get(name)?.later) (L.due ??= new Set()).add(role); else if (first) L.due?.delete(role);
     // the face it's said with: a shout or a "?!" says so itself; otherwise the feeling of the stage direction
     // just before it ("Gil sighs."), for somebody with no MOOD of their own on
     const face = face0;
@@ -641,7 +647,55 @@ export function createSequencePlayer(host, { mode = 'clock', phone = false, beat
     const c = look ? String(set?.brand?.colour || "") : "";
     if (/^#[0-9a-f]{3,8}$/i.test(c)) el.style.setProperty("--sq-accent", c); else el.style.removeProperty("--sq-accent");
   }
-  function load({ seq, set, cast = {}, data = {}, seed = '' }) {
+  // A staged sequence (client/shared/stage-action.js: an action scene, a film) blocks its own people and may change
+  // sets. Its half of the player is sequence-action.js, fetched the first time one's loaded; till it's here the
+  // picture is the set with nobody on it. `sets` is every set it uses, id → set.
+  let act = null, actMod = null, F = null, over = 0;
+  const actReady = () => import('./sequence-action.js').then((m) => { actMod = m; return m; });
+  function startAction() {
+    if (!S?.staged || !actMod) return;
+    act ??= actMod.createAction({ R, phone });
+    S.cast = actMod.castFromRoles(S.seq.roles, S.cast);
+    S.tl = timeline(S.seq, S.data, { cast: S.cast, seed: S.seed });
+    act.load(S.seq, S.sets, S.tl, S.cast);
+    S.act = act; S.built = new Map();
+    // the cast asked for ahead, so nobody steps onto the set late
+    for (const [r, c] of Object.entries(S.cast)) if (S.seq.roles[r]) for (const figure of act.figuresOf(r, c)) builtAhead({ id: c.id, at: [0, 3], yaw: 0, pose: 'stand', lift: 0, sculpt: true, sex: c.sex, figure, dress: c.dress || '' });
+    beatNow = -1;
+  }
+  // The set beat `i` plays on, as it's dressed by then, built once and kept.
+  function setFor(i) {
+    const id = S.act.setIdOf(i), dress = dressAt(S.seq.beats.map((b, j) => (S.act.setIdOf(j) === id ? b : {})), i), key = `${id}|${JSON.stringify(dress || {})}`;
+    let e = S.built.get(key);
+    if (!e && S.sets[id]) {
+      const set = Object.keys(dress || {}).length ? dressSet(S.sets[id], dress, (k) => SET_PIECES[k]?.make) : S.sets[id];
+      S.built.set(key, e = { key, id, set, m: buildSet(set) });
+      if (S.built.size > 10) S.built.delete(S.built.keys().next().value);
+    }
+    return e;
+  }
+  function toSet(i) {
+    const e = setFor(i);
+    if (!e || S.on === e) return;
+    S.on = e;
+    R.setRoom(e.m.room, () => blank);
+    S.set = e.set; S.lamps = e.m.lamps; S.wall = e.m.wall; wallKey = '';
+    canvas.style.filter = veil.style.filter = onAir && e.set?.picture === 'mono' ? MONO : '';
+    lookGfx(e.set);
+  }
+  // the set after this one, built and on the card before the cut to it
+  function readyNext(it) {
+    const n = S.act.nextSet(it.i, t);
+    if (!n || n.in > 6 || S.asked === n.i) return;
+    S.asked = n.i;
+    const e = setFor(n.i);
+    if (e && e !== S.on) R.prepareRoom(e.m.room, () => blank);
+  }
+  function load({ seq, set, sets = null, cast = {}, data = {}, seed = '' }) {
+    act?.stopBeds(); act?.clear(); F = null; over = 0;
+    if (footSet) { footSet = ''; host.style.removeProperty('--sq-foot'); }
+    // (a film brings its own numbers for its graphics, `data` on the sequence)
+    if (seq.data) data = { ...seq.data, ...data };
     const m = buildSet(set);
     // a set shot in black and white (`picture: 'mono'`): the whole frame, the dissolve under it included.
     // A filter on the canvas, so it costs the renderer nothing, and a copy of the frame (page-paint.js grab)
@@ -652,17 +706,18 @@ export function createSequencePlayer(host, { mode = 'clock', phone = false, beat
     // somebody the broadcast names but the world doesn't hold (the booth's callers, a news anchor) comes with
     // no id, and the face and clothes are rolled off the id: give them their name's, or two of them are twins
     cast = Object.fromEntries(Object.entries(cast).map(([r, c]) => [r, c && !c.id && c.name ? { ...c, id: `viewer:${c.name}` } : c]));
-    S = { seq, set, cast, data, seed, lamps: m.lamps, wall: m.wall, tl: timeline(seq, data, { cast, seed }) };
+    S = { seq, set, cast, data, seed, lamps: m.lamps, wall: m.wall, tl: timeline(seq, data, { cast, seed }), sets: { [seq.set || set?.id || 'set']: set, ...(sets || {}) }, staged: isStaged(seq) };
     dressKey = JSON.stringify(set?.dress || {});
     lookGfx(set);
     turned.clear(); lips.clear(); gfx.clear(); places.clear();
     t = 0; beatNow = -1; wallKey = ''; cueLimit = mode === 'cued' ? 0 : Infinity;
     // asked for ahead, built in a worker (figure-ahead.js): built here, each was a quarter of a second, all in one frame
-    for (const r of bodiesAt(null)) figureAhead(figurePeople(SET_FRAME, [r], 0, { level: phone ? 'lite' : 'hd' })[0].key);
+    if (S.staged) { if (actMod) startAction(); else actReady().then(startAction); return S; }
+    for (const r of bodiesAt(null)) builtAhead(r);
     return S;
   }
   // new data on the same sequence (the sample changed in the Studio): the lines may be different
-  function setData(data) { if (!S) return; places.clear(); S.data = data; S.tl = timeline(S.seq, data, { cast: S.cast, seed: S.seed }); wallKey = ''; gfx.clear(); }
+  function setData(data) { if (!S) return; places.clear(); S.data = data; S.tl = timeline(S.seq, data, { cast: S.cast, seed: S.seed }); if (S.act) S.act.load(S.seq, S.sets, S.tl, S.cast); wallKey = ''; gfx.clear(); }
 
   const roles = () => Object.keys(S.seq.roles || {});
   // The people, each on their mark, turned a little to whoever's talking.
@@ -680,6 +735,14 @@ export function createSequencePlayer(host, { mode = 'clock', phone = false, beat
   }
   // where each role was last drawn and what their pose was built on, for the Studio's pose editor
   const seen = new Map();
+  // Whether this body's figure is built, asked for if it isn't. Nothing's posed: `ready` hears the key and says no.
+  // ⚠ NEVER figurePeople()[0].key FOR THIS. Posing somebody stands them on their soles, which are read off the finished
+  // figure, so only asking built them all here and the worker had nothing to do: 0.8 s of a TV coming on (2026-12-29).
+  function builtAhead(body) {
+    let built = false;
+    figurePeople(SET_FRAME, [body], 0, { level: phone ? 'lite' : 'hd', ready: (key) => { built = figureAhead(key); return false; } });
+    return built;
+  }
   function bodiesAt(it, eye = null) {
     const out = [];
     for (const r of roles()) {
@@ -754,7 +817,8 @@ export function createSequencePlayer(host, { mode = 'clock', phone = false, beat
     }
     beatNow = i;
     // a sequence's beats carry the dressing changes (sequenceFromBsm): the stage as it's dressed by this beat
-    if (!S.live && S.seq.beats.some((b) => b.dress)) redress(dressAt(S.seq.beats, it.i));
+    if (S.act) toSet(it.i);
+    else if (!S.live && S.seq.beats.some((b) => b.dress)) redress(dressAt(S.seq.beats, it.i));
     if (mode === 'clock' && playing) voiceLine(it);
     onBeat?.(it, i);
     // a beat that rolls a clip (sequence.js `roll`): the feed runs it, and a box on `feed` shows it
@@ -840,9 +904,12 @@ export function createSequencePlayer(host, { mode = 'clock', phone = false, beat
 
   function paintSources(now, it) {
     const list = gfx.painted;
-    if (!list.length || now - lastPip < PIP_MS) return;
-    lastPip = now;
+    if (!list.length || now - lastFeed < FEED_MS) return;
+    lastFeed = now;
+    const cams = now - lastPip >= PIP_MS;
+    if (cams) lastPip = now;
     for (const p of list) {
+      if (p.kind === 'cam' && !cams) continue;
       const c = p.canvas.getContext('2d');
       if (p.kind === 'cam') {
         const shot = { cam: p.source.split(':')[1], frame: 'wide', on: Object.keys(S.seq.roles || {}) };
@@ -873,11 +940,12 @@ export function createSequencePlayer(host, { mode = 'clock', phone = false, beat
     }
     const i = beatAt(S.tl, t), it = S.tl[i];
     if (i !== beatNow) enterBeat(i);
+    if (S.staged) { renderStaged(it, now); return; }
     const k = kOf(it, t), shot = shotCamera(S.set, S.seq, it.beat.shot, k, t - it.t0, aspectNow(), clearOf(it));
     const cam = (view && view(S.set)) || shot;
     // ⚠ NOBODY IS BUILT ON THE PAGE. A close-up figure is ~250 ms to build, and a set's whole cast was built the frame
     // the TV came on; each one waits for the worker and steps onto the set when it's ready
-    R.setFigures(figurePeople(SET_FRAME, bodiesAt(it, cam.eye), now / 1000, { level: phone ? 'lite' : 'hd', eye: cam.eye }).filter((f) => figureAhead(f.key)));
+    R.setFigures(figurePeople(SET_FRAME, bodiesAt(it, cam.eye), now / 1000, { level: phone ? 'lite' : 'hd', eye: cam.eye, ready: figureAhead }).filter((f) => !f.waiting));
     paintWall(it, now);
     gfx.sync(S.live ? [...placed(gfxAt(S.tl, t)), ...upNow()] : placed(gfxAt(S.tl, t)));
     paintSources(now, it);
@@ -891,15 +959,71 @@ export function createSequencePlayer(host, { mode = 'clock', phone = false, beat
     onFrame?.();
   }
 
+  // One frame of a staged sequence: the people where its cues have put them, what they've set off, and the light.
+  function renderStaged(it, now) {
+    const into = t - it.t0 + over, k = kOf(it, t);
+    F = S.act ? S.act.frame(it, into) : null;
+    const shot = shotCamera(S.set, S.seq, it.beat.shot, k, into, aspectNow(), clearOf(it), F?.live);
+    let cam = view && view(S.set);
+    if (!cam) { const q = F && S.act.shake(F); cam = q ? { ...shot, shake: [q.x, q.y], roll: (shot.roll || 0) + q.roll } : shot; }
+    const lit = F ? S.act.light(F, light(), S.lamps) : light();
+    drawPeople(cam, now / 1000, lit);
+    paintWall(it, now);
+    // (a name strap keeps off the captions)
+    const low = foot ? `${(footNow() * 100).toFixed(1)}cqh` : '';
+    if (low !== footSet) { footSet = low; if (low) host.style.setProperty('--sq-foot', low); else host.style.removeProperty('--sq-foot'); }
+    gfx.sync(placed(gfxAt(S.tl, t)));
+    paintSources(now, it);
+    if (pip && pipOut && now - lastInset > PIP_MS) { const pc = pip(S.set); if (pc) { lastInset = now; R.render(pc, lit); pipOut.getContext('2d').drawImage(pic(), 0, 0, pipOut.width, pipOut.height); } }
+    R.render(cam, view ? lit : { ...lit, ...(cam.focus > 0 ? { focus: cam.focus } : {}) });
+    if (fullOn() && R.out) presentTarget(hostGl, R.out, canvas, { sizeDest: false });
+    if (F) { if (playing) S.act.hear(F); else S.act.stopBeds(); readyNext(it); }
+    drawTransition(now);
+    onFrame?.();
+  }
+  function drawPeople(cam, secs, lit) {
+    if (!F) { R.setFigures([]); return; }
+    const list = S.act.bodies(F, S.cast, mouthOf, secs, cam.eye), recs = figurePeople(SET_FRAME, list, secs, { level: phone ? 'lite' : 'hd', eye: cam.eye, ready: figureAhead });
+    seen.clear();
+    list.forEach((b) => seen.set(b.role, { at: b.at, yaw: b.yaw, lift: b.lift, pose: b.pose, base: b.clip || (b.pose === 'sit' ? 'sit' : 'idle'), basePhase: b.phase ?? 0, k: 0, track: F.beat.pose?.[b.role] || null }));
+    // (somebody not built yet isn't on the set, and neither is what they're holding; nor is anybody until the figure's
+    // shader has linked, which left a gun hanging in the air for fifteen seconds on a busy machine)
+    const drawn = R.figuresDrawable !== false, ok = recs.map((f) => !f.waiting && drawn), all = ok.every(Boolean);
+    if (all) S.up = true;
+    S.act.draw(F, list.filter((_, i) => ok[i]), recs.filter((_, i) => ok[i]), lit);
+    R.setFigures(recs.filter((_, i) => ok[i]));
+    return all;
+  }
+
   function tick(now) {
     raf = requestAnimationFrame(tick);
-    const dt = Math.min(0.1, (now - last) / 1000 || 0);
+    // `fps`: for a picture that's only copied so often (a set on a wall, room-tv.js). Full screen it's the whole window
+    if (fps && now - last < 1000 / fps - 5 && !document.fullscreenElement?.contains(host)) return;
+    // (a film on the air keeps to the clock however few frames there are, or it falls behind its own sound and jumps)
+    const dt = Math.min(S?.staged && mode === 'cued' ? 1 : 0.1, (now - last) / 1000 || 0);
     last = now;
     if (S && playing) {
+      // (a film's beat goes on past its length while the broadcast is still on its line)
+      if (S.staged && mode === 'cued' && t + dt > cueLimit) over += dt;
       t = Math.min(t + dt, cueLimit);
       if (mode === 'clock' && t >= timelineLength(S.tl)) { playing = false; t = timelineLength(S.tl) - 0.001; onEnd?.(); }
     }
     render(now);
+  }
+  // a frame from the middle of a staged beat, when most of what it does has happened, then the set put back as it was.
+  // False while somebody in it is still being built, so the caller can take it again
+  function thumbStaged(it, out, at = it.dur * 0.5) {
+    if (!S.act) return false;
+    const was = beatNow >= 0 ? S.tl[beatNow]?.i : null, keep = F;
+    toSet(it.i);
+    F = S.act.frame(it, at);
+    const cam = shotCamera(S.set, S.seq, it.beat.shot, Math.min(1, at / it.dur), at, aspectNow(), clearOf(it), F.live), lit = S.act.light(F, light(), S.lamps);
+    const all = drawPeople(cam, it.t0 + at, lit); paintWall(it, 0);
+    R.render(cam, { ...lit, ...(cam.focus > 0 ? { focus: cam.focus } : {}) });
+    out.getContext('2d').drawImage(pic(), 0, 0, out.width, out.height);
+    F = keep;
+    if (was != null) toSet(was);
+    return all;
   }
   // a beat by its line's id, or the first line of beat number `i` (a conversation's or a repeated one's)
   const beatOf = (i) => S.tl.find((x) => x.i === i) || S.tl.find((x) => x.bi === i);
@@ -917,12 +1041,32 @@ export function createSequencePlayer(host, { mode = 'clock', phone = false, beat
     get bodies() { return seen; },
     // true once the set's seated people are built (figure-ahead.js), so the TV can hold its picture behind static
     // until nobody's going to pop in; asking queues any that aren't
-    liveReady: () => !!S && bodiesAt(null).every((r) => figureAhead(figurePeople(SET_FRAME, [r], 0, { level: phone ? 'lite' : 'hd' })[0].key)),
+    liveReady: () => !!S && (S.staged ? !!S.act && !!S.up : true) && (S.staged ? [] : bodiesAt(null)).every(builtAhead),
     load, setData, start, liveStart, liveCast, liveLine, liveAct, liveCamera, liveDirection, liveBlock, liveStaging, liveKnows, liveData, liveCard, liveGraphic, liveDown() { if (S?.live) S.live.up = S.live.next = null; },
     play() { if (S && t >= timelineLength(S.tl) - 0.01) { t = 0; beatNow = -1; } playing = true; if (beatNow >= 0) voiceLine(S.tl[beatNow]); start(); },
-    pause() { playing = false; },
-    seek(s) { t = Math.max(0, s); },
-    seekBeat(i) { const it = S && beatOf(i); if (it) { t = it.t0 + Math.min(0.05, it.dur / 2); beatNow = -1; } },
+    pause() { playing = false; act?.stopBeds(); },
+    seek(s) { t = Math.max(0, s); over = 0; },
+    seekBeat(i) { const it = S && beatOf(i); if (it) { t = it.t0 + Math.min(0.05, it.dur / 2); over = 0; beatNow = -1; } },
+    // A film on the air (plugins/broadcast `staging` with a cue): beat `id` starts now, or started `into` seconds ago.
+    cueReel(id, into = 0) {
+      const n = S ? S.tl.findIndex((x) => x.beat.id === id) : -1;
+      if (n < 0) return false;
+      const it = S.tl[n];
+      // Nobody speaking, the picture cuts itself from one beat to the next, on the frame, and stops short of the next
+      // line or a card (`gate`). So a cue that finds it there already, or near enough, only says it may go on.
+      let last = n;
+      while (S.tl[last + 1] && !S.tl[last + 1].spoken && !S.tl[last + 1].beat.gate) last++;
+      const due = it.t0 + Math.max(0, into), end = S.tl[last].t0 + S.tl[last].dur - 0.02;
+      if (!playing || beatNow < 0 || it.spoken || it.beat.gate || t < due - 0.6 || t > end) { t = Math.min(due, it.t0 + Math.max(0, it.dur - 0.05)); over = Math.max(0, into - it.dur); }
+      cueLimit = end;
+      playing = true; start();
+      return true;
+    },
+    // a staged beat `secs` in, drawn into `out`, for a contact sheet
+    still(i, secs, out) { const it = S && beatOf(i); return !!it && !!S.act && thumbStaged(it, out, secs); },
+    // true once a staged sequence's people can be drawn
+    get staged() { return !!S?.act; },
+    get frame() { return F; },
     // Live: spoken beat `i` (an index into the sequence's beats) is airing now, and `trace` is its voice.
     cue(i, trace = null) {
       if (!S) return;
@@ -945,6 +1089,7 @@ export function createSequencePlayer(host, { mode = 'clock', phone = false, beat
     thumb(i, out) {
       const it = S && beatOf(i);
       if (!it) return false;
+      if (S.staged) return thumbStaged(it, out);
       // a dressed sequence: the stage as it is at that beat, then back to how it is at the one on screen
       const dressed = !S.live && S.seq.beats.some((b) => b.dress);
       if (dressed) redress(dressAt(S.seq.beats, it.i));
@@ -960,15 +1105,21 @@ export function createSequencePlayer(host, { mode = 'clock', phone = false, beat
     setView(fn) { view = typeof fn === 'function' ? fn : null; },
     setPip(fn, out) { pip = typeof fn === 'function' ? fn : null; pipOut = out || null; lastInset = 0; },
     // the set changed under the same sequence (a piece dragged): built again, the people where they are
-    restage(set) {
+    restage(set, id = '') {
       if (!S || !set) return;
+      if (S.staged) {
+        S.sets = { ...S.sets, [id || S.on?.id || S.seq.set]: set }; S.built?.clear(); S.on = null; S.asked = -1;
+        S.act?.load(S.seq, S.sets, S.tl);
+        if (S.act && beatNow >= 0) toSet(S.tl[beatNow]?.i ?? 0);
+        return;
+      }
       S.set = set; dressKey = null;
       lookGfx(set);
       const at = beatNow >= 0 ? S.tl[beatNow]?.i ?? 0 : 0;
       redress(!S.live && S.seq.beats.some((b) => b.dress) ? dressAt(S.seq.beats, at) : {});
     },
-    stop() { cancelAnimationFrame(raf); raf = 0; playing = false; trans = null; endSting(); veil.style.opacity = '0'; },
-    dispose() { cancelAnimationFrame(raf); raf = 0; gfx.dispose(); R.dispose?.(); canvas.remove(); veil.remove(); black.remove(); S = null; },
+    stop() { cancelAnimationFrame(raf); raf = 0; playing = false; act?.stopBeds(); trans = null; endSting(); veil.style.opacity = '0'; },
+    dispose() { cancelAnimationFrame(raf); raf = 0; act?.dispose(); gfx.dispose(); R.dispose?.(); canvas.remove(); veil.remove(); black.remove(); S = null; },
   };
 }
 export { sourceKind };

@@ -1,0 +1,22 @@
+{
+  "ambient_theme": "wasteland",
+  "description": "Level ash, and no sound on it but your own feet.",
+  "exits": {
+    "north": "zone_bd_787_1019",
+    "south": "zone_bd_787_1021"
+  },
+  "flags": {
+    "ambient_pool": "blackdamp_trail",
+    "emp_shadow": true,
+    "lawless": true,
+    "no_spawn": true,
+    "region_id": "region_blackdamp",
+    "terrain": "ash"
+  },
+  "grid_x": 787,
+  "grid_y": 1020,
+  "grid_z": 0,
+  "id": "zone_bd_787_1020",
+  "map_id": "map_world",
+  "parent_zone": null
+}

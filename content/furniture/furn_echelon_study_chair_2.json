@@ -1,0 +1,36 @@
+{
+  "description": "A wing chair in green leather. The one people pick if they get the choice.",
+  "flags": {
+    "aliases": [
+      "visitor's chair",
+      "chair",
+      "wing chair"
+    ],
+    "interactions": [
+      "sit"
+    ],
+    "look": {
+      "arche": "seat",
+      "dress": "green",
+      "form": "wingback",
+      "wear": 0.04
+    },
+    "spot": {
+      "at": [
+        0.75,
+        3.35
+      ],
+      "turn": -12
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_echelon_study_chair_2",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "a visitor's chair",
+  "object_type": "furniture",
+  "power_draw_kw": null,
+  "price": null,
+  "zone_id": "zone_echelon_study"
+}

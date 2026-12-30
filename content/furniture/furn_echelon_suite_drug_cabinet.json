@@ -27,7 +27,11 @@
       "item_threshold",
       "item_joint",
       "item_cigarettes"
-    ]
+    ],
+    "spot": {
+      "along": 6.8,
+      "wall": "left"
+    }
   },
   "hp": null,
   "hp_max": null,

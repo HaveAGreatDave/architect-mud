@@ -1,12 +1,13 @@
 {
   "ambient_events": [],
   "ambient_theme": "wasteland",
-  "description": "Thorn grown thicker than a man is broad and twice his height, trained through a lattice of salvage plate and rail. The spines are as long as your hand. Old cuts in it have closed over, knotted and shut.",
+  "description": "Wreckage stacked four storeys high: lorries on buses on bales of crushed cars, with thorn as thick as your leg grown through all of it and over the top. Old cuts in the thorn have closed over, knotted and shut.",
   "exits": {},
   "flags": {
     "building_name": "The Thorn Wall",
     "building_type": "ruins",
-    "floors": 1,
+    "entrance": "east",
+    "floors": 4,
     "lawless": true,
     "no_spawn": true,
     "radiation": 20,

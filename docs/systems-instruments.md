@@ -6,7 +6,7 @@
 |---|---|---|
 | `piano` | Black Upright Piano | Bishop's Blend |
 | `piano` | honky-tonk upright | Jolene's |
-| `rhodes` | Electric Piano | Echelon — Stern Lounge |
+| `rhodes` | Electric Piano | Echelon: Stern Lounge |
 | `musicbox` | Walnut Music Box | Sentimental Value Pawn |
 | `pluck` | House Guitar | The Coyote's Rest |
 | `organ` | Reed Organ | St Garneau's |

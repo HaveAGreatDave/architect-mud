@@ -60,7 +60,7 @@ const TALK_REACH = 1.6, TALK_GAP = 0.9;    // near enough to talk, and how far a
 const AFTER_TALK_MS = [5_000, 20_000];
 // moments on cue: which move names the client has (actor-moments.js MOMENT_MOVES), and how many idle people in a
 // room look round when somebody comes in
-const MOMENT_MOVE = /^(stretch|yawn|watch|neck|eyes|scratch|pat|phone|cough|look|roll|shake|nose|ear|cuff|back|sigh|nod|chin|smooth)$/;
+const MOMENT_MOVE = /^(stretch|yawn|watch|neck|eyes|scratch|pat|phone|cough|look|roll|shake|nose|ear|cuff|back|sigh|nod|chin|smooth|pace|toes|leg|ankle|dust|lace|behind|twist|laugh|shoulder)$/;
 const ARRIVE_LOOK = 0.6;
 const RITUAL_MS = 20_000;                 // longer than any beat: a ritual that never says it ended
 // Frightened (panic.js): a beat's clip is held this long, longer than the gap between beats, and the seated

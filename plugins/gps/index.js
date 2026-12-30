@@ -7,6 +7,7 @@ import { impairmentOf } from '../../server/engine/impairment.js';
 import { sendToPlayer } from '../../server/engine/messaging.js';
 import { floorFor } from '../elevator/floors.js';
 import { homeZoneOf } from '../../server/engine/guest.js';
+import { uncharted } from '../../server/engine/veil.js';
 
 // The exact direction to step at each hop: dirs[k] is the exit direction from
 // path[k] to path[k+1]. The client auto-walker follows these directly instead of
@@ -181,7 +182,9 @@ function cmdGps(args, raw, player) {
   // Option A: an exact zone id or grid coordinate resolves straight to one tile.
   // This is also the reroute path — the client re-plots by raw zone id — so pass the
   // avoid/resume opts through here.
-  const direct = resolveDirect(query, player);
+  // (a tile off the chart is found by its id only on a re-plot: that route was already given, by somebody who knew)
+  let direct = resolveDirect(query, player);
+  if (direct && !resume && uncharted(direct, player)) direct = null;
   if (direct) {
     // A doorless tile of a bigger building (a click on the Coliseum's field) means
     // the building: go to its nearest door.
@@ -250,7 +253,7 @@ function resolveByName(query, player, routeOpts) {
   // destinations, and naming the building routes to whichever door is nearest.
   const all = getAllZones();
   const hasDoor = new Set(all.filter(z => z.flags?.facade && z.flags?.building_name).map(z => z.flags.building_name));
-  const landZones = all.filter(z => propsOf(z.id).routable && !isSetAside(z)
+  const landZones = all.filter(z => propsOf(z.id).routable && !isSetAside(z) && !uncharted(z, player)   // it isn't on the chart
     && !(z.flags?.building_name && !z.flags.facade && z.map_id === 'map_world' && hasDoor.has(z.flags.building_name)));
 
   // Option D: the typed name is an exact match for several tiles (terrain / a long

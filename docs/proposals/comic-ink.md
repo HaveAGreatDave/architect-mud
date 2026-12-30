@@ -114,6 +114,11 @@ Comic is the default (`celShade: 'comic'` in client/shared/settings.js `DEFAULT_
   `glInk` on the phone tier. The phone keeps the city's two-tone light and every figure's comic
   look, and the park's lines, which read the depth the park already has. `architect_gl_tier` =
   'full' brings the city's lines back with the rest of the full tier.
+- **Nobody's stand-in in the ink.** Somebody the street draws close up (gl/street-hd.js) has a crowd body as well, which
+  the main pass leaves out. The city's depth prepass kept it until 2026-12-29, and its outline was laid on the ground
+  behind them. Stood up the two bodies match and it was hidden; passed out on the pavement they're in different poses, and
+  she had loose black lines round her arms, hat and boots. `drawDepth` (gl/actors.js) now leaves out whoever the last main
+  pass drew close up. They draw their own line. Gate: `scripts/shapes/ink-stand-in.mjs`.
 - **Not measured on a phone:** the park's screen pass at dpr 1 (Per tier, above). If a phone can't
   hold it, the quality governor ([diamond/quality.js](../../client/game/js/panels/diamond/quality.js))
   has no rung that drops it yet.

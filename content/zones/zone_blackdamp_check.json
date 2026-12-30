@@ -1,0 +1,152 @@
+{
+  "ambient_theme": "indoors",
+  "description": "A square room at the foot of the ladder, with one way on. There's a table to turn your pockets out on and a row of copper-lined lockers for anything that sends or listens. The slate on the wall says what goes in them. Several people have added to it.",
+  "exits": {
+    "south": "zone_blackdamp_upper",
+    "up": "zone_blackdamp_lookout"
+  },
+  "flags": {
+    "ambient_pool": "blackdamp_below",
+    "building_name": "Blackdamp",
+    "emp_shadow": true,
+    "floor": "metal",
+    "is_interior": true,
+    "lawless": true,
+    "no_spawn": true,
+    "region_id": "region_blackdamp",
+    "room": {
+      "balcony": false,
+      "cover": {
+        "ceiling": "plate",
+        "wall": "plate"
+      },
+      "d": 6,
+      "decor": {
+        "downlights": false,
+        "rug": false,
+        "works": {
+          "boards": [
+            {
+              "h": 0.95,
+              "lines": [
+                "Tablets. Radios",
+                "Anything that talks",
+                "Watches: ask",
+                "Teeth: ask Dorcas"
+              ],
+              "side": "left",
+              "title": "In the lockers",
+              "v": 5,
+              "w": 1.15,
+              "y": 1.62
+            }
+          ],
+          "frame": {
+            "skip": [
+              [
+                "right",
+                2.2,
+                5.2
+              ]
+            ],
+            "step": 2
+          },
+          "lamps": [
+            {
+              "at": [
+                0.3,
+                2.7
+              ],
+              "k": 1.3,
+              "kind": "bulb",
+              "y": 2.35
+            },
+            {
+              "kind": "oil",
+              "side": "left",
+              "v": 3.5,
+              "y": 1.72
+            },
+            {
+              "kind": "oil",
+              "side": "right",
+              "v": 1.2,
+              "y": 1.72
+            }
+          ],
+          "lines": [
+            {
+              "every": 1.35,
+              "kind": "cable",
+              "n": 5,
+              "side": "left",
+              "y": 2.7
+            },
+            {
+              "every": 1.7,
+              "kind": "knob",
+              "side": "right",
+              "y": 2.75
+            }
+          ],
+          "tags": []
+        }
+      },
+      "doors": {
+        "south": 0
+      },
+      "face": 0,
+      "finish": "fine",
+      "ground": "chequer",
+      "h": 3.4,
+      "mood": {
+        "air": 0.07,
+        "bounce": 1.2,
+        "fill": 2.4,
+        "gain": 2.6
+      },
+      "stair": {
+        "at": [
+          -1.55,
+          2.6
+        ],
+        "climb": "front",
+        "form": "ladder",
+        "hatch": {
+          "coaming": 0.12,
+          "lid": "flush"
+        },
+        "pitch": 80,
+        "w": 0.6
+      },
+      "studio": false,
+      "tone": {
+        "ceiling": "#5d6265",
+        "floor": "#6d7376",
+        "metal": "#b08d45",
+        "trim": "#3c4145",
+        "wall": "#7b8184"
+      },
+      "w": 5,
+      "windowless": true
+    },
+    "senses": {
+      "smell": [
+        "metal polish",
+        5
+      ],
+      "sound": [
+        "somebody's watch, still going in a locker",
+        5
+      ]
+    },
+    "world_exit_zone": "zone_bd_786_1029"
+  },
+  "grid_x": 0,
+  "grid_y": 0,
+  "grid_z": -1,
+  "id": "zone_blackdamp_check",
+  "map_id": "map_int_blackdamp",
+  "name": "The Check",
+  "parent_zone": "zone_bd_786_1029"
+}

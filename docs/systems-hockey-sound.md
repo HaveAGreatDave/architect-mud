@@ -221,6 +221,7 @@ The rink names what happened and `HockeySfx.eventFor(key, data)` says which patc
 | `whistle` | `hk-whistle` when long (a penalty, a man down), otherwise `hk-whistle-short` |
 | `horn`, `periodHorn` | `hk-goal-horn` (`hk-goal-horn-long` with `long`, `-short` with `short`), `hk-period-horn` |
 | `wide` | nothing: a wide shot is heard when it hits the boards |
+| `mask` | a shot off the goalie's mask: `hk-post` at half, and the crowd gasps |
 | `xrayIn`, `boneCrack`, `boneWet` | the X-ray replay: `hk-xray-in` (an air sweep and a heartbeat), `hk-bone-crack`, and at full gore `hk-bone-wet`; the crowd ducks under the first and gasps at the second |
 | `fightTurtle`, `fightDraw` | nothing of their own: the crowd cheers the sweater over a head and boos a fight nobody won |
 

@@ -17,7 +17,7 @@
 import { adjustRelation } from '../../server/engine/relations.js';
 import { setNpcMood } from '../../server/engine/npc-mood.js';
 import { parse } from './parse.js';
-import { react, splitLine, talkFresh, awaitingAnswer } from './react.js';
+import { react, requested, splitLine, talkFresh, awaitingAnswer } from './react.js';
 import { genericLines } from './generic.js';
 import { exchangeFor } from './sports.js';
 
@@ -92,14 +92,17 @@ export function _resetOverheard() { overheardAt.clear(); }
 export function converse({ player, npc, text, room = [], direct = false, canTalk = () => true, authored = () => true }) {
   const handled = new Set([npc.id]);
   const parsed = parse(text, { topics: npc.flags?.parley?.topics, names: nameParts(npc), me: player.handle });
-  if (!direct && !authored(npc) && !parsed.confidence && !awaitingAnswer(player.id, npc.id, text)) return null;
+  const fresh = talkFresh(player.id, npc.id);
+  const request = requested(npc, player, parsed);
+  if (!request && !direct && !authored(npc) && !parsed.confidence && !awaitingAnswer(player.id, npc.id, text)) return null;
   const extra = [];
   const others = room.filter((n) => n.id !== npc.id && canTalk(n));
   let partner = npc;
 
   // Gossip comes first, at the start of a conversation, in place of their hello.
-  let out = null;
-  if (talkFresh(player.id, npc.id)) {
+  // (Something asked of them is answered before that.)
+  let out = request ? { ...request, parsed } : null;
+  if (!out && fresh) {
     const g = gossipFor(npc, player, room);
     if (g) out = { line: g, key: 'gossip', ended: false, parsed };
   }

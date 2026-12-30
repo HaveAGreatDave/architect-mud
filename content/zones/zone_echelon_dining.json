@@ -1,0 +1,154 @@
+{
+  "ambient_events": [
+    "The wake runs out straight behind the glass.",
+    "A crystal somewhere rings as she takes a wave.",
+    "The candle bulbs are set to flicker, slightly out of step."
+  ],
+  "ambient_theme": "indoors",
+  "bg_color": "#17110e",
+  "color": "#f2e2cc",
+  "description": "The dining room, aft on the upper deck, with glass on three sides. An ebony table is laid for ten: brass chargers, black bowls of white flowers, candles already lit. A service lift comes up from the galley beside the door, and a sideboard stands on the other side of it. The stair landing is FORWARD (NORTH).",
+  "exits": {
+    "north": "zone_echelon_landing"
+  },
+  "flags": {
+    "always_lit": true,
+    "building_name": "The Echelon",
+    "echelon": true,
+    "echelon_view": true,
+    "floor": "boards",
+    "is_building": true,
+    "is_interior": true,
+    "needs_power": true,
+    "open_house": "room",
+    "room": {
+      "balcony": false,
+      "d": 3.96,
+      "decor": {
+        "art": [
+          {
+            "at": 2.2,
+            "h": 0.85,
+            "lamp": true,
+            "seed": 77,
+            "w": 1.3,
+            "wall": "back",
+            "y": 1.45
+          }
+        ],
+        "ceiling": {
+          "band": 0.4,
+          "drop": 0.15,
+          "hex": "#ddcfbb",
+          "kind": "panels",
+          "trim": "#c0603a"
+        },
+        "downlights": [
+          [
+            -1.15,
+            1.65,
+            0.45
+          ],
+          [
+            1.15,
+            1.65,
+            0.45
+          ],
+          [
+            -2.7,
+            3.2,
+            0.5
+          ],
+          [
+            2.35,
+            3.2,
+            0.5
+          ],
+          [
+            0,
+            3.4,
+            0.4
+          ]
+        ],
+        "edgelight": {
+          "hex": "#ffbe88",
+          "k": 1.1
+        },
+        "lights": [
+          {
+            "at": [
+              0,
+              1.65
+            ],
+            "drop": 0.5,
+            "k": 1.3,
+            "r": 0.62,
+            "tiers": 2
+          }
+        ],
+        "rug": {
+          "at": [
+            0,
+            1.65
+          ],
+          "d": 2.7,
+          "hex": "#9c4a38",
+          "w": 4.9
+        },
+        "walls": {
+          "hex": "#7c4c36",
+          "kind": "walnut",
+          "on": [
+            "back"
+          ]
+        }
+      },
+      "face": 180,
+      "finish": "fine",
+      "glass": [
+        "front",
+        "left",
+        "right"
+      ],
+      "ground": "teak",
+      "h": 3,
+      "hull": {
+        "sides": [
+          [
+            0,
+            3.9,
+            3.67
+          ],
+          [
+            3.96,
+            3.9,
+            3.67
+          ]
+        ]
+      },
+      "mood": {
+        "air": 0.2,
+        "bounce": 1.2,
+        "fill": 1.15,
+        "gain": 1.62
+      },
+      "studio": false,
+      "tone": {
+        "accent": "#c0603a",
+        "ceiling": "#ddcfbb",
+        "trim": "#0b0908",
+        "wall": "#2c201b"
+      },
+      "w": 7.8
+    },
+    "world_exit_zone": "zone_echelon_exterior",
+    "yacht": true
+  },
+  "grid_x": 0,
+  "grid_y": 1,
+  "grid_z": 2,
+  "id": "zone_echelon_dining",
+  "map_id": "map_echelon",
+  "name": "Echelon: Dining Room",
+  "parent_zone": "zone_echelon_exterior"
+}

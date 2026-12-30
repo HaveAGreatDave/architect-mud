@@ -1,0 +1,71 @@
+{
+  "ambient_theme": "urban",
+  "bg_color": "#33414d",
+  "color": "#d9e6f2",
+  "description": "The west side of the roof, a clear stretch of stone between the lift and the glass rail, looking out over the river and the hills. The pad is <b>north</b> and the terrace <b>south</b>.",
+  "exits": {
+    "north": "zone_solenne_helipad",
+    "south": "zone_solenne_skydeck"
+  },
+  "flags": {
+    "building_name": "Solenne Residences",
+    "floor": "stone",
+    "is_interior": true,
+    "open_sky": true,
+    "room": {
+      "balcony": false,
+      "d": 2.2,
+      "decor": {
+        "downlights": false,
+        "plants": [
+          [
+            2.7,
+            1.1,
+            1.2
+          ]
+        ],
+        "rug": false
+      },
+      "door_w": {
+        "north": "whole",
+        "south": "whole"
+      },
+      "doors": {
+        "north": 0,
+        "south": 0
+      },
+      "face": 0,
+      "finish": "fine",
+      "floor_m": 114.51,
+      "ground": "stone",
+      "h": 3,
+      "open": true,
+      "parapet": 1.1,
+      "rises": [
+        {
+          "a": 0,
+          "b": 2.2,
+          "wall": "right"
+        }
+      ],
+      "studio": false,
+      "tone": {
+        "accent": "#b8913e",
+        "trim": "#1c1f23",
+        "wall": "#3a3f45"
+      },
+      "w": 6.28,
+      "windowless": true,
+      "wing_of": "zone_solenne_skydeck"
+    },
+    "sanctuary": true
+  },
+  "grid_x": -1,
+  "grid_y": 0,
+  "grid_z": 33,
+  "id": "zone_solenne_skydeck_w",
+  "map_id": "map_int_solenne",
+  "marker": "33",
+  "name": "Solenne Sky Deck, the west walk",
+  "parent_zone": "zone_district_914_908"
+}

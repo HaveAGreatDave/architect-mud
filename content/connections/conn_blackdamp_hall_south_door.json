@@ -1,0 +1,9 @@
+{
+  "a": "zone_blackdamp_hall",
+  "b": "zone_blackdamp_map",
+  "blocked": false,
+  "dir": "south",
+  "id": "conn_blackdamp_hall_south_door",
+  "lockable": true,
+  "one_way": false
+}

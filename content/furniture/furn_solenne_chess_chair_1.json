@@ -7,15 +7,20 @@
     ],
     "look": {
       "arche": "seat",
+      "dims": [
+        0.74,
+        0.72,
+        0.88
+      ],
       "form": "armchair"
     },
     "seat_idx": 0,
     "spot": {
       "at": [
-        3.95,
-        1.35
+        -5.2,
+        1.07
       ],
-      "turn": -180
+      "turn": 180
     }
   },
   "hp": null,

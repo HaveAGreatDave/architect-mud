@@ -3,7 +3,7 @@
 // The field recordings SIREN plays as `sample` layers: CC0 recordings from Freesound, credited in
 // docs/reference/bibliography.md. `loop` is a bed's loop [start, end] and `slices` a recording's
 // separate calls as [start, length], both in seconds of the decoded file. `hold` is a blast that can be held: where it
-// starts, its loop's two ends, and how loud the loop is.
+// starts, its loop's two ends, and how loud the loop is. `revs` is an engine's loops, lowest first: [start, end, firing Hz, LUFS].
 
 export const FIELD = {
  "rain_light": {
@@ -2165,6 +2165,269 @@ export const FIELD = {
    [ 0.3, 0.17,
     -16.2 ],
    [ 0.72, 0.17,
+    -13.1 ] ]
+ },
+ "bike_four": {
+  "id": "smp_field_bike_four",
+  "kind": "engine",
+  "dur": 13.244,
+  "slices": [
+   [ 0.3, 2.4,
+    -14.8 ] ],
+  "revs": [
+   [ 3.070159, 7.374286, 36.2,
+    -18.3 ],
+   [ 7.864308, 8.678639, 68.8,
+    -17.1 ],
+   [ 9.168662, 9.978594, 103.7,
+    -16.7 ],
+   [ 10.468617, 11.327438, 158.4,
+    -16.1 ],
+   [ 11.81746, 12.867347, 190.5,
+    -15.6 ] ]
+ },
+ "bike_vtwin": {
+  "id": "smp_field_bike_vtwin",
+  "kind": "engine",
+  "dur": 13.688,
+  "revs": [
+   [ 0.420136, 5.952789, 16.3,
+    -17.6 ],
+   [ 6.442812, 7.428798, 46.7,
+    -16.7 ],
+   [ 7.918821, 13.311791, 54.5,
+    -16.7 ] ]
+ },
+ "bike_twin": {
+  "id": "smp_field_bike_twin",
+  "kind": "engine",
+  "dur": 25.365,
+  "slices": [
+   [ 0.3, 2.6,
+    -11.9 ] ],
+  "revs": [
+   [ 3.270159, 10.491655, 22.7,
+    -16.4 ],
+   [ 10.981678, 13.097506, 45.4,
+    -14 ],
+   [ 13.587528, 17.376735, 61.8,
+    -14.8 ],
+   [ 17.866757, 23.670385, 76.5,
+    -13.6 ],
+   [ 24.160408, 24.986122, 96.9,
+    -14.5 ] ]
+ },
+ "bike_pops": {
+  "id": "smp_field_bike_pops",
+  "kind": "calls",
+  "dur": 1.776,
+  "slices": [
+   [ 0.3, 0.22,
+    -20.7 ],
+   [ 0.77, 0.24,
+    -21.4 ],
+   [ 1.26, 0.26,
+    -22 ] ]
+ },
+ "nitro_hit": {
+  "id": "smp_field_nitro_hit",
+  "kind": "shot",
+  "dur": 2.664,
+  "slices": [
+   [ 0.05, 2.6,
+    -15 ] ]
+ },
+ "nitro_hiss": {
+  "id": "smp_field_nitro_hiss",
+  "kind": "bed",
+  "dur": 6.557,
+  "loop": [ 0.3, 6.3 ],
+  "lufs": -16.8
+ },
+ "nitro_vent": {
+  "id": "smp_field_nitro_vent",
+  "kind": "calls",
+  "dur": 2.769,
+  "slices": [
+   [ 0.3, 2.2,
+    -12.4 ] ]
+ },
+ "burner_light": {
+  "id": "smp_field_burner_light",
+  "kind": "calls",
+  "dur": 4.963,
+  "slices": [
+   [ 0.3, 4.4,
+    -12 ] ]
+ },
+ "burner_roar": {
+  "id": "smp_field_burner_roar",
+  "kind": "bed",
+  "dur": 7.576,
+  "loop": [ 0.3, 7.3 ],
+  "lufs": -19.4
+ },
+ "volcano_lake": {
+  "id": "smp_field_volcano_lake",
+  "kind": "bed",
+  "dur": 22.57,
+  "loop": [ 0.3, 22.3 ],
+  "lufs": -23.1
+ },
+ "volcano_roar": {
+  "id": "smp_field_volcano_roar",
+  "kind": "bed",
+  "dur": 18.573,
+  "loop": [ 0.3, 18.3 ],
+  "lufs": -19
+ },
+ "volcano_blast": {
+  "id": "smp_field_volcano_blast",
+  "kind": "calls",
+  "dur": 9.561,
+  "slices": [
+   [ 0.3, 9,
+    -10.7 ] ]
+ },
+ "volcano_burst": {
+  "id": "smp_field_volcano_burst",
+  "kind": "calls",
+  "dur": 12.408,
+  "slices": [
+   [ 0.3, 3.6,
+    -13.3 ],
+   [ 4.15, 8,
+    -11.2 ] ]
+ },
+ "lava_flow": {
+  "id": "smp_field_lava_flow",
+  "kind": "bed",
+  "dur": 24.555,
+  "loop": [ 0.3, 24.3 ],
+  "lufs": -26.6
+ },
+ "rockfall": {
+  "id": "smp_field_rockfall",
+  "kind": "calls",
+  "dur": 8.255,
+  "slices": [
+   [ 0.3, 2,
+    -22.2 ],
+   [ 2.55, 2.4,
+    -23.4 ],
+   [ 5.2, 2.8,
+    -16.6 ] ]
+ },
+ "rockslide": {
+  "id": "smp_field_rockslide",
+  "kind": "calls",
+  "dur": 10.057,
+  "slices": [
+   [ 0.3, 9.5,
+    -30.8 ] ]
+ },
+ "mud_pots": {
+  "id": "smp_field_mud_pots",
+  "kind": "bed",
+  "dur": 12.069,
+  "loop": [ 0.3, 11.8 ],
+  "lufs": -22.3
+ },
+ "coyote": {
+  "id": "smp_field_coyote",
+  "kind": "calls",
+  "dur": 15.517,
+  "slices": [
+   [ 2.75, 3,
+    -11.1 ],
+   [ 6, 2.4,
+    -17.1 ],
+   [ 8.65, 1.7,
+    -19 ],
+   [ 10.6, 1.8,
+    -20.5 ],
+   [ 12.65, 2.6,
+    -17.1 ] ]
+ },
+ "coyote_pack": {
+  "id": "smp_field_coyote_pack",
+  "kind": "calls",
+  "dur": 37.512,
+  "slices": [
+   [ 0.3, 9.7,
+    -12.4 ],
+   [ 10.25, 9.5,
+    -13.9 ],
+   [ 20, 9,
+    -15.7 ],
+   [ 29.25, 8,
+    -15.9 ] ]
+ },
+ "raven": {
+  "id": "smp_field_raven",
+  "kind": "calls",
+  "dur": 4.467,
+  "slices": [
+   [ 0.3, 0.5,
+    -15.7 ],
+   [ 1.05, 0.5,
+    -13.2 ],
+   [ 1.8, 0.85,
+    -12.6 ],
+   [ 2.9, 0.55,
+    -18.8 ],
+   [ 3.7, 0.5,
+    -19.2 ] ]
+ },
+ "bonfire": {
+  "id": "smp_field_bonfire",
+  "kind": "bed",
+  "dur": 24.555,
+  "loop": [ 0.3, 24.3 ],
+  "lufs": -21.7
+ },
+ "sign_creak": {
+  "id": "smp_field_sign_creak",
+  "kind": "calls",
+  "dur": 6.478,
+  "slices": [
+   [ 0.3, 0.9,
+    -16.7 ],
+   [ 1.45, 1.3,
+    -16.4 ],
+   [ 3, 1,
+    -17.1 ],
+   [ 4.25, 1.1,
+    -14.6 ],
+   [ 5.6, 0.6,
+    -14 ] ]
+ },
+ "sheet_flap": {
+  "id": "smp_field_sheet_flap",
+  "kind": "calls",
+  "dur": 15.778,
+  "slices": [
+   [ 0.3, 2.6,
+    -30.1 ],
+   [ 3.15, 3,
+    -33.2 ],
+   [ 6.4, 3,
+    -25.8 ],
+   [ 9.65, 2.2,
+    -26.9 ],
+   [ 12.1, 3.4,
+    -24.7 ] ]
+ },
+ "scrap_chime": {
+  "id": "smp_field_scrap_chime",
+  "kind": "calls",
+  "dur": 20.924,
+  "slices": [
+   [ 0.3, 5,
+    -21.9 ],
+   [ 10.8, 5,
+    -19.3 ],
+   [ 16.05, 4.6,
     -13.1 ] ]
  }
 };

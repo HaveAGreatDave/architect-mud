@@ -1,0 +1,39 @@
+{
+  "description": "Seven tall coils in glass, one for each post, and a copper rotor spinning in front of them so fast that it looks still. A slate beside it says \"DON'T LEAN\", and under that, \"Alban\".",
+  "flags": {
+    "aliases": [
+      "cloak set",
+      "coils",
+      "rotor",
+      "cloak",
+      "rack",
+      "set"
+    ],
+    "interactions": [
+      "examine"
+    ],
+    "look": {
+      "arche": "prop",
+      "dims": [
+        3.4,
+        1,
+        2.15
+      ],
+      "form": "cloakset"
+    },
+    "spot": {
+      "at": [
+        0.4,
+        4.7
+      ],
+      "turn": 0
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_blackdamp_cloakset",
+  "name": "the cloak set",
+  "object_type": "fixture",
+  "price": 0,
+  "zone_id": "zone_blackdamp_mast"
+}

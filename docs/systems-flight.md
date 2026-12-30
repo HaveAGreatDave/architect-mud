@@ -77,8 +77,9 @@ sell the battery craft and nothing that needs hydrogen or jet fuel.
 **Private fields.** `airfields.residents_only = "<building name>"` makes a field the
 building's own: `fieldFor()` returns null for anyone who doesn't hold a unit there, so an
 outsider gets no bay, no `hangar rent`/`store`, no fuel and no services — the field simply
-isn't there for them. The pad ROOM is walled separately by `flags.residents_only`
-(the residency plugin), which also gates the lift. See
+isn't there for them. The deck itself is open to anybody who rides the lift
+([solenne-roof.md](proposals/solenne-roof.md)); a room can be walled separately by
+`flags.residents_only` (the residency plugin), which also gates the lift. See
 [reference/world-rendering.md](reference/world-rendering.md) for how a rooftop pad renders
 as field *and* building on one tile.
 
@@ -164,6 +165,12 @@ Five things that are each a way to get it silently wrong:
   which arms the hard-landing write-off on the very bounce it exists to forgive.
 - **`stepRoofLanding` hands the floor to the deck when the lock releases**, or the beat between
   touchdown and the hangar hand-off drops her off the building she just landed on.
+- **The pad needn't be the middle of its tile.** `flags.pad_at` on the field's tile moves it, for
+  parking, boarding, the column and the catch alike (`padOffset`, and the cell's `pa`).
+- **On an open pad you're put out on the deck beside her**, in the 3-D view, and no hangar screen
+  opens (`isOpenPad`, `ontoOpenPad`): the Solenne, the dealers' roofs, the Echelon's deck and
+  the two car park roofs.
+  `scripts/shapes/roofpads.mjs` holds the drawn pad, the landed pad and the walked deck together.
 
 Only a rotorcraft, and only a tile that is both a field and a building — which today is the Solenne
 and nothing else, so the three ground helipads are untouched by construction.
@@ -503,6 +510,9 @@ from `boardFound`, so `embark`/`board` and the SIFT replay all go through it.
   `unlock` verbs are trucking's router, which calls the latch flight registers with
   `registerVehicleLock('aircraft', ...)`. That latch is guarded on `owner_id` and sets the live row
   as well as the table, or the next `persist()` would write the old key back.
+- **Left too long, she is towed.** An hour on an open tile that isn't a field, with her owner nowhere near, and
+  [towing](../plugins/towing/README.md) takes her to the pound (`tow.js`). Her row says `custom_data.towed` there, and
+  `boardGate` and `sellAircraft` both refuse it until `impound` has been paid.
 - **Taking her.** A stranger seated as pilot fires `noteTaken` (`vehicle.taken`), which surveillance
   charges as `vehicle_theft` on its witness roll. It replaces the old flat +3 wanted. The row keeps its
   owner. Every flush of the live flight writes by `id` alone, so a stranger at the controls never
@@ -1048,8 +1058,7 @@ cam** — see [systems-helm.md](systems-helm.md)).
 
 ### Chase-camera tunables (windshield.js)
 `szFac` clamps to `[0.46, 1.15]` (line 491) so heli-class craft aren't cropped tight
-at rest; `extZoom` clamps to `[0.15, 2.4]` (line 492 — the floor is what lets the
-Echelon deck-cam push in); near top-down the camera pulls proportionally farther out
+at rest; `extZoom` clamps to `[0.15, 2.4]`; near top-down the camera pulls proportionally farther out
 (`orbRcam = orbR * (1 + topFrac*1.4)`, line 513) so buildings directly below stop
 streaking.
 
@@ -1062,7 +1071,16 @@ streaking.
 the red; `coolant` dumps 45° and you get two per flight; the cockpit's temp gauge and the HUD heat
 banner with its COOLANT button read the server's temp, not one derived from rpm) are persistent escalating ladders; **WEATHER buffeting**
 (hooked to `getZoneSeverity`, amplified by altitude) and **BIRD STRIKE** (low/slow)
-are one-shot per-tick events. Utility verbs: `preflight`, `hover` (VTOL), `spot`
+are one-shot per-tick events.
+
+**A volcano going off** (`volcano.js`, called first in `rollHazards`) has two. In its **ash** the engine runs hot and the
+hull wears, and the engine breathes it in, faster the more throttle you're using. At `CHOKED` it stops (`live.flameout`,
+sent to the cockpit as a dead stick): about 15 seconds of thick ash at full power, and nearly twice that throttled back.
+Clean air clears it and it relights by itself, with no verb. The warning names the nearest way out, across the wind.
+Climbing doesn't help. A **lava bomb** within 1.4 tiles takes a third of the hull. Both come from
+[fallout.js](../client/shared/fallout.js), which draws them.
+
+Utility verbs: `preflight`, `hover` (VTOL), `spot`
 (aerial spotting → wrecks/AA on the ground), `chart` (dead-reckoning + nearest
 field + fuel range), `squawk` (transponder; running dark evades cameras but is a
 crime), and `eject`/`bail`: in the air you're outside the craft with its height and speed,
@@ -1552,8 +1570,7 @@ has **Fly** (`hangaract launch <id>`), Refuel, Store or Roll out, and Sell or Re
   `closeFlightSim` clears it when the flight ends.
 - **Fly** from the card boards you straight into the seat on the hangar floor, door down.
 - **A field without one** does the same where she is parked, so its pad is the 3D area: the helipads,
-  the Echelon's deck and the Solenne's roof (which has a stair head in its rear corner, outside the
-  touchdown circle). Only Coldwater Regional has a hangar building so far. A pilot without a licence
+  the Echelon's deck and the Solenne's roof. Only Coldwater Regional has a hangar building so far. A pilot without a licence
   can't take the seat, so for them the card opens the bench in the pane, with its own 3D stage.
 - Refuelling is on the card's strip. Stores reload free whenever she parks (`parkAt`), so there is
   nothing to buy.
@@ -1978,12 +1995,14 @@ Every aircraft's stick or yoke is dead ahead of the pilot, and a stick's grip go
 ### The Stacked Deck *(as built, 2026-11-17)*
 
 Free public VTOL parking at 913,908 on Marrow Street (`af_stackeddeck`, building type `vtol_park`, model
-`stackeddeck.json`, black and cyan). Land on the roof pad (`zone_sdeck_pad`), climb out and `garage park`. The server sends
-`carousel_ride` and the client plays the ride (`panels/carousel-ride.js`: the pad sinks, the drum turns, the craft goes into its
+`stackeddeck.json`, black and cyan). Land on the roof pad (`zone_sdeck_pad`) and you're on foot beside
+her, as on every open pad ([solenne-roof.md](proposals/solenne-roof.md)). H climbs back in, and the display's Park below key is `garage park`. The server sends
+`carousel_ride` and the client plays the ride (`panels/carousel-ride.js`: the roof opens, the pad goes down, the drum turns, the craft goes into its
 slot) for exactly `ms`; when it ends the server moves you into the carousel room (`zone_sdeck_l2`, the terminals'
 `bay_zone`) and raises the `sdeck` vehicle stand there, so in ROOM the cradle draws your aircraft in beside you. You get an
 `item_skypark_ticket` naming craft, slot and level. The stand is the bay's Board key: `garage pull` at your slot plays the ride up
-and sets you on the pad. At the lobby pay station `garage pull` just sends the craft up. A lost ticket costs nothing while
+and leaves you on foot beside her on the pad. At the lobby pay station, or from the roof's display (Bring her up), `garage pull`
+just sends the craft up. `callup` won't bring up one that's in a slot, because the slot has to be given back: it names `garage pull`. A lost ticket costs nothing while
 parking is free.
 
 It's the sky garage's code with `flags.public` on the terminals (`publicGarage` in hangars.js): a rent-0 `hangars` row per
@@ -1992,5 +2011,7 @@ since 2026-11-23 each car park is four rooms, the lobby, the core lift, the caro
 (scripts/content/carpark-carousel.mjs), and the terminals' `flags.bay_zone` names the carousel. (`flags.slot_prefix` + slot,
 a room per slot, still works for a garage that has them.) Terminals name their field in `flags.field_zone`, because
 `fieldFor` only knows the ramp and the pad. The carousel is `flags.sdeck_bay` with its own `field_zone`: one cradle, which
-runs your craft out when you come in unless somebody still in the room has theirs out (one query). Only `ultralight` and `heli` fit. Outside, GLASS
-doesn't animate the pad: the ride is the overlay only.
+runs your craft out when you come in unless somebody still in the room has theirs out (one query). `ultralight`, `heli` and every hover car and hover bike fit
+(`fitsGarage` in hangars.js, which the Solenne's garage uses too). From
+outside, the roof opens and the craft goes down through it while the ride plays, as on every pad that stores aircraft
+([pad-lifts.md](proposals/pad-lifts.md)).

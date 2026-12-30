@@ -45,6 +45,16 @@ for (const { name, file } of listed) {
     if (owner.has(key)) fail(`${key} is an arm in both ${owner.get(key)} and ${file}; the merge keeps one and the other never draws`);
     else owner.set(key, file);
   }
+  // An arm in a file of its own: `  key: keyArm,` here, imported from './its-file.js'. Its parameters are read there.
+  for (const [, key, fn] of src.matchAll(/^  ([A-Za-z_$][\w$]*): ([A-Za-z_$][\w$]*Arm),/gm)) {
+    arms++;
+    const from = new RegExp(`^import \\{[^}]*\\b${fn}\\b[^}]*\\} from '\\./([a-z0-9-]+\\.js)';`, 'm').exec(src)?.[1];
+    const head = from && new RegExp(`^export function ${fn}\\(([^)]*)\\) \\{`, 'm').exec(readFileSync(DIR + from, 'utf8').replace(/\r\n/g, '\n'));
+    if (!head) fail(`${file}: ${key} is ${fn}, but no import of it leads to an \`export function ${fn}(...) {\``);
+    else if (head[1] !== PARAMS) fail(`${from}: ${fn} takes (${head[1]}), but drawTypeModelArm calls arm(${PARAMS})`);
+    if (owner.has(key)) fail(`${key} is an arm in both ${owner.get(key)} and ${file}; the merge keeps one and the other never draws`);
+    else owner.set(key, file);
+  }
 }
 
 // The loaded tables must hold exactly what the text scan found.

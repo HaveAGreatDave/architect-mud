@@ -1,0 +1,34 @@
+{
+  "description": "The Wraith's left leg, on a clean cloth, with the knee open. The bolts are in seven tins in the order they came out. An eighth tin is labelled \"Spare?\"",
+  "flags": {
+    "aliases": [
+      "leg",
+      "cloth",
+      "tins",
+      "bolts",
+      "other leg",
+      "knee"
+    ],
+    "interactions": [
+      "examine"
+    ],
+    "look": {
+      "arche": "prop",
+      "form": "wraithleg"
+    },
+    "spot": {
+      "at": [
+        -0.4,
+        14.6
+      ],
+      "turn": 90
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_blackdamp_wraith_leg",
+  "name": "the other leg",
+  "object_type": "fixture",
+  "price": 0,
+  "zone_id": "zone_blackdamp_hangar"
+}

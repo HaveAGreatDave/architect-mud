@@ -1,0 +1,9 @@
+{
+  "a": "zone_echelon_crew",
+  "b": "zone_echelon_broadcast",
+  "blocked": false,
+  "dir": "south",
+  "id": "conn_echelon_crew_south_broadcast",
+  "lockable": true,
+  "one_way": false
+}

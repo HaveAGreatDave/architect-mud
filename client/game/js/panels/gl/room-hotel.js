@@ -221,7 +221,7 @@ function standard(K, L, s, { lampOn, lamps }) {
   K.ball(u, v, h - 0.15, 0.042, on ? '#fff4dc' : '#e8e2d4', on ? 2.6 : 0.9, 10, on ? LAMP : MATTE);
   pleated(K, u, v, 0.25, h - 0.3, 0.16, h - 0.02, shade, on);
   K.lathe(u, v, [[0.012, h - 0.02], [0.012, h + 0.03], [0.02, h + 0.04], [0, h + 0.06]], BRASS, 1.1, 8, METAL);
-  if (on && lamps && Number(s.k ?? 0.6) > 0) lamps.push({ p: L.world(u, v, h - 0.2), annex: false, k: num(s.k, 0.6, 0.05, 2), tint: Array.isArray(s.tint) ? s.tint : [1.1, 0.94, 0.74] });
+  if (on && lamps && Number(s.k ?? 0.6) > 0) lamps.push({ p: L.world(u, v, h - 0.2), annex: false, k: num(s.k, 0.6, 0.05, 2), tint: Array.isArray(s.tint) ? s.tint : [1.1, 0.94, 0.74], shape: 'drum' });
 }
 // A PICTURE LIGHT: a brass hood on two arms over the top of a frame, lit underneath.
 function pictureLight(K, L, c, on) {
@@ -230,6 +230,7 @@ function pictureLight(K, L, c, on) {
   W.box(-0.05, 0.05, top - 0.02, top + 0.06, 0, 0.02, BRASS, 1.04, null, METAL);
   for (const s of [-1, 1]) rod(K, W.P(s * 0.03, top + 0.02, 0.02), W.P(s * lw * 0.7, top + 0.08, 0.17), 0.007, BRASS, 1.08);
   W.box(-lw, lw, top + 0.06, top + 0.1, 0.13, 0.21, BRASS, 1.06, null, METAL);
+  if (on && K.fit) K.fit(...W.P(0, top, 0.3), { k: 0.34, r: 0.6, shape: 'down', near: 0.3, tint: [1.2, 0.93, 0.66] });
   W.box(-lw - 0.012, lw + 0.012, top + 0.055, top + 0.07, 0.125, 0.215, '#6a5030', 1, null, METAL);
   K.quad(K.solid, [W.P(-lw + 0.01, top + 0.054, 0.135), W.P(lw - 0.01, top + 0.054, 0.135), W.P(lw - 0.01, top + 0.054, 0.205), W.P(-lw + 0.01, top + 0.054, 0.205)], W.N(0, -1, 0), K.C('#fff2d4', on ? 2 : 0.8), on ? LAMP : MATTE, null, on);
 }
@@ -391,24 +392,25 @@ export function drawHotelForm(K, F, p) {
     }
     case 'wingback': {
       // A WING CHAIR: turned legs, a deep seat with its cushion, a high back, wings each side of the head and
-      // arms rolled over, all in velvet with a line of brass nails down each arm's front
-      const fab = { t: 'roomWeave', c: VELVETS[dress] || VELVETS.emerald };
+      // arms rolled over, with a line of brass nails down each arm's front.
+      // It's velvet, unless its `dress` names one of the LEATHERS, and then `look.fabric` is that leather's own colour
+      const hide = LEATHERS[dress], fab = hide ? p.fabric || hide : { t: 'roomVelvet', c: VELVETS[dress] || VELVETS.emerald }, skin = hide ? LEATHER : CLOTH;
       for (const [x, z] of [[-hw + 0.08, hd - 0.08], [hw - 0.08, hd - 0.08], [-hw + 0.08, -hd + 0.08], [hw - 0.08, -hd + 0.08]]) lat(x, z, [[0, 0], [0.018, 0], [0.024, 0.05], [0.02, 0.1], [0.03, 0.16], [0.03, 0.18], [0, 0.18]], DARKWOOD, 1, 10, SATIN);
-      R(...alongX(), -hw + 0.03, hw - 0.03, -hd + 0.04, hd - 0.03, 0.17, 0.38, 0.03, fab, 0.9, CLOTH);
-      R(...alongX(0.12, 0.38), -hw + 0.11, hw - 0.11, -hd + 0.02, -hd + 0.18, 0.36, h, 0.06, fab, 1, CLOTH);
+      R(...alongX(), -hw + 0.03, hw - 0.03, -hd + 0.04, hd - 0.03, 0.17, 0.38, 0.03, fab, 0.9, skin);
+      R(...alongX(0.12, 0.38), -hw + 0.11, hw - 0.11, -hd + 0.02, -hd + 0.18, 0.36, h, 0.06, fab, 1, skin);
       for (const s of [-1, 1]) {
         const x0 = s < 0 ? -hw + 0.01 : hw - 0.12, x1 = s < 0 ? -hw + 0.12 : hw - 0.01;
         // the wing: thin, standing proud of the arm, swept forward from the back and rounded over at the top
         const wx0 = s < 0 ? -hw - 0.01 : hw - 0.06, wx1 = s < 0 ? -hw + 0.06 : hw + 0.01;
-        R(...alongZ(), -hd + 0.02, -hd + 0.3, wx0, wx1, 0.6, h - 0.04, 0.03, fab, 0.95, CLOTH);
-        R(...alongZ(), -hd + 0.28, -hd + 0.5, wx0, wx1, 0.6, h - 0.2, 0.03, fab, 0.95, CLOTH);
-        R(...alongZ(), -hd + 0.48, -hd + 0.6, wx0, wx1, 0.6, h - 0.38, 0.03, fab, 0.95, CLOTH);
-        R(...alongZ(), -hd + 0.04, hd - 0.02, x0, x1, 0.17, 0.6, 0.035, fab, 0.93, CLOTH);
-        R(...alongZ(), -hd + 0.3, hd + 0.02, s < 0 ? -hw : hw - 0.14, s < 0 ? -hw + 0.14 : hw, 0.54, 0.67, 0.06, fab, 1.0, CLOTH);
+        R(...alongZ(), -hd + 0.02, -hd + 0.3, wx0, wx1, 0.6, h - 0.04, 0.03, fab, 0.95, skin);
+        R(...alongZ(), -hd + 0.28, -hd + 0.5, wx0, wx1, 0.6, h - 0.2, 0.03, fab, 0.95, skin);
+        R(...alongZ(), -hd + 0.48, -hd + 0.6, wx0, wx1, 0.6, h - 0.38, 0.03, fab, 0.95, skin);
+        R(...alongZ(), -hd + 0.04, hd - 0.02, x0, x1, 0.17, 0.6, 0.035, fab, 0.93, skin);
+        R(...alongZ(), -hd + 0.3, hd + 0.02, s < 0 ? -hw : hw - 0.14, s < 0 ? -hw + 0.14 : hw, 0.54, 0.67, 0.06, fab, 1.0, skin);
         const ax = s * (hw - 0.07);
         for (let y = 0.22; y < 0.5; y += 0.05) pbox(ax - 0.005, ax + 0.005, y, y + 0.01, hd - 0.02, hd - 0.012, BRASS, 1.02, null, METAL);
       }
-      R(...alongX(), -hw + 0.13, hw - 0.13, -hd + 0.17, hd + 0.01, 0.37, 0.47, 0.045, fab, 1.05, CLOTH);
+      R(...alongX(), -hw + 0.13, hw - 0.13, -hd + 0.17, hd + 0.01, 0.37, 0.47, 0.045, fab, 1.05, skin);
       return true;
     }
     case 'cocktail': {

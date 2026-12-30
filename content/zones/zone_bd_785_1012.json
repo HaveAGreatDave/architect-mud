@@ -1,0 +1,22 @@
+{
+  "ambient_theme": "wasteland",
+  "description": "The ash thins out and black rock comes up through it in ropes. The prints stop where the rock starts.",
+  "exits": {
+    "north": "zone_bd_785_1011",
+    "south": "zone_bd_785_1013"
+  },
+  "flags": {
+    "ambient_pool": "blackdamp_trail",
+    "emp_shadow": true,
+    "lawless": true,
+    "no_spawn": true,
+    "region_id": "region_blackdamp",
+    "terrain": "ash"
+  },
+  "grid_x": 785,
+  "grid_y": 1012,
+  "grid_z": 0,
+  "id": "zone_bd_785_1012",
+  "map_id": "map_world",
+  "parent_zone": null
+}

@@ -7,10 +7,11 @@
   "ambient_theme": "indoors",
   "bg_color": "#0d1420",
   "color": "#bfe0ff",
-  "description": "The bridge, on her top deck, its windscreen raked back over the bow in one sweep of smoked glass. The helm is a slab of dark glass with one worn brass throttle, the only analogue thing aboard. Aft is a lounge round a chart table. A stair goes DOWN to the landing and a companionway UP to the sun deck.",
+  "description": "The bridge, its windscreen raked back over the bow in one sweep of smoked glass. The helm is a slab of dark glass with a worn brass throttle, and a pilot chair stands either side of it. Doors go out to the wings, WEST to port and EAST to starboard. The sky lounge is AFT (SOUTH).",
   "exits": {
-    "down": "zone_echelon_landing",
-    "up": "zone_echelon_sundeck"
+    "east": "zone_echelon_wing_starboard",
+    "south": "zone_echelon_sky",
+    "west": "zone_echelon_wing_port"
   },
   "flags": {
     "always_lit": true,
@@ -20,9 +21,10 @@
     "floor": "metal",
     "is_building": true,
     "is_interior": true,
+    "needs_power": true,
     "room": {
       "balcony": false,
-      "d": 9.23,
+      "d": 5.62,
       "decor": {
         "ceiling": {
           "hex": "#101214",
@@ -39,17 +41,6 @@
             "back"
           ]
         },
-        "holos": [
-          {
-            "at": [
-              -1.6,
-              6.6
-            ],
-            "show": "chart",
-            "r": 0.5,
-            "y": 1.05
-          }
-        ],
         "rug": false,
         "walls": {
           "hex": "#2e2118",
@@ -60,10 +51,8 @@
         }
       },
       "doors": {
-        "down": [
-          1.2,
-          4.72
-        ]
+        "east": -0.89,
+        "west": -0.89
       },
       "face": 0,
       "finish": "fine",
@@ -79,29 +68,15 @@
         "sides": [
           [
             0,
-            3.08,
-            2.89
+            3.07,
+            3.07
           ],
           [
-            9.23,
-            3.08,
-            2.89
+            5.62,
+            3.07,
+            3.07
           ]
         ]
-      },
-      "stair": {
-        "at": [
-          0,
-          8.15
-        ],
-        "climb": "back",
-        "form": "ladder",
-        "hatch": {
-          "coaming": 0.3,
-          "lid": "hinged"
-        },
-        "pitch": 80,
-        "w": 0.55
       },
       "studio": false,
       "tone": {
@@ -110,16 +85,16 @@
         "trim": "#0b0b0b",
         "wall": "#1d1d1f"
       },
-      "w": 6.16
+      "w": 6.14
     },
     "world_exit_zone": "zone_echelon_exterior",
     "yacht": true
   },
   "grid_x": 0,
-  "grid_y": 0,
+  "grid_y": -1,
   "grid_z": 3,
   "id": "zone_echelon_bridge",
   "map_id": "map_echelon",
-  "name": "Echelon — Bridge",
+  "name": "Echelon: Bridge",
   "parent_zone": "zone_echelon_exterior"
 }

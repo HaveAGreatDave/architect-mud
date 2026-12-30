@@ -1,0 +1,9 @@
+{
+  "a": "zone_echelon_plates",
+  "b": "zone_echelon_engine",
+  "blocked": false,
+  "dir": "up",
+  "id": "conn_echelon_plates_up_engine",
+  "lockable": false,
+  "one_way": false
+}

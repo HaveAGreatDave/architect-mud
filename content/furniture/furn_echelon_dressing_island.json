@@ -1,0 +1,42 @@
+{
+  "description": "A waist-high island of drawers with a lit glass top. Under the glass, watches in rows on black velvet. Two of them agree on the time.",
+  "flags": {
+    "aliases": [
+      "island",
+      "watches",
+      "drawers",
+      "watch"
+    ],
+    "interactions": [
+      "examine",
+      "lean"
+    ],
+    "look": {
+      "arche": "surface",
+      "dims": [
+        1.7,
+        0.52,
+        0.95
+      ],
+      "form": "island",
+      "wear": 0.04
+    },
+    "spot": {
+      "at": [
+        0,
+        1.32
+      ],
+      "turn": 180
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_echelon_dressing_island",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "the watch island",
+  "object_type": "furniture",
+  "power_draw_kw": null,
+  "price": null,
+  "zone_id": "zone_echelon_dressing"
+}

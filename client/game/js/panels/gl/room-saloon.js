@@ -430,6 +430,8 @@ function wireless(c, x, z, y) {
 // One in the row stands a little skew: it doesn't swivel any more.
 export function stools(c) {
   const { F, p } = c, n = stoolsAlong(p.w), h = p.h, wear = Math.max(0, Math.min(1, c.wear || 0));
+  // `look.fabric` covers them in something else, its buttons the same cloth and no worn patch in another colour
+  const seat = p.fabric || VELVET, btn = p.fabric || '#3a0a12', bk = p.fabric ? 0.6 : 1;
   for (let i = 0; i < n; i++) {
     const x = (i - (n - 1) / 2) * p.w / n;
     c.lat(x, 0, [[0, 0], [0.2, 0], [0.2, 0.014], [0.15, 0.04], [0.05, 0.06], [0.034, 0.1], [0.028, h - 0.12], [0.05, h - 0.1], [0.06, h - 0.08], [0, h - 0.08]], BRASS_DK, 1.05, 18, METAL);
@@ -437,10 +439,10 @@ export function stools(c) {
     for (let k = 0; k < 3; k++) { const a = k / 3 * TAU + i; c.rod(F.P(x, 0.28, 0), F.P(x + Math.cos(a) * 0.17, 0.314, Math.sin(a) * 0.17), 0.008, BRASS, 1.1, METAL, 4); }
     // the seat: a round cushion over its brass rim, pleated by its buttons
     c.lat(x, 0, [[0, h - 0.08], [0.2, h - 0.08], [0.205, h - 0.06], [0, h - 0.06]], BRASS, 1.1, 22, METAL);
-    c.lat(x, 0, [[0, h - 0.06], [0.205, h - 0.06], [0.215, h - 0.035], [0.2, h - 0.01], [0.15, h], [0, h + 0.004]], VELVET, i === 2 ? 0.86 : 0.95, 22, CLOTH);
-    for (let k = 0; k < 6; k++) { const a = k / 6 * TAU + 0.3; ball(c, x + Math.cos(a) * 0.11, h - 0.006, Math.sin(a) * 0.11, 0.008, '#3a0a12', 1, 6, CLOTH); }
-    ball(c, x, h + 0.002, 0, 0.009, '#3a0a12', 1, 6, CLOTH);
-    if (wear > 0.2 || i % 2) c.lat(x + 0.02, 0.01, [[0, h + 0.0045], [0.07, h + 0.0035], [0.075, h + 0.003]], '#a8707a', 0.85, 14, CLOTH);
+    c.lat(x, 0, [[0, h - 0.06], [0.205, h - 0.06], [0.215, h - 0.035], [0.2, h - 0.01], [0.15, h], [0, h + 0.004]], seat, i === 2 ? 0.86 : 0.95, 22, CLOTH);
+    for (let k = 0; k < 6; k++) { const a = k / 6 * TAU + 0.3; ball(c, x + Math.cos(a) * 0.11, h - 0.006, Math.sin(a) * 0.11, 0.008, btn, bk, 6, CLOTH); }
+    ball(c, x, h + 0.002, 0, 0.009, btn, bk, 6, CLOTH);
+    if (!p.fabric && (wear > 0.2 || i % 2)) c.lat(x + 0.02, 0.01, [[0, h + 0.0045], [0.07, h + 0.0035], [0.075, h + 0.003]], '#a8707a', 0.85, 14, CLOTH);
   }
 }
 
@@ -449,6 +451,8 @@ export function stools(c) {
 // window over the record and the title strips, a row of buttons, a coin slot and a chrome grille below.
 export function jukebox(c) {
   const { F, p } = c, { pbox, P } = F, hw = p.w / 2, hd = p.d / 2, h = p.h, R = hw, yc = h - R, zf = hd - 0.02;
+  // its tubes light the floor and whoever's choosing (gl/room-bake.js)
+  c.K.fit?.(...P(0, 0.9, hd + 0.3), { k: 0.26, r: 0.6, shape: 'globe', tint: [1.5, 0.7, 0.95] });
   pbox(-hw, hw, 0, 0.06, -hd + 0.02, hd - 0.04, '#141210', 1, null, SATIN);
   pbox(-hw + 0.02, hw - 0.02, 0.06, yc, -hd, hd - 0.04, '#5a3220', 1, WOOD, GLOSS);
   for (let k = 0; k < 14; k++) {
@@ -576,7 +580,7 @@ function neon(K, L, n, lamps, lampOn) {
   c.rod(P(W / 2 - 0.11, y - h / 2 - 0.04, 0.04), P(W / 2 - u, y - h / 2 + 0.02, z), 0.004, '#1a1a1a', 1, MATTE, 4);
   if (on && Number(n.lamp) > 0 && lamps) {
     const [lu, lv] = c.F.P(0, 0, 0.5), t = lin3(hex);
-    lamps.push({ p: L.world(lu, lv, y), annex: false, k: num(n.lamp, 0.4, 0.05, 1.5), tint: t });
+    lamps.push({ p: L.world(lu, lv, y), annex: false, k: num(n.lamp, 0.4, 0.05, 1.5), tint: t, shape: 'globe' });
   }
 }
 // a lamp's tint from a colour: its channels over their mean, so it shifts the hue and not the strength
@@ -611,7 +615,7 @@ function pendant(K, L, c, H, lamps, lampOn) {
     K.lathe(u, v, [[0.035, y + 0.2], [0.045, y + 0.24], [0, y + 0.25]], BRASS, 1.08, 14, METAL);
     K.lathe(u, v, [[0.05, y + 0.2], [0.11, y + 0.14], [0.13, y + 0.06], [0.11, y - 0.02], [0.07, y - 0.06], [0, y - 0.065]], hex, on ? 1.75 : 1, 20, on ? LAMP : GLOSS);
   }
-  if (on && lamps && Number(c.k) > 0) lamps.push({ p: L.world(u, v, y - 0.05), annex: false, k: num(c.k, 0.8, 0.05, 2), ...(c.tint ? { tint: c.tint } : {}) });
+  if (on && lamps && Number(c.k) > 0) lamps.push({ p: L.world(u, v, y - 0.05), annex: false, k: num(c.k, 0.8, 0.05, 2), ...(c.tint ? { tint: c.tint } : {}), shape: kind === 'card' ? 'down' : 'globe' });
 }
 // A CEILING FAN: a canopy and downrod, a brass motor housing, four cane-and-wood blades on brass irons, and an
 // opal glass under it. It stands still: it was put up for the look, and the look was the point.

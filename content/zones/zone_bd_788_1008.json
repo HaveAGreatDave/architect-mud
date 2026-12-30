@@ -1,0 +1,22 @@
+{
+  "ambient_theme": "wasteland",
+  "description": "Cinders the size of fists, sharp enough to go through a thin sole. The way through has been raked.",
+  "exits": {
+    "south": "zone_bd_788_1009",
+    "west": "zone_bd_787_1008"
+  },
+  "flags": {
+    "ambient_pool": "blackdamp_trail",
+    "emp_shadow": true,
+    "lawless": true,
+    "no_spawn": true,
+    "region_id": "region_blackdamp",
+    "terrain": "ash"
+  },
+  "grid_x": 788,
+  "grid_y": 1008,
+  "grid_z": 0,
+  "id": "zone_bd_788_1008",
+  "map_id": "map_world",
+  "parent_zone": null
+}

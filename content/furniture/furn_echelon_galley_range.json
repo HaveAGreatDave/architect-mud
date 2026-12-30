@@ -1,0 +1,43 @@
+{
+  "description": "A wide induction range with a steel rail round the top and clamps to hold a pan in a sea.",
+  "flags": {
+    "aliases": [
+      "range",
+      "stove",
+      "hob",
+      "cooker",
+      "oven",
+      "clamps"
+    ],
+    "induction": true,
+    "interactions": [
+      "lean"
+    ],
+    "look": {
+      "arche": "hob",
+      "dims": [
+        0.95,
+        0.64,
+        0.92
+      ],
+      "dress": "galley",
+      "form": "induction",
+      "wear": 0.04
+    },
+    "spot": {
+      "along": -1.1,
+      "wall": "back"
+    },
+    "stove_tier": "high"
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_echelon_galley_range",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "the galley range",
+  "object_type": "furniture",
+  "power_draw_kw": 0.4,
+  "price": null,
+  "zone_id": "zone_echelon_galley"
+}

@@ -1,0 +1,23 @@
+{
+  "description": "A black dining chair with a leather seat, one of two at the table.",
+  "flags": {
+    "aliases": [
+      "chair"
+    ],
+    "interactions": [
+      "sit"
+    ],
+    "look": {
+      "arche": "seat",
+      "fabric": "#2a2a2c",
+      "form": "chair",
+      "wear": 0.04,
+      "wood": "#1c1a19"
+    }
+  },
+  "id": "furn_solenne_apt_e_chair_2",
+  "name": "dining chair",
+  "object_type": "furniture",
+  "price": 0,
+  "zone_id": "zone_solenne_apt_e"
+}

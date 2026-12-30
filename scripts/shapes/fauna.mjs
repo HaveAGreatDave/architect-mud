@@ -23,7 +23,7 @@ import { loadWindshield, stubCanvas } from './dom-stub.mjs';
 import { flocksNear, flockState, flockClearance, flockOnSegment, birdContacts, BIRD_M_PER_TILE, BIRD_MASS_KG, BIRD_TUNE_EVADE, flockEdgeHeading, FLOCK_AREA, GOOSE_PERIOD, GOOSE_SETTLE_MS, U_GROUND, GOOSE_SPAN, SKEIN_ACROSS, skeinSlot, skeinForm, SPECIES, speciesAt, placeOf, habitatState, flockAt, flockPeriod, flockSize, flockSpreadScale, flockDrawRange, FLOCK_REF, BIRD_TUNE, groundSpot, groundPatchR, FORM_WORDS, birdDaylight, callsIn } from '../../client/shared/birds.js';
 import { agitation, agitationWave, K_NEIGHBOURS, MURMUR_RULES as MR } from '../../client/game/js/panels/murmur.js';
 import { faunaPaintCount, FAUNA_BEAT_STEPS, FAUNA_TILE, faunaParamBase, faunaParamIds, faunaPoseFaces, setFaunaParams, faunaWorldFaces, faunaRecordFaces, faunaSpanTiles, beatDihedral, faunaPoseBake } from '../../client/game/js/panels/fauna3d.js';
-import { columnAt, houndsAt, PERIOD_S } from '../../client/shared/column-route.js';
+import { makePath, wayAt, pathPoint, houndsAt, LANES } from '../../client/shared/column-route.js';
 
 const ws = await loadWindshield();
 const REPORT = process.argv.includes('--report');
@@ -2298,7 +2298,7 @@ T = T_GROUND ?? 1e6;
 // Modelshop — by hand, because no harness here reaches a GL draw call.
 // ── 16. BRACKEN'S HOUNDS ──────────────────────────────────────────────────────
 // The first animal on four legs (`quadruped`/`hound`), drawn in front of the Wildblood column's Howl
-// from the column's own clock (houndsAt in client/shared/column-route.js). The model first, then the
+// along the stretch of road the Howl's contact carries (houndsAt in client/shared/column-route.js). The model first, then the
 // pass: the pack reaches the sink where houndsAt puts it, lies down at a stop, paints on GLASS 1,
 // and is gone after dark like the birds.
 {
@@ -2332,19 +2332,20 @@ T = T_GROUND ?? 1e6;
   if (sig(0) === sig(8)) problems.push('the gallop is one frozen pose: row 0 and row 8 are the same shape');
 
   // ── the pass ──
-  const findCol = (want) => {
-    for (let t = 1e6; t < 1e6 + PERIOD_S * 1000; t += 1000) {
-      const c = columnAt(t)[0];
-      if (want === 'run' ? (c.stop == null && columnAt(t - 12_000)[0].stop == null) : c.stop != null) return t;
-    }
-    return null;
+  // A road with a bend in it, and the Howl's contact on it: twelve seconds into a run, or stood at a stop.
+  // Where the column goes is the server's business (plugins/column/regress.js drives its real roads).
+  const T_COL = 1.8e12, road = makePath([[CENTRE.x - 30, CENTRE.y], [CENTRE.x + 2, CENTRE.y], [CENTRE.x + 14, CENTRE.y + 12]]);
+  const howlAt = (want) => {
+    const s = 28, spot = pathPoint(road, s, LANES.void.in, {});
+    const way = wayAt(road, s, { at: T_COL, v: want === 'run' ? 0.5 : 0, lane: LANES.void.in, stop: want !== 'run', since: want === 'run' ? 30 : 0, holdAt: null });
+    return { id: 'column_howl', cls: 'column', variant: 'howl', x: spot.x, y: spot.y, hdg: spot.hdg, ias: 0, alt: 0, band: 'ground', onGround: true, groundZ: 0, clock: T_COL, mode: want === 'run' ? 'convoy' : 'halt', hullPct: 100, way };
   };
-  const T_RUN = findCol('run'), T_STOP = findCol('stop');
-  const houndPaint = (t, hour, glOn = true) => {
-    T = t;
-    const howl = columnAt(t)[0];
-    const centre = { x: Math.round(howl.x), y: Math.round(howl.y) + 3 };
+  const RUN = howlAt('run'), STOP = howlAt('stop');
+  const houndPaint = (howl, hour, glOn = true) => {
+    T = T_COL;
+    const at = howl || RUN, centre = { x: Math.round(at.x), y: Math.round(at.y) + 3 };
     const view = viewAt(centre, 0, hour, { x: 0.31, y: -0.17 }, 0, () => ({ kind: 'land', biome: EMPTY_GROUND, flr: 0 }));
+    view.contacts = howl ? [howl] : [];
     const c = globalThis.document.createElement('canvas');
     c.width = W; c.height = H;
     let recs = [];
@@ -2355,10 +2356,9 @@ T = T_GROUND ?? 1e6;
     ws.installGLWorld(null);
     return recs.map((r) => ({ ...r, wx: r.x + view.mapCenter.x, wy: r.y + view.mapCenter.y }));
   };
-  if (T_RUN == null || T_STOP == null) problems.push('the column never runs or never stops over a loop, so the hound pass cannot be measured');
-  else {
-    const run = houndPaint(T_RUN, 12);
-    const want = houndsAt(T_RUN);
+  {
+    const run = houndPaint(RUN, 12);
+    const want = houndsAt(T_COL, [], RUN.way);
     if (run.length !== want.length) problems.push(`${run.length} hound records reached the fauna sink beside a running column, not the ${want.length} houndsAt puts there`);
     else {
       let off = 0;
@@ -2368,14 +2368,16 @@ T = T_GROUND ?? 1e6;
       // Faces the way it runs: the record's heading is the route's, turned from compass to (cos, sin).
       const hd = Math.max(...run.map((r, i) => Math.abs(Math.atan2(Math.sin(r.heading - (want[i].hdg - 90) * Math.PI / 180), Math.cos(r.heading - (want[i].hdg - 90) * Math.PI / 180)))));
       if (hd > 1e-6) problems.push(`a drawn hound faces ${(hd * 180 / Math.PI).toFixed(1)}° off the way houndsAt says it runs`);
-      const again = houndPaint(T_RUN, 12);
+      const again = houndPaint(RUN, 12);
       if (JSON.stringify(again) !== JSON.stringify(run)) problems.push('two paints at one clock drew two different packs');
       const faces = faunaRecordFaces(run).length;
       notes.push(`hounds: ${run.length} at the gallop, ${faces} faces, ${faceMax} a dog; lowest paw ${lowest.toFixed(3)}, ${airborne.toFixed(3)} clear in the suspension`);
     }
-    const lying = houndPaint(T_STOP, 12);
+    const lying = houndPaint(STOP, 12);
     if (!lying.length || !lying.every((r) => r.state === 'lie')) problems.push('at a stop the pack is not lying down: ' + lying.map((r) => r.state).join());
-    if (houndPaint(T_RUN, 2).length) problems.push('hounds drew after dark; the fauna layer has no night tint, so they are day-gated like the birds');
+    if (houndPaint(null, 12).length) problems.push('hounds drew with no Howl in range: there is no road for them to run along');
+    if (houndPaint({ ...RUN, way: undefined }, 12).length) problems.push('hounds drew in front of a Howl that is wrecked or out of the line');
+    if (houndPaint(RUN, 2).length) problems.push('hounds drew after dark; the fauna layer has no night tint, so they are day-gated like the birds');
   }
 }
 

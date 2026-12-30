@@ -7,6 +7,8 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { emit, on } from '../../server/engine/events.js';
 import { query } from '../../server/models/db.js';
 import { getItem } from '../../server/engine/items-cache.js';
+import { districtFor } from '../../server/engine/districts.js';
+import { unchartedRegion } from '../../server/engine/veil.js';
 import { VOIDS, _test, commands, crossingChain } from './index.js';
 import { _test as traces } from './traces.js';
 import { VOID_TERRAINS, CUT_TERRAINS, WALK_ONLY_TERRAINS, WALK_TERRAIN, GROUND, FEATURES, featureFor, _test as _flavour } from './flavour.js';
@@ -314,6 +316,10 @@ export default async function regress({ run, check, getPlayer }) {
       check('…and is still invisible to the placed-ground sweep',
         !getAllZones().some(w => w.id === bc.entry));
       check('…and keeps a non-world map id', z?.map_id !== 'map_world', z?.map_id);
+      // It has no region, so with nothing painted on it the header says Nine Elms out in the waste.
+      // A crossing may roll no side room, so that one is built directly.
+      const reads = [z, _test.mkDetour('void_regress_side', VOIDKEY, 0, 'side', bc.entry)].map(r => districtFor(r).key);
+      check('…and reads as the Wilds, a side room too', reads.every(k => k === 'wilds'), reads.join(', '));
 
       // ── THE CAMPS ARE ON THE WALK, NOT JUST ON THE ROAD ────────────────────
       // The corridor names the band a driver crosses; these are the rooms a WALKER stands in. Both
@@ -782,7 +788,8 @@ export default async function regress({ run, check, getPlayer }) {
       .filter(Boolean);
     check("every authored region is on the road graph — the roster isn't empty",
       authoredRegions.length > 0, String(authoredRegions.length));
-    for (const id of authoredRegions) {
+    // (a hidden place has no road on purpose: you walk in off its neighbour's edge, server/engine/veil.js)
+    for (const id of authoredRegions.filter((r) => !unchartedRegion(r))) {
       check(`${id} has an overland route — it's in VOIDS at all`, !!VOIDS[id], id);
       const inbound = Object.values(VOIDS).some(v => v.dests.some(d => d.region === id));
       check(`…and something leads TO ${id}`, inbound, id);

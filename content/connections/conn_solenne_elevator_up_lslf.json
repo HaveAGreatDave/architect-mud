@@ -1,9 +1,9 @@
 {
-  "a": "zone_solenne_hall_40",
-  "b": "zone_solenne_helipad",
+  "a": "zone_solenne_helipad",
+  "b": "zone_solenne_skydeck_e",
   "blocked": false,
-  "dir": "east",
+  "dir": "south",
   "id": "conn_solenne_elevator_up_lslf",
-  "lockable": true,
+  "lockable": false,
   "one_way": false
 }

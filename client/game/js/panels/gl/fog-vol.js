@@ -242,5 +242,8 @@ export function createFogVolLayer(gl) {
   return { draw, dispose };
 }
 
+// gl/dust.js marches the same way and upsamples with the same pass.
+export { VERT as SCREEN_VERT, UPFRAG };
+
 declareProgram(VERT, FRAG);
 declareProgram(VERT, UPFRAG);

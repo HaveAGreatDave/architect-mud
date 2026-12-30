@@ -1,0 +1,41 @@
+{
+  "description": "A black bar with a brass rail and a top of dark stone. The ice bucket is full. Behind it, everything a barman needs is where a barman would put it.",
+  "flags": {
+    "aliases": [
+      "bar",
+      "counter"
+    ],
+    "bar_counter": true,
+    "interactions": [
+      "lean"
+    ],
+    "look": {
+      "arche": "surface",
+      "dims": [
+        2.7,
+        0.72,
+        1.1
+      ],
+      "form": "bar",
+      "wear": 0.04,
+      "wood": "#2b1b13"
+    },
+    "spot": {
+      "at": [
+        -2.15,
+        8.05
+      ],
+      "turn": 0
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_echelon_saloon_bar",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "the saloon bar",
+  "object_type": "fixture",
+  "power_draw_kw": null,
+  "price": null,
+  "zone_id": "zone_echelon_saloon"
+}

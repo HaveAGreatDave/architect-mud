@@ -1,13 +1,13 @@
 {
+  "ambient_events": [],
   "ambient_theme": "wasteland",
-  "description": "Somebody is teaching somebody else to braze, patiently, for what's clearly not the first time.",
-  "exits": {
-    "east": "zone_scw_1053_975",
-    "north": "zone_scw_1052_974",
-    "south": "zone_scw_1052_976"
-  },
+  "description": "Crushed cars stacked ten deep with a room dug out of the middle. A skull hangs over the way in, and a pair of very small boots stands under it.",
+  "exits": {},
   "flags": {
-    "ambient_pool": "scarletwastes_tank_row",
+    "building_name": "Scrap Shanty",
+    "building_type": "ruins",
+    "entrance": "north",
+    "floors": 2,
     "no_spawn": true,
     "radiation": 12,
     "region_id": "region_scarletwastes",
@@ -18,6 +18,6 @@
   "grid_z": 0,
   "id": "zone_scw_1052_975",
   "map_id": "map_world",
-  "name": "The Yard",
+  "name": "Scrap Shanty",
   "parent_zone": null
 }

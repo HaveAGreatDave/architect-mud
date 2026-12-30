@@ -1,0 +1,29 @@
+{
+  "description": "A slatted crate with a lid, for what people had on them when they came in. Everything in it is tied up in bundles, and each bundle has a tag with a drawing of its owner on it.",
+  "flags": {
+    "aliases": "crate,property,bundles,box",
+    "look": {
+      "arche": "store",
+      "form": "crate",
+      "wear": 0.7,
+      "wood": "#6b4a30"
+    },
+    "spot": {
+      "at": [
+        0.9,
+        4.7
+      ],
+      "turn": 0
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_thorn_cages_crate",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "the property crate",
+  "object_type": "furniture",
+  "power_draw_kw": null,
+  "price": 0,
+  "zone_id": "zone_thorn_cages"
+}

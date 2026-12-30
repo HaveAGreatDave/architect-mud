@@ -9,7 +9,10 @@
 // ⚠ THE ROOF PAD IS AT THE TILE'S CENTRE, ON THE ROOF, and nothing taller stands over it: the cockpit catches a pad at
 //    `modelTopZAt` of the tile's middle (windshield.js drawRoofPadCatch). The keep is on the corner, clear of it.
 // ⚠ THE HALL'S STREET WALLS ARE THIN, from 0.40 out: near the building the walked room is drawn 0.02 of a tile in
-//    front of the plan's own front line and its wall is 0.016 thick, and a reveal any deeper would stand behind it.
+//    front of the plan's own front line and its wall is 0.016 thick. The arches' reveals run on back to the joinery
+//    (`back`): stopped at the wall, they left a gap of 60 cm round every window that you saw the hall through.
+// ⚠ THE DOOR'S SURROUND STANDS LEVEL WITH THE LEAVES (DOOR_Y), not out in front of them. The leaves and the room behind
+//    them are drawn pulled toward the eye (glass/street-doors.js), so from an angle they'd paint over a jamb in front.
 // ⚠ NO FACE EXISTS BY NIGHT ONLY, and a flat is lit after dark only if its night colour says so (dealership.js).
 // ⚠ NOTHING MOVES, as on any small building.
 import {
@@ -22,7 +25,7 @@ import { archSpandrel, archBand } from '../../../../../shared/dealer-castellan.j
 
 const STONE = 'ty_palais_stone', TRIM = 'ty_marble_col';
 const D = { XW: -0.44, XE: 0.44, YF: 0.412, YB: -0.44, ROOF: 0.415, WALL: 0.310, TOP: 0.715, PAD_R: 0.17,
-  LIFT: [0.300, -0.264], LIFT_HX: 0.060, LIFT_HY: 0.064, YARD: { c: -0.322, h: 0.078, spring: 0.150 } };
+  LIFT: [0.300, -0.264], LIFT_HX: 0.060, LIFT_HY: 0.064, YARD: { c: -0.322, h: 0.078, spring: 0.150 }, DOOR_Y: 0.3835 };
 const FIELD_C = [178, 152, 114], TRIM_C = [206, 200, 186], GREEN = [24, 62, 44], GREEN_N = [30, 78, 56], BRASS = [198, 158, 84], GILT_N = [246, 204, 122];
 const mix = (a, b, k) => [0, 1, 2].map((i) => a[i] + (b[i] - a[i]) * k);
 const cl = (c) => c.map((v) => Math.round(clamp(v, 0, 255)));
@@ -84,7 +87,7 @@ export const CASTELLAN_ARMS = {
       put(u, u1, Z0, WALL, 58); put(u0, u1, WALL, ROOF, 59);
       if (SHAPE_SINK) return;
       for (const a of A) {
-        const d = sd === 'f' ? YF : XW, back = sd === 'f' ? yG + 0.037 : XW + 0.031, day = FIELD_C;
+        const d = sd === 'f' ? YF : XW, back = sd === 'f' ? yG : x0, day = FIELD_C;
         for (const q of archSpandrel(a, WALL, a.h + w)) on(sd, d, q, day, null, { mat: 'stone' });
         // the ring of stones over it, the keystone standing up out of it, and the deep reveal
         archBand(a, a.h, a.h + 0.0125, 13).forEach((q, k) => on(sd, out(sd, d, 1), q, k % 2 ? TRIM_C : TRIM_C.map((v) => v * 0.94), null, { mat: 'stone', lift: 1.2 }));
@@ -173,7 +176,9 @@ export const CASTELLAN_ARMS = {
       }
     }
 
-    // ── 5. THE DOOR: a pair of green leaves with glass over a panel, in the narrow arch, and a brass lantern either side ──
+    // ── 5. THE DOOR: a pair of green leaves with glass over a panel, and a brass lantern either side. The rest of its arch
+    // is filled: a riveted steel post either side, a steel panel over the head with the maker's shield on it, and
+    // frosted glass behind bars in the fan. ──
     { const c = P.doorX, w = P.doorHalf, top = P.doorTop, y = yG + FACE_EPS * 1.5;
       markDoorway(F, c, yG, w, Z0, top, yG + 0.008);
       for (const s of [-1, 1]) {
@@ -183,6 +188,28 @@ export const CASTELLAN_ARMS = {
         for (const [u, v] of [[a, a + 0.005], [b - 0.005, b]]) pane('f', y, u, v, Z0 + 0.044, top, GREEN, GREEN_N, { lift: 1.3 });
         pane('f', y, a, b, top - 0.006, top, GREEN, GREEN_N, { lift: 1.3 });
         pane('f', y + FACE_EPS, c + s * 0.0045 - 0.0010, c + s * 0.0045 + 0.0010, Z0 + 0.052, Z0 + 0.082, BRASS, GILT_N, { lift: 1.6 });
+      }
+      { const a = P.arches.f.find((q) => q.door), ys = D.DOOR_Y, ha = a.h, zs = a.spring, z1 = top + 0.018, deep = GREEN.map((v) => v * 0.72), deepN = GREEN_N.map((v) => v * 0.72), pale = GREEN.map((v) => v * 1.3), paleN = GREEN_N.map((v) => v * 1.2);
+        const at = (k, u0, u1, za, zb, day, lit, o) => pane('f', ys + k * 0.0006, u0, u1, za, zb, day, lit, { lift: 1.2 + k * 0.1, ...o });
+        const band = (k, r0, r1, day, lit, n) => { for (const q of archBand(a, r0, r1, n)) on('f', ys + k * 0.0006, q, day, lit, { lift: 1.2 + k * 0.1 }); };
+        for (const s of [-1, 1]) {
+          const u0 = Math.min(c + s * w, c + s * ha), u1 = Math.max(c + s * w, c + s * ha), um = (u0 + u1) / 2;
+          at(0, u0, u1, Z0, z1, GREEN, GREEN_N);
+          at(1, u0 + 0.0022, u1 - 0.0022, Z0 + 0.006, z1 - 0.004, pale, paleN);
+          if (near) for (let i = 0; i < 7; i++) { const z = Z0 + 0.015 + i * 0.0205; at(2, um - 0.0013, um + 0.0013, z - 0.0013, z + 0.0013, BRASS, GILT_N); }
+        }
+        at(0, c - w, c + w, top, z1, GREEN, GREEN_N); at(1, c - ha, c + ha, z1 - 0.0030, z1, BRASS, GILT_N);
+        // the panel over the head, a raised field in it, and the shield
+        at(0, c - ha, c + ha, z1, zs, GREEN, GREEN_N); at(1, c - ha + 0.006, c + ha - 0.006, z1 + 0.005, zs - 0.007, deep, deepN); at(2, c - ha + 0.009, c + ha - 0.009, z1 + 0.008, zs - 0.010, pale, paleN);
+        const art = dealerEmblem(dl.maker.split(' ')[0]), ek = 0.024, ez = (z1 + zs) / 2 - 0.001;
+        art.forEach((g, i) => { const mark = g.tone !== 'field', pts = g.p.map(([p, v]) => [c + p * ek, ez + v * ek]);
+          for (let j = 1; j + 1 < pts.length; j += 2) on('f', ys + 0.0019 + 0.0012 * i / art.length, [pts[0], pts[j], pts[j + 1], ...(pts[j + 2] ? [pts[j + 2]] : [])], mark ? BRASS : deep, mark ? GILT_N : deepN, { lift: 1.6 }); });
+        // the fan: frosted glass, and the bars across it
+        band(0, 0.0001, ha, [150, 158, 146], [250, 226, 176], 12);
+        band(1, ha - 0.0065, ha, GREEN, GREEN_N, 12); band(1, ha * 0.34, ha * 0.34 + 0.0040, GREEN, GREEN_N, 10);
+        at(1, c - ha, c + ha, zs - 0.0035, zs + 0.0035, GREEN, GREEN_N);
+        for (let i = 1; i < 8; i++) { const g = i / 8 * Math.PI, C = Math.cos(g), S = Math.sin(g), t = 0.0013, r0 = ha * 0.34, r1 = ha - 0.004;
+          on('f', ys + 0.0009, [[c + C * r0 - S * t, zs + S * r0 + C * t], [c + C * r0 + S * t, zs + S * r0 - C * t], [c + C * r1 + S * t, zs + S * r1 - C * t], [c + C * r1 - S * t, zs + S * r1 + C * t]], GREEN, GREEN_N, { lift: 1.35 }); }
       }
       const lamp = (sd, u, z) => {
         const at = (o, hu, hd, z0, z1, day, lit) => { const d0 = (sd === 'f' ? YF : -XW) + o, s = sd === 'f' ? 1 : -1;

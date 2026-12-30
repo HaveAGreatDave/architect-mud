@@ -16,7 +16,7 @@ import { bayKindOf, noteStandHand } from '../../server/engine/vehicle-stand.js';
 import { allExits } from '../../server/engine/exits.js';
 import { adjustCredits } from '../../server/engine/economy.js';
 import { noteFreshVehicle } from '../../server/engine/fresh-vehicle.js';
-import { boardCheck, noteGone } from '../../server/engine/vehicle-access.js';
+import { IN_POUND, boardCheck, noteGone } from '../../server/engine/vehicle-access.js';
 import { PODRACER_TYPES, PODRACER_KIT, KIT_TIERS, FIT_LABOUR, PART_EXCHANGE, cleanKit, kitValue, kitWorth, kitQuote, podracerTuned } from '../../client/game/js/panels/podracer-model.js';
 
 export const LOT_FLAG = 'podracer_lot';
@@ -392,6 +392,7 @@ export async function recoverRacer(player, id = null, seatedId = null) {
   if (!away.length) return say(dim(id ? 'That one is not out anywhere to be fetched.' : 'You have no racer out on the waste to fetch.'));
   // The torn one first: that is the one that cannot come home on its own.
   const row = away.find((r) => !rowBinder(r)) || away[0];
+  if (row.custom_data?.towed) return say(IN_POUND);
   const t = typeOf(row.type_id);
   const fee = t ? recoverFee(t) : 0;
   if ((player.credits ?? 0) < fee) return say(`The recovery truck is <span class="text-red">${money(fee)}</span>. ${dim(`You have ${money(player.credits ?? 0)}.`)}`);

@@ -1,0 +1,13 @@
+{
+  "description": null,
+  "flags": {},
+  "id": "item_howl_skull",
+  "name": "skull off the Howl",
+  "tags": {
+    "description": "A long horned skull, wired at the jaw and painted red on one side, with a cut link of heavy chain still through it. It hung on the front of the Howl.",
+    "material": true
+  },
+  "type": "material",
+  "value": 450,
+  "weight": 2600
+}

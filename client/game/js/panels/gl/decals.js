@@ -18,6 +18,7 @@ import { makeVertexStream } from './stream.js';
 import { createArena } from './retain.js';
 import { handCaptureId, handCapture, playTex, texOf } from './stream-tape.js';
 import { declareProgram, layerProgram } from './programs.js';
+import { WELL_GLSL, wellUniforms } from './pad-well.js';
 import { linearOut, applyLinOut } from './colour.js';
 
 // pos3, uv2, alpha1, emit1, seed1, cen3, pull1, tint (4 bytes in one slot), flags1 (cull, nearest),
@@ -199,6 +200,7 @@ uniform float uTime;
 uniform float uFlip;
 uniform float uEmitGain;
 uniform float uCut;
+${WELL_GLSL}
 out vec4 outColor;
 // ── NEON TUBES ────────────────────────────────────────────────────────────────────────────────
 //
@@ -262,6 +264,7 @@ void main() {
   // The tap in cell texels, and its footprint, taken before anything can discard.
   vec2 tc = vUV * vCell.zw;
   float rho = max(length(dFdx(tc)), length(dFdy(tc)));
+  if (uWell[0].z > 0.0 && inWell(vWorld)) discard;   // painted on a roof that's standing open (gl/pad-well.js)
   // ⚠ A SIGN HAS A FRONT. Lettering is PAINT ON A SURFACE, and paint does not read from behind the
   // thing it is painted on — but a textured quad drawn two-sided does, mirrored, and it glows
   // through its own board like printing on glass. Voltage's roof sign read "ƎƆATJOV" from the back
@@ -490,6 +493,7 @@ export function createDecalLayer(gl, o = {}) {
     flip: gl.getUniformLocation(prog, 'uFlip'),
     emitGain: gl.getUniformLocation(prog, 'uEmitGain'),
     cut: gl.getUniformLocation(prog, 'uCut'),
+    well: gl.getUniformLocation(prog, 'uWell'), wellZ: gl.getUniformLocation(prog, 'uWellZ'),
     litN: gl.getUniformLocation(prog, 'uLitN'),
     litGain: gl.getUniformLocation(prog, 'uLitGain'),
     litP: gl.getUniformLocation(prog, 'uLitP'),
@@ -953,6 +957,7 @@ export function createDecalLayer(gl, o = {}) {
     // a caller cannot hand over a mirrored matrix and forget to say so.
     // A street-probe face (gl/car-probe.js) is a mirror image too, and says so with `flipWinding`.
     gl.uniform1f(loc.flip, cam.mirrorZ == null && !cam.flipWinding ? 0 : 1);
+    wellUniforms(gl, loc.well, loc.wellZ);
     gl.uniform1i(loc.tex, 0);
     gl.activeTexture(gl.TEXTURE0);
     gl.enable(gl.DEPTH_TEST);

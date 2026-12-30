@@ -65,23 +65,30 @@ const SVG_PROPS = ['fill', 'stroke', 'stroke-width', 'opacity', 'font-size', 'fo
 // and the painter takes a new copy while anything's moving.
 const SVG_MOVING = ['x', 'y', 'width', 'height', 'cx', 'cy', 'r', 'rx', 'ry', 'transform', 'transform-origin', 'transform-box',
   'fill-opacity', 'stroke-opacity', 'stroke-dasharray', 'stroke-dashoffset', 'clip-path', 'visibility', 'display', 'letter-spacing'];
-// ⚠ NOR DOES AN IMAGE LOAD ANYTHING, so a font the SVG names by URL is written into the copy as data. Each
-// is fetched once; `fontRev` moves when one lands, and the copy made without it is made again.
-const fonts = new Map();
-let fontRev = 0;
-function withFonts(markup) {
-  return markup.replace(/url\((["']?)(\/[^)"']+?\.woff2?)\1\)/g, (all, q, url) => {
-    const have = fonts.get(url);
-    if (have) return `url(${have})`;
-    if (have === undefined) {
-      fonts.set(url, null);
-      fetch(url).then((r) => (r.ok ? r.blob() : null))
-        .then((b) => b && new Promise((done) => { const fr = new FileReader(); fr.onload = () => done(fr.result); fr.onerror = () => done(null); fr.readAsDataURL(b); }))
-        .then((data) => { if (data) { fonts.set(url, data); fontRev++; } })
-        .catch(() => { /* the fallback face */ });
-    }
-    return all;
-  });
+// ⚠ NOR DOES AN IMAGE LOAD ANYTHING, so a font or a picture the SVG names by URL is written into the copy as data. Each
+// is fetched once; `fileRev` moves when one lands, and the copy made without it is made again.
+const files = new Map();   // url → its data, or null until it's here
+const loading = new Map();
+let fileRev = 0;
+const FONT_URL = /url\((["']?)(\/[^)"']+?\.woff2?)\1\)/g, PICTURE_URL = /href="(\/[^"]+?\.(?:webp|png|jpe?g))"/g;
+function load(url) {
+  if (!loading.has(url)) {
+    files.set(url, null);
+    loading.set(url, fetch(url).then((r) => (r.ok ? r.blob() : null))
+      .then((b) => b && new Promise((done) => { const fr = new FileReader(); fr.onload = () => done(fr.result); fr.onerror = () => done(null); fr.readAsDataURL(b); }))
+      .then((data) => { if (data) { files.set(url, data); fileRev++; } })
+      .catch(() => { /* the fallback face, or no picture */ }));
+  }
+  return loading.get(url);
+}
+const fileOf = (url) => { if (!files.has(url)) load(url); return files.get(url); };
+const withFiles = (markup) => markup
+  .replace(FONT_URL, (all, q, url) => { const have = fileOf(url); return have ? `url(${have})` : all; })
+  .replace(PICTURE_URL, (all, url) => { const have = fileOf(url); return have ? `href="${have}"` : all; });
+// The same for a caller that can wait: an SVG's markup, whole, once everything it names is here.
+export async function packedSvg(markup) {
+  await Promise.all([...[...markup.matchAll(FONT_URL)].map((m) => load(m[2])), ...[...markup.matchAll(PICTURE_URL)].map((m) => load(m[1]))]);
+  return withFiles(markup);
 }
 function svgMarkup(el, w, h, still) {
   const copy = el.cloneNode(true), from = el.querySelectorAll('*'), to = copy.querySelectorAll('*');
@@ -95,7 +102,7 @@ function svgMarkup(el, w, h, still) {
   });
   copy.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
   copy.setAttribute('width', w); copy.setAttribute('height', h);
-  return withFonts(new XMLSerializer().serializeToString(copy));
+  return withFiles(new XMLSerializer().serializeToString(copy));
 }
 const SVG_MS = 100;   // how often a moving SVG is copied again
 
@@ -161,7 +168,7 @@ export function createPagePaint(root, canvas, { special = null, alpha = false } 
     if (tag === 'svg') {
       const anims = el.getAnimations?.({ subtree: true }) || [];
       if (!anims.length) {
-        const key = el.outerHTML + w + 'x' + h + '|' + fontRev;
+        const key = el.outerHTML + w + 'x' + h + '|' + fileRev;
         const im = images.get(key) || imageOf(key, 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svgMarkup(el, w, h, false)));
         if (im.complete && im.naturalWidth) g.drawImage(im, x, y, w, h);
         return true;
@@ -170,7 +177,7 @@ export function createPagePaint(root, canvas, { special = null, alpha = false } 
       // taken after the last thing stops, which is the picture it rests on
       let s = moving.get(el);
       if (!s) moving.set(el, s = { im: null, next: null, at: 0, was: true, key: '' });
-      const now = performance.now(), run = anims.some((a) => a.playState === 'running'), key = `${w}x${h}|${fontRev}`;
+      const now = performance.now(), run = anims.some((a) => a.playState === 'running'), key = `${w}x${h}|${fileRev}`;
       if (!s.next && (key !== s.key || ((run || s.was) && now - s.at >= SVG_MS))) {
         s.key = key; s.at = now; s.was = run;
         const im = s.next = new Image();
@@ -229,7 +236,7 @@ export function createPagePaint(root, canvas, { special = null, alpha = false } 
         if (!k || k.width !== c.width || k.height !== c.height) { k = document.createElement('canvas'); k.width = c.width; k.height = c.height; grabbed.set(c, k); }
         // (cleared first: a HUD canvas is see-through, so a copy laid on the last one keeps every old frame)
         // and with the canvas's own CSS filter (a set shot in black and white), so the copy looks as it does
-        const kg = k.getContext('2d'); kg.clearRect(0, 0, k.width, k.height); kg.filter = c.style.filter || 'none'; kg.drawImage(c, 0, 0); kg.filter = 'none';
+        const kg = k.getContext('2d'); kg.clearRect(0, 0, k.width, k.height); kg.filter = c.style.filter || 'none'; kg.drawImage(c, 0, 0, k.width, k.height); kg.filter = 'none';   // (sized: a picture put on it off a shared context is as big as that one's buffer)
       }
     },
   };

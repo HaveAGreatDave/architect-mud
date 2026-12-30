@@ -1,0 +1,9 @@
+{
+  "a": "zone_blackdamp_workshop",
+  "b": "zone_blackdamp_mess",
+  "blocked": true,
+  "dir": "south",
+  "id": "conn_blackdamp_workshop_south_wall",
+  "lockable": false,
+  "one_way": false
+}

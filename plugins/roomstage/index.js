@@ -48,6 +48,7 @@ import { aloneIn, isHiddenFrom } from '../../server/engine/stealth.js';
 import { world, bodyZoneOf, planExitsOf, exitsVersion, wingOf, wingsOf, getZone, getRegion, facadeStreetTile, getZoneFurniture, getFurnitureById, getZonePlayers, getZoneNpcs, getZoneEnemies, getApartment, updateFurniture, updateFurnitureWhere, insertFurniture, deleteFurnitureWhere, getLivePlayer, doorOnLink, frontDoorOf, getMap, moveNpcToZone, getNpc, templateOf } from '../../server/engine/world.js';
 import { walkPlans, buildingView, placeFrom, streetDoorAt } from '../../client/shared/building-graph.js';
 import { streetDoorKind, streetDoorLook } from '../../client/shared/street-door.js';
+import { doorStyleFor } from '../../client/shared/door-styles.js';
 import { npcFigure } from '../../client/shared/figure-text.js';
 import { getItem, getItemCache } from '../../server/engine/items-cache.js';
 import { bodyRest } from '../../server/engine/dreamscape.js';
@@ -135,6 +136,9 @@ export function specOf(zoneId) {
   // vacant flat has a Stage too
   const spec = zone ? roomSpecOf(zone.flags, !!(zone.flags?.is_apartment || getApartment(zoneId)), { storey: Number.isFinite(mark) ? mark : null }) : null;
   if (!spec) return null;
+  // what its doors are made of, by the place it stands in (client/shared/door-styles.js); steel goes unsaid
+  const doors = doorStyleFor(zone, getZone, getRegion);
+  if (doors !== 'steel') spec.door_style = doors;
   // a vessel's swim platform (plugins/swimming `flags.swim_off`): the walk offers `swim` at the end of its deck
   if (zone.flags?.swim_off) spec.swim = true;
   // the room's potted plants come out of its decor and are sent as pieces you can move (plants.js)
@@ -247,13 +251,17 @@ export function streetDoorsNear(gx, gy, r) {
     for (const bld of new Set(plans.values())) {
       const entry = bld.b.entry, spec = entry && specOf(entry), f = spec ? getZone(streetDoorOf(entry)) : null;
       const edge = String(f?.flags?.entrance || '').toLowerCase();
+      // ⚠ NEVER A SHIP. Her `entrance` is her gangway while it's down, her tile moves, and this list is kept. In it, her
+      // rooms were kept once as a building's and once as a vessel's under the one key, and buildingRoomsNear threw for
+      // everybody near her: no rooms at all, on the pier or aboard, for as long as the gangway was down (2026-12-29)
+      if (f?.flags?.vessel) continue;
       if (!f || !EDGES.has(edge) || !Number.isFinite(f.grid_x) || !Number.isFinite(f.grid_y)) continue;
       const o = (buildingView(bld, entry, spec, { specOf }).spec.openings || []).find((x) => x.kind === 'front' && x.to === f.id);
       if (!o) continue;
       // the building rides along unsent (not enumerable), for buildingRoomsNear
       // what kind of door it is and how it looks from the street, as the entry room's flags.room.street_door says
       // (client/shared/street-door.js: the kinds, and every look key with what it does)
-      const sd = getZone(entry)?.flags?.room?.street_door, look = streetDoorLook(sd);
+      const sd = getZone(entry)?.flags?.room?.street_door, say = streetDoorLook(sd), look = spec.door_style ? { ...say, style: spec.door_style } : say;
       const kind = sd ? streetDoorKind(sd) : o.slide ? (o.swing ? 'swing' : 'sliding') : 'hololock';
       const card = entryCard(f.id);
       doorList.push(Object.defineProperty({ gx: f.grid_x, gy: f.grid_y, edge, w: +Math.abs(o.b - o.a).toFixed(2), kind, slide: !!o.slide, ...(o.swing ? { swing: true } : {}), ...(look ? { look } : {}), ...(card ? { place: card } : {}) }, 'bld', { value: bld }));
@@ -416,7 +424,8 @@ export function buildingRoomsNear(gx, gy, r, atZone = null, have = null) {
     const rooms = withState(kept.rooms.filter((rm) => !hidden(rm.zone) || rm.zone === atZone));
     const inHidden = rooms.some((rm) => hidden(rm.zone));
     // the tile she's on now, not the one she was on when her rooms were laid out
-    out.push({ tile: { x: f.grid_x, y: f.grid_y }, vessel: true, rooms, ...(inHidden ? { band: atZone } : {}) });
+    // (`ship`: whose rooms they are. She moves, so nothing may tell them by the tile)
+    out.push({ tile: { x: f.grid_x, y: f.grid_y }, vessel: true, ship: f.id, rooms, ...(inHidden ? { band: atZone } : {}) });
   }
   return out;
 }
@@ -869,13 +878,14 @@ function peopleIn(zoneId, pieces) {
       out.push({ id: pl.id, name: pl.handle || pl.name, posture: press ? 'lying' : scav ? 'standing' : pl.posture || 'standing', on: press ? press.id : pl.sittingOn ? byName.get(pl.sittingOn) || null : null, ...(press ? { clip: 'liePress', ...(press.dress === 'concrete' ? { bar: 'concrete' } : {}) } : {}), ...(scav || {}), sex: pl.biological_sex, look: lookOfPlayer(pl), worn: pl._wornLook || [], ...restMark(pl, id), ...mark,
         ...(w && w.zone === zoneId ? { at: w.at, yaw: w.yaw, seat: w.seat } : {}), ...(a ? { act: a.act, hold: a.hold, beat: a.beat } : {}) });
     }
+    let walls = null;   // the room with its doorways and stairwells in, for a hook that walks somebody across it
     for (const n of getZoneNpcs(id)) {
       // an animal (a pet: plugins/pets) is drawn as itself by beastsIn, not as a person
       if (npcBeastOf(n) || isEscort(n)) continue;
       // a plugin that has them doing something of its own here says where (`room.npcStage`, sync): the ice crew at a
       // break (plugins/stands crew.js), friends at a party (plugins/outings scenes.js). `hide` leaves them out; anything else is laid over what's worked out below
       // (`by` a doorway, `i` along it: byDoorway works the spot out)
-      const staged = stagedAt(gatherHookSync('room.npcStage', n, id, pieces, specOf(zoneId))[0] || null, id, pieces);
+      const staged = stagedAt(gatherHookSync('room.npcStage', n, id, pieces, specOf(zoneId), () => (walls ||= stageSpec(zoneId)))[0] || null, id, pieces);
       if (staged?.hide) continue;
       const on = n.onFurniture || n.sittingOn;
       // a dancer on shift takes the next free pole, and with none left works the floor
@@ -1160,6 +1170,9 @@ async function locksOf(player, zoneId, spec) {
     const inside = !!o.annex && player.current_zone === o.to;
     if (inside) o = { ...o, dir: 'out', to: zoneId };
     const from = inside ? player.current_zone : zoneId;
+    // a plugin that won't let this one person through says so (`room.barred`, sync): it's a shut door to them, whatever it is to anybody else
+    const no = player ? gatherHookSync('room.barred', from, o.to, player)[0] : null;
+    if (no) return { to: o.to, dir: o.dir, door: door.id, open: false, ...(stairs ? { stairs: true } : {}), ...(o.annex ? { annex: true, inside } : {}), ...(wing ? { wing } : {}), ...(no.name ? { owner: no.name } : {}), lock: true, noun: 'door', locked: true, yours: false, pass: false, hack: false };
     const open = standsOpen(door, street), owner = o.annex ? null : await unitOwner(zoneId, o), base = { to: o.to, dir: o.dir, door: door.id, open, ...(street ? { glass: true } : {}), ...(stairs ? { stairs: true } : {}), ...(owner ? { owner } : {}), ...(o.annex ? { annex: true, inside } : {}), ...(wing ? { wing } : {}) };
     if (!tag) return { ...base, lock: false, locked: false, yours: false, pass: true, hack: false };
     const locked = door.lock_state === 'locked';
@@ -1321,6 +1334,8 @@ async function viewPayload(player, zoneId, spec, { stamp = true, locks = true } 
     plumbing: plumbingOf(zoneId),
     // what stands on a depot shed's lift, and this viewer's trucks to call up (plugins/trucking hoist.js)
     ...(vehiclesOf(zoneId, player) ? { vehicles: vehiclesOf(zoneId, player) } : {}),
+    // and what's on the roof pad this room looks out on (standInSight), to look at and nothing more
+    ...(sightOf(zoneId) ? { stand_by: sightOf(zoneId) } : {}),
     // what a plugin has for this viewer in this room (`room.viewer`, sync): the tickets you hold, at a seat door (plugins/stands)
     ...Object.assign({}, ...gatherHookSync('room.viewer', zoneId, player)),
     // what's sprayed on its walls (plugins/graffiti `room.tags`), drawn on the plaster
@@ -1545,7 +1560,8 @@ registerLifeDriver((npc, { broadcast, query, ai }) => {
 });
 
 // ── room ────────────────────────────────────────────────────────────────────────────────────────
-async function cmdRoom(args, raw, player) {
+// `beside` (roomstage.open): you're put down next to the aircraft on this room's stand, not at its way in
+async function cmdRoom(args, raw, player, _broadcast = null, { beside = false } = {}) {
   const zoneId = mainOf(player.current_zone), a0 = String(args[0] || '').toLowerCase();
   // On a street tile there's no Stage: the room button opens the street on foot in GLASS instead
   // (plugins/freelook answers `roomstage.onfoot`), and the same verb shuts it.
@@ -1595,6 +1611,7 @@ async function cmdRoom(args, raw, player) {
   await life.settleIn(zoneId);
   const view = await viewPayload(player, zoneId, spec);
   if (worldIn) view.world = true;
+  if (beside) view.beside = true;
   // the way you came in, when that was from somewhere with no 3-D: up out of a cellar stands you at its stairs door
   const ci = cameIn.get(player.id);
   if (ci && ci.zone === zoneId) view.via = ci.from;
@@ -1604,9 +1621,9 @@ async function cmdRoom(args, raw, player) {
 
 // Another plugin opening a room's 3-D view for somebody, as if they'd pressed the room button (`world` for the desktop's
 // GLASS, which a phone takes as the Stage): the prologue does it as the cold open ends (plugins/prologue beginArrival).
-on('roomstage.open', ({ player, world }) => {
+on('roomstage.open', ({ player, world, beside }) => {
   const p = player?.id ? getLivePlayer(player.id) : null;
-  if (p) cmdRoom(world ? ['world'] : [], '', p).catch((e) => console.error('[roomstage] open:', e.message));
+  if (p) cmdRoom(world ? ['world'] : [], '', p, null, { beside }).catch((e) => console.error('[roomstage] open:', e.message));
 });
 
 // ── arrange <piece> [wall] ──────────────────────────────────────────────────────────────────────
@@ -2079,7 +2096,32 @@ const vehiclesOf = (zoneId, player) => gatherHookSync('room.vehicles', zoneId, p
 on('room.vehiclesChanged', ({ zoneId }) => {
   const main = mainOf(zoneId);
   for (const pid of viewersOf(main)) { const p = getLivePlayer(pid); if (p) sendToPlayer(pid, { type: 'room_vehicles', zone: main, vehicles: vehiclesOf(main, p) }); }
+  for (const [z, set] of viewers) if (z !== main && set.size && standInSight(z) === main) for (const pid of set) sendToPlayer(pid, { type: 'room_vehicles', zone: z, stand_by: sightOf(z) });
 });
+// ⚠ AN OPEN DECK'S STAND IS SEEN FROM THE REST OF THE DECK. `vehicles` goes to the room it stands in, so an aircraft on
+// the Solenne's pad vanished as you walked round to the terrace, or stepped into the lift with its doors open behind you.
+// The room whose stand this one looks out on: open to the sky on the same floor, or a door (a lift's too) onto it. Null
+// for nearly every room, and kept with the building's plan.
+const sightKept = new WeakMap();
+export function standInSight(zoneId) {
+  const bld = buildingOfRoom(zoneId), rooms = bld?.plan?.rooms, me = rooms?.[zoneId];
+  if (!me) return null;
+  let kept = sightKept.get(bld);
+  if (!kept) sightKept.set(bld, kept = new Map());
+  if (!kept.has(zoneId)) {
+    const open = (id) => !!getZone(id)?.flags?.room?.open, pads = Object.keys(rooms).filter((id) => id !== zoneId && open(id) && getZone(id).flags.room.stand);
+    kept.set(zoneId, pads.find((id) => (open(zoneId) && rooms[id].floor === me.floor)
+      || (bld.plan.doors || []).some((d) => (d.from === id && d.to === zoneId) || (d.from === zoneId && d.to === id))) || null);
+  }
+  return kept.get(zoneId);
+}
+// what stands there, as somebody passing sees it: nobody's to board or call up from here
+function sightOf(zoneId) {
+  const at = standInSight(zoneId), v = at && vehiclesOf(at, null);
+  if (!v || v.machine) return null;
+  const { mine, shop, ...rest } = v;
+  return { zone: at, vehicles: { ...rest, mine: [], sight: true, lift: v.lift ? { ...v.lift, mine: false } : null } };
+}
 /** Open the room a player's in, in GLASS, if it has one and they play with the panels. False: there's nothing to open. */
 export function openRoomFor(player) {
   const main = player && mainOf(player.current_zone);
@@ -2212,7 +2254,9 @@ on('zone.entered', ({ actor, zone, from }) => {
   }
   // Through a doorway to the next room of the same building: the Stage stays open on the room you're
   // in now, and `via` tells the client which doorway you came through, so it stands you inside it.
-  if (was && viewersOf(was).has(actor.id) && sameWalk(was, main)) {
+  // ⚠ AND STRAIGHT INTO ANOTHER BUILDING'S ROOM (a tunnel, a ladder up into the next shed, Gate C to the bleachers). It got only
+  // the `room_close` below, so the text had you there and the picture stayed in the room you'd left (Blackdamp's Mast House, 2026-12-30).
+  if (was && viewersOf(was).has(actor.id) && (sameWalk(was, main) || (walkedBy(from, zone) && buildingOfRoom(was) && buildingOfRoom(main) && specOf(main)))) {
     dropViewer(actor.id, was);
     where.delete(actor.id);
     crossInto(actor.id, main, was).catch((e) => console.error('[roomstage] crossing:', e.message));
@@ -2361,6 +2405,6 @@ export const hooks = {
   'container.view': ({ view }) => { const moved = noteView(view); if (moved.length) sendFills(moved); },
 };
 
-export const _test = { nearDoors, seesInto, byDoorway, seenFrom, sightSweep, peeks, setSyncFiles: (on) => { syncFiles = !!on; }, adminHere, noteMove, movesOf, acts,powerOf, occasionOf, dressedAs, wearSweep, buildingOfRoom, clearBuildings, stageSpec, nextDoor, watchersOf, tellAvail, told, life, watching, viewers, where, roomPieces, specOf, viewPayload, locksOf, lockSweep, peopleIn, beastsIn, resolveSpot, parseArrange, annexOf, mainOf, outlookOf, outlookPayload, layKept,
+export const _test = { peopleIn, roomPieces, locksOf, nearDoors, seesInto, byDoorway, seenFrom, sightSweep, peeks, setSyncFiles: (on) => { syncFiles = !!on; }, adminHere, noteMove, movesOf, acts,powerOf, occasionOf, dressedAs, wearSweep, buildingOfRoom, clearBuildings, stageSpec, nextDoor, watchersOf, tellAvail, told, life, watching, viewers, where, roomPieces, specOf, viewPayload, locksOf, lockSweep, peopleIn, beastsIn, resolveSpot, parseArrange, annexOf, mainOf, outlookOf, outlookPayload, layKept,
   // each building's street door and what its entry room is sent for the lock on it
   streetLocks: () => { streetDoorsNear(0, 0, -1); return doorList.map((d) => { const e = d.bld.b.entry; return { entry: e, facade: d.fid, locks: lockedWays(e, stageSpec(e)).filter((w) => w.o.to === d.fid).map((w) => plainLock(e, w)) }; }); } };

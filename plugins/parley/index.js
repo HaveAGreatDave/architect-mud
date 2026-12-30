@@ -21,7 +21,7 @@ import { escapeHtml } from '../../server/engine/html.js';
 import { npcMoodOf } from '../../server/engine/npc-mood.js';
 import { isAnimal } from '../../server/engine/commands/social.js';
 import { parse } from './parse.js';
-import { react, PARLEY_MS, awaitingAnswer, setAsked } from './react.js';
+import { react, requested, PARLEY_MS, awaitingAnswer, setAsked } from './react.js';
 import { converse, named } from './company.js';
 import { joinAndSay } from './banter-join.js';
 import { isStaff } from '../admin/index.js';
@@ -78,8 +78,9 @@ function remember(player, npc, ended) {
 export function answer(npc, player, text, { direct = false } = {}) {
   if (!canTalk(npc)) return null;
   const parsed = parse(text, { topics: npc.flags?.parley?.topics, names: nameParts(npc), me: player.handle });
-  if (!direct && !authored(npc) && !parsed.confidence && !awaitingAnswer(player.id, npc.id, text)) return null;
-  const out = react(npc, player, parsed);
+  const request = requested(npc, player, parsed);
+  if (!request && !direct && !authored(npc) && !parsed.confidence && !awaitingAnswer(player.id, npc.id, text)) return null;
+  const out = request || react(npc, player, parsed);
   if (out) remember(player, npc, out.ended);
   return out && { ...out, parsed };
 }

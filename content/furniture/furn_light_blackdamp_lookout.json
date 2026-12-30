@@ -1,0 +1,18 @@
+{
+  "description": "Two oil lamps on brackets, turned right down. At night they're put out, so that nothing shows in the slot.",
+  "flags": {
+    "interactions": [
+      "switch"
+    ]
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_light_blackdamp_lookout",
+  "light_type": "oil",
+  "lumen_output": 260,
+  "name": "the oil lamps",
+  "object_type": "light",
+  "power_draw_kw": 0,
+  "price": 0,
+  "zone_id": "zone_blackdamp_lookout"
+}

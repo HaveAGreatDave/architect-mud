@@ -1,0 +1,41 @@
+{
+  "description": "Smoked glass in an iron frame, four panes and two gaps. You can look straight at the lava through a pane. Through a gap you can do it for about as long as it takes to be sorry.",
+  "flags": {
+    "aliases": [
+      "screen",
+      "glass",
+      "panes",
+      "pane",
+      "frame",
+      "lava",
+      "window"
+    ],
+    "interactions": [
+      "examine"
+    ],
+    "look": {
+      "arche": "prop",
+      "dims": [
+        5.4,
+        0.3,
+        3.3
+      ],
+      "dress": "half",
+      "form": "lavaglass"
+    },
+    "spot": {
+      "at": [
+        -1.35,
+        5
+      ],
+      "turn": 90
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_blackdamp_glass",
+  "name": "the screen",
+  "object_type": "fixture",
+  "price": 0,
+  "zone_id": "zone_blackdamp_lava"
+}

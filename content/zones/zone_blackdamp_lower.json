@@ -1,0 +1,337 @@
+{
+  "ambient_theme": "indoors",
+  "description": "The tube drops here and opens out. Steel ribs hold the roof up, and a plated walk runs down the middle with a trolley rail let into it. On the west side the rock has split, and there is lava in the split. Somebody has put an iron grille over it, and their socks on the grille.",
+  "exits": {
+    "east": "zone_blackdamp_mess",
+    "north": "zone_blackdamp_upper",
+    "south": "zone_blackdamp_hall",
+    "west": "zone_blackdamp_hangar"
+  },
+  "flags": {
+    "ambient_pool": "blackdamp_below",
+    "building_name": "Blackdamp",
+    "emp_shadow": true,
+    "floor": "metal",
+    "is_interior": true,
+    "lawless": true,
+    "no_spawn": true,
+    "region_id": "region_blackdamp",
+    "room": {
+      "balcony": false,
+      "cave": {
+        "deck": {
+          "half": 1.35
+        },
+        "pads": [
+          [
+            -2.75,
+            -1.35,
+            2.5,
+            5.5
+          ],
+          [
+            1.35,
+            2.85,
+            10.2,
+            13.6
+          ],
+          [
+            -2.6,
+            -1.35,
+            15.9,
+            18.3
+          ]
+        ],
+        "rail": true,
+        "ribAt": [
+          1.5,
+          5.6,
+          10.35,
+          15.55,
+          18.9
+        ],
+        "rough": 1,
+        "rows": [
+          [
+            0,
+            2.45,
+            3.05,
+            0
+          ],
+          [
+            2.6,
+            2.6,
+            3.15,
+            0.16
+          ],
+          [
+            5.4,
+            2.95,
+            3.6,
+            -0.02
+          ],
+          [
+            8.6,
+            3.2,
+            4.1,
+            -0.12
+          ],
+          [
+            12,
+            3.2,
+            4.25,
+            0
+          ],
+          [
+            15.2,
+            2.95,
+            3.7,
+            0.16
+          ],
+          [
+            18,
+            2.6,
+            3.2,
+            0.06
+          ],
+          [
+            20,
+            2.45,
+            3.05,
+            0
+          ]
+        ],
+        "seed": 4107,
+        "vents": [
+          {
+            "dry": true,
+            "h": 0.92,
+            "side": "left",
+            "v": 8.6,
+            "w": 2.8,
+            "y": 1.12
+          }
+        ]
+      },
+      "d": 20,
+      "decor": {
+        "downlights": false,
+        "rug": false,
+        "works": {
+          "boards": [
+            {
+              "h": 1.06,
+              "lines": [
+                "Top cable",
+                "Second cable",
+                "Kettle",
+                "since Tuesday"
+              ],
+              "side": "right",
+              "title": "Live",
+              "v": 3.7,
+              "w": 1.5,
+              "y": 1.68
+            }
+          ],
+          "boxes": [
+            {
+              "side": "left",
+              "text": "Lamps north",
+              "v": 1.5,
+              "y": 1.72
+            }
+          ],
+          "lamps": [
+            {
+              "at": [
+                0.75,
+                2.4
+              ],
+              "kind": "bulb",
+              "y": 2.3
+            },
+            {
+              "at": [
+                0.7,
+                11.6
+              ],
+              "k": 1.1,
+              "kind": "bulb",
+              "y": 2.45
+            },
+            {
+              "at": [
+                -0.8,
+                16.9
+              ],
+              "kind": "bulb",
+              "y": 2.3
+            },
+            {
+              "kind": "oil",
+              "side": "right",
+              "v": 5.7,
+              "y": 1.72
+            },
+            {
+              "kind": "oil",
+              "side": "left",
+              "v": 11.6,
+              "y": 1.72
+            },
+            {
+              "kind": "oil",
+              "side": "right",
+              "v": 18.4,
+              "y": 1.72
+            }
+          ],
+          "lines": [
+            {
+              "every": 1.35,
+              "kind": "cable",
+              "n": 7,
+              "side": "right",
+              "y": 2.62
+            },
+            {
+              "every": 1.7,
+              "kind": "knob",
+              "side": "left",
+              "y": 2.72
+            },
+            {
+              "bare": [
+                [
+                  14.3,
+                  15.5
+                ]
+              ],
+              "gauges": [
+                [
+                  14.55,
+                  0.52
+                ],
+                [
+                  15.25,
+                  0.83
+                ]
+              ],
+              "kind": "pipe",
+              "r": 0.055,
+              "side": "right",
+              "v0": 10,
+              "v1": 20,
+              "valves": [
+                14.9
+              ],
+              "y": 0.78
+            },
+            {
+              "bare": [
+                [
+                  3,
+                  4.3
+                ]
+              ],
+              "gauges": [
+                [
+                  4,
+                  0.38
+                ]
+              ],
+              "kind": "pipe",
+              "r": 0.055,
+              "side": "right",
+              "v0": 0,
+              "v1": 5.6,
+              "valves": [
+                3.6
+              ],
+              "y": 0.78
+            }
+          ],
+          "tags": [
+            {
+              "h": 0.12,
+              "side": "left",
+              "text": "Hangar",
+              "v": 13.6,
+              "y": 2.56
+            },
+            {
+              "h": 0.12,
+              "side": "right",
+              "text": "Mess",
+              "v": 7.6,
+              "y": 2.56
+            }
+          ],
+          "tools": [
+            {
+              "h": 0.92,
+              "side": "right",
+              "v": 11.9,
+              "w": 1.75,
+              "y": 1.62
+            }
+          ],
+          "tubes": [
+            {
+              "side": "right",
+              "text": "Mess",
+              "v": 9.6
+            }
+          ]
+        }
+      },
+      "door_w": {
+        "north": 1.5,
+        "south": 1.5,
+        "west": 2.4
+      },
+      "doors": {
+        "east": 2.4000000000000004,
+        "west": -3.5999999999999996
+      },
+      "face": 0,
+      "finish": "fine",
+      "h": 4.5,
+      "mood": {
+        "air": 0.2,
+        "bounce": 1,
+        "fill": 1.5,
+        "gain": 1.6
+      },
+      "studio": false,
+      "tone": {
+        "ceiling": "#4a4648",
+        "floor": "#dfe5ee",
+        "metal": "#b08d45",
+        "trim": "#5a5f66",
+        "wall": "#dde5f2"
+      },
+      "w": 7.2,
+      "windowless": true
+    },
+    "senses": {
+      "smell": [
+        "socks, drying over lava",
+        7
+      ],
+      "sound": [
+        "rock creaking where it's split",
+        6
+      ]
+    },
+    "world_exit_zone": "zone_bd_786_1029"
+  },
+  "grid_x": 0,
+  "grid_y": 2,
+  "grid_z": -1,
+  "id": "zone_blackdamp_lower",
+  "map_id": "map_int_blackdamp",
+  "name": "The Lower Gallery",
+  "parent_zone": "zone_bd_786_1029"
+}

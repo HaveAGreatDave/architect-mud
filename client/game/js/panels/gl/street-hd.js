@@ -20,7 +20,7 @@
 // the nearest street lights as lamps, no panes, no indoors, and `uStreet` to leave out the room's
 // vignette and hand GLASS's float target linear light.
 //
-// The crowd still draws everybody into the mirror and the ink's depth prepass; in the main pass it hides
+// The crowd still draws everybody into the mirror; in the main pass and the ink's depth prepass it hides
 // whoever this draws (gl/actors.js uHideHD) once this layer's program has linked. Until then the crowd
 // draws them, so nobody blinks out while the 114k-character shader compiles.
 
@@ -48,7 +48,7 @@ const xrNow = () => { if (!XR && !_xrP) _xrP = import('./street-xray.js').then((
 // head about 13 px tall: far enough off that the change from the crowd's body to the close-up figure doesn't
 // show (at 260 px, a 34 px head, it did, 2026-11-15). Most are drawn at the lite level out there.
 // `nodM`: how near (metres) somebody who knows you has to be before they nod; `nodAgainMs`: and not again for this long
-export const STREET_HD = { on: 1, px: 100, off: 0.8, max: 16, hdPx: 0, nodM: 4, nodAgainMs: 45000 };
+export const STREET_HD = { on: 1, px: 100, off: 0.8, max: 16, hdPx: 0, nodM: 4, nodAgainMs: 45000, idles: 1 };
 // Which close-up level, by size on screen rather than the room's metres (FIGURE_LOD): the street's camera zooms, and
 // someone 10 m off through a long lens filled the frame at the lite level. `hdPx` up, back to lite under `off` of it.
 // A ROOM'S PEOPLE OUT OF VIEW AREN'T DRAWN: the vat hall has eighteen sleepers of the full figure, and all eighteen went
@@ -255,6 +255,8 @@ export function createStreetHD(gl) {
     return { watch: env.eye, flick: 0.2 * flick * flick * (3 - 2 * flick) };
   }
 
+  // stood with nothing to do and nothing being done to them
+  const idles = (r) => STREET_HD.idles && r.idler && r.clip === 'idle' && !r.hdClip && !r.self && !r.strike && !r.impact && !r.arms && !r.aim && !r.holds && !r.fingers && !r.limb && !r.gear && !r.death && !r.lost && !r.stool;
   // The chosen records posed as the room poses people, once a frame, at draw time (it needs the eye).
   function pose(cam, now) {
     if (posedFor === frame) return recs;
@@ -279,14 +281,15 @@ export function createStreetHD(gl) {
       const level = r.self || r.px >= STREET_HD.hdPx * (hdHeld.has(L.id) ? STREET_HD.off : 1) ? 'hd' : 'lite';
       if (level === 'hd') hdHeld.add(L.id); else hdHeld.delete(L.id);
       return { level, id: L.id, sex: L.sex, figure: L.figure, wear: L.wear || null, sculpt: true, pose: 'stand',
-        at: [(r.x - env.A[0]) / s, (r.y - env.A[1]) / s], lift: ((r.limbZ ?? r.z ?? 0) - env.A[2]) / s,
+        at: [(r.x - env.A[0]) / s, (r.y - env.A[1]) / s], lift: ((r.limbZ ?? r.z ?? 0) - env.A[2]) / s, ...(r.stool ? { stool: r.stool } : {}),
         // where they are with the camera left out: `at` is off the eye (env.A), so a camera move read as their travel
         // and shook the bust, seat and hair springs (room-people.js bounceOf)
         travel: [r.x / s, r.y / s, (r.limbZ ?? r.z ?? 0) / s],
         // the crowd's forward F = (cos hd, sin hd) in tiles is the room's (sin yaw, cos yaw)
         yaw: Math.PI / 2 - (r.hd || 0),
         // (the crowd's sprawl lies on the ground; the room's of that name is for a bed, so up close it's the floor's)
-        clip: r.hdClip || (r.clip === 'sprawl' ? 'outFloor' : r.clip) || 'idle', ...(r.walked != null && /^(walk|run$)/.test(r.hdClip || r.clip || '') ? { walked: r.walked } : { phase: r.hdClip ? r.hdPh || 0 : r.ph || 0 }), ...(r.fingers ? { fingers: r.fingers } : {}), ...(r.holds ? { holds: r.holds } : {}), ...(r.aim ? { aim: r.aim } : {}),
+        // (`idler`: with no clip of their own they idle as people in a room do, off their id and the clock)
+        ...(idles(r) ? { manner: 'stand' } : { clip: r.hdClip || (r.clip === 'sprawl' ? 'outFloor' : r.clip) || 'idle', ...(r.walked != null && /^(walk|run$)/.test(r.hdClip || r.clip || '') ? { walked: r.walked } : { phase: r.hdClip ? r.hdPh || 0 : r.ph || 0 }) }), ...(r.fingers ? { fingers: r.fingers } : {}), ...(r.holds ? { holds: r.holds } : {}), ...(r.aim ? { aim: r.aim } : {}),
         // stood still, they stand their own way (actor-stand.js), you as well
         attitude: true,
         // which way their walk goes off the way they face, and their shoulders off their hips (you, walking backwards
@@ -313,7 +316,8 @@ export function createStreetHD(gl) {
         // their height: a settled one, or the crowd's own five per cent either way
         height: L.figure && L.figure.height ? undefined : FIGURE_CROWN * ((r.s / s) || 1) };
     });
-    recs = figurePeople(FRAME, bodies, now / 1000, { level: 'hd', eye: env.eye });
+    // (the hour only settles how lively or tired they are, so the light's near enough to it)
+    recs = figurePeople(FRAME, bodies, now / 1000, { level: 'hd', eye: env.eye, hour: env.night > 0.6 ? 21.5 : 13, now: Date.now() });
     // whose turn it is in a fight (house-style.js turnInkOf): the actor's `turn` onto its figure, and while somebody acts,
     // the enemies in the fight who aren't acting a little washed out (figure-hd.js colOf)
     const acting = chosen.some((r) => r.turn === 'you' || r.turn === 'them');
@@ -406,7 +410,9 @@ export function createStreetHD(gl) {
   }
 
   // The street's light as the room's uniforms (gl/room-light.js), in the room frame.
-  function setLight(P, lights, cssW, cssH) {
+  // `tubes`: the neon near the eye (gl/tube-light.js), `who` who's drawn. With tubes there are more lights than lamps to give
+  // them, so they're ranked by what they put on the nearest of these people, and one that drops out was adding next to nothing.
+  function setLight(P, lights, cssW, cssH, tubes = null, who = null) {
     const { A, s, key, night, eye } = env;
     gl.uniform3fv(P.u('uEye'), eye);
     const lp = LP.fill(0), lk = LK.fill(0), tint = TINT.fill(1);
@@ -417,13 +423,21 @@ export function createStreetHD(gl) {
     tint.set(night > 0.5 ? [0.62, 0.7, 0.92] : [1.0, 0.95, 0.86], 0);
     // then the street lights nearest the eye, each brought to about the strength the crowd gives it at half its reach
     let n = 1;
-    if (lights && lights.length) {
-      const near = [];
-      for (const L of lights) {
+    if ((lights && lights.length) || (tubes && tubes.length)) {
+      const near = [], all = tubes && tubes.length ? (lights || []).concat(tubes) : lights;
+      for (const L of all) {
         const p = L.p, R = (L.rl || (L.rw == null ? L.r : L.rw) || 0) / s;
         if (!p || !(R > 0)) continue;
         const X = (p[0] - A[0]) / s, Y = (p[2] - A[2]) / s, Z = (p[1] - A[1]) / s, d = Math.hypot(X - eye[0], Z - eye[2]);
         if (d < R + 12) near.push({ X, Y, Z, R, d, c: L.lamp || L.rgb || [1, 0.9, 0.7] });
+      }
+      if (all !== lights && who) {
+        const o = FIGURE_BONE.pelvis * 12;
+        for (const q of near) {
+          let m = 1e9;
+          for (const r of who) if (r.rows) m = Math.min(m, (q.X - r.rows[o + 3]) ** 2 + (q.Y - r.rows[o + 7]) ** 2 + (q.Z - r.rows[o + 11]) ** 2);
+          q.d = -Math.max(q.c[0], q.c[1], q.c[2]) * (1 + 0.275 * q.R * q.R) / (1 + 1.1 * m);
+        }
       }
       near.sort((a, b) => a.d - b.d);
       for (const q of near) {
@@ -618,7 +632,7 @@ export function createStreetHD(gl) {
         gl.uniform3f(P.u('uKey'), 0, 1, 0);
         gl.uniform1f(P.u('uWeigh'), HOUSE.weigh);
       }, R.some((r) => r.turn) ? { base: ink, of: turnLine } : null));
-      if (R.length) cpuMark('hd:draw', () => fig.draw(VP, R, (P) => setLight(P, opts.lights, w, h)));
+      if (R.length) cpuMark('hd:draw', () => fig.draw(VP, R, (P) => setLight(P, opts.lights, w, h, opts.tubes, R)));
       if (gearList.length) cpuMark('hd:gear', () => (gearL || (gearL = createStreetBeasts(gl))).drawBatches(gearList, VP));
       if (xrayItems.length || pieceList.length) cpuMark('hd:xray', () => (xrayL || (xrayL = XR.createStreetXray(gl))).draw(xrayItems, pieceList, VP0));
       // the censor's panels over anybody drawn bare (you, fresh out of MORPHEX in the In Between): this layer has

@@ -1,0 +1,35 @@
+{
+  "description": "Lamp glasses in straw. The label says they were ordered for a theatre.",
+  "flags": {
+    "aliases": [
+      "crate",
+      "glasses"
+    ],
+    "interactions": [
+      "examine"
+    ],
+    "look": {
+      "arche": "store",
+      "dims": [
+        0.8,
+        0.56,
+        0.5
+      ],
+      "form": "crate"
+    },
+    "spot": {
+      "at": [
+        -1.95,
+        2.9
+      ],
+      "turn": 84
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_blackdamp_up_crate1",
+  "name": "a crate",
+  "object_type": "fixture",
+  "price": 0,
+  "zone_id": "zone_blackdamp_upper"
+}

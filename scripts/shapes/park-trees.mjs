@@ -15,6 +15,9 @@
 //     old tree's faces in as well, or sends no wind;
 //   · a tree on grass, in a forest or on open city ground (grownTreesGL) goes back to a flat card near the eye, is drawn
 //     both ways at once, stands on the line you walk, or grows past heroTreeFar;
+//   · a wild tree or bush near the eye (grownFloraGL) goes back to a card, stands off its card's spot or at another size, or
+//     its card cuts its own picture off (every cottonwood, juniper and shrub had a flat top until 2026-12-29);
+//   · a redraw of an older build zoomed since (splitKeep's `fl`) doesn't tell the cards, which then hold their size and jump;
 //   · the card it falls back to, or a rock's, a shrub's or a plant's, hangs head down inside the ground, where nobody sees it;
 //   · the bark (RENDER_TUNE.treeTex) is cut down one side of a branch, runs across it, is wrung where the branch turns, or
 //     doesn't tile; a trunk ends at the ground with a gap under it, or loses its roots or its round outline;
@@ -28,6 +31,9 @@
 //   · change WIND_SWING without the shader           → impossible: it's written in; the twin check reads it
 //   · leave the hero path's tree() drawing faces     → the old-tree-faces check fires
 //   · grownTreesGL returns false                    → the grass, forest and city-ground checks fire
+//   · grownFloraGL returns false                    → the wild checks fire
+//   · bake a plant's card at 0.8 of its plantReach   → the cut-card check fires
+//   · leave `fl` out of splitKeep                   → the zoomed-redraw check fires
 //   · loneX and loneY return 0                      → the walking-line check fires
 //   · leave `up` off the tree cards, or the plants'  → the upright check fires
 //   · don't round the bark's repeats (woodTube's `turns`)      → the whole-repeats check fires
@@ -38,12 +44,14 @@
 //   · read the bark with texture() inside its branch           → the derivatives check fires
 import { loadWindshield, stubCanvas } from './dom-stub.mjs';
 import { readFileSync } from 'node:fs';
-import { BARK_OF, TREE_MESHES, TRUNK_SUNK, FIR_VARIANT } from '../../client/game/js/panels/gl/tree-kit.js';
+import { BARK_OF, TREE_MESHES, TRUNK_SUNK, FIR_VARIANT, JUNIPER_VARIANT, BUSH_VARIANT } from '../../client/game/js/panels/gl/tree-kit.js';
 import { BARK_FAMILIES, paintBark } from '../../client/game/js/panels/gl/core/detail/bark-families.js';
 import { growTree, bendPoint, TREE_STRIDE, TREE_VARIANTS, CONIFER_VARIANT, WILLOW_VARIANT, TREE_DEPTH, WIND_LEAN, WIND_SWING, WIND_FREQ, WHIP_ROOT, WHIP_LAG, WHIP_GIVE } from '../../client/game/js/panels/gl/tree-kit.js';
 import { PARK_TREES_GLSL } from '../../client/game/js/panels/gl/park-trees.js';
 import { cardEdges } from '../../client/game/js/panels/gl/billboards.js';
 import { TILE_M } from '../../client/shared/world-scale.js';
+import { floraAt } from '../../client/shared/flora.js';
+import { plantReach } from '../../client/game/js/panels/glass/flora-draw.js';
 
 const DUSK = 0.45;   // the most sun a leaf can have at 17:42 (0.54 by the sun's height alone)
 const REPORT = process.argv.includes('--report');
@@ -52,17 +60,24 @@ const report = [];
 const BUDGET = [52000, 13000];   // vertices a near and a far tree
 const WILLOW_BUDGET = [142000, 26000];   // the willow's: its whips are most of it, and the layer draws at most five near ones
 
+// The scrub: vertices, leaves and height of a juniper and a bush, near and far. A bush is cheap, there are far more of them.
+const SCRUB = {
+  [JUNIPER_VARIANT]: { name: 'juniper', budget: [38000, 9500], leaves: [4000, 1000], tall: [4.2, 5.5], gale: [0.1, 1.5] },
+  [BUSH_VARIANT]: { name: 'bush', budget: [15000, 4000], leaves: [1200, 300], tall: [1.1, 1.6], gale: [0.01, 0.6] },
+};
+
 // ── THE TREES THEMSELVES ──────────────────────────────────────────────────────
 const hashOf = (a) => { let h = 2166136261; const u = new Uint32Array(a.buffer, a.byteOffset, a.length); for (let i = 0; i < u.length; i++) { h ^= u[i]; h = Math.imul(h, 16777619); } return h >>> 0; };
-for (let lod = 0; lod < 2; lod++) for (const v of [...Array(TREE_VARIANTS).keys(), CONIFER_VARIANT, WILLOW_VARIANT]) {
-  const wil = v === WILLOW_VARIANT, budget = (wil ? WILLOW_BUDGET : BUDGET)[lod];
-  const name = `${lod ? 'far' : 'near'} ${v === CONIFER_VARIANT ? 'conifer' : wil ? 'willow' : v}`;
+for (let lod = 0; lod < 2; lod++) for (const v of [...Array(TREE_VARIANTS).keys(), CONIFER_VARIANT, WILLOW_VARIANT, JUNIPER_VARIANT, BUSH_VARIANT]) {
+  const wil = v === WILLOW_VARIANT, scrub = SCRUB[v], budget = (scrub ? scrub.budget : wil ? WILLOW_BUDGET : BUDGET)[lod];
+  const name = `${lod ? 'far' : 'near'} ${scrub ? scrub.name : v === CONIFER_VARIANT ? 'conifer' : wil ? 'willow' : v}`;
   const t = growTree(v, lod), again = growTree(v, lod);
   if (hashOf(t.data) !== hashOf(again.data) || hashOf(t.piv) !== hashOf(again.piv)) problems.push(`${name}: the same seed grew a different tree twice`);
   if (t.verts > budget) problems.push(`${name}: ${t.verts} vertices, over its budget of ${budget}`);
   if (t.verts % 3) problems.push(`${name}: ${t.verts} vertices isn't whole triangles, and the shader takes a corner from gl_VertexID % 3`);
-  if (!(t.height > 4.5 && t.height < 8.5)) problems.push(`${name}: ${t.height.toFixed(2)} m tall, not a park tree of 4.5 to 8.5 m`);
-  if (t.leaves < (lod ? 800 : 4000)) problems.push(`${name}: only ${t.leaves} leaves`);
+  const tall = scrub ? scrub.tall : [4.5, 8.5];
+  if (!(t.height > tall[0] && t.height < tall[1])) problems.push(`${name}: ${t.height.toFixed(2)} m tall, not ${tall[0]} to ${tall[1]} m`);
+  if (t.leaves < (scrub ? scrub.leaves[lod] : lod ? 800 : 4000)) problems.push(`${name}: only ${t.leaves} leaves`);
   const W = t.branches, P = t.piv, D = t.data;
   // parents first, and no chain deeper than the shader walks
   for (let b = 0; b < W; b++) {
@@ -82,7 +97,7 @@ for (let lod = 0; lod < 2; lod++) for (const v of [...Array(TREE_VARIANTS).keys(
     if (!(b >= 0 && b < W && b === Math.round(b))) bad++;
     const ink = Math.hypot(D[o + 15], D[o + 16], D[o + 17]);
     if (ink > 1.0001) longInk++;
-    if (D[o + 10] < 0) { wood++; if (ink > 0.99) woodInk++; }
+    if (D[o + 10] < 0 && D[o + 6] !== 3) { wood++; if (ink > 0.99) woodInk++; }   // (3 is a bush's flowers, which no line goes round)
   }
   if (bad) problems.push(`${name}: ${bad} non-finite values or branch indices out of range`);
   if (longInk) problems.push(`${name}: ${longInk} ink vectors longer than a unit, which would widen the line past its most px`);
@@ -163,10 +178,11 @@ for (let lod = 0; lod < 2; lod++) for (const v of [...Array(TREE_VARIANTS).keys(
       if (D[o + 10] < 0) calmWood = Math.max(calmWood, (() => { const c = bendPoint(t, i, { dx: 0.6, dy: 0.8, s: 0, t: tt }); return Math.hypot(c[0] - r[0], c[1] - r[1], c[2] - r[2]); })());
     }
   }
-  if (foot > 1e-6) problems.push(`${name}: the foot of the trunk moves ${foot.toFixed(4)} m in the wind`);
+  if (foot > (scrub ? 1e-4 : 1e-6)) problems.push(`${name}: the foot of the trunk moves ${foot.toFixed(4)} m in the wind`);
   // a willow's whips are metres long and stream; in still air they hang all but still
   const most = wil ? 5.5 : 2.2, still = wil ? 0.25 : 0.05;
-  if (!(gale > 0.3 && gale < most)) problems.push(`${name}: a gale moves it at most ${gale.toFixed(2)} m, outside 0.3 to ${most}`);
+  const [g0, g1] = scrub ? scrub.gale : [0.3, most];
+  if (!(gale > g0 && gale < g1)) problems.push(`${name}: a gale moves it at most ${gale.toFixed(2)} m, outside ${g0} to ${g1}`);
   if (!(calmWood > 0 && calmWood < still)) problems.push(`${name}: in still air the wood moves ${calmWood.toFixed(3)} m, not a little and not none`);
   if (wil) {
     // WHAT MAKES IT A WILLOW: leaf from the crown's top to about knee height and never in the ground, a crown at least as
@@ -236,7 +252,9 @@ function collect(ahead, hero = 1, cell = GROVE, map = scene(C, C - ahead, cell),
   ws.installGLParkTrees(true);
   ws.installGLWorld((_c, _cam, o) => {
     const bay = o.bay || [];
-    seen = { trees: bay.filter((q) => q.tree).map((q) => ({ ...q })), faces: bay.filter((q) => !q.tree).map((q) => ({ p: q.p.map((v) => v.slice()) })), wind: bay.treeWind || null,
+    seen = { trees: bay.filter((q) => q.tree).map((q) => ({ ...q })), faces: bay.filter((q) => !q.tree).map((q) => ({ p: q.p.map((v) => v.slice()) })), wind: bay.treeWind || null, sway: o.windBB || null,
+      cam: { depth: _cam.depth, proj: _cam.proj },
+      wild: (o.scatter || []).filter((q) => q.key.startsWith('fl|')).map((q) => ({ id: q.key.split('|')[1], x: q.x, y: q.y, w: q.w, h: q.h, ax: q.ax, ay: q.ay })),
       willowCards: (o.scatter || []).filter((q) => q.key.startsWith('fl|willow|')).map((q) => ({ x: q.x, y: q.y })),
       cards: (o.scatter || []).filter((q) => /^(tree|conif)\|/.test(q.key)).map((q) => ({ x: q.x, y: q.y, key: q.key, top: cardEdges(q)[2], bottom: cardEdges(q)[3] })),
       loose: (o.scatter || []).filter((q) => !q.flipY && !/^(tree|conif|actor|mq)\|/.test(q.key)).map((q) => ({ key: q.key, top: cardEdges(q)[2], bottom: cardEdges(q)[3] })) };
@@ -265,6 +283,20 @@ else {
   const w = near.wind;
   if (!w || ![w.dx, w.dy, w.s, w.t, w.ox, w.oy].every(Number.isFinite)) problems.push('the bay list carries no usable treeWind');
   else if (Math.abs(Math.hypot(w.dx, w.dy) - 1) > 1e-6 || !(w.s > 0 && w.s <= 1)) problems.push(`the tree wind is (${w.dx}, ${w.dy}) at ${w.s}, not a unit direction and a strength`);
+  // THE WAY THE WINDSOCKS FLY: the wind blows toward its bearing (250 here, give or take a gust's veer), east and south the
+  // ground's x and y. The trees and the cards took it as where it came from, and leaned into it, until 2026-12-30.
+  else {
+    const to = [Math.sin(250 * Math.PI / 180), -Math.cos(250 * Math.PI / 180)];
+    if (!(w.dx * to[0] + w.dy * to[1] > 0.8)) problems.push(`the trees bend toward (${w.dx.toFixed(2)}, ${w.dy.toFixed(2)}) in a wind blowing toward (${to.map((q) => q.toFixed(2))}): against the windsocks`);
+    // facing north, east is to the right, so a card leans left
+    if (!near.sway || !(near.sway.lean < -0.6)) problems.push(`the plant cards lean ${near.sway?.lean?.toFixed(2)} across the screen where the wind blows left: against the windsocks`);
+  }
+}
+// THE AIR BEHIND A CARD STAYS BEHIND IT: the fog and the dust are marched to the frame's depth, so the cards have to be in it
+{
+  const W = readFileSync(new URL('../../client/game/js/panels/gl/world.js', import.meta.url), 'utf8');
+  const at = W.indexOf('b.depth = true'), line = W.slice(W.lastIndexOf('\n', at), at);
+  if (at < 0 || !line.includes('floor.dust') || !line.includes('fogD > FOG_LEAST')) problems.push('the plant cards don\'t lay their depth when there\'s fog or dust in the air, so it draws across the front of them (gl/world.js)');
 }
 // ── THE SUN ON THEM: a direction and how much of it there is, none at night, in rain or under cloud ──
 {
@@ -344,6 +376,62 @@ if (wet && wetOff) {
   for (const r of wil) if (!(r.s * TILE_M * 8.1 > 10 && r.s * TILE_M * 8.1 < 20)) { problems.push(`a wild willow is ${(r.s * TILE_M * 8.1).toFixed(1)} m tall, not 10 to 20`); break; }
 }
 
+// ── THE WILD'S TREES AND BUSHES: a prairie's, stood at 997,930 among cottonwoods, junipers and sagebrush ──
+{
+  const at = { x: 997, y: 930 }, air = Array.from({ length: N }, () => Array.from({ length: N }, () => ({ kind: 'air' })));
+  const on = collect(0, 1, null, air, at), off = collect(0, 0, null, air, at);
+  const plants = [], seen = new Map(), tallOf = {};
+  // a plant's card: one of its species' three sizes, by its seed (windshield.js floraCard), and how far its picture reaches
+  const cardOf = (p) => {
+    const v = p.seed % 3, k = p.id + v;
+    if (!seen.has(k)) { let h = 0; for (const c of p.id) h = (Math.imul(h, 31) + c.charCodeAt(0)) >>> 0; seen.set(k, plantReach({ ...p, scale: p.size[0] + (p.size[1] - p.size[0]) * (v / 2), seed: (h + v * 131) >>> 0 })); }
+    return seen.get(k);
+  };
+  for (let j = -C; j <= C; j++) for (let i = -C; i <= C; i++) for (const p of floraAt(at.x + i, at.y + j)) plants.push({ p, x: i + p.ox, y: j + p.oy, d: Math.hypot(i + p.ox, j + p.oy) });
+  const plantAt = (q) => plants.find((e) => Math.hypot(e.x - q.x, e.y - q.y) < 1e-3);
+  const kinds = { juniper: (r) => r.jun, shrub: (r) => r.bush, broadtree: (r) => !r.jun && !r.bush && !r.wil && !r.fir && !r.con && !r.mesh };   // (a mesh is a desert plant: desert-plants.mjs)
+  if (off.trees.length || !off.wild.length) problems.push(`with heroTrees 0 a prairie sent ${off.trees.length} grown plants and ${off.wild.length} cards, not cards alone`);
+  for (const [form, is] of Object.entries(kinds)) {
+    const recs = on.trees.filter(is), far = form === 'shrub' ? 6.5 : 14.5;
+    if (!recs.length) { problems.push(`a prairie near the eye grew no ${form}`); continue; }
+    for (const r of recs) {
+      const e = plantAt(r);
+      if (!e || e.p.form !== form) { problems.push(`a grown ${form} stands where no ${form} does`); break; }
+      if (e.d > far + 0.2) { problems.push(`a ${form} is grown ${e.d.toFixed(1)} tiles off, past its ${far}`); break; }
+      const v = r.jun ? JUNIPER_VARIANT : r.bush ? BUSH_VARIANT : r.v, tall = (tallOf[v] ??= growTree(v, 1).height) * r.s * TILE_M, want = cardOf(e.p).up;
+      if (!(tall > want * 0.8 && tall < want * 1.2)) { problems.push(`a grown ${e.p.id} is ${tall.toFixed(1)} m tall and its card ${want.toFixed(1)}, so it changes size where one takes over from the other`); break; }
+    }
+    const flat = on.wild.map(plantAt).find((e) => e && e.p.form === form && e.d < far - 0.6);
+    if (flat) problems.push(`a ${form} ${flat.d.toFixed(1)} tiles off is still a flat card`);
+  }
+  // no card cuts its own picture off: it's as tall and as wide as its painter reaches (plantReach), at the size it's drawn
+  // (a card is the size it would be without the cab's own fovMul, which _trueK leaves out)
+  let sized = 0;
+  for (const q of off.wild) {
+    const e = plantAt(q), f = off.cam.proj(q.x, q.y, 0).f;
+    if (!e || !(f > 1)) continue;
+    const m = off.cam.depth / BASE.fovMul / (f * TILE_M), R = cardOf(e.p); sized++;
+    if (q.ay < R.up * m * 0.96 || Math.min(q.ax, q.w - q.ax) < R.side * m * 0.96) { problems.push(`a ${e.p.id}'s card is ${(q.ay / m).toFixed(2)} m up and ${(q.ax / m).toFixed(2)} each side, and its picture ${R.up.toFixed(2)} and ${R.side.toFixed(2)}, so it's cut off`); break; }
+  }
+  if (sized < 20) problems.push(`only ${sized} wild cards were measured against their pictures`);
+  report.push(`the prairie: ${on.trees.length} grown, ${on.wild.length} cards among them, ${off.wild.length} cards without; ${sized} cards measured`);
+}
+
+// ── A REDRAW ZOOMED SINCE ITS BUILD ── a card is pixels at the build's lens (gl/billboards.js), so the redraw says how much
+// the lens has changed. The South Gate held its size and jumped at every build as a window's view zoomed (2026-12-28).
+{
+  const T = ws.RENDER_TUNE, sf = T.splitFrame, cams = [];
+  T.splitFrame = 1;
+  ws.installGLWorld((_c, cam) => { cams.push([cam.FL, cam.zoomK]); return { canvas: { width: 640, height: 480 } }; });
+  const map = scene(C, C - 2, { biome: 'asphalt' });
+  try { for (const fov of [1, 1.6]) ws.paintWindshield('__ptrees', { ...BASE, map, cls: 'prop', external: true, hideOwnShip: true, resFloor: 1, freeCam: { x: 0, y: 0, z: 0.12, yaw: 0, pitch: 0, fov } }); }
+  finally { ws.installGLWorld(null); T.splitFrame = sf; }
+  const [a, b] = cams, want = a && b ? b[0] / a[0] : 0;
+  if (!(want > 1.4) || a[1] != null) problems.push(`the zoomed redraw wasn't a build and then a redraw: ${JSON.stringify(cams)}`);
+  else if (!(Math.abs(b[1] - want) < 1e-6)) problems.push(`a redraw zoomed ${want.toFixed(2)} times since its build tells the cards ${b[1]}, so they hold their old size`);
+  if (!/uniform2f\(loc\.viewport, W \/ zk, H \/ zk\)/.test(readFileSync(new URL('../../client/game/js/panels/gl/billboards.js', import.meta.url), 'utf8'))) problems.push('gl/billboards.js doesn\'t size its cards by the redraw\'s zoom (cam.zoomK)');
+}
+
 // The card's top has to be above its anchor in clip space, where y goes up, and only its shadow below it.
 const upright = (what, seen) => { for (const q of seen?.cards || []) if (!(q.top > 0 && q.top > 3 * Math.abs(q.bottom))) { problems.push(`${what}: the ${q.key} card reaches ${q.top.toFixed(0)} px up from its anchor and ${(-q.bottom).toFixed(0)} down, so it's buried`); break; } };
 upright('a grass tile with heroTrees 0', collect(2, 0, { biome: 'parkland' }));
@@ -371,4 +459,4 @@ if (problems.length) {
   for (const p of problems) console.error('  · ' + p);
   process.exit(1);
 }
-console.log(`  ✓ park-trees: ${TREE_VARIANTS * 2 + 4} trees grown alike, bent from their pivots, and swapped in near the eye in parks, on grass, in forest, in a marsh and on city ground`);
+console.log(`  ✓ park-trees: ${TREE_VARIANTS * 2 + 8} trees grown alike, bent from their pivots, and swapped in near the eye in parks, on grass, in forest, in a marsh, on a prairie and on city ground`);

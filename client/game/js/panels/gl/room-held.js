@@ -15,6 +15,7 @@ import { handScaleOf } from '../figure.js';
 import { PHONE_SIZE } from './figure-grips.js';
 import { noteSheet, noteOf, NOTE_HL, NOTE_HW } from './banknote.js';
 import { BILLS } from '../../../../shared/tip-bills.js';
+import { gadget, GRIP_OF } from './stage-held.js';
 import { setVoidWarp, setVoidDome } from './room-void.js';   // the X-90's strikes bend the void's wireframe
 
 const UNLIT = 40;
@@ -385,6 +386,15 @@ export function palmOf(rec, side = 'R') {
   const o = onBone(rec, bone, handPoint(s, [0.03, 0.065, 0], k)), tip = onBone(rec, bone, handPoint(s, [0.03, 0.11, 0], k));
   return { o, fwd: unit(sub(tip, o)) };
 }
+// Where the barrel of the gun in the posed right hand ends, in the room, and the way it points. Null with no gun in it.
+export function muzzleOf(rec) {
+  const kind = rec?.hold?.R;
+  if (!rec?.rows || !rec.key || (kind !== 'w_pistol' && kind !== 'w_rifle')) return null;
+  const fr = heldFrame(kind, -1, handScaleOf(rec.key, -1));
+  if (!fr?.F) return null;
+  const F = frameOnBone(rec, FIGURE_BONE.handR, fr.F), fwd = palmOf(rec, 'R').fwd, u = unit(sub(fwd, mul(F.X, fwd[0] * F.X[0] + fwd[1] * F.X[1] + fwd[2] * F.X[2])));
+  return { o: add(P(F, 0.065, 0, 0), mul(u, kind === 'w_pistol' ? 0.19 : 0.66)), fwd: u };
+}
 // The X-90's frame in the room as the posed right hand holds it (figure-grips.js x90): o its middle, X back toward the
 // wrist (its nose, -x, out past the fingertips), Y its top off the palm. Null without a posed hand.
 export function x90Grip(rec, kind = 'x90') {
@@ -593,6 +603,9 @@ export function heldProps(b, bodies, recs) {
     for (const [L, s] of [['L', 1], ['R', -1]]) {
       const kind = rec.hold[L];
       if (!kind) continue;
+      // something an action scene gave them (gl/stage-held.js), held by the grip of the thing nearest its shape
+      const as = body?.gadget?.[L];
+      if (as && GRIP_OF[as] === kind && as !== 'phone') { const gf = heldFrame(kind, s, handScaleOf(rec.key, s)); if (gf?.F) gadget(b, as, frameOnBone(rec, FIGURE_BONE['hand' + L], gf.F), palmOf(rec, L)?.fwd, { lamp: body.onLamp }); continue; }
       if (kind.startsWith('w_')) {
         const wf = heldFrame(kind, s, handScaleOf(rec.key, s));
         if (wf?.F) weaponProp(b, kind, frameOnBone(rec, FIGURE_BONE['hand' + L], wf.F), palmOf(rec, L)?.fwd, L === 'R' ? rec.hold.flash || 0 : 0);

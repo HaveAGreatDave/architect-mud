@@ -1,0 +1,18 @@
+{
+  "description": "Tin floodlights clamped to the gantry, all of them pointing at the Wraith.",
+  "flags": {
+    "interactions": [
+      "switch"
+    ]
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_light_blackdamp_hangar",
+  "light_type": "overhead",
+  "lumen_output": 1100,
+  "name": "the gantry lamps",
+  "object_type": "light",
+  "power_draw_kw": 0.2,
+  "price": 0,
+  "zone_id": "zone_blackdamp_hangar"
+}

@@ -1,0 +1,9 @@
+{
+  "a": "zone_echelon_foyer",
+  "b": "zone_echelon_side_port",
+  "blocked": false,
+  "dir": "west",
+  "id": "conn_echelon_foyer_west_side_port",
+  "lockable": true,
+  "one_way": false
+}

@@ -1,10 +1,27 @@
 {
-  "description": "A sunken jacuzzi set into the teak, its water lit turquoise from beneath and breathing a slow curl of steam. Wide enough for a small, intimate crowd, with a broad tiled lip to perch on.",
+  "description": "A raised jacuzzi in a teak surround, its water lit turquoise from beneath and steaming. Wide enough for six, with a pale stone lip to perch on.",
   "flags": {
     "interactions": [
       "sit",
       "lean"
-    ]
+    ],
+    "look": {
+      "arche": "sofa",
+      "dims": [
+        2.3,
+        2.3,
+        0.62
+      ],
+      "form": "jacuzzi",
+      "wear": 0.02
+    },
+    "spot": {
+      "at": [
+        0,
+        4.4
+      ],
+      "turn": 180
+    }
   },
   "hp": null,
   "hp_max": null,

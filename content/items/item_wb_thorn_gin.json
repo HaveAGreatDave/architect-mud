@@ -1,0 +1,20 @@
+{
+  "description": null,
+  "flags": {},
+  "id": "item_wb_thorn_gin",
+  "name": "thorn gin",
+  "tags": {
+    "consumable": true,
+    "description": "Clear gin with a black thorn shoot in the bottle. It tastes green and very bitter, and your tongue goes numb for a minute.",
+    "hydrating": true,
+    "laced_drug": "drug_alcohol",
+    "laced_potency": 1.1,
+    "restore_radiation": -2,
+    "restore_sanity": 10,
+    "restore_thirst": 15,
+    "stackable": true
+  },
+  "type": "consumable",
+  "value": 14,
+  "weight": 300
+}

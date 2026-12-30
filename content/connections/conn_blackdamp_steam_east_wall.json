@@ -1,0 +1,9 @@
+{
+  "a": "zone_blackdamp_steam",
+  "b": "zone_blackdamp_hall",
+  "blocked": true,
+  "dir": "east",
+  "id": "conn_blackdamp_steam_east_wall",
+  "lockable": false,
+  "one_way": false
+}

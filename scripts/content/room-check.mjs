@@ -1,5 +1,6 @@
 // Lays out one room of a building from the content files, as the roomstage plugin would, and checks it: every piece
-// placed, inside its walls, nothing in front of a set, and every seat reachable from the door. For hand-placed
+// placed, inside its walls, nothing in front of a set, every seat reachable from the door, and room-pieces.mjs's rules
+// for a doorway, a lock's reader and a home. For hand-placed
 // furniture (the fit scripts run the same checks as they write).
 //
 //   node scripts/content/room-check.mjs <zone id> [--list]
@@ -7,6 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { roomSpecOf, withAnnex, annexFrame, layRows, roomLayout, seatApproach, roomPath, roomNearFree, doorwaysOf, hallOf, screenView, mayFaceScreen, pieceBoxes } from '../../client/shared/room-layout.js';
 import { walkPlans, buildingView } from '../../client/shared/building-graph.js';
+import { roomFaults, homeFaults } from './room-pieces-lib.mjs';
 
 const C = path.resolve(process.cwd(), 'content');
 const readDir = (dir) => fs.readdirSync(path.join(C, dir)).filter((f) => f.endsWith('.json')).map((f) => JSON.parse(fs.readFileSync(path.join(C, dir, f), 'utf8')));
@@ -31,6 +33,7 @@ for (const sc of L.placed.filter((q) => q.arche === 'screen' && !q.annex)) {
   const by = L.placed.find((p) => p !== sc && !p.annex && !mayFaceScreen(p, sc) && pieceBoxes(p).some(meets));
   if (by) fails.push(`${by.name} stands in front of ${sc.name}`);
 }
+for (const f of [...roomFaults(L.spec, L), ...(spec.home ? homeFaults(L.spec, L) : [])]) fails.push(`${f.kind}: ${f.name}, ${f.note}`);
 // (a room reached only by a stair has no door in a wall: its way in is the stair's head, so the walk starts mid-room)
 const o = doorwaysOf(spec).find((x) => !x.annex && ['front', 'back', 'left', 'right'].includes(x.wall));
 let from = null;

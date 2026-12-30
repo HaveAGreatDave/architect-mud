@@ -1,0 +1,77 @@
+{
+  "ambient_events": [
+    "The gate in the bulwark rattles on its latch.",
+    "Wind funnels down the side of the house.",
+    "Your reflection keeps pace in the smoked glass."
+  ],
+  "ambient_theme": "coast",
+  "bg_color": "#1b2530",
+  "color": "#cfe6f2",
+  "description": "The starboard side deck, a strip of teak wide enough for one between the deckhouse glass and the bulwark. The gangway comes aboard here when she's alongside. A door goes WEST into the foyer. AFT (SOUTH) it opens onto the helipad.",
+  "exits": {
+    "south": "zone_echelon_helipad",
+    "west": "zone_echelon_foyer"
+  },
+  "flags": {
+    "building_name": "The Echelon",
+    "echelon": true,
+    "floor": "boards",
+    "is_building": true,
+    "is_interior": true,
+    "naval_ambience": true,
+    "open_house": "way",
+    "open_sky": true,
+    "room": {
+      "balcony": false,
+      "d": 8.79,
+      "decor": {
+        "downlights": false,
+        "rug": false
+      },
+      "door_w": {
+        "south": "whole"
+      },
+      "doors": {
+        "west": 1.47
+      },
+      "face": 0,
+      "finish": "fine",
+      "ground": "teak",
+      "h": 3,
+      "hull": {
+        "deck": true,
+        "rail": false,
+        "sides": [
+          [
+            0,
+            0.47,
+            0.47
+          ],
+          [
+            8.79,
+            0.47,
+            0.47
+          ]
+        ]
+      },
+      "open": true,
+      "studio": false,
+      "tone": {
+        "accent": "#c9ced4",
+        "ceiling": "#1a1a1a",
+        "trim": "#e9e3d6",
+        "wall": "#d8d0c0"
+      },
+      "w": 0.94
+    },
+    "world_exit_zone": "zone_echelon_exterior",
+    "yacht": true
+  },
+  "grid_x": 1,
+  "grid_y": 0,
+  "grid_z": 1,
+  "id": "zone_echelon_side_starboard",
+  "map_id": "map_echelon",
+  "name": "Echelon: Starboard Side Deck",
+  "parent_zone": "zone_echelon_exterior"
+}

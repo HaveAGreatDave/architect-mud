@@ -8,9 +8,9 @@
   "ambient_theme": "coast",
   "bg_color": "#1b2530",
   "color": "#cfe6f2",
-  "description": "The Echelon's topmost terrace, open to the sky on the bridge roof. Pale teak underfoot, a curved run of cushioned loungers and a raised jacuzzi lit turquoise from below. A brass telescope stands at the forward rail, trained over the bow. A companionway goes DOWN to the bridge. You can LOOK EAST or WEST across the water.",
+  "description": "The top of the ship, open to the sky on the bridge roof. A raised jacuzzi glows turquoise in the middle of the teak, with loungers to port and a bar to starboard. A brass telescope stands at the forward rail. A companionway goes DOWN to the sky lounge. You can LOOK EAST or WEST across the water.",
   "exits": {
-    "down": "zone_echelon_bridge"
+    "down": "zone_echelon_sky"
   },
   "flags": {
     "building_name": "The Echelon",
@@ -22,10 +22,11 @@
     "is_interior": true,
     "mis_ok": true,
     "naval_ambience": true,
+    "open_house": "room",
     "open_sky": true,
     "room": {
       "balcony": false,
-      "d": 8.84,
+      "d": 8.73,
       "decor": {
         "downlights": false,
         "edgelight": {
@@ -34,13 +35,13 @@
         },
         "plants": [
           [
-            3,
-            7.4,
+            -3.2,
+            8.3,
             0.9
           ],
           [
-            -3,
-            7.4,
+            3.2,
+            8.3,
             0.9
           ]
         ],
@@ -49,7 +50,7 @@
       "doors": {
         "down": [
           0,
-          7.61
+          7.6
         ]
       },
       "face": 0,
@@ -58,6 +59,7 @@
       "h": 3,
       "hull": {
         "deck": true,
+        "rail": false,
         "sides": [
           [
             0,
@@ -65,7 +67,7 @@
             3.57
           ],
           [
-            8.84,
+            8.73,
             3.57,
             3.57
           ]
@@ -89,6 +91,6 @@
   "grid_z": 4,
   "id": "zone_echelon_sundeck",
   "map_id": "map_echelon",
-  "name": "Echelon — Sun Deck",
+  "name": "Echelon: Sun Deck",
   "parent_zone": "zone_echelon_exterior"
 }

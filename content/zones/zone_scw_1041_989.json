@@ -3,7 +3,6 @@
   "description": "Tracks everywhere in the red earth, most of them feet, some of them dogs. To the south the horizon carries a dark line that isn't a ridge.",
   "exits": {
     "east": "zone_scw_1042_989",
-    "north": "zone_scw_1041_988",
     "south": "zone_scw_1041_990",
     "west": "zone_scw_1040_989"
   },

@@ -329,6 +329,10 @@ export default async ({ check }) => {
       const got = outsideBedsFor(z.id);
       check(`somebody on a ${theme} tile is sent its bed`, got.some((b) => beds.has(b.def.id) && b.gain > 0 && b.full == null), `${z.id}: ${got.map((b) => b.def.id)}`);
     }
+    for (const [what, test, id] of [['the ash', (f) => f.terrain === 'ash', 'amb_land_ash'], ['the white flats', (f) => f.terrain === 'sinter', 'amb_land_vents'], ['the Thornwarren', (f) => f.ambient_pool === 'scarletwastes_tank_row', 'amb_land_camp']]) {
+      const z = [...world.zones.values()].find((q) => q.ambient_theme === 'wasteland' && q.flags && test(q.flags) && isOutdoorZone(q.id) && !q.flags.building_type && !wet(q));
+      if (z) check(`${what} has a bed of its own`, outsideBedsFor(z.id).some((b) => b.def.id.startsWith(id) && b.gain > 0), z.id);
+    }
     const room = [...world.zones.values()].find((q) => !isOutdoorZone(q.id) && !q.flags?.open_sky && world.zones.get(q.flags?.world_exit_zone)?.ambient_theme === 'city');
     if (room) check('and in a room off it, both levels of it', outsideBedsFor(room.id).some((b) => beds.has(b.def.id) && b.full > 0 && b.gain < b.full), room.id);
     check('no horn in the city', !/horn|honk|siren/i.test(JSON.stringify(CITY_BEDS)));

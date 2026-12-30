@@ -41,6 +41,21 @@ export function windGust(nowMs, storm = 0) {
   return Math.max(0.2, 1 + a * g);
 }
 
+// How much of the mean wind has gone by at this moment, in seconds of it: the gust summed over time. What rides
+// the wind takes the difference of two of these times the mean speed.
+//
+// ⚠ NEVER `t * windGust(t)`. The clock runs to 86,400, so a gust that rises a twentieth in a second moves a thing
+// placed that way by an hour's travel: until 2026-12-29 the tumbleweeds and the dust crossed the Reach at 500 m/s
+// in a six-knot breeze.
+export function windRun(nowMs, storm = 0) {
+  const t = phaseSeconds(nowMs);
+  const s = Math.max(0, Math.min(1, storm));
+  const a = GUST_CALM + (GUST_STORM - GUST_CALM) * s;
+  return t - a * (0.55 * 29.3 / TAU * Math.cos(t * TAU / 29.3 + 1.3)
+                + 0.30 * 11.7 / TAU * Math.cos(t * TAU / 11.7 + 0.4)
+                + 0.15 * 4.3 / TAU * Math.cos(t * TAU / 4.3 + 2.1));
+}
+
 // Degrees to add to the mean direction. Zero-mean, and slower than the gusts: wind veers over tens of
 // seconds, and a direction that twitched as fast as the speed would read as a broken instrument.
 export function windVeer(nowMs, storm = 0) {

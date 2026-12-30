@@ -1,0 +1,18 @@
+{
+  "description": "Brass picture lights along the walnut, dimmed to amber.",
+  "flags": {
+    "interactions": [
+      "switch"
+    ]
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_light_zone_echelon_study",
+  "light_type": "overhead",
+  "lumen_output": 700,
+  "name": "the study picture lights",
+  "object_type": "light",
+  "power_draw_kw": 6,
+  "price": 0,
+  "zone_id": "zone_echelon_study"
+}

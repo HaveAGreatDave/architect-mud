@@ -1,0 +1,38 @@
+{
+  "description": "A riveted iron drum on brick piers with two water glasses on the front. The left one is right. A tag on the right one says so.",
+  "flags": {
+    "aliases": [
+      "drum",
+      "boiler",
+      "water glass",
+      "glasses",
+      "steam drum"
+    ],
+    "interactions": [
+      "examine"
+    ],
+    "look": {
+      "arche": "prop",
+      "dims": [
+        3,
+        1.2,
+        2.5
+      ],
+      "form": "steamdrum"
+    },
+    "spot": {
+      "at": [
+        -3.35,
+        5.6
+      ],
+      "turn": 90
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_blackdamp_drum",
+  "name": "the steam drum",
+  "object_type": "fixture",
+  "price": 0,
+  "zone_id": "zone_blackdamp_steam"
+}

@@ -1,0 +1,38 @@
+{
+  "description": "A cedar humidor with a glass door and a brass dial reading 69 percent. The top tray is real leaf. The one under it is not.",
+  "flags": {
+    "aliases": [
+      "humidor",
+      "cigars",
+      "cigar"
+    ],
+    "interactions": [
+      "examine"
+    ],
+    "look": {
+      "arche": "cabinet",
+      "dims": [
+        0.8,
+        0.44,
+        1.4
+      ],
+      "form": "humidor",
+      "wear": 0.04,
+      "wood": "#4a3020"
+    },
+    "spot": {
+      "along": -1.3,
+      "wall": "back"
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_echelon_stern_humidor",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "the humidor",
+  "object_type": "furniture",
+  "power_draw_kw": null,
+  "price": null,
+  "zone_id": "zone_echelon_stern"
+}

@@ -1,0 +1,37 @@
+{
+  "description": "A plate table with a lip round it, so nothing rolls off. There's a tray for coins, a tray for blades and a tray that's only marked with a question mark.",
+  "flags": {
+    "aliases": [
+      "table",
+      "tray",
+      "trays"
+    ],
+    "interactions": [
+      "examine"
+    ],
+    "look": {
+      "arche": "table",
+      "dims": [
+        1.7,
+        0.85,
+        0.82
+      ],
+      "dress": "search",
+      "form": "worktable"
+    },
+    "spot": {
+      "at": [
+        0.5,
+        2.9
+      ],
+      "turn": 0
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_blackdamp_chk_table",
+  "name": "the table",
+  "object_type": "fixture",
+  "price": 0,
+  "zone_id": "zone_blackdamp_check"
+}

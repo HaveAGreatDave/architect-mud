@@ -101,7 +101,9 @@ function sameDecals(a, b) {
 // The picture on a room's set, by number, or null for none
 export function screenOut(sc, pics, was, now) {
   if (!sc?.canvas || !(sc.canvas.width > 1)) return null;
-  const pic = pics.id(sc.canvas, sc.ver, now);
+  // ⚠ `opaque` WHEREVER IT'S TRUE: undoing the alpha of a wall TV's 1024 by 576 page blocked the thread 14 ms a picture,
+  // up to thirty a second, and a room at 58 fps ran at 20 to 39 with its set on (2026-12-29)
+  const pic = pics.id(sc.canvas, sc.ver, now, { opaque: !!sc.opaque });
   return was?.pic === pic ? was : { pic };
 }
 

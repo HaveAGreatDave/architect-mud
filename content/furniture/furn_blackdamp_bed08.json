@@ -1,0 +1,35 @@
+{
+  "description": "Six pairs of boots, mended, in a row, and only one pair is the right size for whoever sleeps here. The rest have other people's names chalked on the soles.",
+  "flags": {
+    "aliases": [
+      "bed",
+      "bunk",
+      "blanket",
+      "boots"
+    ],
+    "interactions": [
+      "examine",
+      "sit",
+      "lie"
+    ],
+    "look": {
+      "arche": "bed",
+      "dress": "boots",
+      "form": "ironbed"
+    },
+    "spot": {
+      "at": [
+        1.85,
+        5.15
+      ],
+      "turn": -90
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_blackdamp_bed08",
+  "name": "a bed with six pairs of boots",
+  "object_type": "fixture",
+  "price": 0,
+  "zone_id": "zone_blackdamp_bunks"
+}

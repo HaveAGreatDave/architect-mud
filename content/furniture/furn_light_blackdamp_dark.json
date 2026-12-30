@@ -1,0 +1,18 @@
+{
+  "description": "One lamp on the floor. Put it out and there aren't any others.",
+  "flags": {
+    "interactions": [
+      "switch"
+    ]
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_light_blackdamp_dark",
+  "light_type": "oil",
+  "lumen_output": 160,
+  "name": "the oil lamp",
+  "object_type": "light",
+  "power_draw_kw": 0,
+  "price": 0,
+  "zone_id": "zone_blackdamp_dark"
+}

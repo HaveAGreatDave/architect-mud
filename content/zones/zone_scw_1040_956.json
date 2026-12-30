@@ -1,18 +1,17 @@
 {
+  "ambient_events": [],
   "ambient_theme": "wasteland",
-  "description": "Red rock to every horizon, pitted pale by the rain. The sky is enormous and there's nothing in it but wind.",
-  "exits": {
-    "east": "zone_scw_1041_956",
-    "north": "zone_scw_1040_955",
-    "south": "zone_scw_1040_957",
-    "west": "zone_scw_1039_956"
-  },
+  "description": "An aircraft's wing stood on its end in the red rock, taller than a house, with cars leant against the foot of it. The wind gets a low note out of it that carries for miles.",
+  "exits": {},
   "flags": {
-    "ambient_pool": "scarletwastes_hardpan",
+    "building_name": "Standing Wing",
+    "building_type": "ruins",
+    "entrance": "south",
+    "floors": 4,
     "lawless": true,
+    "no_spawn": true,
     "radiation": 9,
     "region_id": "region_scarletwastes",
-    "scavenging_table_id": "scav_irradiated_salvage",
     "terrain": "redrock"
   },
   "grid_x": 1040,
@@ -20,5 +19,6 @@
   "grid_z": 0,
   "id": "zone_scw_1040_956",
   "map_id": "map_world",
+  "name": "Standing Wing",
   "parent_zone": null
 }

@@ -8,11 +8,12 @@
 // line comes, and checks what only shows that way:
 // - every shot lands as its outcome is called (2.4 s for a goal, 1.2 s otherwise), and no
 //   play is replaced by the next before it lands;
+// - a shot struck as a goal goes in, whatever it touches on the way, not at the second go;
 // - a putback (the sim's next play after a save, pad or post that leaves a rebound) finds the
 //   puck still round the net, not cleared up the ice (director.js `holdRebound`).
 //
-// Sim v8 games carry rebounds; the smoke's v1 and v5 games don't. Run:
-//   node scripts/shapes/rink-onair.mjs [slot]
+// Games from sim v8 on carry rebounds; the smoke's v1 and v5 games don't. Run:
+//   node scripts/shapes/rink-onair.mjs [slot] [sim version]
 
 import fs from 'fs';
 import { __install } from './rink-dom-stub.mjs';
@@ -32,7 +33,7 @@ const check = (label, ok, detail) => {
   console.log(`  FAIL ${label}${detail ? ` (${detail})` : ''}`);
 };
 
-const SLOT = Number(process.argv[2] || 37), VERSION = 8;
+const SLOT = Number(process.argv[2] || 37), VERSION = Number(process.argv[3]) || Math.max(...HOCKEY.simVersions);
 const src = fs.readFileSync(new URL('../../data/scripts/hockey.bsm', import.meta.url), 'utf8');
 const block = (k) => (src.split(`::${k}`)[1]?.split(`::end${k}`)[0] || '').split(/\r?\n/).map((s) => s.trim()).filter((s) => s && !s.startsWith('#')).map((s) => s.replace(/"/g, ''));
 const pools = {};
@@ -62,8 +63,8 @@ await view.ready();
 view.showIdle();
 const W = view.world, D = view.director;
 
-const late = [], unlanded = [], strayed = [];
-let shots = 0, putbacks = 0, cur = null, rebound = false;
+const late = [], unlanded = [], strayed = [], astray = [];
+let shots = 0, putbacks = 0, cur = null, rebound = false, fl = null, last = null;
 const settle = () => {
   if (!cur) return;
   const { g } = cur, tol = g.type === 'goal' ? 2.4 : 1.2, label = `${g.type}/${g.kind} at ${g.section} ${g.clock}`;
@@ -76,6 +77,13 @@ const run = (secs) => {
   const t0 = W.t;
   while (W.t - t0 < secs) {
     W.step(DT);
+    // (a shot struck as a goal: in the net before it's anything else)
+    // (one that comes off him and trickles over has a second and a half to do it)
+    const F = W.puck.flight;
+    if (fl && W.puck.inNet) fl = null;
+    if (fl && F !== fl.F) { fl.over ??= W.t; if (F || W.t - fl.over > 1.5) { astray.push(fl.at); fl = null; } }
+    if (F && F.plan && F.kind === 'goal' && F !== last) fl = { F, at: cur ? `${cur.g.type}/${cur.g.kind} at ${cur.g.section} ${cur.g.clock}` : '?' };
+    last = F;
     if (cur && !cur.B && D.state.beat && D.state.beat !== cur.prevB) cur.B = D.state.beat;
     if (cur && cur.landedAt == null && cur.B && cur.B.landed) cur.landedAt = W.t - cur.t0;
     stub.runTimers(0);
@@ -105,6 +113,7 @@ settle();
 check(`${SLOT}: the game has shots and putbacks to check`, shots > 50 && putbacks > 3, `${shots} shots, ${putbacks} putbacks`);
 check(`${SLOT}: every shot lands as its outcome is called, on air`, late.length === 0, `${late.length}: ${late.slice(0, 4).join('; ')}`);
 check(`${SLOT}: no play is replaced before it lands`, unlanded.length === 0, `${unlanded.length}: ${unlanded.slice(0, 4).join('; ')}`);
+check(`${SLOT}: a shot struck as a goal goes in`, astray.length === 0, `${astray.length}: ${astray.slice(0, 4).join('; ')}`);
 check(`${SLOT}: a putback finds the puck still round the net`, strayed.length === 0, `${strayed.length} of ${putbacks}: ${strayed.slice(0, 4).join('; ')}`);
 console.log(`rink on air: ${passes}/${passes + failures} passed (${shots} shots, ${putbacks} putbacks)`);
 process.exit(failures ? 1 : 0);

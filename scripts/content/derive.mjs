@@ -637,6 +637,7 @@ export const BUILDING_TYPE_ICON = Object.freeze({
   // The Reach (docs/../memory: project_the_reach) — the frontier town's Main Street. These are
   // trades the rest of the world runs out of a corner of some other building and the Reach gives
   // a whole false front to, which is the entire point of how the place looks.
+  cages: 'bldg_cages',   // the Thornwarren's lock-up: a cage hung off a hook
   mercantile: 'bldg_mercantile', assay: 'bldg_assay', undertaker: 'bldg_undertaker',
   bathhouse: 'bldg_bathhouse',
   // Ten types whose artwork was already drawn and sitting in zone-icons/ unreferenced,

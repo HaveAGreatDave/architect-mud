@@ -268,6 +268,7 @@ function axisTurn(u, ang) {
   const c = Math.cos(ang), s = Math.sin(ang), t = 1 - c, [x, y, z] = u;
   return [[t * x * x + c, t * x * y - s * z, t * x * z + s * y], [t * x * y + s * z, t * y * y + c, t * y * z - s * x], [t * x * z - s * y, t * y * z + s * x, t * z * z + c]];
 }
+const turnVec = (R, v) => R.map((r) => dot(r, v));
 // the least turn that takes unit a onto unit b
 function turnOnto(a, b) {
   const ax = cross(a, b), s = len(ax), c = dot(a, b);
@@ -534,14 +535,17 @@ function placeHand(M, s, L, D, w = 1, elbow = null, lim = 0) {
   return twistOf(M, L) - before;
 }
 // The hand matrix that puts a grip's thing at the frame G (body space)
-// a palm laid flat at `o`, face down, its fingers along `f`. A flat grip's frame runs across the palm tipped FLAT_TIP
+// a palm laid flat at `o`, facing `d` (down on a table), its fingers along `f`. A flat grip's frame runs across the palm tipped FLAT_TIP
 // toward the wrist (figure-grips.js flatIn: [0, 0.24, 1]), which turns the fingers that much off the frame's own
 // forward, so the way asked for is turned back by it first.
 const FLAT_TIP = Math.atan(0.24);
-const flatFrame = (o, f, s) => {
-  const c = Math.cos(s * FLAT_TIP), n = Math.sin(s * FLAT_TIP), Z = unit([f[0] * c + f[2] * n, 0, -f[0] * n + f[2] * c]), d = mul(UP, -1);
+const DOWN = [0, -1, 0];
+const palmFrame = (o, f, d, s) => {
+  const Z = unit(turnVec(axisTurn(mul(d, -1), s * FLAT_TIP), unit(sub(f, mul(d, dot(f, d))))));
   return frame(o, mul(cross(d, Z), s), d);   // (a right hand is the left mirrored: its frame runs the other way across)
 };
+// where the wrist comes with the middle of the palm at `o`, the fingers along `f` and the palm facing `d`
+export const palmWrist = (s, o, f, d, k = 1) => at(handFor(gripOf('pad', s, k), palmFrame(o, f, d, s)), jointOf(s, 'W'));
 const handFor = (grip, G) => mulM(frameMat(G), invRigid(frameMat(grip.frame)));
 // Where the goals are, in bind space, on the bone that carries each
 const GOALS = {
@@ -1387,7 +1391,7 @@ export function finishArms(S, { clip, key = {}, grip = null, props = {}, holds =
   const spec = clipHands(clip), phone = draw || (spec?.phone && !spec.win && draw !== false ? { q: 1, side: 'R', how: spec.phone } : null), shapes = {}, tw = { L: 0, R: 0 }, hold = { L: null, R: null }, on = { L: 0, R: 0 }, gripHold = { L: null, R: null };
   const keyOf = (s) => handScaleOf(key, s);
   let M = S;
-  const out = { shapes, tw, hold, on, plate: null, knifeDown: false }, reached = { L: null, R: null };
+  const out = { shapes, tw, hold, on, plate: null, knifeDown: false }, reached = { L: null, R: null }, rests = { L: 0, R: 0 };
   // how near the clip brings the right palm to the mouth: when a bite is taken
   const biteOf = () => { const [gb, gp] = GOALS.mouth, d = len(sub(at(S[BN.handR], handPoint(-1, PALM, keyOf(-1))), at(S[gb], gp))); return ease((0.24 - d) / 0.11); };
   for (const [L, s] of [['L', 1], ['R', -1]]) {
@@ -1454,18 +1458,38 @@ export function finishArms(S, { clip, key = {}, grip = null, props = {}, holds =
     const pen = heldFrame('pen', -1, keyOf(-1));
     reachTo(M, -1, 'R', pen.tip, add(W(x, z), [0, 0.0015 * Math.max(0, Math.sin(t * 11)), 0]));
   }
+  // a hand resting on something (`touch`: { L?, R? }, each { p, the bind-space point the middle of the palm goes on;
+  // f, the bind-space way its fingers point; w, 0..1 }, gl/room-touch.js): laid flat on it, palm down, `w` of the way
+  // from where the clip has it, if the clip's hand is free (nothing held, nothing the clip takes it to). It can say more
+  // (gl/figure-rest.js): `d` the way the palm faces, `shape` the hand's, `E` where the elbow goes and `lim` how far from
+  // its natural way it may stand (radians), and a list is laid on in turn, from one rest to the next. A hand that's
+  // reaching for something as well leaves from here, so this comes first
+  if (touch) for (const [L, s] of [['L', 1], ['R', -1]]) for (const c of touch[L] ? (Array.isArray(touch[L]) ? touch[L] : [touch[L]]) : []) {
+    if (!(c.w > 0) || hold[L] || props[L] || spec?.[L] || phone) continue;
+    if (M === S) M = Array.from(S);
+    const w = Math.min(1, c.w), D = handFor(gripOf('pad', s, keyOf(s)), palmFrame(c.p, c.f, c.d || DOWN, s));
+    let el = null;
+    if (c.E) { const E0 = at(M[BN['farm' + L]], jointOf(s, 'E')), Sh = at(M[BN['uarm' + L]], jointOf(s, 'S')), W0 = at(M[BN['hand' + L]], jointOf(s, 'W')); el = sub(lerp3(E0, c.E, w), lerp3(Sh, lerp3(W0, at(D, jointOf(s, 'W')), w), 0.5)); }
+    tw[L] += placeHand(M, s, L, D, w, el, c.lim || 0);
+    shapes[L] = mixShape(shapes[L] || 'relax', c.shape || 'flat', w);
+    rests[L] = Math.max(rests[L], w);
+  }
   // reaching for something on a table (`reach`: { side 'L'|'R', goal (bind space), k 0..1 }), a chessman picked up and
   // put down (gl/room-chess-play.js): the thumb and fingers pinched, their tips taken `k` of the way to the goal
-  if (reach && reach.goal && reach.k > 0) {
-    const L = reach.side === 'L' ? 'L' : 'R', s = L === 'L' ? 1 : -1, k = keyOf(s);
+  // (or a list of them, a hand each: up a ladder, both on its rails)
+  for (const q of Array.isArray(reach) ? reach : reach ? [reach] : []) if (q.goal && q.k > 0) {
+    const L = q.side === 'L' ? 'L' : 'R', s = L === 'L' ? 1 : -1, k = keyOf(s);
     if (M === S) M = Array.from(S);
     // (a hand already closing on something it holds keeps its own shape: the reach only takes it there)
-    if (!hold[L]) shapes[L] = mixShape(shapes[L] || 'relax', reach.shape || 'pinch', Math.min(1, reach.k * 1.4));
+    if (!hold[L]) shapes[L] = mixShape(shapes[L] || 'relax', q.shape || 'pinch', Math.min(1, q.k * 1.4));
     const pt = pinchOf(s, shapes[L], k), from = at(M[BN['hand' + L]], pt);
-    const to = add(from, mul(sub(reach.goal, from), Math.min(1, reach.k)));
-    reachTo(M, s, L, pt, to);
+    const to = add(from, mul(sub(q.goal, from), Math.min(1, q.k)));
+    // (`elbow`: the way it points, for a hold that wants one. An arm nearly straight has its elbow near the line it's bent
+    // about, and left to the clip it can cross it, which turns the whole arm over in a frame)
+    const w = Math.min(1, q.k), up = q.elbow && unit(sub(at(M[BN['farm' + L]], jointOf(s, 'E')), at(M[BN['uarm' + L]], jointOf(s, 'S'))));
+    reachTo(M, s, L, pt, to, up ? add(mul(up, 1 - w), mul(unit(q.elbow), w)) : null);
     reached[L] = { pt, to };
-    on[L] = Math.max(on[L], reach.k);
+    on[L] = Math.max(on[L], q.k);
   }
   // pointing what's held at something (`aim`: { side, goal (bind space), k 0..1, out m }), the X-90 at what you look at:
   // the arm swings out from the shoulder toward the goal and the wrist turns the thing's nose (its grip's -x, `end`) on
@@ -1501,17 +1525,7 @@ export function finishArms(S, { clip, key = {}, grip = null, props = {}, holds =
     if (M === S) M = Array.from(S);
     strikeArms(M, strike, { shapes, reached, on, keyOf, hold });
   }
-  // a hand resting on something (`touch`: { L?, R? }, each { p, the bind-space point the middle of the palm goes on;
-  // f, the bind-space way its fingers point; w, 0..1 }, gl/room-touch.js): laid flat on it, palm down, `w` of the way
-  // from where the clip has it, if the clip's hand is free (nothing held, nothing the clip or a reach takes it to)
-  if (touch) for (const [L, s] of [['L', 1], ['R', -1]]) {
-    const c = touch[L];
-    if (!c || !(c.w > 0) || hold[L] || props[L] || spec?.[L] || reached[L] || on[L] > 0 || phone) continue;
-    if (M === S) M = Array.from(S);
-    out.tw[L] = placeHand(M, s, L, handFor(gripOf('pad', s, keyOf(s)), flatFrame(c.p, c.f, s)), Math.min(1, c.w));
-    shapes[L] = mixShape(shapes[L] || 'relax', 'flat', Math.min(1, c.w));
-    on[L] = c.w;
-  }
+  for (const L of ['L', 'R']) on[L] = Math.max(on[L], rests[L]);
   // a grip worked out afresh this frame (a meal's tools, the phone) carries its own contact cylinder
   for (const [L, s] of [['L', 1], ['R', -1]]) if (hold[L] && GRIPS[hold[L]] && !gripHold[L]) gripHold[L] = gripOf(hold[L], s, keyOf(s)).hold;
   // last, the arms kept off the bust: a clip measured on a flat chest folds an arm through it

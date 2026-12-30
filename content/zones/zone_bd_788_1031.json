@@ -1,0 +1,25 @@
+{
+  "ambient_theme": "wasteland",
+  "description": "Bare, level ash, ten paces across, with nothing on it at all. It's too smooth. When you stamp on it, it rings.",
+  "exits": {
+    "north": "zone_bd_788_1030",
+    "west": "zone_bd_787_1031"
+  },
+  "flags": {
+    "airfield_id": "af_blackdamp",
+    "ambient_pool": "blackdamp_camp",
+    "covert": true,
+    "emp_shadow": true,
+    "lawless": true,
+    "no_spawn": true,
+    "region_id": "region_blackdamp",
+    "terrain": "ash"
+  },
+  "grid_x": 788,
+  "grid_y": 1031,
+  "grid_z": 0,
+  "id": "zone_bd_788_1031",
+  "map_id": "map_world",
+  "name": "The Pad",
+  "parent_zone": null
+}

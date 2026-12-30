@@ -7,10 +7,17 @@
   "ambient_theme": "coast",
   "bg_color": "#12161a",
   "color": "#cfd8e0",
-  "description": "The aft deck, and most of it is helipad: a circle of non-slip deck nearly ten metres across, ringed in recessed landing lights and open to the sky. Rotor wash, rain and ash all reach you here. A refuelling bowser is lashed down at the edge. Past the rail it's a long drop to the Basin. The stern lounge is FORWARD (NORTH).",
+  "description": "The aft deck, and most of it is helipad: a circle of non-slip deck nearly ten metres across, ringed in landing lights. A refuelling bowser is lashed down at the edge. Hatches go DOWN to the beach club and to the engine room. The stern lounge is FORWARD (NORTH), with a side deck either side of it.",
   "exits": {
-    "down": "zone_echelon_engine",
-    "north": "zone_echelon_stern"
+    "down": [
+      "zone_echelon_engine",
+      "zone_echelon_beach"
+    ],
+    "north": [
+      "zone_echelon_stern",
+      "zone_echelon_side_port",
+      "zone_echelon_side_starboard"
+    ]
   },
   "flags": {
     "always_lit": true,
@@ -23,6 +30,8 @@
     "is_building": true,
     "is_interior": true,
     "naval_ambience": true,
+    "needs_power": true,
+    "open_house": "way",
     "open_sky": true,
     "room": {
       "balcony": false,
@@ -43,10 +52,21 @@
         "rug": false
       },
       "doors": {
-        "down": [
-          3.9,
-          16.65
-        ]
+        "down": {
+          "zone_echelon_beach": [
+            -3.3,
+            4.35
+          ],
+          "zone_echelon_engine": [
+            3.9,
+            16.65
+          ]
+        },
+        "north": {
+          "zone_echelon_side_port": -4.95,
+          "zone_echelon_side_starboard": 4.95,
+          "zone_echelon_stern": 0
+        }
       },
       "face": 180,
       "finish": "plain",
@@ -54,41 +74,67 @@
       "h": 3,
       "hull": {
         "deck": true,
+        "rail": false,
         "sides": [
           [
             0,
-            3.43,
-            3.43
+            4.49,
+            4.49
           ],
           [
-            2.91,
-            3.96,
-            3.96
+            1.59,
+            4.67,
+            4.67
           ],
           [
-            5.83,
-            4.4,
-            4.4
+            3.18,
+            4.82,
+            4.82
           ],
           [
-            8.74,
-            4.7,
-            4.7
-          ],
-          [
-            11.66,
+            4.77,
             4.96,
             4.96
           ],
           [
-            14.57,
+            6.36,
             5.09,
             5.09
           ],
           [
+            7.95,
+            5.19,
+            5.19
+          ],
+          [
+            9.53,
+            5.27,
+            5.27
+          ],
+          [
+            11.12,
+            5.34,
+            5.34
+          ],
+          [
+            12.71,
+            5.39,
+            5.39
+          ],
+          [
+            14.3,
+            5.42,
+            5.42
+          ],
+          [
+            15.89,
+            5.43,
+            5.43
+          ],
+          [
             17.48,
-            5.23,
-            5.23
+            5.43,
+            5.43
           ]
         ]
       },
@@ -103,6 +149,17 @@
         "label": "HELIPAD"
       },
       "open": true,
+      "stand": {
+        "at": [
+          0,
+          12.14
+        ],
+        "face": "back",
+        "from": "deck",
+        "kind": "aircraft",
+        "len": 9.2,
+        "wid": 9.2
+      },
       "studio": false,
       "tone": {
         "accent": "#f2f2f2",
@@ -110,7 +167,7 @@
         "trim": "#111111",
         "wall": "#2c2f33"
       },
-      "w": 10.46
+      "w": 10.86
     },
     "swim_off": true,
     "window": {
@@ -127,6 +184,6 @@
   "grid_z": 1,
   "id": "zone_echelon_helipad",
   "map_id": "map_echelon",
-  "name": "Echelon — Helipad",
+  "name": "Echelon: Helipad",
   "parent_zone": "zone_echelon_exterior"
 }

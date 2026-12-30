@@ -132,10 +132,10 @@
         { "bearing": 108, "width": 2.6, "wander": 0.3, "from": 0.3, "reach": 0.92 }
       ],
       "camp": {
-        "_comment": "The Null's listening post at the foot, hidden under a cloak: render only. bearing is degrees from east, clockwise toward south (the screen's +y); dist is tiles from the summit.",
-        "owner": "ideology_null", "bearing": 325, "dist": 54, "r": 6, "cloak": true
+        "_comment": "Blackdamp, the Null's hideout at the foot (docs/proposals/blackdamp.md), and the cloak over it (client/shared/cloak.js). x, y is the middle of the ring; r is its radius in tiles; pylons stand round it from `turn`, in degrees from east, clockwise toward south (the screen's +y). The tiles of `region` don't count as land when the mountain is measured, or it would come down to nothing round them.",
+        "id": "blackdamp", "owner": "ideology_null", "region": "region_blackdamp", "x": 786, "y": 1029, "r": 6, "pylons": 7, "turn": -87
       },
-      "eruption": { "every": 900, "last": 150 },
+      "eruption": { "every": 900, "last": 150, "cycle": 24 },
       "plume": {
         "toward": "region_deadwater",
         "length": 190,

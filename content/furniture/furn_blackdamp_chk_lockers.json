@@ -1,0 +1,37 @@
+{
+  "description": "Eight lockers lined with copper sheet, soldered at the corners. A tablet goes quiet the moment the door shuts on it. Each one has a brass tag with a number, and nobody writes down whose is whose.",
+  "flags": {
+    "aliases": [
+      "lockers",
+      "locker",
+      "copper lockers",
+      "tags"
+    ],
+    "interactions": [
+      "examine"
+    ],
+    "look": {
+      "arche": "store",
+      "dims": [
+        2.4,
+        0.5,
+        1.9
+      ],
+      "form": "radiolockers"
+    },
+    "spot": {
+      "at": [
+        2.22,
+        3.7
+      ],
+      "turn": -90
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_blackdamp_chk_lockers",
+  "name": "the copper lockers",
+  "object_type": "fixture",
+  "price": 0,
+  "zone_id": "zone_blackdamp_check"
+}

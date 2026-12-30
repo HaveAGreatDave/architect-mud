@@ -1,0 +1,43 @@
+{
+  "description": "A teak locker of mooring lines, coiled and dry. The lid is the best seat on the foredeck.",
+  "flags": {
+    "aliases": [
+      "rope locker",
+      "locker",
+      "lines",
+      "rope"
+    ],
+    "container": 30000,
+    "interactions": [
+      "open"
+    ],
+    "look": {
+      "arche": "store",
+      "dims": [
+        1.2,
+        0.55,
+        0.5
+      ],
+      "form": "crate",
+      "wear": 0.04,
+      "wood": "#b98a58"
+    },
+    "spot": {
+      "at": [
+        -1.7,
+        7.3
+      ],
+      "turn": 90
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_echelon_foredeck_locker",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "the rope locker",
+  "object_type": "container",
+  "power_draw_kw": null,
+  "price": null,
+  "zone_id": "zone_echelon_foredeck"
+}

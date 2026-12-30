@@ -1,0 +1,24 @@
+{
+  "ambient_theme": "wasteland",
+  "description": "The east side of the Lookout. There's a strip of ash along the foot of the wall that nobody walks on, and it has a boot print in it.",
+  "exits": {
+    "east": "zone_bd_788_1029",
+    "north": "zone_bd_787_1028",
+    "south": "zone_bd_787_1030"
+  },
+  "flags": {
+    "ambient_pool": "blackdamp_camp",
+    "emp_shadow": true,
+    "lawless": true,
+    "no_spawn": true,
+    "region_id": "region_blackdamp",
+    "terrain": "ash"
+  },
+  "grid_x": 787,
+  "grid_y": 1029,
+  "grid_z": 0,
+  "id": "zone_bd_787_1029",
+  "map_id": "map_world",
+  "name": "Beside the Lookout",
+  "parent_zone": null
+}

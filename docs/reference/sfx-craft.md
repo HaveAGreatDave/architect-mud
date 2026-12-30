@@ -29,7 +29,8 @@ second partial.
 | **Signals** | `blip`, `glitch`, `chime` | a UI tone with an edge; a burst of data; a few blips ringing longer |
 | **Beds** | `air`, `crackle`, `hum` | moving filtered noise; noise gated into sparse bursts; a held hum with harmonics |
 
-`cue({ id, category, duration, layers })` flattens the layers, names a waveform on each, renumbers
+`cue({ id, category, duration, layers })` flattens the layers, names a waveform on each (never on a
+`ring`: the engine plays a layer's waveform in place of its `modes`), renumbers
 every seed from the cue's own id (so changing one cue never moves another), and gives the cue its
 category's default `vary`. `build-sfx.mjs` is the worked example: every preset and bed, each with
 a line saying what it is.
@@ -87,13 +88,19 @@ It renders each cue through the real engine at 48 kHz and reports, with the thre
 | `small` | over 10 LU quieter through a laptop-sized speaker |
 | `soft` | a combat cue whose peak is under 1.5x the level after it |
 | `same` | a procedural cue whose two seeds render the same samples |
+| `unstruck` | a layer, or a bed's sparkle, has both `modes` and a `waveform`: it plays a plain tone (440 Hz if it names no pitch) and the ring is never heard |
 
 A bit-crushed cue (`retro`) isn't checked for clicks or a cut: it steps and stops at its
 quantisation floor on purpose. The checks were validated on cues built to fail each one before
 they were trusted on the game's.
 
 `sfx-smoke.mjs` (in the audio gate) holds every shipped preset and bed to no findings, without
-the aliasing render, which costs four times the samples. It also checks `vary` and `density`.
+the aliasing render, which costs four times the samples. It also checks `vary` and `density`, and
+that no struck layer names a waveform in the catalog, the `*-sfx.js` banks or the generators.
+
+Until 2026-12-28 `cue()` named a sine on every `ring`, so the rings in `sfx_combat_reload`,
+`sfx_ice_break`, `sfx_tv_relay_click` and `amb_machinery`'s clank all played as a 440 Hz tone, the
+loudest layer in each cue, and the critic passed them.
 
 ### Measured
 

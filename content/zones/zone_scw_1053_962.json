@@ -2,7 +2,6 @@
   "ambient_theme": "wasteland",
   "description": "The rock is red and the rings in it are white, shallow pans where the rain sat and burned. The wind drags grit across all of it.",
   "exits": {
-    "east": "zone_scw_1054_962",
     "north": "zone_scw_1053_961",
     "south": "zone_scw_1053_963",
     "west": "zone_scw_1052_962"

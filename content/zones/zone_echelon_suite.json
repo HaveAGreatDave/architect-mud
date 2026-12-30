@@ -7,10 +7,10 @@
   "ambient_theme": "indoors",
   "bg_color": "#1c1218",
   "color": "#ffd9e6",
-  "description": "Cyd's suite, in the bow end of the main deck. A low black-silk bed faces the raked glass over the bow, the bar holds things that aren't on any menu, and a wall of screen shows anything the ship can reach. One wall is all mirrored wardrobe, so the room looks twice its size. The only way out is the hatch (SOUTH) to the foyer.",
+  "description": "Cyd's stateroom, right across the bow end of the main deck. A low black-silk bed faces the raked glass over the foredeck. Behind it are the bar, a chaise in front of a wall of screen, and a mirrored wardrobe. Two chairs stand by the starboard window. The head is IN; the way out is AFT (SOUTH), through his study.",
   "exits": {
     "in": "zone_echelon_suite_bath",
-    "south": "zone_echelon_foyer"
+    "south": "zone_echelon_study"
   },
   "flags": {
     "allow_sleep": true,
@@ -22,23 +22,86 @@
     "is_building": true,
     "is_interior": true,
     "mis_ok": true,
+    "needs_power": true,
     "room": {
       "balcony": false,
-      "d": 4.6,
+      "cover": {
+        "wall": "cloth"
+      },
+      "d": 9.2,
       "decor": {
         "ceiling": {
           "band": 0.4,
           "drop": 0.15,
-          "hex": "#120f12",
-          "kind": "cove",
+          "hex": "#ddd3c6",
+          "kind": "panels",
           "trim": "#b8913e"
         },
+        "downlights": [
+          [
+            0,
+            2.2,
+            0.4
+          ],
+          [
+            -3.1,
+            7.4,
+            0.5
+          ],
+          [
+            2.5,
+            8.2,
+            0.45
+          ],
+          [
+            -0.3,
+            8.3,
+            0.4
+          ],
+          [
+            -1.5,
+            7.4,
+            0.35
+          ],
+          [
+            2.85,
+            5.6,
+            0.4
+          ]
+        ],
         "edgelight": {
           "hex": "#ffcf8a",
-          "k": 1.5
+          "k": 1.1
         },
+        "rug": {
+          "at": [
+            0,
+            4
+          ],
+          "d": 3.4,
+          "hex": "#b7aa94",
+          "w": 4.6
+        },
+        "standards": [
+          {
+            "at": [
+              -1.55,
+              5.35
+            ],
+            "h": 1.45,
+            "k": 0.55
+          },
+          {
+            "at": [
+              1.55,
+              5.35
+            ],
+            "h": 1.45,
+            "k": 0.55
+          }
+        ],
         "walls": {
-          "hex": "#3b2a1e",
+          "hex": "#6e4c34",
           "kind": "walnut",
           "on": [
             "back"
@@ -46,19 +109,19 @@
         }
       },
       "doors": {
-        "south": 0
+        "south": -0.3
       },
       "ensuite": {
+        "at": -2.66,
         "d": 2.2,
+        "dress": "spa",
         "finish": "fine",
-        "w": 3
+        "w": 2.85
       },
       "face": 0,
       "finish": "fine",
       "glass": [
-        "front",
-        "left",
-        "right"
+        "front"
       ],
       "h": 3,
       "hull": {
@@ -66,34 +129,81 @@
         "sides": [
           [
             0,
-            4.37,
-            4.13
+            2.57,
+            2.67
+          ],
+          [
+            1.53,
+            2.91,
+            3
+          ],
+          [
+            3.07,
+            3.23,
+            3.31
           ],
           [
             4.6,
-            4.37,
-            4.13
+            3.53,
+            3.6
+          ],
+          [
+            6.13,
+            3.82,
+            3.87
+          ],
+          [
+            7.67,
+            4.08,
+            4.12
+          ],
+          [
+            9.2,
+            4.33,
+            4.35
           ]
         ]
       },
+      "mood": {
+        "air": 0.25,
+        "bounce": 1.2,
+        "fill": 1.26,
+        "gain": 1.62
+      },
+      "panes": [
+        {
+          "a": 1.69,
+          "b": 8.85,
+          "wall": "left",
+          "y0": 0.32,
+          "y1": 2.55
+        },
+        {
+          "a": 1.69,
+          "b": 8.85,
+          "wall": "right",
+          "y0": 0.32,
+          "y1": 2.55
+        }
+      ],
       "studio": false,
       "tone": {
         "accent": "#b8913e",
-        "ceiling": "#120f12",
+        "ceiling": "#ddd3c6",
         "trim": "#0a080a",
         "wall": "#1e1a1f"
       },
       "twoway": [
         {
+          "a": 1.21,
+          "b": 3.75,
+          "mirror": true,
           "wall": "back",
-          "a": 1.15,
-          "b": 3.69,
           "y0": 0.07,
-          "y1": 2.4,
-          "mirror": true
+          "y1": 2.4
         }
       ],
-      "w": 8.74
+      "w": 8.7
     },
     "window": {
       "description": "A window with a bad seal, letting in a draught and a slice of whatever the weather is doing.",
@@ -105,10 +215,10 @@
     "yacht": true
   },
   "grid_x": 0,
-  "grid_y": -1,
+  "grid_y": -2,
   "grid_z": 1,
   "id": "zone_echelon_suite",
   "map_id": "map_echelon",
-  "name": "Echelon — Owner's Suite",
+  "name": "Echelon: Owner's Suite",
   "parent_zone": "zone_echelon_exterior"
 }

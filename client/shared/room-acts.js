@@ -5,11 +5,12 @@
 const LABELS = {
   sit: 'Sit down', lie: 'Lie down', sleep: 'Sleep', lean: 'Lean on it', watch: 'Watch', open: 'Open',
   drink: 'Have a drink', fill: 'Fill up', shower: 'Take a shower', flush: 'Flush', pee: 'Pee', poop: 'Poop',
-  workspace: 'Cook', launder: 'Wash your clothes', dress: 'Change clothes', switch: 'Flick the switch', examine: 'Look closer',
-  buyticket: 'Buy a ticket', buypack: 'Buy a pack', unscrew: 'Undo the screws', crawl: 'Crawl through',
+  helm: 'Take the wheel', chase: 'See her from astern', workspace: 'Cook', launder: 'Wash your clothes', dress: 'Change clothes', switch: 'Flick the switch', examine: 'Look closer',
+  buyticket: 'Buy a ticket', buypack: 'Buy a pack', unscrew: 'Undo the screws', crawl: 'Crawl through', send: 'Send the lift',
+  board: 'Work the board', start: 'Start it', stop: 'Shut it down', trip: 'Trip it', reset: 'Reset it',
 };
 // Most wanted first. Anything not listed goes after these and before `lean` and `examine`.
-const RANK = ['sit', 'lie', 'sleep', 'watch', 'open', 'dress', 'shower', 'pee', 'poop', 'flush', 'workspace', 'drink', 'fill'];
+const RANK = ['helm', 'board', 'chase', 'start', 'reset', 'stop', 'trip', 'sit', 'lie', 'sleep', 'watch', 'open', 'dress', 'shower', 'pee', 'poop', 'flush', 'workspace', 'drink', 'fill'];
 const LAST = ['lean', 'examine'];
 const rankOf = (v) => { const i = RANK.indexOf(v); if (i >= 0) return i; const j = LAST.indexOf(v); return j >= 0 ? 100 + j : 50; };
 const labelOf = (v) => LABELS[v] || v[0].toUpperCase() + v.slice(1);
@@ -25,6 +26,9 @@ export function pieceActs(piece, seats = []) {
     add('spin', `spin ${piece.id}`);
     for (const n of SLOT_BETS) acts.set('spin:' + n, { verb: 'spin', cmd: `spin ${piece.id} ${n}`, label: `Spin ₵${n}` });
   }
+  // a ship's helm (plugins/yacht): your hands on the wheel, or the view of her from outside
+  if (piece.form === 'engineboard') add('board', 'engine board');
+  if (piece.form === 'shiphelm' || piece.form === 'helmwing') { add('helm', 'helm'); add('chase', 'helm chase'); }
   // a bookie's window (plugins/bookie): odds, then a ₵50 slip on each side of each game the book's still open on
   const book = piece.board?.book;
   if (book?.by) {

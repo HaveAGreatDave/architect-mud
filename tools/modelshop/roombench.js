@@ -28,7 +28,7 @@ export async function benchRoomGlass(opts = {}) {
   const { zone = 'zone_solenne_apt_b', frames = 120, W = 1100, H = 620, lite = RENDER_TUNE.glassLite } = opts;
   const { interiors } = await import('./street.js');
   // `roofed`, as freelook-view.js sets it under a ceiling: it's what turns on the aperture test (windshield.js apertureFrame)
-  const cap = await interiors({ zone, keep: true, capture: true, W, H, at: opts.at, heading: opts.heading, view: { roofed: opts.roofed ?? true, mapOffset: { x: 0, y: 0 } } });
+  const cap = await interiors({ zone, keep: true, capture: true, W, H, at: opts.at, heading: opts.heading, hour: opts.hour ?? 13, view: { roofed: opts.roofed ?? true, mapOffset: { x: 0, y: 0 } } });
   // ⚠ mapOffset 0, as freelook-view.js has it: street() also puts `off` in mapOffset, and the aperture adds both, which
   // put its eye a third of a tile out of the room and its wedges on the wrong things
   if (!cap) return null;

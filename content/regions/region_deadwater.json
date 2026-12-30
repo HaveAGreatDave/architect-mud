@@ -5,6 +5,9 @@
     "temp": 4
   },
   "defaults": {},
+  "doors": {
+    "style": "plate"
+  },
   "grid_z": 0,
   "id": "region_deadwater",
   "name": "Deadband"

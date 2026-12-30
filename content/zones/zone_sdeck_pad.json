@@ -20,23 +20,23 @@
     "open_sky": true,
     "room": {
       "balcony": false,
-      "d": 5.5,
+      "d": 10.65,
       "decor": {
         "downlights": false,
         "pad": {
           "at": [
-            3.35,
-            2.75
+            0,
+            6.68
           ],
           "hex": "#f0f4f8",
           "lamp": "#78e6ff",
           "line": "#28c4e4",
-          "r": 2.35
+          "r": 3.1
         },
         "rug": false
       },
       "doors": {
-        "in": 0
+        "in": 5.35
       },
       "face": 180,
       "finish": "fine",
@@ -45,8 +45,8 @@
       "h": 3,
       "kiosk": {
         "at": [
-          -2.6,
-          2.75
+          -5.05,
+          3.58
         ],
         "face": "back",
         "fly": true,
@@ -55,14 +55,33 @@
       },
       "open": true,
       "parapet": 1,
+      "rises": [
+        {
+          "a": -6.55,
+          "b": -4.11,
+          "porch": 1.1,
+          "wall": "back"
+        }
+      ],
       "slab": 0.3,
+      "stand": {
+        "at": [
+          0,
+          6.68
+        ],
+        "face": "front",
+        "from": "below",
+        "kind": "aircraft",
+        "len": 5.8,
+        "wid": 5.2
+      },
       "studio": false,
       "tone": {
         "accent": "#28c4e4",
         "trim": "#c8ccd0",
         "wall": "#8e959c"
       },
-      "w": 13.2,
+      "w": 13.1,
       "windowless": true
     }
   },

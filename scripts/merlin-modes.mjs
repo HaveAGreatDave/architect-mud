@@ -9,12 +9,16 @@
 //   LOCK finds the car park's painted pads (the same numbers the `car_park` arm paints) and puts it
 //         on the pad's centre, squared to the lot, landed, with the collective shut;
 //   the settle lands every hover car and bike by itself from a dropped lever, and only stops doing it
-//         when it's going too fast.
+//         when it's going too fast;
+//   the bikes come down much quicker than the cars, no car or bike raises a helicopter's rotor warnings, and
+//         the dash's STALL lamp means the fans have stopped in the air.
 // `node scripts/merlin-modes.mjs`, exit 1 on failure.
 import { TYPES, createState, step } from '../client/game/js/panels/flight-model.js';
-import { MR, newMerlinState, merlinHover, merlinLock, merlinBoostOn, merlinSettle, merlinBrake, merlinRoad, merlinParkable, settleMaxKt, stepMerlin, CAR_PARK_PADS } from '../client/game/js/panels/merlin-modes.js';
+import { MR, newMerlinState, merlinHover, merlinLock, merlinBoostOn, merlinSettle, merlinBrake, merlinRoad, merlinParkable, fansStalled, settleMaxKt, stepMerlin, seatEyeOver, EYE_BLEND_FT, CAR_PARK_PADS } from '../client/game/js/panels/merlin-modes.js';
+import { altitudeTiles, flightHeight, flightHighZ, FLIGHT_EYE_H, FLIGHT_CLIMB_LIFT } from '../client/shared/flight-height.js';
 import { HOVER_CARS } from '../client/shared/hover-cars.js';
 import { HOVER_BIKES } from '../client/shared/hover-bikes.js';
+import { m2t, t2m } from '../client/shared/world-scale.js';
 
 let fails = 0, checks = 0;
 const ok = (c, m) => { checks++; if (!c) { fails++; console.log('  FAIL  ' + m); } };
@@ -161,6 +165,36 @@ for (const cls of [...Object.keys(HOVER_CARS), ...Object.keys(HOVER_BIKES)]) {
   { const o = fly(cls, { alt: 120, groundFt: 60 }); ok(o.G.mr.mode === 'air' && o.st.onGround && o.touch < 260, cls + ': on a roof it did not land softly on its feet (' + o.G.mr.mode + ', ' + (o.touch || 0).toFixed(0) + ' ft/min)'); }
   { const o = fly(cls, { alt: 120, water: true }); ok(o.G.mr.mode === 'air' && o.said.some((m) => /WATER/.test(m)), cls + ': over water it did not warn'); }
 }
+// THE BIKES' DROP (flight-model.js BIKE_LIFT): much quicker down than the cars, and as fine near the hover.
+{
+  const held = (cls, lever) => { const row = TYPES[(HOVER_CARS[cls] || HOVER_BIKES[cls]).air], st = createState(row); Object.assign(st, { onGround: false, altitude: 4000, airspeed: 0, groundFt: 0, rpm: 1 });
+    for (let i = 0; i < 6 * 60; i++) step(st, { power: true, throttle: lever, settle: 100 }, row, 1 / 60); return -st.vs; };
+  const car = fly('merlin', { alt: 200 }).roadAt, carSink = held('merlin', 0), carFine = held('merlin', 0.36);
+  for (const cls of Object.keys(HOVER_BIKES)) {
+    const row = TYPES[HOVER_BIKES[cls].air], at = fly(cls, { alt: 200 }).roadAt;
+    ok(at < car * 0.7, cls + ': not much quicker down from 200 ft than a car (' + (at || 0).toFixed(1) + ' s to ' + car.toFixed(1) + ')');
+    ok(held(cls, 0) > carSink * 1.8, cls + ': the lever on the floor sinks at only ' + held(cls, 0).toFixed(0) + ' ft/min');
+    ok(held(cls, 0.36) < carFine + 150, cls + ': just under the hover it drops away (' + held(cls, 0.36).toFixed(0) + ' ft/min)');
+  }
+}
+// NO ROTOR (`rotor: false`), car or bike. Every way a helicopter would sound its horn: a pull-up out of a drop, the
+// lever down or up past the settle's limit, and the engine off. Pulled up out of the fastest drop it climbs away,
+// where a helicopter sinks on in its vortex ring. STALL lights when the fans run down (the lever down too
+// fast to settle, or up with the engine off) and at no other time here.
+{
+  for (const cls of [...Object.keys(HOVER_CARS), ...Object.keys(HOVER_BIKES)]) {
+    const row = TYPES[(HOVER_CARS[cls] || HOVER_BIKES[cls]).air];
+    for (const [what, kt, engineOn, levers] of [['pulled up out of a drop', 0, true, [0, 1]], ['lever down at top speed', row.vne, true, [0]], ['full lever at top speed', row.vne, true, [1]], ['engine off', 60, false, [0, 1]]]) {
+      const st = createState(row); Object.assign(st, { onGround: false, altitude: 4000, airspeed: kt, groundFt: 0, rpm: 1 });
+      const G = { s: st, mr: newMerlinState(cls) };
+      let warned = 0, lamp = 0;
+      for (const lever of levers) for (let i = 0; i < 6 * 60; i++) { if (kt > 100) st.airspeed = kt; step(st, { power: engineOn, throttle: lever, settle: engineOn && kt < 100 ? 100 : 0 }, row, 1 / 60); if (st.lowNr || st.vrs || st.stallMargin < 0.35) warned++; if (fansStalled(G)) lamp++; }
+      ok(!warned, cls + ', ' + what + ': a rotor warning sounded');
+      ok(what === 'lever down at top speed' || !engineOn ? lamp > 200 : !lamp, cls + ', ' + what + ': the STALL lamp was ' + (lamp ? 'lit' : 'dark'));
+      if (what.startsWith('pulled')) ok(st.vs > 1000, cls + ': did not climb out of the drop (' + st.vs.toFixed(0) + ' ft/min)');
+    }
+  }
+}
 {
   // Lifting off isn't landing, a hop under SETTLE_ARM_FT comes back onto its feet, and R held near the ground climbs.
   const st = createState(TYPES.merlin), G = { s: st, P: TYPES.merlin, heli: true, engineOn: true, pos: { x: 0, y: 0 }, input: { throttle: 0 }, mr: newMerlinState(), waterBelow: false, throttleKey: 1 };
@@ -183,6 +217,26 @@ for (const cls of [...Object.keys(HOVER_CARS), ...Object.keys(HOVER_BIKES)]) {
   // After that a fresh press of the brake at a standstill still backs it up.
   st.airspeed = 0; merlinBrake(G, false);
   ok(merlinBrake(G, true) === 1, 'a fresh press of the brake at a standstill no longer reverses');
+}
+
+{
+  // THE SEAT'S EYE IS OVER WHAT IT STANDS ON. On a roof pad it was measured from the street, so a bike boarded on the
+  // Carriage House's pad opened in the showroom under it (2026-12-29). The eye's height is put together as windshield.js
+  // does it: the view's own eye, and the climb its `height` and `highZ` stand for.
+  const SEAT = m2t(1.5), roofs = [['the street', 0], ['the Carriage House', 10.5], ['the Solenne', 2517.6]];
+  const eyeAt = (alt, floor, relief) => { const v = { height: flightHeight(alt), highZ: flightHighZ(alt), ...seatEyeOver({ altitude: alt, groundFt: floor }, SEAT, relief) }; return { z: (v.eyeH ?? FLIGHT_EYE_H) + v.height * FLIGHT_CLIMB_LIFT + v.highZ, v }; };
+  for (const [name, floor] of roofs) {
+    const top = altitudeTiles(floor) - altitudeTiles(0), at = eyeAt(floor, floor);
+    ok(Math.abs(at.z - top - SEAT) < 1e-9, 'parked on ' + name + ' the eye is ' + t2m(at.z - top).toFixed(2) + ' m over what it stands on, not the seat\'s 1.5 m');
+    ok(Math.abs((at.v.standZ || 0) - top) < 1e-9, 'on ' + name + ' the craft is drawn ' + t2m((at.v.standZ || 0) - top).toFixed(2) + ' m off its floor');
+    let was = at.z, jump = 0;
+    for (let agl = 0; agl <= EYE_BLEND_FT + 5; agl += 0.05) { const z = eyeAt(floor + agl, floor).z; jump = Math.max(jump, Math.abs(z - was)); if (z < was - 1e-9) jump = 9; was = z; }
+    ok(jump < 0.02, 'climbing off ' + name + ' the eye steps ' + jump.toFixed(3) + ' tiles, or drops');
+    ok(Math.abs(eyeAt(floor + EYE_BLEND_FT, floor).z - altitudeTiles(floor + EYE_BLEND_FT)) < 1e-9, EYE_BLEND_FT + ' ft over ' + name + ' the eye is not the aircraft\'s own');
+  }
+  // the wildlands: the floor is a hill, which the renderer lifts the view by itself while `height` is 0
+  const hill = eyeAt(120, 120, 120);
+  ok(hill.v.height === 0 && !hill.v.standZ && Math.abs(hill.z - SEAT) < 1e-9, 'on a hill the view was lifted twice');
 }
 
 console.log('merlin modes: ' + (fails ? fails + ' of ' + checks + ' FAILED' : checks + ' checks passed'));

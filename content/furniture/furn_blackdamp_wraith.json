@@ -1,0 +1,32 @@
+{
+  "description": "Six metres of black plate, standing in a gantry on its one leg. Somebody made it from drawings, and somebody else has altered the drawings. The back is open, with ladders up to it. It has never walked anywhere, and nobody says that first.",
+  "flags": {
+    "aliases": [
+      "wraith",
+      "mech",
+      "machine",
+      "gantry"
+    ],
+    "interactions": [
+      "examine"
+    ],
+    "look": {
+      "arche": "prop",
+      "form": "wraith"
+    },
+    "spot": {
+      "at": [
+        -5,
+        13.6
+      ],
+      "turn": 45
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_blackdamp_wraith",
+  "name": "the Wraith",
+  "object_type": "fixture",
+  "price": 0,
+  "zone_id": "zone_blackdamp_hangar"
+}

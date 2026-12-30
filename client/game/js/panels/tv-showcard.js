@@ -1,10 +1,11 @@
 // The highlight shows' graphics (plugins/broadcast/sports/highlight-show.js): one card per page,
-// `fx.page` open, final, replay, table, leaders, story, guest, matchup or close, branded in the
-// show's own colour. A replay is a play diagram drawn from the play's facts and seeded by the
-// man and the moment, so every set draws the same one: a rink with the puck's path into the net,
+// `fx.page` open, top, final, replay, react, table, leaders, story, guest, matchup or close, branded in the
+// show's own colour. A replay runs the play itself (tv-replay.js has what goes over it). One with no payload
+// is a play diagram, seeded by the man and the moment, so every set draws the same one: a rink with the puck's path into the net,
 // the fight or the hit; a diamond with the ball's flight and the runners coming round.
 // On the 'textgames' rung the same card is drawn in characters. Nothing here decides anything.
 import { loadCss } from '../../../shared/dom.js';
+import { replayHtml } from './tv-replay.js';
 
 const CSS = await loadCss(new URL('./tv-showcard.css', import.meta.url));
 function ensureCss() {
@@ -23,7 +24,7 @@ function rng(key) {
   return () => { s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 }
 const pips = (form = [], esc) => `<span class="sc-pips">${form.map((r) => `<i class="${r === 'W' ? 'w' : r === 'O' ? 'o' : 'l'}">${esc(r)}</i>`).join('')}</span>`;
-const LABEL = { open: '', final: 'FINAL', replay: 'REPLAY', table: 'STANDINGS', leaders: 'LEADERS', story: 'STORYLINE', guest: '', matchup: 'COMING UP', close: '' };
+const LABEL = { open: '', final: 'FINAL', replay: 'REPLAY', react: 'REPLAY', top: 'COUNTDOWN', table: 'STANDINGS', leaders: 'LEADERS', story: 'STORYLINE', guest: '', matchup: 'COMING UP', close: '' };
 
 // The rink, the puck's path and what happened: SVG, 300 x 150.
 function rinkSvg(r, colour) {
@@ -76,6 +77,7 @@ function diamondSvg(r) {
 // (sequence.js GFX, seq-panels.js) instead of a card over them. Returns { gfx, data, secs, sting }, or null for a
 // page that has none (a replay, which takes the screen). A `panel` page brings its own.
 export function showPanels(fx, { colour = () => '' } = {}) {
+  ensureCss();
   const c = (n) => colour(n, fx.sport) || '', secs = (fx.span || fx.duration || 12) + 1.5, wins = (f) => (f || []).filter((r) => r === 'W').length;
   const out = (gfx, data = fx, more = {}) => ({ gfx, data, secs, ...more });
   const place = (n) => (n ? ordinal(n) : '-');
@@ -99,12 +101,12 @@ export function showPanels(fx, { colour = () => '' } = {}) {
     }
     // on the phone they've no chair, so it's a card beside the host; in the studio it's their name, under them
     case 'guest': return fx.phone ? out([{ kind: 'story', tag: 'On the phone', title: '{guest}', text: '{role}' }]) : out([{ kind: 'lower', text: '{guest}', sub: '{role}' }], fx, { on: fx.guest });
-    case 'panel': return out(fx.gfx || [], fx.data || {});
+    case 'panel': case 'react': return out(fx.gfx || [], fx.data || {});
+    case 'top': return out([{ kind: 'stat', title: '{show}', value: '{count}', label: 'plays of the day', pips: '{count}' }], fx, { sting: `Top ${fx.count}` });
     default: return null;
   }
 }
 
-const REPLAY_TITLE = { hattrick: 'HAT TRICK', late: 'LATE DRAMA', fight: 'FIGHT', death: 'BODY COUNT', grandslam: 'GRAND SLAM', decider: 'THE WINNER' };
 
 // `h` the TV's helpers: esc, crest(name, size, cls), colour(name, sport), net (the network tag).
 export function showCardHtml(fx, h, text = false) {
@@ -126,17 +128,28 @@ export function showCardHtml(fx, h, text = false) {
     }
     case 'replay': {
       const r = fx.replay || {};
-      // with the play's own payload (`r.gd`) the TV stages it in the real rink or park (tv.js
-      // _mountReplay) into .sc-live, full frame; without one, the diagram
-      const live = !!r.gd;
-      const pic = live ? '<div class="sc-live"></div>' : sport === 'hockey' ? rinkSvg(r, col(r.team)) : diamondSvg(r);
-      body = `<div class="sc-replay${live ? ' is-live' : ''}"><div class="sc-pic"><span class="sc-rec"><i></i>REPLAY</span><span class="sc-brk tl"></span><span class="sc-brk tr"></span><span class="sc-brk bl"></span><span class="sc-brk br"></span>${pic}</div>` +
-        `<div class="sc-play" style="--club:${col(r.team)}"><div class="sc-kind">${esc(REPLAY_TITLE[r.kind] || 'THE PLAY')}${r.walkoff ? ' · WALK-OFF' : r.ot ? ' · OVERTIME' : ''}</div>` +
+      // with the play's own payload (`r.gd`) the TV runs it in the real rink or park (tv.js _mountReplay) into
+      // .sc-live, full frame, with tv-replay.js's graphics over it; without one, the diagram
+      if (r.gd) { body = replayHtml(fx, h); break; }
+      const pic = sport === 'hockey' ? rinkSvg(r, col(r.team)) : diamondSvg(r);
+      body = `<div class="sc-replay"><div class="sc-pic"><span class="sc-rec"><i></i>REPLAY</span><span class="sc-brk tl"></span><span class="sc-brk tr"></span><span class="sc-brk bl"></span><span class="sc-brk br"></span>${pic}</div>` +
+        `<div class="sc-play" style="--club:${col(r.team)}"><div class="sc-kind">${esc(r.label || 'THE PLAY')}</div>` +
         `${h.crest(r.team, 44, 'sc-crest') || ''}<div class="sc-man">${esc(r.player || '')}</div><div class="sc-when">${esc(r.team || '')} · ${esc(r.when || '')}</div>` +
-        `<div class="sc-mini">${esc(fx.away?.name || '')} ${fx.awayScore | 0} · ${esc(fx.home?.name || '')} ${fx.homeScore | 0}</div>` +
         `${r.of > 1 ? `<div class="sc-count">${r.n} of ${r.of}</div>` : ''}</div></div>`;
       break;
     }
+    // Back from the replay with no set to go back to: the picture is squeezed into one side and the play's numbers are
+    // beside it.
+    case 'react': {
+      const r = fx.replay || {};
+      body = `<div class="sc-squeeze" style="--club:${col(r.team)}"><div class="sc-pic live"><div class="sc-live"></div><span class="sc-rec"><i></i>REPLAY</span></div>` +
+        `<div class="sc-side"><div class="sc-kind">${esc(r.label || '')}</div><div class="sc-man">${esc(r.player || '')}</div><div class="sc-when">${esc([r.team, r.when].filter(Boolean).join(' · '))}</div>` +
+        `${(r.chips || []).slice(0, 4).map(([k, v]) => `<div class="sc-chip"><i>${esc(k)}</i><b>${esc(v)}</b></div>`).join('')}</div></div>`;
+      break;
+    }
+    case 'top':
+      body = `<div class="sc-top"><b>${fx.count | 0}</b><div><i>PLAYS OF THE DAY</i><div class="sc-top-clubs">${(fx.clubs || []).map((n) => h.crest(n, 44, 'sc-crest') || '').join('')}</div></div></div>`;
+      break;
     case 'table':
       body = `<div class="sc-table"><div class="sc-th"><span>CLUB</span><b>${sport === 'hockey' ? 'W-L-OTL' : 'W-L'}</b><b>${sport === 'hockey' ? 'PTS' : 'RD'}</b><b>LAST 5</b></div>` +
         (fx.rows || []).map((r, i) => `<div class="sc-tr" style="animation-delay:${(0.3 + i * 0.07).toFixed(2)}s;--club:${col(r.team)}"><i>${r.rank}</i>${h.crest(r.team, 20, 'sc-crest') || '<span class="chip"></span>'}<span class="nm">${esc(r.team)}</span><b>${esc(r.record)}</b><b>${sport === 'hockey' ? r.pts : (r.pts > 0 ? '+' : '') + r.pts}</b>${pips(r.form, esc)}</div>`).join('') + `</div>`;
@@ -171,7 +184,7 @@ export function showCardHtml(fx, h, text = false) {
     default: body = '';
   }
   const mark = fx.page === 'final' ? (fx.awayScore > fx.homeScore ? fx.away?.name : fx.home?.name)
-    : fx.page === 'replay' ? fx.replay?.team : fx.page === 'story' ? (fx.club || fx.clubs?.[0]) : fx.page === 'matchup' ? fx.home?.name : null;
+    : fx.page === 'replay' || fx.page === 'react' ? fx.replay?.team : fx.page === 'story' ? (fx.club || fx.clubs?.[0]) : fx.page === 'matchup' ? fx.home?.name : null;
   const water = mark ? (h.crest(mark, 320, 'sc-water') || '') : '';
   const markCol = mark ? col(mark) : fx.colour;
   return `<div class="sc-card page-${esc(fx.page)}" style="--brand:${fx.colour};--brand2:${fx.accent || fx.colour};--mark:${markCol}">` +
@@ -190,7 +203,8 @@ export function showCardText(fx) {
   switch (fx.page) {
     case 'open': case 'close': out.push(fx.tagline || '', '', (fx.hosts || []).join(' & ')); break;
     case 'final': out.push(`${side(fx.away)} ${fx.awayScore}`, `${side(fx.home)} ${fx.homeScore}`, '', fx.venue || ''); break;
-    case 'replay': { const r = fx.replay || {}; out.push(`${REPLAY_TITLE[r.kind] || 'THE PLAY'}: ${r.player}`, `${r.team} · ${r.when}`, '', `${fx.away?.name} ${fx.awayScore}, ${fx.home?.name} ${fx.homeScore}`); break; }
+    case 'top': out.push(...(fx.text || []), '', ...(fx.clubs || [])); break;
+    case 'react': case 'replay': { const r = fx.replay || {}; out.push(`${r.rank ? `No. ${r.rank}. ` : ''}${r.label || 'THE PLAY'}: ${r.player}`, `${r.team} · ${r.when}`, '', ...(r.score ? [`${fx.away?.name} ${r.score[0]}, ${fx.home?.name} ${r.score[1]}`] : []), ...(r.chips || []).map(([k, v]) => `${k}: ${v}`)); break; }
     case 'table': out.push(...(fx.rows || []).map((r) => `${String(r.rank).padStart(2)}. ${pad(r.team, 24)} ${pad(r.record, 9)} ${pad(r.pts, 4)} ${(r.form || []).join('')}`)); break;
     case 'leaders': out.push(fx.title || '', ...(fx.leaders || []).map((m, i) => `${i + 1}. ${pad(m.name, 24)} ${m.stat}`)); break;
     case 'story': out.push(fx.head || '', fx.club ? `${fx.club} ${fx.record || ''} ${(fx.form || []).join('')}` : (fx.clubs || []).join(' vs '), ...(fx.series ? [`Series ${fx.series[0]}-${fx.series[1]}`] : [])); break;

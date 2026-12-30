@@ -3,12 +3,13 @@
 <head>
 <meta charset="utf-8">
 <title>Highlight show cards</title>
+<script src="./show-clock.js"></script>
 <link rel="stylesheet" href="../../client/game/styles.css">
 <!--
-  The highlight shows' cards (tv-showcard.js) as the TV puts them up, from a real simulated game: a
-  card per page, and a replay staged in the real rink or park (gameday-rink.js, gameday-grandstand.js)
-  off the play's own payload (highlight-show.js hockeyPlayPayload / baseballPlayPayload), as tv.js
-  _mountReplay does it. ?sport=baseball for Dead Reckoning; ?page=replay to open on a page.
+  The highlight shows' cards (tv-showcard.js) as the TV puts them up with its 3-D set off: every page of two
+  editions of a show built from simulated games (show-make.js), and a replay run back in the real rink or park
+  (gameday-rink.js, gameday-grandstand.js `rollBack`) with tv-replay.js's graphics over it, as tv.js does it.
+  ?sport=baseball for Dead Reckoning, ?seed=, ?page=replay to open on a page, ?clock=1 in a hidden pane.
 -->
 <style>
   body { margin: 0; background: #111; color: #ccc; font: 13px system-ui, sans-serif; }
@@ -27,78 +28,75 @@
   <div class="bar" id="note"></div>
 </div>
 <script type="module">
-  import { HOCKEY } from '../../plugins/broadcast/sports/hockey.js';
-  import { simGame as simBall } from '../../plugins/broadcast/sports/baseball.js';
-  import { replaysOf, hockeyPlayPayload, baseballPlayPayload } from '../../plugins/broadcast/sports/highlight-show.js';
-  import { boothCuts } from '../../plugins/broadcast/sports/facts.js';
-  import { sportsRng } from '../../plugins/broadcast/rng.js';
+  import { makeShows } from './show-make.js';
   import { setClubs, clubOf, crestSvg } from '../../client/game/js/panels/club-crest.js';
   import { showCardHtml } from '../../client/game/js/panels/tv-showcard.js';
+  import { followDeck } from '../../client/game/js/panels/tv-replay.js';
   import { createRinkView } from '../../client/game/js/panels/gameday-rink.js';
   import { createGrandstandView } from '../../client/game/js/panels/gameday-grandstand.js';
 
   const Q = new URLSearchParams(location.search), sport = Q.get('sport') === 'baseball' ? 'baseball' : 'hockey';
-  const bc = sport === 'hockey' ? 'bc_cluster_puck' : 'bc_1783289744953', mag = sport === 'hockey' ? 'mag_sin_bin' : 'mag_dead_reckoning';
-  const [row, magRow] = await Promise.all([fetch(`../../content/media_broadcasts/${bc}.json`).then((r) => r.json()), fetch(`../../content/media_graphics/${mag}.json`).then((r) => r.json())]);
-  const pools = row.sports_pools, def = typeof magRow.content === 'string' ? JSON.parse(magRow.content) : magRow.content;
-  if (pools.clubs) setClubs(sport, 'sandbox', pools.clubs);
-  const teams = pools.teams, players = pools.players;
-  const seed = +(Q.get('seed') || 3);
-  let game, reps = [];
-  for (let s = seed; s < seed + 40 && !reps.some((r) => r.beat); s++) {
-    const away = teams[s % teams.length], home = teams[(s * 3 + 1) % teams.length] === away ? teams[(s + 1) % teams.length] : teams[(s * 3 + 1) % teams.length];
-    game = sport === 'hockey'
-      ? HOCKEY.simGame({ away, home, teams, clubs: pools.clubs }, players, sportsRng(s), { version: pools.sim?.version || 1, seed: s })
-      : simBall({ away, home, teams, clubs: pools.clubs }, players, sportsRng(s), { seed: s, version: pools.sim?.version || 1 });
-    reps = replaysOf(sport, game, boothCuts(sport, game));
-  }
+  const { P, shows } = await makeShows(sport, +(Q.get('seed') || 3), 2);
+  setClubs(sport, 'sandbox', P.clubs);
   const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   const h = {
     esc,
     crest: (name, size, cls = '') => { const c = clubOf(name, sport); return c ? `<span class="${cls}">${crestSvg(c, size, { title: name })}</span>` : ''; },
     colour: (name) => clubOf(name, sport)?.colours?.[0] || '#888',
   };
-  const brand = { overlayType: 'sportsfx', kind: 'show', show: def.name, colour: def.colour, accent: def.accent, sport };
-  const tale = (t) => ({ name: t, record: '14-9', rank: teams.indexOf(t) + 1, form: ['W', 'L', 'W', 'W', 'L'] });
-  const A = game.away.name, H = game.home.name;
-  const PAGES = {
-    open: { page: 'open', tagline: def.tagline, hosts: ['Tug Brennan', 'Lou Sardo'] },
-    final: { page: 'final', away: tale(A), home: tale(H), awayScore: game.awayScore, homeScore: game.homeScore, venue: 'Golden Goose Gardens' },
-    ...Object.fromEntries(reps.map((r, i) => [`replay ${i + 1}`, { page: 'replay', replay: { kind: r.kind, player: r.player, team: r.team, when: r.when, play: r.play, seed: `${r.player}|${r.when}`, n: i + 1, of: reps.length, gd: sport === 'hockey' ? hockeyPlayPayload(r.beat, game) : baseballPlayPayload(r.beat, game) }, away: tale(A), home: tale(H), awayScore: game.awayScore, homeScore: game.homeScore }])),
-    diagram: { page: 'replay', replay: { kind: reps[0]?.kind, player: reps[0]?.player, team: reps[0]?.team, when: reps[0]?.when, n: 1, of: 1 }, away: tale(A), home: tale(H), awayScore: game.awayScore, homeScore: game.homeScore },
-    table: { page: 'table', rows: teams.slice(0, 8).map((t, i) => ({ rank: i + 1, team: t, record: `${20 - i}-${6 + i}`, pts: 40 - i * 3, form: ['W', 'L', 'W', 'O', 'W'] })) },
-    leaders: { page: 'leaders', title: 'SCORING LEADERS', leaders: players.slice(0, 5).map((n, i) => ({ name: n, stat: `${20 - i * 2} G · ${15 - i} A` })) },
-    story: { page: 'story', head: 'ON FIRE', tone: 'hot', club: A, record: '14-9', rank: 2, form: ['W', 'W', 'W', 'W', 'W'] },
-    rivalry: { page: 'story', head: 'BAD BLOOD', clubs: [A, H], records: ['14-9', '11-12'], series: [3, 2], games: [{ away: A, home: H, awayScore: 4, homeScore: 2 }] },
-    matchup: { page: 'matchup', when: 'TONIGHT 8PM', away: tale(A), home: tale(H), series: [2, 1] },
-    guest: { page: 'guest', label: 'GUEST', guest: 'Rusty O\'Toole', role: 'Former enforcer' },
-    close: { page: 'close', hosts: ['Tug Brennan', 'Lou Sardo'] },
-  };
-  let view = null;
-  function mount(gd) {
+  const PAGES = {};
+  shows.forEach((show, e) => show.lines.forEach((l) => {
+    const fx = l.graphic;
+    if (fx && fx.page !== 'cue') PAGES[`${e + 1}.${Object.keys(PAGES).length} ${fx.page}${fx.replay ? ` ${fx.replay.look || ''}` : ''}`] = fx;
+  }));
+  const first = Object.values(PAGES).find((fx) => fx.page === 'replay');
+  if (first) PAGES.diagram = { ...first, replay: { ...first.replay, gd: null } };
+
+  // the TV does this from a show's first page
+  window.__warm = sport === 'hockey' ? import('../../client/game/js/panels/gl/arena.js').then((m) => m.warmArena()) : import('../../client/game/js/panels/gameday-grandstand.js').then((m) => m.warmGrandstand(window));
+
+  let view = null, unfollow = null, rolled = null;
+  function mount(gd, span) {
     const slot = document.querySelector('#fx .sc-live');
     if (!slot) return;
     if (!view) {
       const box = document.createElement('div'); box.className = 'sc-live-box';
       view = { box, v: sport === 'hockey' ? createRinkView(box, { fullscreen: false, onTv: true }) : createGrandstandView(box, { fullscreen: false, onTv: true, station: 'KSAB5' }) };
       window.__view = view.v;
-    } else view.v.clear();
+    }
     slot.appendChild(view.box);
-    view.v.apply({ ...gd });
+    slot.closest('.sc-pic').classList.add('live');
+    view.v.rollBack(gd, { span, loop: !span });
+    rolled = gd;
+    unfollow?.();
+    const root = slot.closest('.sc-replay.is-live');
+    unfollow = root ? followDeck(root, () => view.v.deckState()) : null;
   }
   function show(k) {
-    const fx = { ...brand, ...PAGES[k] };
-    const host = document.getElementById('fx');
+    const fx = PAGES[k], host = document.getElementById('fx');
     host.innerHTML = showCardHtml(fx, h, false);
     host.className = 'tv-fx-host on fx-pregame fx-show';
-    if (fx.page === 'replay' && fx.replay?.gd) mount(fx.replay.gd); else if (view) { view.v.rest?.(); view.box.remove(); }
+    if (fx.replay?.gd) mount(fx.replay.gd, fx.span); else if (fx.page === 'react' && (rolled || first)) mount(rolled || first.replay.gd, 0); else if (view) { view.v.rest?.(); view.box.remove(); }
     document.querySelectorAll('#pages button').forEach((b) => b.classList.toggle('on', b.textContent === k));
-    document.getElementById('note').textContent = `${A} ${game.awayScore}, ${H} ${game.homeScore} · ${k}${fx.replay ? ` · ${fx.replay.kind} ${fx.replay.player} · ${fx.replay.gd ? fx.replay.gd.type || fx.replay.gd.kind : 'no payload'}` : ''}`;
+    document.getElementById('note').textContent = `${k}${fx.replay ? ` · ${fx.replay.label} · ${fx.replay.player} · ${fx.replay.when}` : ''}`;
   }
   const bar = document.getElementById('pages');
   for (const k of Object.keys(PAGES)) { const b = document.createElement('button'); b.textContent = k; b.onclick = () => show(k); bar.appendChild(b); }
-  window.__show = show;
-  show(Q.get('page') && PAGES[Q.get('page')] ? Q.get('page') : 'final');
+  window.__show = show; window.__pages = PAGES;
+  // stop a replay for a look (with ?clock=1): `__at('1.2', 1, 'held')` page 1.2 on its second pass where the picture stands, or some seconds into it
+  window.__at = (k, pass = 0, when = 'held') => new Promise((done) => {
+    const t0 = performance.now();
+    window.__freeze = false;
+    show(Object.keys(PAGES).find((n) => n.startsWith(`${k} `)) || k);
+    let from = null;
+    const id = setInterval(() => {
+      const s = view?.v.deckState?.(), late = performance.now() - t0 > 40000;
+      if (s?.ready && s.i === pass && from == null) from = s.t;
+      if (!late && !(from != null && s && s.i === pass && (when === 'held' ? s.held && s.t - from > 0.6 : s.t - from >= when))) return;
+      clearInterval(id); window.__freeze = true; setTimeout(() => done(late ? 'late' : JSON.stringify(s)), 250);
+    }, 15);
+  });
+  show(Object.keys(PAGES).find((k) => PAGES[k].page === Q.get('page')) || Object.keys(PAGES)[0]);
 </script>
 </body>
 </html>

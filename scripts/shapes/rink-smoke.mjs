@@ -161,7 +161,9 @@ async function play(slot) {
   const endSpell = () => { const S = rings.spell; if (!S) return; rings.held += W.t - S.t0; if (S.max > 2 * Math.PI) rings.inRing += W.t - S.t0; rings.spell = null; };
   // A BREAKAWAY STOPPED IS A SAVE: the goalie stacks his pads or dives across, and never
   // pokes it away before the shot.
-  const baSave = { n: 0, saves: 0, pokes: 0 };
+  // (he goes down to it by himself now, off his cues (rink/goalie.js), so it's what he's doing as
+  // the save lands that's read, not what the director called)
+  const baSave = { n: 0, saves: 0, pokes: 0, seen: null };
   // AND PLAYED THE WAY THE BOOTH CALLED IT. The rink lifts a pass over a stick only when the
   // booth called a saucer, and a one-timer or a tip is struck straight off the pass (or the
   // shot it redirects), from the man the booth said fed it.
@@ -199,7 +201,7 @@ async function play(slot) {
   W.sfx = (key, o) => { if (!sfxKeys.has(key)) unknownSfx.add(key); return sfx0(key, o); };
   const act0 = W.act;
   W.act = (b, name, dur, data) => {
-    if (b && b.kind === 'goalie' && curG && curG.kind === 'breakaway' && D.kind() === 'rush') { if (name === 'stack' || name === 'dive') baSave.saves++; if (name === 'poke') baSave.pokes++; }
+    if (b && b.kind === 'goalie' && curG && curG.kind === 'breakaway' && D.kind() === 'rush') { if (name === 'poke') baSave.pokes++; }
     if (name === 'saucer' && b && b.scripted && D.kind() === 'rush' && !((curG && curG.cues) || []).some((c) => c.pass === 'saucer')) unasked.push(`${b.name || b.kind} at ${(W.t - tApply).toFixed(2)}s`);
     return act0(b, name, dur, data);
   };
@@ -243,7 +245,7 @@ async function play(slot) {
     }
   };
   const shoot0 = W.shoot;
-  W.shoot = (from, tgt, spd, type) => {
+  W.shoot = (from, tgt, spd, type, plan) => {
     if (type === 'onetimer' || type === 'tip') {
       // (a tip redirects a shot; a one-timer is struck off a pass)
       const fed = ((curG && curG.cues) || []).find((c) => c.ev === 'shot') || {}, lp = type === 'tip' ? lastShot : lastPassTo.get(from);
@@ -254,7 +256,7 @@ async function play(slot) {
     lastShot = { from, t: W.t };
     if (ba && from === ba.sh && ba.got && ba.shotAt == null) ba.shotAt = W.t;
     if (from && from.kind === 'skater') shotsTaken.push({ type, v: Math.hypot(from.vx, from.vy), still: from._still != null ? W.t - from._still : 0, at: `${curG ? curG.type : '?'} ${(W.t - tApply).toFixed(2)}s` });
-    const tt = shoot0(from, tgt, spd, type);
+    const tt = shoot0(from, tgt, spd, type, plan);
     const netX = Math.abs(tgt[0] - GOAL_X[0]) < Math.abs(tgt[0] - GOAL_X[1]) ? GOAL_X[0] : GOAL_X[1];
     seeShot(netX, 'at the release');
     shotChecks.push({ at: W.t + Math.min(0.5, tt), netX });
@@ -280,6 +282,10 @@ async function play(slot) {
       }
       while (shotChecks.length && W.t >= shotChecks[0].at) seeShot(shotChecks.shift().netX, 'as it arrives');
       if (!h0 && !pk.hidden && (pk.x - x0) ** 2 + (pk.y - y0) ** 2 > 1.6 * 1.6) jumps.push(`${Math.hypot(pk.x - x0, pk.y - y0).toFixed(1)} ft at ${(W.t - tApply).toFixed(2)}s (${D.kind() || 'between plays'}) from ${x0.toFixed(1)},${y0.toFixed(1)}`);
+      if (curG && curG.kind === 'breakaway' && baSave.seen !== curG && D.kind() === 'rush' && D.state.beat && D.state.beat.landed) {
+        baSave.seen = curG;
+        if ([W.goalie.a, W.goalie.h].some((q) => q && (q.act === 'stack' || q.act === 'dive'))) baSave.saves++;
+      }
       if (pendingGives.length) { snaps.push(...pendingGives); pendingGives.length = 0; }
       if (pending) {
         if (W.puck.carrier === pending.to || D.kind() !== 'rush') pending = null;

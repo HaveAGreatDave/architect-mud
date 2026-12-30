@@ -1,0 +1,9 @@
+{
+  "a": "zone_echelon_engineering",
+  "b": "zone_echelon_galley",
+  "blocked": false,
+  "dir": "west",
+  "id": "conn_echelon_corridor_west_galley",
+  "lockable": true,
+  "one_way": false
+}

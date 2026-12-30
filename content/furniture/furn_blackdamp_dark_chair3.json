@@ -1,0 +1,30 @@
+{
+  "description": "A wooden chair, the same as the other three. Somebody has scratched a tally under the seat and stopped at six.",
+  "flags": {
+    "aliases": [
+      "chair"
+    ],
+    "interactions": [
+      "examine",
+      "sit"
+    ],
+    "look": {
+      "arche": "seat",
+      "form": "pegchair"
+    },
+    "spot": {
+      "at": [
+        -1.05,
+        3.45
+      ],
+      "turn": 45
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_blackdamp_dark_chair3",
+  "name": "a chair",
+  "object_type": "fixture",
+  "price": 0,
+  "zone_id": "zone_blackdamp_dark"
+}

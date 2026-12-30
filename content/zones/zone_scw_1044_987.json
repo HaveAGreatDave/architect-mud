@@ -2,7 +2,6 @@
   "ambient_theme": "wasteland",
   "description": "Loose rock piled against the foot of the mesa, big and small together. None of it is quite stable.",
   "exits": {
-    "east": "zone_scw_1045_987",
     "north": "zone_scw_1044_986",
     "south": "zone_scw_1044_988",
     "west": "zone_scw_1043_987"

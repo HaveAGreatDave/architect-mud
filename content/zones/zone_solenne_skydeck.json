@@ -6,61 +6,73 @@
   "ambient_theme": "urban",
   "bg_color": "#33414d",
   "color": "#d9e6f2",
-  "description": "The roof terrace down the west side of the Lantern, a hundred and fifteen metres over Marrow Street, behind a glass rail on a stone upstand. A lap pool runs along the middle of it, teak loungers beside it and a fire trough at the north end, where a white telescope stands at the rail. At the south end a striped awning in cream and cyan shades two teak benches and a table of cigars and cigarettes, with a set on the rail and the bar behind them. The Lantern is <b>east</b>.",
+  "description": "The south terrace, over Marrow Street. A lap pool runs along the glass rail with teak loungers behind it, the bar stands against the back of the lift under a screen, and a cream and cyan awning shades two benches and a table of cigars and cigarettes. Steel binoculars on a post look down the street. The deck runs <b>north</b> round both sides of the lift to the pad.",
   "exits": {
-    "east": "zone_solenne_hall_40"
+    "north": [
+      "zone_solenne_skydeck_w",
+      "zone_solenne_skydeck_e"
+    ]
   },
   "flags": {
     "building_name": "Solenne Residences",
-    "floor": "metal",
+    "floor": "stone",
     "is_interior": true,
     "open_sky": true,
     "room": {
       "balcony": false,
-      "d": 14.57,
+      "d": 4.2,
       "decor": {
         "downlights": false,
         "plants": [
           [
-            -2.05,
-            0.45,
-            0.9
-          ],
-          [
-            -2.05,
-            9.05,
-            1
-          ],
-          [
-            2.05,
-            13.95,
+            7.1,
+            0.5,
             1.1
+          ],
+          [
+            -7.1,
+            0.5,
+            1
           ]
         ],
         "rug": false
       },
+      "door_w": {
+        "north": "whole"
+      },
       "doors": {
-        "east": 1.98
+        "north": {
+          "zone_solenne_skydeck_e": 4.52,
+          "zone_solenne_skydeck_w": -4.52
+        }
       },
       "face": 0,
       "finish": "fine",
+      "floor_m": 114.51,
       "ground": "stone",
       "h": 3,
       "open": true,
       "parapet": 1.1,
+      "rises": [
+        {
+          "a": -1.38,
+          "b": 1.38,
+          "wall": "front"
+        }
+      ],
       "studio": false,
       "tone": {
         "accent": "#b8913e",
         "trim": "#1c1f23",
         "wall": "#3a3f45"
       },
-      "w": 4.82,
+      "w": 15.32,
       "windowless": true
     },
     "sanctuary": true
   },
-  "grid_x": -1,
-  "grid_y": -1,
+  "grid_x": 0,
+  "grid_y": 1,
   "grid_z": 33,
   "id": "zone_solenne_skydeck",
   "map_id": "map_int_solenne",

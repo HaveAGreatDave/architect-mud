@@ -1,0 +1,38 @@
+{
+  "description": "The table everything gets put down on. There's the front half of a camera drone on it, six different screwdrivers, a coil half wound, and a sandwich that nobody has claimed.",
+  "flags": {
+    "aliases": [
+      "table",
+      "big table",
+      "drone",
+      "sandwich",
+      "screwdrivers"
+    ],
+    "interactions": [
+      "examine"
+    ],
+    "look": {
+      "arche": "table",
+      "dims": [
+        2.8,
+        1.25,
+        0.9
+      ],
+      "form": "worktable"
+    },
+    "spot": {
+      "at": [
+        -0.1,
+        6.3
+      ],
+      "turn": 90
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_blackdamp_ws_island",
+  "name": "the big table",
+  "object_type": "fixture",
+  "price": 0,
+  "zone_id": "zone_blackdamp_workshop"
+}

@@ -96,6 +96,8 @@ Return values from subscribers are ignored. Async subscribers run but their reje
 | `inventory.changed` | `{ actor }` |
 | `zone.entered` | `{ actor, zone, from }` |
 | `npc.moved` | `{ npc, from, to, dir }`: an NPC (not an enemy) walked from one zone to the next by an exit (`moveEntity` in ai-behaviour.js; a jump doesn't fire it). The roomstage plugin walks them out of the room and in at the other end |
+| `helm.hands` | `{ playerId, rud, port, stbd, thr }`: somebody's hands on a ship's wheel, levers and thruster (the client's `helm_hands`, relayed by server/index.js). The yacht plugin's `wheel.js` listens, and drops it unless that player has the wheel |
+| `vessel.moved` | `{ zone, x, y, x0, y0 }`: a ship under way crossed from one tile into the next (`crossTile` in the yacht plugin). `zone` is her exterior, already on the new tile. The freelook plugin sends a new window to whoever aboard or near her needs one, and the helm consoles get theirs off it too |
 | `flag.set` | `{ actor, scope, flag, value }` |
 | `flag.cleared` | `{ actor, scope, flag }` |
 | `property.released` | `{ zoneId, ownerId, kind }`: a flat, corp HQ or storefront went back on the market (`releaseApartment` in apartments.js, `releaseShop` in the storefront plugin). `kind` is `apartment`, `corp_hq` or `storefront`; `ownerId` is who held it and may be null. The furnishing plugin boxes placed furniture on it |

@@ -1,0 +1,18 @@
+{
+  "description": "Two bulbs and two oil lamps, all turned down. It's always somebody's night in here.",
+  "flags": {
+    "interactions": [
+      "switch"
+    ]
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_light_blackdamp_bunks",
+  "light_type": "overhead",
+  "lumen_output": 300,
+  "name": "the night lamps",
+  "object_type": "light",
+  "power_draw_kw": 0.05,
+  "price": 0,
+  "zone_id": "zone_blackdamp_bunks"
+}

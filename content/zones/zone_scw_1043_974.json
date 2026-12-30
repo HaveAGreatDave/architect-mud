@@ -1,13 +1,13 @@
 {
+  "ambient_events": [],
   "ambient_theme": "wasteland",
-  "description": "Dwellings packed shoulder to shoulder: plate, hide, rammed earth, every roof pitched the same steep angle into the same run of tin gutter. Doorways are curtained against the grit. Somebody has planted something in a cut-down drum by a step and it's being watered.",
-  "exits": {
-    "east": "zone_scw_1044_974",
-    "north": "zone_scw_1043_973",
-    "west": "zone_scw_1042_974"
-  },
+  "description": "A tower of poles and salvaged planking over a freight box, lashed with cable. It creaks all day. Somebody up there is singing to a baby and doesn't mind who hears.",
+  "exits": {},
   "flags": {
-    "ambient_pool": "scarletwastes_tank_row",
+    "building_name": "Scrap Shanty",
+    "building_type": "ruins",
+    "entrance": "south",
+    "floors": 2,
     "no_spawn": true,
     "radiation": 12,
     "region_id": "region_scarletwastes",
@@ -18,6 +18,6 @@
   "grid_z": 0,
   "id": "zone_scw_1043_974",
   "map_id": "map_world",
-  "name": "Low Row",
+  "name": "Scrap Shanty",
   "parent_zone": null
 }

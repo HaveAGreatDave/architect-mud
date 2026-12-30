@@ -104,6 +104,7 @@ export function leaveSeat(close, { room = false } = {}) {
 }
 // Everything below that is ifLoaded only feeds an OPEN view (each returns at once// with no view), so none of it may download one. Only updateCockpit, openTargeting// and the open* calls mount something, so only they load. Checked against each// function's first line; add a new feed as ifLoaded unless it opens a view.
 export const updateCockpit = call(cockpit, 'updateCockpit');
+export const seatLeft = ifLoaded(cockpit, 'seatLeft');
 // Sent to walkable-cabin passengers whose HUD never opens, every flight tick, so
 // it must not download the cockpit (about 3 MB with GLASS). With the cockpit
 // loaded, its own cabinAudio checks the pilot's view isn't already driving the
@@ -208,8 +209,8 @@ export const helmSetSky = ifLoaded(helm, 'helmSetSky');
 export const helmSetWorld = ifLoaded(helm, 'helmSetWorld');
 export const helmSetContacts = ifLoaded(helm, 'helmSetContacts');
 export const helmSetFar = ifLoaded(helm, 'helmSetFar');
-export const helmEndTransit = ifLoaded(helm, 'helmEndTransit');
-export const helmBeginTransit = ifLoaded(helm, 'helmBeginTransit');
+export const helmSetWay = ifLoaded(helm, 'helmSetWay');
+export const helmHold = ifLoaded(helm, 'helmHold');
 export const openHelm = call(helm, 'openHelm');
 
 // marina-panel.js (the berth, with a boat preview from boat-view.js).
@@ -264,7 +265,17 @@ export function leaveSeatFalling(close) {
 
 // Smaller views that core files used to import statically. None of them has
 // GLASS in its static graph, so none wires it.
-const freelook = lazy('freelook-view', () => import('./freelook-view.js'), { glass: false });
+// (what an engine and its pens last said is kept till the view is up: works_state comes once, as you arrive)
+const worksKept = {};
+const freelook = lazy('freelook-view', () => import('./freelook-view.js').then((m) => { for (const q of Object.values(worksKept)) m.freelookWorks(q); return m; }), { glass: false });
+export function worksState(msg) { worksKept[msg.type] = msg; freelook.get()?.freelookWorks(msg); }
+// A cloak that's been switched off, for whichever view is up (glass/cloak.js): RENDER_TUNE is what reaches the drawing worker,
+// and windshield.js reads the window's as it loads. The server says how long ago, since its clock isn't ours.
+export function cloakState(msg) {
+  const now = Date.now();
+  window.__cloakDown = `${msg.id}:${Math.round(now - msg.ago)}${msg.back == null ? '' : ':' + Math.round(now - msg.back)}`;
+  if (window.__wsTune) window.__wsTune.cloakDown = window.__cloakDown;
+}
 const _freelookActive = ifLoaded(freelook, 'isFreelookActive', false);
 // The Under fly-through owns the pane the same way, so it answers the same question.
 const underLook = lazy('under-view', () => import('./under-view.js'), { glass: false });
@@ -316,6 +327,10 @@ export const freelookRink = ifLoaded(freelook, 'freelookRink', undefined);   // 
 export const freelookTickets = ifLoaded(freelook, 'freelookTickets', undefined);   // a seat door's tickets (room_tickets)
 export const freelookHere = ifLoaded(freelook, 'freelookHere', false);   // the side of a flat's en-suite door (room_here)
 export const freelookPlumbing = ifLoaded(freelook, 'freelookPlumbing', false);   // the water in the room (room_plumbing)
+export const freelookHelmWheel = ifLoaded(freelook, 'freelookHelmWheel', false);   // your hands on a ship's wheel in her bridge, or off it
+export const freelookShipPlant = call(freelook, 'freelookShipPlant');   // how her engines are (loaded for it: it's sent as you come aboard)
+export const freelookEngineBoard = ifLoaded(freelook, 'freelookEngineBoard', false);
+export const freelookHelmPlot = ifLoaded(freelook, 'freelookHelmPlot', false);   // what her bridge's displays are told
 export const freelookGreeted = ifLoaded(freelook, 'freelookGreeted', false);
 export const freelookAttFx = ifLoaded(freelook, 'freelookAttFx', false);
 export const freelookHeldLook = ifLoaded(freelook, 'freelookHeldLook', false);
@@ -548,6 +563,9 @@ const yacht = panel('yacht-ambience', () => import('./yacht-ambience.js'));
 export const setYachtAmbience = (a) => (a ? call : ifLoaded)(yacht, 'setYachtAmbience')(a);
 export const yachtUnderway = call(yacht, 'yachtUnderway');
 export const yachtSettled = ifLoaded(yacht, 'yachtSettled');
+export const yachtHorn = call(yacht, 'yachtHorn');
+export const telegraphBell = call(yacht, 'telegraphBell');
+export const yachtPlant = call(yacht, 'yachtPlant');
 
 // The wall TV. Its exports already reach a panel() that's built on first use.
 const tv = panel('tv', () => import('./tv.js').then((m) => { m.initTvPanel(); return m; }));
@@ -577,6 +595,10 @@ const music = panel('musicplayer', () => Promise.all([
   return m;
 }));
 export const openMusicPlayerPanel = call(music, 'openMusicPlayerPanel');
+
+// The Wildblood column's toll, chase and cage card (plugins/column).
+const columnCard = panel('column-card', () => import('./column-card.js'));
+export const columnAlert = call(columnCard, 'columnAlert');
 export const stopMusicPlayer = ifLoaded(music, 'stopMusicPlayer');
 export function applyAmpUnlocks(ids) {
   const m = music.get();

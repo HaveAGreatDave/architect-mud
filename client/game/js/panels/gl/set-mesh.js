@@ -22,6 +22,7 @@ import { locationPieces } from './set-location.js';
 import { courtPieces } from './set-court.js';
 import { hallPieces } from './set-hall.js';
 import { filmPieces } from './set-film.js';
+import { actionPieces } from './set-action.js';
 import { churchPieces } from './set-church.js';
 import { canteenPieces } from './set-canteen.js';
 import { controlPieces } from './set-control.js';
@@ -772,6 +773,7 @@ export const SET_PIECES = Object.freeze({
   ...hallPieces(),
   // ── Pieces for a film's stock sets (set_film_*): set-film.js ──
   ...filmPieces(),
+  ...actionPieces({ letterOn }),
   // ── Pieces for a transmitter's control room (the Quiet Hour first): set-control.js ──
   ...controlPieces({ letterOn, brandText }),
   // ── Pieces for a church (a Sunday service's chapel first): set-church.js ──

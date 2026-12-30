@@ -1,0 +1,25 @@
+{
+  "ambient_theme": "wasteland",
+  "description": "A heap of black rock with steam coming out of the top, like a dozen others on the mountain. This one breathes about once a second, and some of the rocks are riveted.",
+  "exits": {},
+  "flags": {
+    "ambient_pool": "blackdamp_camp",
+    "building_name": "The Vent",
+    "building_type": "bd_vent",
+    "emp_shadow": true,
+    "entrance": "east",
+    "floors": 1,
+    "icon": "bldg_bd_vent",
+    "lawless": true,
+    "no_spawn": true,
+    "region_id": "region_blackdamp",
+    "terrain": "ash"
+  },
+  "grid_x": 784,
+  "grid_y": 1031,
+  "grid_z": 0,
+  "id": "zone_bd_784_1031",
+  "map_id": "map_world",
+  "name": "The Vent",
+  "parent_zone": null
+}

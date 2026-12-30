@@ -97,7 +97,7 @@ export function glCapabilities() {
   // would want 247 and put every floor-spec device off the GL path entirely — which is now a clean
   // refusal and a 2-D fallback rather than a link error, because `ok` finally reads this.
   out.needs = { attribs: 12, varyingComponents: 22,
-    fragUniformVectors: 3 * MAX_LIGHTS + 1 + 2 * MAX_MATERIALS + 6 + 3 };   // + 3: a balcony's cut (uCutA, uCutB, uCutTile)
+    fragUniformVectors: 3 * MAX_LIGHTS + 1 + 2 * MAX_MATERIALS + 6 + 3 + 3 };   // + 3: a balcony's cut (uCutA, uCutB, uCutTile); + 3: a pad lift's hole (gl/pad-well.js)
   out.ok = out.maxAttribs >= out.needs.attribs && out.maxVarying >= out.needs.varyingComponents
     && (!out.maxFragUniform || out.maxFragUniform >= out.needs.fragUniformVectors);
   out.atlasWorstCase = out.maxTexture >= 4096
@@ -261,7 +261,7 @@ export function installGL(hostFor) {
       // GLASS Lite: a baked building's faces come from the bake (deps.bakedFaces, gl/lite.js).
       lite: opts.lite, liteR: opts.liteR, liteC: opts.liteC, liteLod: opts.liteLod,
       // a building's simple LOD past the far ring (world.js farFaces)
-      farLod: opts.farLod, farLodArea: opts.farLodArea,
+      farLod: opts.farLod, farLodArea: opts.farLodArea, lodEye: opts.lodEye,
       // ⚠ AND THE SNOW, WHICH REACHES THREE SHADERS AND WOULD GO QUIET IN ALL THREE. Eleventh
       // entry on the list this file keeps: the depth is integrated in windshield.js, the floor,
       // the ground and the mass each declare a uniform for it and each branch on it — and with
@@ -298,7 +298,7 @@ export function installGL(hostFor) {
       glRipple: opts.glRipple,
       glRain: opts.glRain,
       glRain3d: opts.glRain3d, rainAir: opts.rainAir, dryRooms: opts.dryRooms,
-      glVolFog: opts.glVolFog, glVolFogHalf: opts.glVolFogHalf,
+      glVolFog: opts.glVolFog, glVolFogHalf: opts.glVolFogHalf, roomAir: opts.roomAir, roomSun: opts.roomSun, glEyeAdapt: opts.glEyeAdapt, glShine: opts.glShine,
       // ⚠ AND THIS ONE, which is the same paragraph again. The glint is the one term that makes a
       // wet road at night BRIGHTER anywhere; dropped here it reports 0.00% brighter at every
       // strength, which is indistinguishable from the road it was written to fix.

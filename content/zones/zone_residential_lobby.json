@@ -419,6 +419,9 @@
       "finish": "fine",
       "ground": "marble",
       "h": 5.37,
+      "mood": {
+        "air": 0.55
+      },
       "stair": {
         "at": [
           -0.06,

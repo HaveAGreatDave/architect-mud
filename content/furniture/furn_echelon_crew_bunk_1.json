@@ -1,0 +1,43 @@
+{
+  "description": "A steel bunk, two berths, with a grey blanket on each and a canvas pocket for a phone and a book.",
+  "flags": {
+    "aliases": [
+      "bunk",
+      "bunks",
+      "bed"
+    ],
+    "interactions": [
+      "lie",
+      "sit",
+      "sleep"
+    ],
+    "look": {
+      "arche": "bed",
+      "dims": [
+        0.8,
+        2,
+        1.75
+      ],
+      "fabric": "#5a6670",
+      "form": "bunk",
+      "wear": 0.04
+    },
+    "spot": {
+      "at": [
+        -1.3,
+        2.95
+      ],
+      "turn": 180
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_echelon_crew_bunk_1",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "the forward port bunk",
+  "object_type": "furniture",
+  "power_draw_kw": null,
+  "price": null,
+  "zone_id": "zone_echelon_crew"
+}

@@ -1,0 +1,42 @@
+{
+  "description": "Steel shelves of flour, rice, tins and oil, with a net across the front.",
+  "flags": {
+    "aliases": [
+      "dry stores",
+      "shelves",
+      "stores",
+      "pantry",
+      "tins",
+      "flour"
+    ],
+    "container": 80000,
+    "interactions": [
+      "open"
+    ],
+    "look": {
+      "arche": "store",
+      "dims": [
+        1.4,
+        0.4,
+        2
+      ],
+      "form": "shelves",
+      "tone": "metal",
+      "wear": 0.04
+    },
+    "spot": {
+      "along": 1.35,
+      "wall": "right"
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_echelon_galley_stores",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "the dry stores",
+  "object_type": "container",
+  "power_draw_kw": null,
+  "price": null,
+  "zone_id": "zone_echelon_galley"
+}

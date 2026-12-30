@@ -1,18 +1,17 @@
 {
+  "ambient_events": [],
   "ambient_theme": "wasteland",
-  "description": "The red country is scored with tracks. Off to the south the horizon has a dark line on it that doesn't behave like rock.",
-  "exits": {
-    "east": "zone_scw_1049_966",
-    "north": "zone_scw_1048_965",
-    "south": "zone_scw_1048_967",
-    "west": "zone_scw_1047_966"
-  },
+  "description": "A lorry that went into the sand nose first, trailer and all, and got no further. The cab is full to the windscreen. Somebody has had the wheels, the wiring and the seats.",
+  "exits": {},
   "flags": {
-    "ambient_pool": "scarletwastes_hardpan",
+    "building_name": "Buried Lorry",
+    "building_type": "ruins",
+    "entrance": "south",
+    "floors": 2,
     "lawless": true,
+    "no_spawn": true,
     "radiation": 19,
     "region_id": "region_scarletwastes",
-    "scavenging_table_id": "scav_irradiated_salvage",
     "terrain": "redrock"
   },
   "grid_x": 1048,
@@ -20,5 +19,6 @@
   "grid_z": 0,
   "id": "zone_scw_1048_966",
   "map_id": "map_world",
+  "name": "Buried Lorry",
   "parent_zone": null
 }

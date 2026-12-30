@@ -1,0 +1,40 @@
+{
+  "description": "A two-masted schooner under full sail in a glass case. The brass plate gives her name and the year she was lost.",
+  "flags": {
+    "aliases": [
+      "model",
+      "schooner",
+      "case",
+      "ship",
+      "plate"
+    ],
+    "interactions": [
+      "examine"
+    ],
+    "look": {
+      "arche": "prop",
+      "dims": [
+        1.2,
+        0.42,
+        1.55
+      ],
+      "form": "shipmodel",
+      "label": "Second Wind 1931",
+      "wear": 0.04
+    },
+    "spot": {
+      "along": 1.6,
+      "wall": "back"
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_echelon_study_model",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "the model schooner",
+  "object_type": "furniture",
+  "power_draw_kw": null,
+  "price": null,
+  "zone_id": "zone_echelon_study"
+}

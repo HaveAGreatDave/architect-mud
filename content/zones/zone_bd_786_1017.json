@@ -1,0 +1,22 @@
+{
+  "ambient_theme": "wasteland",
+  "description": "Plain grey ash, very level. Every so often the ground ticks, like an engine cooling.",
+  "exits": {
+    "north": "zone_bd_786_1016",
+    "south": "zone_bd_786_1018"
+  },
+  "flags": {
+    "ambient_pool": "blackdamp_trail",
+    "emp_shadow": true,
+    "lawless": true,
+    "no_spawn": true,
+    "region_id": "region_blackdamp",
+    "terrain": "ash"
+  },
+  "grid_x": 786,
+  "grid_y": 1017,
+  "grid_z": 0,
+  "id": "zone_bd_786_1017",
+  "map_id": "map_world",
+  "parent_zone": null
+}

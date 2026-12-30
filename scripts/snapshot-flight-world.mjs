@@ -14,6 +14,8 @@
 // the Maps-tab "⟳ Re-bake flight sim" button while the dev server is running).
 
 import { writeFileSync } from 'fs';
+// (first: actions.js and flags.js import each other round same-person.js, and only load this way in)
+import '../server/engine/flags.js';
 import { initWorld } from '../server/engine/world.js';
 import { buildFlightSnapshot } from '../plugins/flight/snapshot.js';
 import { stopAll } from '../server/engine/scheduler.js';

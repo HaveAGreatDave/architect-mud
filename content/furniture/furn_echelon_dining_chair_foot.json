@@ -1,0 +1,37 @@
+{
+  "description": "The chair at the far end of the table. Guests who sit here get the sunset, and the draught.",
+  "flags": {
+    "aliases": [
+      "foot chair",
+      "chair"
+    ],
+    "interactions": [
+      "sit"
+    ],
+    "look": {
+      "arche": "seat",
+      "dress": "dining",
+      "fabric": "#9a5a36",
+      "form": "chair",
+      "wear": 0.04,
+      "wood": "#2b1b13"
+    },
+    "spot": {
+      "at": [
+        1.95,
+        1.65
+      ],
+      "turn": -90
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_echelon_dining_chair_foot",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "the foot chair",
+  "object_type": "furniture",
+  "power_draw_kw": null,
+  "price": null,
+  "zone_id": "zone_echelon_dining"
+}

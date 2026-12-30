@@ -107,7 +107,14 @@ turns lethal indoors. (A faulted box also drops its demand to 0 so it can't wast
   ~23 min a −30°C interior takes to reach 10°C — so shelter-in-a-blackout becomes a genuine survival
   event, not a free win.
 
-### 4. Breathing / exposure *(built, step 5 — ash only; acid deferred)*
+### 4. Breathing / exposure *(built, step 5: ash only; acid deferred)*
+
+**Ash is either a whole day's weather or one place's.** A day whose word is `ash` is everywhere, as before. An eruption's
+ash falls on the tiles downwind of it: a plugin registers `registerAshSource(fn(gx, gy) → 0..1)` with
+[environment.js](../server/engine/environment.js), and past `ASH_WORD` (0.15) that tile's weather is `ash` for
+`getZoneWeatherType`, `getWeatherTypeAtGrid`, the HUD and the views, whatever else is falling on it. You choke past
+`ASH_CHOKE` (0.4). Somebody shut in a cab or a cockpit (`inCabin`) is out of both.
+
 First real caller of the [effects.js](../server/engine/effects.js) framework (previously inert —
 `applyEffect` had zero callers). The per-minute `resourceTick` in [gameLoop.js](../server/engine/gameLoop.js):
 

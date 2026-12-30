@@ -1,0 +1,77 @@
+{
+  "ambient_theme": "indoors",
+  "description": "Four chairs in a box of soldered copper, with one oil lamp on the floor between them. With the door shut, nothing that runs on a current runs in here. People come in, put the lamp out and sit down.",
+  "exits": {
+    "west": "zone_blackdamp_hall"
+  },
+  "flags": {
+    "ambient_pool": "blackdamp_dark",
+    "building_name": "Blackdamp",
+    "emp_shadow": true,
+    "faraday": true,
+    "floor": "metal",
+    "is_interior": true,
+    "lawless": true,
+    "no_spawn": true,
+    "region_id": "region_blackdamp",
+    "room": {
+      "balcony": false,
+      "cover": {
+        "ceiling": "copper",
+        "wall": "copper"
+      },
+      "d": 5,
+      "decor": {
+        "downlights": false,
+        "rug": false,
+        "works": {
+          "lamps": [],
+          "seams": {
+            "step": 0.86
+          }
+        }
+      },
+      "doors": {
+        "west": 0
+      },
+      "face": 0,
+      "finish": "fine",
+      "ground": "chequer",
+      "h": 2.6,
+      "mood": {
+        "air": 0.15,
+        "bounce": 1.3,
+        "fill": 1.2,
+        "gain": 1.5
+      },
+      "studio": false,
+      "tone": {
+        "ceiling": "#a96a40",
+        "floor": "#a8703f",
+        "metal": "#c08a4a",
+        "trim": "#7d4c2c",
+        "wall": "#c07a4c"
+      },
+      "w": 5,
+      "windowless": true
+    },
+    "senses": {
+      "smell": [
+        "solder and lamp smoke",
+        5
+      ],
+      "sound": [
+        "your own blood going round",
+        6
+      ]
+    },
+    "world_exit_zone": "zone_bd_786_1029"
+  },
+  "grid_x": 1,
+  "grid_y": 3,
+  "grid_z": -1,
+  "id": "zone_blackdamp_dark",
+  "map_id": "map_int_blackdamp",
+  "name": "The Dark Room",
+  "parent_zone": "zone_bd_786_1029"
+}

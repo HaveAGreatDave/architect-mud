@@ -24,7 +24,8 @@ const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 // The growth forms the renderer can draw. A species names one; the gate fails a species whose form
 // isn't here, and the renderer fails loudly on a form it has no drawer for.
 export const FLORA_FORMS = ['shrub', 'columnar', 'paddle', 'cholla', 'barrel', 'rosette', 'yucca', 'joshua',
-  'ocotillo', 'juniper', 'broadtree', 'feathery', 'grass', 'flowers', 'snag', 'thorn', 'weeping'];
+  'ocotillo', 'juniper', 'broadtree', 'feathery', 'grass', 'flowers', 'snag', 'thorn', 'weeping',
+  'organpipe', 'hedgehog', 'sotol', 'ribs', 'paloverde'];
 
 // Ground a PLACED tile's biome stands for. A placed tile has no relief reading (the relief holds 0
 // under a region), so it gets the habitat its biome implies and a typical moisture for it.
@@ -74,7 +75,7 @@ export function createFlora(F, W) {
   }
   function placedHabitat(biome) {
     const p = PLACED[biome];
-    return p ? { biome: p[0], wet: p[1], step: 0.05, h: 0, halo: biome === 'scarlet' ? { scarlet: 1 } : {} } : null;
+    return p ? { biome: p[0], wet: p[1], step: 0.05, h: 0, halo: { [biome]: 1 } } : null;   // (inside a region, its own halo is whole)
   }
 
   // How well each species does here, before its stands are applied. Shared by the plant roll and by
@@ -98,7 +99,9 @@ export function createFlora(F, W) {
   // `ox`/`oy` are tile-local offsets (−0.45..0.45), `seed` a stable integer for the drawer's variant.
   function rollPlants(x, y, hab) {
     if (!hab || !SPECIES.length) return [];
-    const base = DENSITY[hab.biome] || 0;
+    // (and thicker inside a halo that says so: cfg.thicker)
+    let base = DENSITY[hab.biome] || 0;
+    if (cfg.thicker) for (const h in cfg.thicker) base *= 1 + cfg.thicker[h] * (hab.halo[h] || 0);
     if (!base) return [];
     const fit = SPECIES.map((sp) => fitness(sp, hab) * stand(sp, x, y));
     let tot = 0; for (const f of fit) tot += f;
@@ -125,6 +128,31 @@ export function createFlora(F, W) {
         scale: sz[0] + (sz[1] - sz[0]) * die(x, y, 40 + i),
         ox, oy, seed: (Math.floor(die(x, y, 50 + i) * 65535) + sp.i * 7) >>> 0, flip: die(x, y, 60 + i) < 0.5,
       });
+    }
+    return out;
+  }
+
+  // WHAT GROWS BETWEEN THEM: the tufts, small cacti and flowers of the ground about one region (cfg.under), which fade out
+  // with its halo. Close-range dressing, so it's drawn a tile or two round the eye and a walker's line never names it. Anywhere
+  // on the tile but on top of a plant that's already there, up to UNDER_MOST of them. Each has its own `reach`, how far off it's
+  // drawn: a tile is 18 m, so ground that looks grown over at your feet needs one every few steps, and only near you.
+  const UNDER = cfg?.under || null, UNDER_MOST = 24;
+  const UNDER_SP = UNDER ? SPECIES.filter((sp) => UNDER.species[sp.id]) : [];
+  function rollUnder(x, y, hab, main) {
+    const near = hab && UNDER ? clamp((hab.halo[UNDER.halo] || 0) * 1.6, 0, 1) : 0, base = near && (UNDER.density[hab.biome] || 0);
+    if (!base) return [];
+    // (its own patches, twice as tight as the species' own, so tufts gather in the hollows between bare ground)
+    const fit = UNDER_SP.map((sp) => UNDER.species[sp.id] * (sp.where[hab.biome] || 0) * (0.15 + 1.5 * hnoise2(x * 0.31 + sp.ox, y * 0.31 + sp.oy)));
+    let tot = 0; for (const f of fit) tot += f;
+    const n = tot > 0 ? Math.min(UNDER_MOST, Math.floor(base * near * (0.35 + 1.3 * hnoise2(x * 0.19 - 8.1, y * 0.19 + 2.6)) + die(x, y, 101))) : 0, out = [];
+    for (let i = 0; i < n; i++) {
+      let r = die(x, y, 200 + i) * tot, k = 0;
+      while (k < fit.length - 1 && (r -= fit[k]) > 0) k++;
+      const sp = UNDER_SP[k], ox = (die(x, y, 230 + i) - 0.5) * 0.98, oy = (die(x, y, 260 + i) - 0.5) * 0.98, sz = UNDER.size || [0.5, 0.8];
+      if (!fit[k] || main.some((p) => Math.hypot(p.ox - ox, p.oy - oy) < 0.07)) continue;
+      const s = sp.size || [1, 1], size = [s[0] * sz[0], s[1] * sz[1]];
+      out.push({ id: sp.id, form: sp.form, rgb: sp.rgb, accent: sp.accent || null, size, scale: size[0] + (size[1] - size[0]) * die(x, y, 290 + i), ox, oy, seed: Math.floor(die(x, y, 320 + i) * 65535), flip: die(x, y, 350 + i) < 0.5,
+        under: true, reach: i < 2 ? 4.2 : 1.5 + 1.2 * die(x, y, 380 + i) });
     }
     return out;
   }
@@ -162,6 +190,15 @@ export function createFlora(F, W) {
     return cached(x, y, 2 + bi, () => { const p = rollPlants(x, y, placedHabitat(biome)); return p.length ? p : NONE; });
   }
 
+  // The low growth on a tile: a placed one of this biome, or an unplaced one's floor with no biome. (Modes 16 up and 30: the
+  // key holds 32, and the plants' own take 0 to 13.)
+  function floraUnder(x, y, biome = null) {
+    const bi = biome == null ? -1 : FLORA_PLACED_BIOMES.indexOf(biome);
+    if (!UNDER || (biome != null && bi < 0)) return NONE;
+    x = Math.round(x); y = Math.round(y);
+    return cached(x, y, bi < 0 ? 30 : 16 + bi, () => { const p = bi < 0 ? rollUnder(x, y, habitatAt(x, y), floraAt(x, y)) : rollUnder(x, y, placedHabitat(biome), floraPlaced(x, y, biome)); return p.length ? p : NONE; });
+  }
+
   // The ground an unplaced tile's plants grow on, as the habitat names it (prairie, wash, scree, …),
   // or null over the sea. The renderer picks its stone and spires by it, so a grass flat is never
   // strewn with the red rock's mesa stubs.
@@ -187,13 +224,14 @@ export function createFlora(F, W) {
     return best ? cfg.species[best].line || null : null;
   }
 
-  return { floraAt, floraPlaced, floraLine, floraGround, habitatAt, species: () => SPECIES };
+  return { floraAt, floraPlaced, floraUnder, floraLine, floraGround, habitatAt, species: () => SPECIES };
 }
 
 // ── bound to the shipped field ──────────────────────────────────────────────
 const FL = createFlora(WILDLANDS_FIELD, { wildlandsAt, reliefAt, highGroundAt });
 export const floraAt = FL.floraAt;
 export const floraPlaced = FL.floraPlaced;
+export const floraUnder = FL.floraUnder;
 export const floraLine = FL.floraLine;
 export const floraGround = FL.floraGround;
 export const floraSpecies = FL.species;

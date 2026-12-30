@@ -1,0 +1,40 @@
+{
+  "description": "A log, a pencil on a string and a mug. The last page says: \"Fox. Fox again. Wind. Fox, or the same fox.\" The writing changes every six hours and the fox doesn't.",
+  "flags": {
+    "aliases": [
+      "table",
+      "log",
+      "book",
+      "mug",
+      "pencil",
+      "watch table"
+    ],
+    "interactions": [
+      "examine"
+    ],
+    "look": {
+      "arche": "table",
+      "dims": [
+        2.2,
+        0.6,
+        0.78
+      ],
+      "dress": "log",
+      "form": "worktable"
+    },
+    "spot": {
+      "at": [
+        1,
+        5.1
+      ],
+      "turn": 0
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_blackdamp_look_table",
+  "name": "the watch table",
+  "object_type": "fixture",
+  "price": 0,
+  "zone_id": "zone_blackdamp_lookout"
+}

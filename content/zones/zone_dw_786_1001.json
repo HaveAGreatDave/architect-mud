@@ -1,9 +1,10 @@
 {
   "ambient_theme": "wasteland",
-  "description": "Sharp black clinker as far as you can see, streaked with pale ash where it settles between the lobes.",
+  "description": "Sharp black clinker as far as you can see, streaked with pale ash where it settles between the lobes. A line of boot prints goes off to the south across the ash.",
   "exits": {
     "east": "zone_dw_787_1001",
     "north": "zone_dw_786_1000",
+    "south": "zone_bd_786_1002",
     "west": "zone_dw_785_1001"
   },
   "flags": {

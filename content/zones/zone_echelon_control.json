@@ -1,0 +1,144 @@
+{
+  "ambient_events": [
+    "A row of green lamps, all lit, all steady.",
+    "The hum through the aft wall holds one note.",
+    "A printer advances a line of paper and thinks better of it."
+  ],
+  "ambient_theme": "indoors",
+  "bg_color": "#0b100e",
+  "color": "#cfe8d8",
+  "description": "The engine control room, to starboard on the lower deck. The control board stands along the aft wall under a long window onto the power plant and the gallery round it. Two smaller windows look out at the water. Type ENGINE to read the board. The engineering corridor is WEST.",
+  "exits": {
+    "west": "zone_echelon_engineering"
+  },
+  "flags": {
+    "always_lit": true,
+    "building_name": "The Echelon",
+    "echelon": true,
+    "echelon_engines": true,
+    "engine_ambience": true,
+    "floor": "metal",
+    "is_building": true,
+    "is_interior": true,
+    "needs_power": true,
+    "room": {
+      "balcony": false,
+      "cover": {
+        "wall": "steel"
+      },
+      "d": 3.3,
+      "decor": {
+        "ceiling": {
+          "band": 0.25,
+          "drop": 0.1,
+          "hex": "#dfe3e4",
+          "kind": "panels",
+          "trim": "#d9a441"
+        },
+        "downlights": [
+          [
+            -1.9,
+            1,
+            0.7
+          ],
+          [
+            0,
+            1,
+            0.7
+          ],
+          [
+            1.9,
+            1,
+            0.7
+          ],
+          [
+            -1.9,
+            2.4,
+            0.6
+          ],
+          [
+            0,
+            2.4,
+            0.6
+          ],
+          [
+            1.9,
+            2.4,
+            0.6
+          ]
+        ],
+        "edgelight": {
+          "hex": "#ffd48a",
+          "k": 0.7
+        },
+        "fins": {
+          "gap": 0.9,
+          "glow": "#7fd8a0",
+          "hex": "#2a3034",
+          "on": [
+            "back"
+          ]
+        },
+        "rug": false
+      },
+      "doors": {
+        "west": 2.21
+      },
+      "face": 90,
+      "finish": "plain",
+      "ground": "carpet",
+      "h": 3,
+      "mood": {
+        "air": 0.1,
+        "bounce": 1.2,
+        "fill": 1.4,
+        "gain": 1.5
+      },
+      "panes": [
+        {
+          "a": 1.08,
+          "b": 1.88,
+          "wall": "front",
+          "y0": 1.2,
+          "y1": 1.9
+        },
+        {
+          "a": -1.88,
+          "b": -1.08,
+          "wall": "front",
+          "y0": 1.2,
+          "y1": 1.9
+        }
+      ],
+      "studio": false,
+      "tone": {
+        "accent": "#d9a441",
+        "ceiling": "#22272a",
+        "floor": "#6f7b83",
+        "trim": "#3a4247",
+        "wall": "#aeb8bd"
+      },
+      "twoway": [
+        {
+          "a": 0.43,
+          "b": 2.83,
+          "clear": true,
+          "to": "zone_echelon_engine",
+          "wall": "right",
+          "y0": 1.32,
+          "y1": 2.36
+        }
+      ],
+      "w": 5.92
+    },
+    "world_exit_zone": "zone_echelon_exterior",
+    "yacht": true
+  },
+  "grid_x": 1,
+  "grid_y": 1,
+  "grid_z": 0,
+  "id": "zone_echelon_control",
+  "map_id": "map_echelon",
+  "name": "Echelon: Engine Control Room",
+  "parent_zone": "zone_echelon_exterior"
+}

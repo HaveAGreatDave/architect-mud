@@ -2,10 +2,7 @@
   "ambient_theme": "wasteland",
   "description": "A low glasshouse of mismatched panes puttied into a salvage frame, every pane a slightly different colour, the whole thing beautiful entirely by accident.",
   "exits": {
-    "east": "zone_scw_1045_982",
-    "north": "zone_scw_1044_981",
-    "south": "zone_scw_1044_983",
-    "west": "zone_scw_1043_982"
+    "south": "zone_scw_1044_983"
   },
   "flags": {
     "ambient_pool": "scarletwastes_tank_row",

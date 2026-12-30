@@ -1,0 +1,24 @@
+{
+  "ambient_theme": "wasteland",
+  "description": "Between the Lookout and the Mast House. A trench has been cut here, had a cable put in it and been filled in again, and you can still see the edges.",
+  "exits": {
+    "east": "zone_bd_788_1027",
+    "south": "zone_bd_787_1028",
+    "west": "zone_bd_786_1027"
+  },
+  "flags": {
+    "ambient_pool": "blackdamp_camp",
+    "emp_shadow": true,
+    "lawless": true,
+    "no_spawn": true,
+    "region_id": "region_blackdamp",
+    "terrain": "ash"
+  },
+  "grid_x": 787,
+  "grid_y": 1027,
+  "grid_z": 0,
+  "id": "zone_bd_787_1027",
+  "map_id": "map_world",
+  "name": "Blackdamp, North Side",
+  "parent_zone": null
+}

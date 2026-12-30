@@ -1,0 +1,37 @@
+{
+  "description": "A plate counter with a grille over it and a gap at the bottom for passing things through. The price list is in pencil, and so are the prices.",
+  "flags": {
+    "aliases": [
+      "counter",
+      "cage",
+      "grille",
+      "price list"
+    ],
+    "interactions": [
+      "examine"
+    ],
+    "look": {
+      "arche": "surface",
+      "dims": [
+        6.4,
+        0.7,
+        2.7
+      ],
+      "form": "cagecounter"
+    },
+    "spot": {
+      "at": [
+        0,
+        2.3
+      ],
+      "turn": 180
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_blackdamp_ws_counter",
+  "name": "the cage counter",
+  "object_type": "fixture",
+  "price": 0,
+  "zone_id": "zone_blackdamp_workshop"
+}

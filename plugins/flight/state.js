@@ -22,6 +22,10 @@ import { thermalLiftMax, heatOfCell } from '../../client/shared/thermals.js';
 import { skylineFar, CURTAIN_FAR, BLOCKS_FAR, SHIP_FAR } from '../../client/shared/skyline-tall.js';
 import { lotSides } from '../../scripts/content/derive.mjs';
 import { normalizeLivery, contactPaint } from './livery.js';
+import { padRadius } from '../../client/shared/pad-lift.js';
+import { doorStyleFor } from '../../client/shared/door-styles.js';
+import { standAt } from '../../server/engine/vehicle-stand.js';
+import { veiled, uncharted, unchartedRegion } from '../../server/engine/veil.js';
 import { aircraftLiveryModel } from '../../client/shared/livery-sets.js';
 import { sendToPlayer, sendToZone, sendToZoneExcept } from '../../server/engine/messaging.js';
 import { setPosture, forceStand } from '../../server/engine/posture.js';
@@ -31,13 +35,16 @@ import { streetActors } from '../../server/engine/street-actors.js';
 import { applyCrashCollateral, isSeverelyImpaired } from './collateral.js';
 import { setDownCompanions, killCompanions } from './companions.js';
 import { isResidentOf } from '../../server/engine/apartments.js';
-import { getEnvironmentState, getWeatherFieldSnapshot, getWeatherEvent, getZonePowerStatus, getZoneEmergencyLighting, getZoneOnGrid, groundAccum, getWindKphAtGrid, getPrecipAtGrid } from '../../server/engine/environment.js';
+import { getEnvironmentState, getWeatherFieldSnapshot, getWeatherEvent, getZonePowerStatus, getZoneEmergencyLighting, getZoneOnGrid, groundAccum, getWindKphAtGrid, getPrecipAtGrid, getAshAtGrid, getDayWind } from '../../server/engine/environment.js';
+import { ASH_WORD } from '../../client/shared/fallout.js';
 import { gatherHookSync } from '../../server/engine/plugins.js';
 import { isPrivateCraft, indexAircraft, unindexAircraft } from './access.js';
-import { KT_MS, FT_M } from '../../client/shared/world-scale.js';
+import { KT_MS, FT_M, TILE_M } from '../../client/shared/world-scale.js';
+import { knotSpeed } from '../../client/shared/ship-motion.js';
 import { isHoverCar } from '../../client/shared/hover-cars.js';
 import { isHoverCraft } from '../../client/shared/hover-bikes.js';
 import { parkedNear } from '../../server/engine/vehicle-access.js';
+import { textMinigamesSync } from '../../server/engine/presentation.js';
 
 export const TICK_MS = 3000;
 // Overall traversal pace — a single knob that slows the flight down without
@@ -239,71 +246,54 @@ export function surfaceRank(flags = {}) {
 let _coordIndex = null;
 let _bounds = null;
 
-// ── Echelon "making way" ─────────────────────────────────────────────────────
-// When the yacht sails a tile, she carries a decaying wake for a short spell so EVERY
-// nearby pilot's windshield paints it at her new position — not just the owner's Helm
-// chase view (which sets its own wake client-side). The yacht plugin pings setYachtMakingWay
-// on a successful move via the soft-import it already uses; the window builder below reads
-// this to attach `wake:{spd}` to the yacht cell. Transient, module-local — no DB, no flags.
-const YACHT_WAKE_MS = 20_000;
-let _yachtWakeUntil = 0;
-export function setYachtMakingWay() { _yachtWakeUntil = Date.now() + YACHT_WAKE_MS; }
+// ── A SHIP UNDER WAY ─────────────────────────────────────────────────────────
+// Whoever runs a ship (plugins/yacht, plugins/yacht/ship.js) registers her here by her exterior zone's id: `get` answers
+// her live state and her last knot (client/shared/ship-motion.js). The map window's cell and the far list's row both
+// carry the knot, and every page runs it on from there, so she's in one place for everybody. RAM only.
+const _shipSims = new Map();   // zone id -> () => { state, knot }
+export function registerShipSim(zoneId, get) { _shipSims.set(zoneId, get); _ships = null; }
 
-// An in-progress ten-minute passage: while set, the yacht is between tiles and the window builder
-// glides her model sub-tile toward the destination so EVERY nearby pilot sees her actually making
-// way across the Basin (not sitting still until she pops to the next tile). Authoritative + time-
-// based, so it's identical for everyone and correct even for a pilot who arrives mid-passage. The
-// yacht plugin sets/clears it around its own `transit`. Transient, module-local — no DB, no flags.
-// Either a straight leg — { fromX, fromY, toX, toY, startAt, arriveAt } — or, for a charted
-// course that bends around land, a POLYLINE — { path:[[x,y],…], startAt, arriveAt } where path[0]
-// is her departure tile. yachtTransitPose() folds both into a live sub-tile offset + heading.
-let _yachtTransit = null;
-export function setYachtTransit(t) { _yachtTransit = t || null; }
-export function clearYachtTransit() { _yachtTransit = null; }
-// Heading (deg, bow-north = 0) implied by a tile delta, snapped to the nearest of the eight rhumbs
-// — handles the diagonals a charted course walks, not just the four cardinals.
-function deltaHeading(dx, dy) {
-  if (!dx && !dy) return 0;
-  const deg = (Math.atan2(dx, -dy) * 180 / Math.PI + 360) % 360;
-  return (Math.round(deg / 45) * 45) % 360;
+// Her knot as it goes to a page: `sn` is our clock now, which the page turns to its own (glass/ships.js), and `gw` the
+// side her gangway's down on, so a page hears about that with her position and not at its next window. `dk` is a ship with
+// no power aboard: not a window lit in her.
+export function shipKnot(zoneId) {
+  const sim = _shipSims.get(zoneId)?.(), k = sim?.knot;
+  // ⚠ AT REST SHE'S SENT THE SAME EVERY TIME, clock and all: a window with one number different is a new window, and every
+  // seat in sight of her would build its view again at each push (client map-intern.js). Nothing moves, so no clock needed.
+  return k ? { ...k, ...(k.still ? {} : { sn: Date.now() }), ...gangwayOf(getZone(zoneId)?.flags), ...(sim.dark ? { dk: 1 } : {}) } : null;
 }
-// Her live sub-tile lead (from the departure tile) + bow heading partway through a passage, for
-// both the straight-leg `sail` and the pathfound `sailto`. null once she's arrived / not underway.
-function yachtTransitPose(now) {
-  const T = _yachtTransit;
-  if (!T || now >= T.arriveAt) return null;
-  const frac = Math.max(0, Math.min(1, (now - T.startAt) / (T.arriveAt - T.startAt)));
-  if (Array.isArray(T.path) && T.path.length >= 2) {
-    const segs = T.path.length - 1, f = frac * segs;
-    const i = Math.min(segs - 1, Math.floor(f)), local = f - i;
-    const [ax, ay] = T.path[i], [bx, by] = T.path[i + 1];
-    const cx = ax + (bx - ax) * local, cy = ay + (by - ay) * local;
-    return { sub: { x: cx - T.path[0][0], y: cy - T.path[0][1] }, heading: deltaHeading(bx - ax, by - ay) };
-  }
-  const ddx = T.toX - T.fromX, ddy = T.toY - T.fromY;
-  return { sub: { x: ddx * frac, y: ddy * frac }, heading: deltaHeading(ddx, ddy) };
-}
+// her gangway, lowered to the pier on this side: plugins/yacht dockTo sets flags.entrance while it's down
+const gangwayOf = (flags) => { const ent = String(flags?.entrance || ''); return /^(n|s|e|w|north|south|east|west)$/.test(ent) ? { gw: ent[0] } : {}; };
 
-// How a ship stands right now, from her exterior tile's flags: { heading, sub, wake, gw }. `live` false
-// is a bake, which skips the passage and the wake. The map window's cell and the far list's row
-// (skylineNear) both read it, so she can't point two ways.
-function shipState(flags, live) {
-  const now = Date.now();
-  // Underway: glide the hull sub-tile from her departure cell toward the destination by the
-  // passage's time-progress (0→1), point her bow along the course, and hold a steady wake.
-  // The yacht's own tile only commits on arrival, so her cell sits at `from`; `sub` carries
-  // the fractional lead so the windshield draws the model partway across the water.
-  const pose = live ? yachtTransitPose(now) : null;
-  // steady but calm making-way wash for the whole passage (a big hull moves slowly)
-  if (pose) return { sub: pose.sub, heading: pose.heading, wake: { spd: 0.42 } };
-  // Moored (or just arrived): hold the last course she steamed (persisted on flags.heading),
-  // so she never snaps back to bow-north for pilots overflying her.
-  const out = { heading: Number(flags?.heading) || 0 };
-  // her gangway, lowered to the pier on this side: plugins/yacht dockTo sets flags.entrance while it's down
-  const ent = String(flags?.entrance || '');
-  if (/^(n|s|e|w|north|south|east|west)$/.test(ent)) out.gw = ent[0];
-  if (live && _yachtWakeUntil > now) out.wake = { spd: (_yachtWakeUntil - now) / YACHT_WAKE_MS };   // 1 → 0 over YACHT_WAKE_MS
+// How a ship stands right now: { heading, sub, wake, gw, kn }. `live` false is a bake, which has only what's authored.
+// The map window's cell and the far list's row (skylineNear) both read it, so she can't point two ways.
+function shipState(cell, live) {
+  // ⚠ HER ZONE'S FLAGS, NOT THE INDEX'S COPY. Docking and undocking put a new object on the zone, and the index went on
+  // holding the old one, so a gangway let down didn't show until something rebuilt the whole index.
+  const z = getZone(cell.id), flags = z?.flags || cell.flags;
+  const out = { heading: Number(flags?.heading) || 0, ...gangwayOf(flags) };
+  const s = live && z ? _shipSims.get(cell.id)?.()?.state : null;
+  if (!s) return out;
+  out.heading = +s.hdg.toFixed(2);
+  const sx = s.x - z.grid_x, sy = s.y - z.grid_y, spd = knotSpeed(s);
+  if (Math.abs(sx) > 1e-4 || Math.abs(sy) > 1e-4) out.sub = { x: +sx.toFixed(4), y: +sy.toFixed(4) };
+  if (spd > 0.02) out.wake = { spd: +spd.toFixed(3) };
+  out.kn = shipKnot(cell.id);
   return out;
+}
+
+// SHE'S CROSSED INTO ANOTHER TILE (plugins/yacht, with her zone's grid already on the new one). Her entry in the index
+// is moved and the water she was over put back, since rebuilding it for every tile of a passage is 18,000 zones a time.
+// ⚠ AND WHAT REMEMBERS WHERE SHE WAS GOES WITH IT: the far list, the pilots' field list and the world map.
+export function moveShipTile(zoneId, x0, y0, x1, y1) {
+  _ships = null; _gpsDir = null; _worldMap = null;
+  if (!_coordIndex) return;
+  const from = `${x0},${y0}`, to = `${x1},${y1}`, cell = _coordIndex.get(from);
+  if (from === to) return;
+  if (cell?.id !== zoneId) { buildCoordIndex(); return; }
+  if (cell.under) _coordIndex.set(from, cell.under); else _coordIndex.delete(from);
+  cell.under = _coordIndex.get(to) || null;
+  _coordIndex.set(to, cell);
 }
 
 export function buildCoordIndex() {
@@ -318,12 +308,13 @@ export function buildCoordIndex() {
     const key = `${z.grid_x},${z.grid_y}`, prev = idx.get(key);
     // Keep the higher-priority tile when two zones collide on one grid (see surfaceRank).
     if (!prev || surfaceRank(z.flags || {}) > surfaceRank(prev.flags)) {
-      idx.set(key, { id: z.id, name: z.name, flags: z.flags || {}, danger: z.danger });
-    }
+      // (a ship keeps the water she's over, for when she moves off it: moveShipTile)
+      idx.set(key, { id: z.id, name: z.name, flags: z.flags || {}, danger: z.danger, ...(z.flags?.yacht ? { under: prev || null } : {}) });
+    } else if (prev.flags.yacht && !prev.under) prev.under = { id: z.id, name: z.name, flags: z.flags || {}, danger: z.danger };
     minx = Math.min(minx, z.grid_x); maxx = Math.max(maxx, z.grid_x);
     miny = Math.min(miny, z.grid_y); maxy = Math.max(maxy, z.grid_y);
   }
-  _coordIndex = idx;
+  _coordIndex = idx; _ships = null;
   _bounds = Number.isFinite(minx) ? { minx, maxx, miny, maxy } : { minx: 0, maxx: 0, miny: 0, maxy: 0 };
 }
 export function surfaceAt(x, y) {
@@ -421,6 +412,7 @@ export function worldTerrainMap() {
   const rank = (c) => c === '.' ? 0 : c === 'A' ? 9 : c === 'R' ? 8 : c === 'B' ? 7 : c === 'w' ? 6 : 4;
   const grid = Array.from({ length: ch }, () => new Array(cw).fill('.'));
   for (const [key, z] of _coordIndex) {
+    if (uncharted(z)) continue;   // a hidden place isn't on anybody's map (server/engine/veil.js)
     const ci = key.indexOf(','), gx = +key.slice(0, ci), gy = +key.slice(ci + 1);
     const cx = Math.min(cw - 1, Math.floor((gx - b.minx) / cell));
     const cy = Math.min(ch - 1, Math.floor((gy - b.miny) / cell));
@@ -473,6 +465,9 @@ export function listRegions() {
   _regionCache = out; _regionCacheFor = _coordIndex;
   return out;
 }
+// The regions a map, a nav list or a waypoint may show: a hidden one is in listRegions, which is about the ground, and
+// never in this (server/engine/veil.js).
+export const chartedRegions = () => listRegions().filter((r) => !unchartedRegion(r.id));
 
 // Nearest airfield tile to a grid point (Chebyshev distance) — used to tow a craft
 // home after an off-strip landing. Returns { id, name, dist } or null if the world
@@ -481,7 +476,7 @@ export function nearestAirfield(x, y, opts = {}) {
   if (!_coordIndex) buildCoordIndex();
   let best = null;
   for (const cell of _coordIndex.values()) {
-    if (!cell.flags?.airfield_id) continue;
+    if (!cell.flags?.airfield_id || uncharted(cell)) continue;
     if (opts.needsRunway && vtolOnlyField(cell)) continue;   // a helipad is no diversion for something that needs tarmac to roll on
     const z = getZone(cell.id);
     if (z?.grid_x == null) continue;
@@ -499,7 +494,7 @@ export function listAirfields(opts = {}) {
   if (!_coordIndex) buildCoordIndex();
   const out = [];
   for (const cell of _coordIndex.values()) {
-    if (!cell.flags?.airfield_id) continue;
+    if (!cell.flags?.airfield_id || uncharted(cell)) continue;
     if (opts.needsRunway && vtolOnlyField(cell)) continue;
     const z = getZone(cell.id);
     if (z?.grid_x == null) continue;
@@ -516,14 +511,14 @@ export function listAirfields(opts = {}) {
 // free until the world reloads. ⚠ Shared, like listRegions: never mutate what it returns.
 let _gpsDir = null, _gpsDirFor = null;
 export function gpsDirectory() {
-  const regions = listRegions();   // builds the index if it isn't yet
+  const regions = chartedRegions();   // builds the index if it isn't yet
   if (_gpsDir && _gpsDirFor === _coordIndex) return _gpsDir;
   const groups = new Map(regions.map(r => [r.id, { id: r.id, name: r.name, gx: Math.round(r.cx), gy: Math.round(r.cy), fields: [] }]));
   const loose = { id: null, name: 'Unfiled', gx: null, gy: null, fields: [] };
   const seen = new Set();
   for (const cell of _coordIndex.values()) {
     const aid = cell.flags?.airfield_id;
-    if (!aid || seen.has(aid)) continue;
+    if (!aid || seen.has(aid) || uncharted(cell)) continue;
     const z = getZone(cell.id);
     if (z?.grid_x == null) continue;
     seen.add(aid);
@@ -542,7 +537,7 @@ export function gpsDirectory() {
 // moving target, so a VTOL setting down *alongside* her — not just dead-centre on her one
 // tile — still lands on the pad. Keyed off flags.yacht so only the Echelon gets this
 // proximity forgiveness; ordinary helipads keep their exact-tile touch-and-go. Reads the
-// coord index (her tile commits there on arrival), so it tracks her around the Basin.
+// coord index (moveShipTile keeps her in it), so it tracks her around the Basin.
 export const YACHT_LAND_RANGE = 1;
 export function yachtFieldNear(x, y, range = YACHT_LAND_RANGE) {
   if (!_coordIndex) buildCoordIndex();
@@ -638,11 +633,40 @@ export function helipadTileFor(field) {
 export function standTileFor(field, { vtol = false, heavy = false } = {}) {
   return (vtol && helipadTileFor(field)) || hangarTileFor(field, heavy);
 }
-export function clearHangarTiles() { _hangarTiles.clear(); _helipadTiles.clear(); }
+// ── A ROOF PAD YOU WALK OFF ──────────────────────────────────────────────────
+// WHERE ON ITS TILE A FIELD'S PAD IS. `flags.pad_at` is { e, n }, metres east and north of the tile's middle, for a roof
+// whose middle is something else (the Solenne's lift house). Everything that puts a craft on the pad or looks for one
+// there asks this: parking, boarding, and the canopy, which reads the cell's `pa` (deriveSurfaceCell). A field without
+// the flag has its pad in the middle, as every pad had.
+export function padOffset(zone) {
+  const p = zone?.flags?.pad_at;
+  if (!p || !(Math.abs(p.e) < TILE_M / 2) || !(Math.abs(p.n) < TILE_M / 2)) return null;
+  return [+(p.e / TILE_M).toFixed(4), +(-p.n / TILE_M).toFixed(4)];
+}
+export function padSpot(zone) {
+  if (!zone || zone.grid_x == null) return null;
+  const o = padOffset(zone) || [0, 0];
+  return { x: zone.grid_x + o[0], y: zone.grid_y + o[1] };
+}
+// AN OPEN PAD: a field's room under the open sky with a place on its deck for whatever put down (`flags.room.stand`),
+// the Solenne's roof, the dealers' sky pads and the Echelon's deck. You land on it and you're on foot beside her (index.js ontoOpenPad): no
+// hangar screen, since there's no hangar to taxi into.
+export const isOpenPad = (zone) => !!(zone?.flags?.hangar_ramp && zone.flags.room?.open && zone.flags.room.stand?.kind === 'aircraft');
+// Every open pad: its room, its field, where the middle of it is on the map and how wide its lift opens (pad-lift.js).
+// Worked out once, since the rows don't change while we run. ⚠ NOT A SHIP'S: the Echelon's deck is an open pad, but she
+// sails, and it has no lift for anybody to watch (`stand.from: 'deck'`), so the street and the roof lifts never ask about it.
+let _openPads = null;
+export function openPads() {
+  return _openPads ||= getAllZones(isOpenPad).map((room) => ({ room, field: getZone(room.flags.hangar_ramp), r: padRadius(room.flags.room.stand) }))
+    .filter((p) => p.field?.grid_x != null && !p.field.flags.yacht).map((p) => ({ ...p, at: padSpot(p.field) }));
+}
+export function clearHangarTiles() { _hangarTiles.clear(); _helipadTiles.clear(); _openPads = null; }
 // Which way an aircraft on the hangar floor faces: out through the door, which is the facade's
 // entrance side. Headings are compass degrees stored as strings (toDeg).
 const ENT_DEG = { north: 0, east: 90, south: 180, west: 270 };
 export function hangarHeading(tile) { return String(ENT_DEG[tile?.flags?.entrance] ?? 0); }
+// And on a roof pad, the way its room's front wall faces, since her place on it points at that (`stand.face`), degrees
+export const padHeading = (field, room = null) => { const f = Number(room?.flags?.room?.face); return Number.isFinite(f) ? f : +hangarHeading(field); };
 
 // Does this field serve this player at all? A PRIVATE field — a building's own pad
 // (`residents_only: "<building>"`) — serves only that building's residents.
@@ -1376,7 +1400,10 @@ export function deriveSurfaceCell(cell, x, y, at = surfaceAt, live = true) {
   // asphalt + lane markings out the canopy — not just the major avenues.
   const biome = biomeOf(cell);
   const road = isRoadCell(cell) ? 1 : 0;
-  const kind = cell.flags?.airfield_id ? 'field' : cell.flags?.airspace_restricted ? 'nofly' : 'land';
+  // A pad that doesn't look like one (`flags.covert`, Blackdamp's) is ordinary ground to every view, with `cv` for the
+  // cockpit's catch and the lift under it (glass/ground-lift.js).
+  const cv = cell.flags?.airfield_id && cell.flags.covert ? 1 : undefined;
+  const kind = cell.flags?.airfield_id && !cv ? 'field' : cell.flags?.airspace_restricted ? 'nofly' : 'land';
   // Surface look ('dust' = graded dirt — wheel ruts, no paint/PAPI/edge lights). On a field
   // tile the airfield's own `surface` wins, else a lawless frontier strip defaults to dust
   // (paved regional airports leave it undefined). A `dirt_road` terrain tile — including
@@ -1400,6 +1427,8 @@ export function deriveSurfaceCell(cell, x, y, at = surfaceAt, live = true) {
   // statement of "no runway, rotorcraft only" — it gates acquisition, charter and the roster — so
   // the cell carries it rather than the canopy guessing from geometry.
   const pad = (af && (af.vtol_only || af.charter_vtol_only)) ? 1 : undefined;
+  // `pa`: where on the tile the pad is, in tiles east and south of its middle; absent, the middle (padOffset)
+  const pa = (af && padOffset(cell)) || undefined;
   const bt = cell.flags?.building_type || undefined;
   const bn = cell.flags?.building_name || undefined;
   // `trd`: the trade word a pun name carries under it on its sign (`flags.sign_trade`, "FLORIST").
@@ -1669,9 +1698,9 @@ export function deriveSurfaceCell(cell, x, y, at = surfaceAt, live = true) {
   // picture of the Coliseum with no weather behind it is the dome.
   let vr;
   if (cell.flags?.venue_roof) vr = !live || gatherHookSync('venue.roof', { x, y, id: cell.id }).some((r) => r && r.shut) ? 1 : 0;
-  // A yacht that's recently sailed streams a decaying wake to every pilot in view.
-  let wake, sub, heading, gw;
-  if (mark === 'yacht') ({ wake, sub, heading, gw } = shipState(cell.flags, live));
+  // A ship: which way she lies, how far off the middle of the tile, her wake, her gangway and her knot (shipState)
+  let wake, sub, heading, gw, kn;
+  if (mark === 'yacht') ({ wake, sub, heading, gw, kn } = shipState(cell, live));
   // Road piece connections, straight off the map icon suffix (road_ns, road_ne turn,
   // road_nes T, road_nesw / road_x crossroads, road_n stub, …). The windshield paints
   // lane markings toward each connected edge, so junctions, turns and Ts all read as what
@@ -1920,7 +1949,10 @@ export function deriveSurfaceCell(cell, x, y, at = surfaceAt, live = true) {
   // `wv`: a void corridor cell out in the country (corridor.js wild_verge). The windshield colours its floor
   // exactly as the off-map floor beside it, so the corridor's band never shows as a stripe.
   const wv = cell.flags?.wild_verge ? 1 : undefined;
-  return { wv, prp, kind, biome, road: rwy ? 0 : road, danger: cell.danger, pad, bt, bn, trd, ent, flr, po, mark, bk, strip, rwy, twy, hp, rd, rdeg, rt, rw, rl, wr, rc, sc, nfb, fb, wake, sub, heading, gw, cur, cld, ci, ft, hi, cf, pf: cell.flags?.park_feature, pfo: parkFocus(cell, x, y), fxt: cell.flags?.festive_tree ? 1 : undefined, ag: alleyGap(cell), pw, em, og, sl, sgn, plz, lk, ml, bf, bq, aa, vl, vr, brd: brd && brd.length ? brd : undefined, gft: gft && gft.length ? gft : undefined, ha: holo?.ha, hr: holo?.hr };
+  // `ds`: what this building's doors are made of, where it isn't steel, for the door somebody on the street goes in by
+  // (client/shared/door-styles.js, glass/npc-doors.js)
+  const style = bt ? doorStyleFor(cell, getZone, getRegion) : 'steel', ds = style === 'steel' ? undefined : style;
+  return { wv, ds, prp, kind, biome, road: rwy ? 0 : road, danger: cell.danger, pad, pa, cv, bt, bn, trd, ent, flr, po, mark, bk, strip, rwy, twy, hp, rd, rdeg, rt, rw, rl, wr, rc, sc, nfb, fb, wake, sub, heading, gw, kn, cur, cld, ci, ft, hi, cf, pf: cell.flags?.park_feature, pfo: parkFocus(cell, x, y), fxt: cell.flags?.festive_tree ? 1 : undefined, ag: alleyGap(cell), pw, em, og, sl, sgn, plz, lk, ml, bf, bq, aa, vl, vr, brd: brd && brd.length ? brd : undefined, gft: gft && gft.length ? gft : undefined, ha: holo?.ha, hr: holo?.hr };
 }
 
 // Which buildings carry a hologram advert, from the region's plan:
@@ -1989,7 +2021,7 @@ function skylineList() {
       out.push({ x, y, reach: CURTAIN_FAR, row: [x, y, 0, null, null, null, curtainRun(x, y)] });
       continue;
     }
-    if (!bt) continue;
+    if (!bt || uncharted(cell)) continue;
     const reach = skylineFar(bt, f.building_name, f.floors);
     if (!reach) continue;
     const [x, y] = key.split(',').map(Number);
@@ -2006,20 +2038,20 @@ function shipList() {
   if (_ships) return _ships;
   if (!_coordIndex) buildCoordIndex();
   const out = [];
-  for (const [key, cell] of _coordIndex) if (cell.flags.yacht) { const [x, y] = key.split(',').map(Number); out.push({ x, y, flags: cell.flags }); }
+  for (const [key, cell] of _coordIndex) if (cell.flags.yacht) { const [x, y] = key.split(',').map(Number); out.push({ x, y, cell }); }
   return (_ships = out);
 }
 function shipRows(x, y) {
   const out = [];
   for (const s of shipList()) {
-    const st = shipState(s.flags, true), dx = s.x + (st.sub?.x || 0) - x, dy = s.y + (st.sub?.y || 0) - y;
+    const st = shipState(s.cell, true), dx = s.x + (st.sub?.x || 0) - x, dy = s.y + (st.sub?.y || 0) - y;
     if (dx * dx + dy * dy <= SHIP_FAR * SHIP_FAR) out.push([s.x, s.y, 0, null, null, null, null, 0, st]);
   }
   return out;
 }
-// Which tile each ship is over and which way she points, as one string: a seat that only resends its
-// far list when it has moved itself (the truck's cab) also resends when this changes.
-export const shipsKey = () => shipList().map((s) => { const t = shipState(s.flags, true); return Math.round(s.x + (t.sub?.x || 0)) + ',' + Math.round(s.y + (t.sub?.y || 0)) + ',' + t.heading; }).join(';');
+// Which tile each ship is over, as one string: a seat that only resends its far list when it has moved itself (the
+// truck's cab) also resends when this changes. How she lies isn't in it: that comes with her knots.
+export const shipsKey = () => shipList().map((s) => s.x + ',' + s.y).join(';');
 export function skylineNear(x, y, radius = FLIGHT_RADIUS) {
   const out = shipRows(x, y);
   for (const t of skylineList()) {
@@ -2043,7 +2075,7 @@ function blockList() {
   const out = [];
   for (const [key, cell] of _coordIndex) {
     const f = cell.flags, bt = f.building_type;
-    if (!bt || f.curtain || skylineFar(bt, f.building_name, f.floors)) continue;
+    if (!bt || f.curtain || uncharted(cell) || skylineFar(bt, f.building_name, f.floors)) continue;
     const [x, y] = key.split(',').map(Number);
     const z = getZone(cell.id);
     out.push([x, y, bt, f.building_name || null, f.floors || null, (z && buildingEntranceDir(z)) || f.entrance || null, null, 1]);
@@ -2078,7 +2110,10 @@ function coneCell(x, y, at, self) {
   return { kind: 'land', biome, flr: 0, hi: t.tier, cf, lf: t.part, self };
 }
 
-export function mapWindow(a, radius = FLIGHT_RADIUS, at = surfaceAt) {
+// What's under a cloak (server/engine/veil.js) is left out of a window whose middle is outside it: `foot` keeps the ground,
+// so somebody walking there has something to walk on, and anybody else gets the bare country that was there before.
+const CLOAKED_GROUND = (cell) => ({ kind: 'land', biome: biomeOf(cell), road: 0, danger: 'safe' });
+export function mapWindow(a, radius = FLIGHT_RADIUS, at = surfaceAt, { foot = false } = {}) {
   const rows = [];
   for (let dy = -radius; dy <= radius; dy++) {
     const row = [];
@@ -2091,6 +2126,8 @@ export function mapWindow(a, radius = FLIGHT_RADIUS, at = surfaceAt) {
       const x = a.grid_x + dx, y = a.grid_y + dy;
       const cell = at(x, y);
       if (!cell) { row.push(coneCell(x, y, at, self) || { kind: 'air', self }); continue; }
+      // (asked by region first: nearly every tile in the world is on a chart, and this runs 5,300 times a window)
+      if (uncharted(cell) && veiled(x, y, a.grid_x, a.grid_y)) { row.push(foot ? { ...CLOAKED_GROUND(cell), self } : { kind: 'air', self }); continue; }
       row.push({ ...deriveSurfaceCell(cell, x, y, at), self });
     }
     rows.push(row);
@@ -2122,6 +2159,7 @@ const isFieldTile = (z) => z.map_id === 'map_world' && z.grid_x != null && !!z.f
 function nearestField(x, y) {
   let best = null, bestD = Infinity;
   for (const z of getAllZones(isFieldTile)) {
+    if (veiled(z.grid_x, z.grid_y, x, y)) continue;
     const d = Math.hypot(z.grid_x - x, z.grid_y - y);
     if (d < bestD) { bestD = d; best = z; }
   }
@@ -2135,6 +2173,7 @@ const FIELD_TAG_RANGE = 24;
 function nearbyFields(x, y) {
   const all = [];
   for (const z of getAllZones(isFieldTile)) {
+    if (veiled(z.grid_x, z.grid_y, x, y)) continue;   // a pad under a cloak tags nobody's tape till they're inside it
     const d = Math.hypot(z.grid_x - x, z.grid_y - y);
     // gx/gy let the client project a live target ring at the field's spot; id keeps the
     // player's chosen target stable across the list re-sorting each tick.
@@ -2154,6 +2193,7 @@ function nearbyFields(x, y) {
 export function fieldsNear(x, y, range) {
   const out = [];
   for (const z of getAllZones(isFieldTile)) {
+    if (uncharted(z)) continue;
     if (Math.hypot(z.grid_x - x, z.grid_y - y) <= range) out.push({ id: z.flags.airfield_id, gx: z.grid_x, gy: z.grid_y, pad: vtolOnlyField(z) });
   }
   return out;
@@ -2171,7 +2211,7 @@ function nearbyLandmarks(x, y) {
   for (const z of getAllZones((q) => q.map_id === 'map_world' && q.grid_x != null && !!q.flags?.building_name)) {
     const name = z.flags.building_name;
     const d = Math.hypot(z.grid_x - x, z.grid_y - y);
-    if (d > LANDMARK_RANGE) continue;
+    if (d > LANDMARK_RANGE || veiled(z.grid_x, z.grid_y, x, y)) continue;
     all.push({ id: z.id, name, gx: z.grid_x, gy: z.grid_y, bearing: Math.round(bearingDeg(x, y, z.grid_x, z.grid_y)), dist: Math.round(d), _d: d });
   }
   all.sort((a, b) => a._d - b._d);
@@ -2199,7 +2239,7 @@ function nearbyLandmarks(x, y) {
 // ⚠ The memo is shared — never sort or mutate the array `listRegions()` hands back.
 const REGION_MAX = 6;
 export function nearbyRegions(x, y) {
-  const all = listRegions().map(r => {
+  const all = chartedRegions().map(r => {
     const gx = Math.round(r.cx), gy = Math.round(r.cy);
     const dist = Math.hypot(gx - x, gy - y);
     return { id: r.id, name: r.name, gx, gy, bearing: Math.round(bearingDeg(x, y, gx, gy)), dist: Math.round(dist), _d: dist };
@@ -2237,6 +2277,7 @@ export function gaugePayload(live) {
   const deg = toDeg(a.heading);
   let warn = null;
   if (a.fuel <= 0) warn = 'STARVATION';
+  else if (live.flameout) warn = 'FLAMEOUT';
   else if (live.hazard) warn = live.hazard.type;
   else if (a.engine_temp >= 145) warn = 'OVERHEAT';
   else if (a.fuel <= cap * BINGO_FRAC) warn = 'BINGO';
@@ -2302,7 +2343,8 @@ export function skyState(cx = null, cy = null) {
       // ⚠ THE WIND AT THE VIEWER'S TILE when there is one — the sea, the windsocks, the flags and
       // the spray are all driven by this, and the day's flat figure never blew harder under a storm
       // cell. See getZoneWindKph in environment.js.
-      weather: skyWeatherToken(env), wind: (cx != null && cy != null ? getWindKphAtGrid(cx, cy) : env.windKph) || 0,
+      // Ash off an eruption is one place's weather and not the day's, so it's asked of the tile.
+      weather: cx != null && cy != null && getAshAtGrid(cx, cy) >= ASH_WORD ? 'ash' : skyWeatherToken(env), wind: (cx != null && cy != null ? getWindKphAtGrid(cx, cy) : env.windKph) || 0,
       // ⚠ WHAT IS FALLING ON THE VIEWER'S TILE, when there is one. `weather` is the day's word and
       // drives the sky's whole look; rain only falls under a cell, so anything that asks "is it
       // raining on me" without the cells (the hangar doorway, the airframe's rain bed) reads this.
@@ -2381,11 +2423,7 @@ function weatherFieldForClient(env, cx = null, cy = null) {
   const falling = env.currentPrecip && env.currentPrecip !== 'none';
   // Prevailing wind as the compass bearing the cells drift TOWARD (renderer convention: 0 = -y
   // north, 90 = +x east), so the HUD wind arrow + flight turbulence share the drift's own wind.
-  let wind = null;
-  if (snap.wind) {
-    const a = snap.wind.angle;
-    wind = { dir: (Math.atan2(Math.cos(a), -Math.sin(a)) * 180 / Math.PI + 360) % 360, kph: snap.wind.kph || 0 };
-  }
+  const wind = getDayWind();
   return {
     tick: 30,   // advectField() steps once per 30s environment tick; vx/vy are grid units per tick
     bounds: snap.bounds, wind,
@@ -2624,7 +2662,8 @@ export function contextPayload(live) {
     engines: live.type.engines || 1, seats: live.type.seats || 1, occupants: seatList(live),   // gauge count + cabin readout
     // The server's own engine state, so the panel's temp gauge and overheat lamp read what the
     // fire hazard reads (hazards.js), not a figure the client made up from rpm.
-    warn: a.fuel <= 0 ? 'STARVATION' : live.hazard ? live.hazard.type : a.engine_temp >= 145 ? 'OVERHEAT'
+    flameout: !!live.flameout,   // choked on volcanic ash (volcano.js)
+    warn: a.fuel <= 0 ? 'STARVATION' : live.flameout ? 'FLAMEOUT' : live.hazard ? live.hazard.type : a.engine_temp >= 145 ? 'OVERHEAT'
       : a.fuel <= cap * BINGO_FRAC ? 'BINGO' : a.engine_temp >= 130 ? 'HOT' : null,
     temp: Math.round(a.engine_temp), coolant: live.coolant ?? 2,
     aa: live.aaThreat || null,                  // AA engagement-envelope telegraph (set by combat.tickCombat)
@@ -2758,11 +2797,14 @@ export function aircraftNearCoord(x, y, range = 26) {
 // `boat_<pid>`, an aircraft id), dropped so a vehicle is not drawn on top of itself.
 // ⚠ SYNC: every contributor answers out of its own RAM map (see the hook's row in docs/server.md),
 // so the cab and the boat can ask on their own push paths, which have no await.
+// On the ground or just over it, inside a cloak you're outside (server/engine/veil.js). Higher up she's over the top of it.
+const VEIL_TOP_FT = 140;
+const lowAndVeiled = (c, x, y) => (c.onGround || !(c.alt > VEIL_TOP_FT)) && Number.isFinite(c.x) && Number.isFinite(c.y) && veiled(c.x, c.y, x, y);
 export function worldContactsNear(x, y, range = 26, selfId = null) {
   const out = aircraftNearCoord(x, y, range);
   // `gatherHookSync` has already flattened each contributor's list into one list of contacts.
   for (const c of gatherHookSync('vehicle.contacts', x, y, range)) if (c && c.id != null) out.push(c);
-  return selfId == null ? out : out.filter((c) => c && c.id !== selfId);
+  return out.filter((c) => c && (selfId == null || c.id !== selfId) && !lowAndVeiled(c, x, y));
 }
 
 // ── A VEHICLE LEFT ON THE STREET, FOR THE VIEW ON FOOT ──────────────────────
@@ -2774,7 +2816,10 @@ export function worldContactsNear(x, y, range = 26, selfId = null) {
 // driver has got out, till the server restarts: where it stands to the metre is RAM only. Not part of worldContactsNear, so no cockpit counts a parked bike as traffic.
 export function parkedCraftNear(x, y, range, pid = null) {
   const out = [];
+  // (one on a roof pad is the pad's, below: her own record has no height, and would stand her in the street under it too)
+  const onPad = (v) => openPads().some((p) => String(standAt(p.room.id)?.id) === String(v.id) || Math.hypot(v.at.x - p.at.x, v.at.y - p.at.y) * TILE_M < p.r + 2);
   for (const v of parkedNear(x, y, range)) {
+    if (v.at && veiled(v.at.x, v.at.y, x, y)) continue;
     const at = v.at, board = v.ownerId === pid || !v.locked ? v.cmd : null;
     // A truck, a racer or a boat, as it looked when its driver got out (vehicle-access.js `seen`), standing still
     if (v.seen) {
@@ -2783,7 +2828,7 @@ export function parkedCraftNear(x, y, range, pid = null) {
       continue;
     }
     // Any other aircraft only where somebody's climbed out of her on a street (`left`): the ones on a field are the field's
-    if (v.kind !== 'aircraft' || !(isHoverCraft(at.cls) || at.left)) continue;
+    if (v.kind !== 'aircraft' || !(isHoverCraft(at.cls) || at.left) || onPad(v)) continue;
     const live = liveAircraft.get(v.id);
     if (live && (live.row.airborne || live.occupants?.size)) continue;   // somebody's on her: she's a contact of her own
     const lv = live ? null : normalizeLivery(at.cd || {}, aircraftLiveryModel(at.cls, 0));
@@ -2793,8 +2838,18 @@ export function parkedCraftNear(x, y, range, pid = null) {
       firing: false, rider: undefined, empty: true, parked: true,
       ...(v.ownerId === pid || !v.locked ? { board: `embark ${v.id}` } : null) });
   }
+  // and whoever's stands on a roof pad, as its room has her (vehicle-stand.js): `pad`, how wide its lift opens, is how the
+  // client knows to stand her up on the roof (glass/pad-lifts.js)
+  for (const p of openPads()) {
+    if (Math.max(Math.abs(p.at.x - x), Math.abs(p.at.y - y)) > range) continue;
+    const S = standAt(p.room.id);
+    if (!S || S.down || S.kind !== 'aircraft') continue;
+    out.push({ ...standContact(S), x: p.at.x, y: p.at.y, hdg: padHeading(p.field, p.room), alt: 0, ias: 0, bank: 0, pitch: 0, vs: 0, band: 'ground', onGround: true, firing: false, empty: true, parked: true, pad: p.r });
+  }
   return out;
 }
+// what a contact says of an aircraft out on a stand
+export const standContact = (S) => ({ id: S.id, reg: String(S.name || '').toUpperCase().slice(0, 8), cls: S.look?.cls, armed: !!S.look?.armed, livery: contactPaint(S.look?.livery), hullPct: 100 });
 
 export function closeHud(pid) { sendToPlayer(pid, { type: 'cockpit_close' }); }
 export function out(pid, message) { sendToPlayer(pid, { type: 'output', message }); }
@@ -3006,7 +3061,10 @@ export function landDifficulty(live, emergency) {
 }
 
 // ── Bring a craft to rest at an airfield; restore occupants to the ground ──────
-export async function parkAt(live, zoneId) {
+// `hold`: on an open pad, somebody in the 3-D view keeps their cockpit up; the caller hands them to the deck itself.
+// `leaving`: the player climbing out, whose seat the caller closes with the view that comes after it. Closed here as well,
+// it shut onto the text pane first, and the last frame held up over the change was a picture of that.
+export async function parkAt(live, zoneId, { hold = false, leaving = null } = {}) {
   // Landing files her at a HANGAR, not wherever the rollout stopped: any airfield tile
   // resolves to the closest tile that has a walk-in hangar (hangarRampFor). That keeps the
   // craft and the office you climb out into on the same tile, so the "board from inside the
@@ -3016,7 +3074,8 @@ export async function parkAt(live, zoneId) {
   if (!landed?.flags?.yacht) zoneId = hangarRampFor(landed)?.id || zoneId;
   const z = getZone(zoneId);
   if (z) {
-    live.row.grid_x = z.grid_x; live.row.grid_y = z.grid_y; live.fx = z.grid_x; live.fy = z.grid_y;
+    const at = padSpot(z);
+    live.row.grid_x = z.grid_x; live.row.grid_y = z.grid_y; live.fx = at.x; live.fy = at.y;
     // Face the craft down the runway it landed on, so it sits aligned with the strip
     // (and its next departure lines up with the real centreline tiles).
     const rw = runwayFor(z);
@@ -3028,7 +3087,7 @@ export async function parkAt(live, zoneId) {
   live.row.parked_zone_id = zoneId;
   live.row.weapons_hot = 0;
   live.row.engine_on = 0;
-  live.starving = false;
+  live.starving = false; live.flameout = false; live.ashIn = 0; live._ashTicks = 0;
   live.hazard = null;
   live.aaThreat = null;
   live.aaWarned = false;
@@ -3046,6 +3105,7 @@ export async function parkAt(live, zoneId) {
   // hangar-only embark), otherwise onto the ramp itself.
   const hangar = z?.flags?.hangar_interior_zone;
   const occZone = getZone(hangar) ? hangar : zoneId;
+  const openPad = isOpenPad(getZone(occZone));
   for (const pid of live.occupants) {
     const p = getLivePlayer(pid);
     if (!p) continue;
@@ -3053,8 +3113,8 @@ export async function parkAt(live, zoneId) {
     const from = p.current_zone;
     p.current_zone = occZone;
     getZone(occZone)?.players.add(pid);
-    closeHud(pid);
-    out(pid, occZone === zoneId
+    if (pid !== leaving && !(hold && openPad && !textMinigamesSync(p))) closeHud(pid);
+    out(pid, openPad ? `<span class="text-dim">You're down on the ${getZone(occZone).name}. You cut the engine and climb out.</span>` : occZone === zoneId
       ? `<span class="text-dim">You're down at ${z?.name || 'the field'}.</span>`
       : `<span class="text-dim">You taxi into the hangar at ${z?.name || 'the field'}, cut the engine, and climb out.</span>`);
     // Setting foot on the ground is an arrival — fire the event so zone.entered
@@ -3088,13 +3148,14 @@ export async function parkAt(live, zoneId) {
 // now, not the open water she left. parkAt froze the craft's grid at landing time; this re-anchors
 // it whenever the field commits to a new position. Updates loaded rows AND the DB (a reaped craft
 // exists only as a row until someone re-boards it). Airborne craft carry a null parked_zone_id, so
-// the `parked_zone_id` filter already excludes anything in flight. Called by the yacht plugin from
-// arriveEchelon; flight owns the aircraft table, so the write lives here.
-export async function moveParkedAircraftTo(zoneId, x, y) {
+// the `parked_zone_id` filter already excludes anything in flight. Called by the yacht plugin as she
+// crosses each tile and when she stops; flight owns the aircraft table, so the write lives here.
+// `save` false leaves the DB alone: a ship crosses a tile every few seconds, and only where she stops is worth a write.
+export async function moveParkedAircraftTo(zoneId, x, y, { save = true } = {}) {
   for (const live of liveAircraft.values()) {
     if (live.row.parked_zone_id === zoneId) { live.row.grid_x = x; live.row.grid_y = y; live.fx = x; live.fy = y; }
   }
-  await query('UPDATE aircraft SET grid_x=$1, grid_y=$2 WHERE parked_zone_id=$3 AND airborne=0', [x, y, zoneId]);
+  if (save) await query('UPDATE aircraft SET grid_x=$1, grid_y=$2 WHERE parked_zone_id=$3 AND airborne=0', [x, y, zoneId]);
 }
 
 // The top of the lava under this craft, in world z, or null (client/shared/lava.js). `fx`/`fy` are the
@@ -3143,7 +3204,7 @@ export async function crash(live, reason = 'crash', byPlayer = null) {
   let liabilityBill = 0, casualties = 0;
   try { ({ bill: liabilityBill, casualties } = await applyCrashCollateral(live, surface, pilot)); }
   catch (e) { console.error(`[flight] crash collateral error: ${e.message}`); }
-  const label = byPlayer ? `Shot down by ${byPlayer.handle}` : lava ? 'Flew into the lava' : 'Died in an aircraft crash';
+  const label = byPlayer ? `Shot down by ${byPlayer.handle}` : lava ? 'Flew into the lava' : reason === 'bomb' ? 'Hit by a lava bomb in the air' : reason === 'ash' ? 'Flew through a volcano\'s ash' : 'Died in an aircraft crash';
   // Everyone in the back dies with the airframe — before the occupant loop, so no
   // detach can set a companion down on the wreck tile instead.
   killCompanions(live);

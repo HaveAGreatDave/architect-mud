@@ -1,0 +1,20 @@
+{
+  "blurb": "Ash and old lava at the foot of Mount Cinder, with nothing on it.",
+  "color": "#8d8782",
+  "id": "cinder_flats",
+  "landmark": null,
+  "name": "the Cinder Flats",
+  "prefixes": [],
+  "regions": [
+    "region_blackdamp"
+  ],
+  "signature": [
+    "Warm air comes up out of a crack in the ground and stops again.",
+    "The ash smells of struck matches.",
+    "The mountain grumbles, and a little ash runs down off everything.",
+    "There's grit in your teeth, and you can't remember opening your mouth."
+  ],
+  "skyline": null,
+  "sort": 230,
+  "wealth": "poor"
+}

@@ -49,13 +49,16 @@ export const CHANCE_TABLE = [
 ];
 // The chances that are shots on goal: the goalie had to stop them (a goal is one too).
 export const ON_GOAL = new Set(['save', 'glove', 'pad', 'breakaway']);
+// v12: a chance at an empty net. There's nobody to stop it, so it's blocked by a skater, misses,
+// hits the iron or goes in.
+const EMPTY_NET_TABLE = CHANCE_TABLE.filter((o) => !ON_GOAL.has(o.kind));
 
 // Situational tunables — the knobs, all in one place.
 const PERIODS = 3, PERIOD_SECS = 20 * 60;
 const GAP_MIN = 18, GAP_MAX = 54;          // seconds of clock between chances
 const PP_GOAL_MULT = 2.6;                  // a power play is worth ~2.6x on the chance
 const SH_GOAL_MULT = 0.22;                 // shorthanded goals are a rare tail
-const EN_GOAL_MULT = 3.4;                  // shooting at an unguarded cage
+const EN_GOAL_MULT = 3.4;                  // shooting at an unguarded cage; from v12 about one chance in three goes in
 // v11: who gets the next chance. `quality` per point of shooting rating between the clubs,
 // `run` per point of momentum without the score (goals and hits lately), `trailing` per goal
 // behind (the side ahead sits back a little, as it does in the NHL). Tuned on 600 games with
@@ -333,6 +336,7 @@ const REBOUND_TABLE = [
   { kind: 'post', w: 6, shot: 'putback' },
 ];
 const FREEZE_ON_REBOUND = 0.6;
+const EMPTY_NET_REBOUND_TABLE = REBOUND_TABLE.filter((o) => !ON_GOAL.has(o.kind));   // v12: off the post, nobody in the net
 
 // A putback's keyframes: the puck loose in front, the shot from on top of the crease, and
 // where it ended. Three nodes, so the rink stages it from the scramble, not a breakout.
@@ -784,6 +788,13 @@ export function simGame(matchup, players, rand = Math.random, opts = {}) {
   // (V11_GOAL_MULT).
   // The same one roll is spent, so the stream after it lines up.
   const v11 = Number(opts.version) >= 11;
+  // v12 leaves an empty net empty. Before it a chance at a pulled goalie's net rolled the same
+  // table as any other, so the man on the bench made saves, froze pucks and left rebounds. Now
+  // it's a goal, a post, a miss or a block (EMPTY_NET_TABLE), at a goal weight without v11's cut
+  // or his rating in it, and the beat names no goalie, so a goal into an empty net isn't on his
+  // record. He's back in his net when a period starts: before it a club that tied the game with
+  // him off played overtime without him.
+  const v12 = Number(opts.version) >= 12;
   // A final is the game that matters most; the caller says so (sportsGameForSlot).
   const important = !!opts.important;
   let brawled = false;
@@ -872,12 +883,14 @@ export function simGame(matchup, players, rand = Math.random, opts = {}) {
   // multiplies exactly, so older versions roll the same numbers.
   function rollChance(strength, att, def, extra = 1) {
     const base = strength === 'pp' ? PP_GOAL_MULT : strength === 'sh' ? SH_GOAL_MULT : strength === 'en' ? EN_GOAL_MULT : 1;
-    const mult = base * extra * (v11 ? V11_GOAL_MULT : 1) * ((att?.profile?.shooting ?? 1) / (def?.profile?.goaltending ?? 1));
+    const open = v12 && strength === 'en', table = open ? EMPTY_NET_TABLE : CHANCE_TABLE;
+    const mult = open ? base * extra * (att?.profile?.shooting ?? 1)
+      : base * extra * (v11 ? V11_GOAL_MULT : 1) * ((att?.profile?.shooting ?? 1) / (def?.profile?.goaltending ?? 1));
     let total = 0;
-    const weights = CHANCE_TABLE.map(o => { const w = o.kind === 'goal' ? o.w * mult : o.w; total += w; return w; });
+    const weights = table.map(o => { const w = o.kind === 'goal' ? o.w * mult : o.w; total += w; return w; });
     let roll = rand() * total;
-    for (let i = 0; i < CHANCE_TABLE.length; i++) { roll -= weights[i]; if (roll <= 0) return CHANCE_TABLE[i]; }
-    return CHANCE_TABLE[0];
+    for (let i = 0; i < table.length; i++) { roll -= weights[i]; if (roll <= 0) return table[i]; }
+    return table[0];
   }
 
   // ── HOW IT WAS SHOT ─────────────────────────────────────────────────────────
@@ -1136,6 +1149,7 @@ export function simGame(matchup, players, rand = Math.random, opts = {}) {
   function playPeriod(secs, sudden) {
     played += periodLen; periodLen = secs;
     clock = secs;
+    if (v12) away.pulled = home.pulled = false;
     push({ type: 'period_start', section: ordinal(period), sudden: !!sudden,
       strength: strengthOf(away, home, clock) });
     faceoff('C', 'period');   // every period opens at centre ice. No exceptions.
@@ -1210,7 +1224,8 @@ export function simGame(matchup, players, rand = Math.random, opts = {}) {
       // a delayed penalty: the side with the puck has its goalie off and an extra man on
       const delayed = armUp();
       const out = rollChance(strength, att, def, delayed ? DELAYED_GOAL_MULT : 1);
-      const shooter = anyone(att), goalie = def.goalie;
+      const open = v12 && strength === 'en';   // nobody in the net, so the beat names no goalie
+      const shooter = anyone(att), goalie = open ? '' : def.goalie;
       if (!shooter) { if (delayed) settleDelayed(clock, false, 'clear'); break; }
       const dly = delayed ? { delayed: true } : {};
 
@@ -1262,12 +1277,13 @@ export function simGame(matchup, players, rand = Math.random, opts = {}) {
           // first shooter gets the assist when it goes in.
           const others = live(att).filter(s => s !== shooter);
           const second = others.length ? others[Math.floor(rand() * others.length)] : shooter;
-          const mult = ((att.profile?.shooting ?? 1) / (def.profile?.goaltending ?? 1))
+          const table = open ? EMPTY_NET_REBOUND_TABLE : REBOUND_TABLE;
+          const mult = (open ? (att.profile?.shooting ?? 1) : (att.profile?.shooting ?? 1) / (def.profile?.goaltending ?? 1))
             * (strength === 'pp' ? PP_GOAL_MULT : strength === 'sh' ? SH_GOAL_MULT : strength === 'en' ? EN_GOAL_MULT : 1);
           let total = 0;
-          const ws = REBOUND_TABLE.map(o => { const w = o.kind === 'goal' ? o.w * mult : o.w; total += w; return w; });
-          let roll = rand() * total, rb = REBOUND_TABLE[0];
-          for (let i = 0; i < REBOUND_TABLE.length; i++) { roll -= ws[i]; if (roll <= 0) { rb = REBOUND_TABLE[i]; break; } }
+          const ws = table.map(o => { const w = o.kind === 'goal' ? o.w * mult : o.w; total += w; return w; });
+          let roll = rand() * total, rb = table[0];
+          for (let i = 0; i < table.length; i++) { roll -= ws[i]; if (roll <= 0) { rb = table[i]; break; } }
           const rbNodes = synthRebound(Math.floor(rand() * 1e9), rb.kind, attackAway ? 0 : 1);
           const rbShot = rand() < 0.6 ? { id: 'backhand', label: 'backhand' } : { id: 'wrist', label: 'wrist shot' };
           const rbNames = live(att).map(s => s.name);
@@ -1463,8 +1479,8 @@ export const HOCKEY = {
   season: SEASON,
   // v2 reprints a dead man (reprintSlots); broadcast records the slot it plays from.
   // v3 plays fights by the fighters and the game's momentum (simFightV3); v4 fights harder;
-  // v5 has open-ice cross-checks and slashes.
-  simVersions: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
+  // v5 has open-ice cross-checks and slashes; v12 makes no saves in an empty net.
+  simVersions: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
   section: 'period',
   sectionPlural: 'periods',
   simGame,

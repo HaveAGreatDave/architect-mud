@@ -1,0 +1,22 @@
+{
+  "ambient_theme": "wasteland",
+  "description": "The prints are fresh along here. Somebody has been over the older ones with a broom.",
+  "exits": {
+    "north": "zone_bd_786_1017",
+    "south": "zone_bd_786_1019"
+  },
+  "flags": {
+    "ambient_pool": "blackdamp_trail",
+    "emp_shadow": true,
+    "lawless": true,
+    "no_spawn": true,
+    "region_id": "region_blackdamp",
+    "terrain": "ash"
+  },
+  "grid_x": 786,
+  "grid_y": 1018,
+  "grid_z": 0,
+  "id": "zone_bd_786_1018",
+  "map_id": "map_world",
+  "parent_zone": null
+}

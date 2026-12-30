@@ -1,0 +1,9 @@
+{
+  "a": "zone_scw_1047_970",
+  "b": "zone_thorn_cages",
+  "blocked": false,
+  "dir": "east",
+  "id": "conn_thorn_cages_in",
+  "lockable": true,
+  "one_way": false
+}

@@ -25,6 +25,7 @@ import { buyRacer, hireRacer, returnRacer, sellRacer, serviceRow, listRacers, ra
   racerLine, myRacers, racerPanel, sweepHires, recoverRacer, paintRow, parkedCards, fitRow, fitMenu, lockedRacerHere, setRacerLocked } from './lot.js';
 import { registerVehicleLock, stepAcross } from '../../server/engine/vehicle-access.js';
 import { registerStandKind, standTaken, standVehicles } from '../../server/engine/vehicle-stand.js';
+import './tow.js';
 import { mountRacer, cmdPodSync, cmdPodEvent, dropSeat, bayLotAt, pushBay, svcState, recoverSeated, homeLot, noteRacerParked } from './seat.js';
 import { PODRACER_TYPES, podracerPoseFrom, podracerLook, podracerLivery } from '../../client/game/js/panels/podracer-model.js';
 import { cmdPod, textPodCtx } from './texthelm.js';

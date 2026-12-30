@@ -140,7 +140,8 @@ Solenne Residences is the first tower built this way: 22 rooms on one walk, from
 Sky Pad. Every stop opens on a hall: the two residential floors on a walnut corridor with a flat at each end and
 one off its north wall, the amenity floors on a short stone hall with the room through a door to the north
 (`zone_solenne_hall_12` and so on, each at grid 0,0 on its floor, south of its room, so the grid joins them),
-and the penthouse on its landing. Its utility room is a shut door. The roomstage regress rides it from the lobby
+and the penthouse on its landing. The roof is the exception: the car opens straight onto the deck
+([solenne-roof.md](solenne-roof.md)). Its utility room is a shut door. The roomstage regress rides it from the lobby
 to 30 and steps out.
 
 ### One car, shared: built
@@ -219,6 +220,14 @@ zone). `downlights: false` and `rug: false` drop the room's own. Any landing's l
 an indicator and a call plate. New furniture forms for a hotel: `reception`, `console` (with `look.dress`:
 lilies, apples, thistle, an orchid), `plinth` and `slab`. A room on a building's walk no longer draws the plain
 door every room had in its back wall; its doorways are its doors.
+
+For a ship (2026-12-29): `ceiling.kind: 'panels'` (flat panels inside a cove, `cell` metres each, with dark joints),
+`downlights: [[u, v, k], …]` (spots where you put them, in place of the room's own), `rug.hex` (a plain rug in one
+colour), and a holo with `plinth: false` that hangs over a table from a height, `from`. `flags.room.cover.wall` takes
+`cloth` or `steel` as well as `tufted`: the walls in padded cloth or brushed steel, in the room's own `tone.wall`. Her
+furniture is `gl/room-yacht.js`. A `look.dress` there restyles a form everybody has: `counter` (`prep`, `coffee`, `pass`,
+`pastry`, `steel`), `kitchen` (`galley`), `desk` (`ship`), `chair` (`dining`), `armchair` (`club`), and `platform` (`berth`,
+a bed the full width its row says; the plain one takes 84 cm of that for its own bedside shelves).
 
 For a gym, a club room and a roof: `decor.mirrors` (a run of mirror on a wall), `decor.pad` (a landing circle
 painted on the deck, with its lamps), `ground: 'rubber'`, and `open: true`, a roof deck with no ceiling and a
@@ -369,8 +378,34 @@ through a hatch with a lid ([echelon-ladders.md](echelon-ladders.md)).
 A way up or down with no flight goes by a stairs door on the wall (`flags.room.stairwell`,
 [street-doors.md](../reference/street-doors.md#the-stairs-door-2026-12-26)), so every way in a walked room is drawn.
 
-Still to come: a flight with a half landing or a turn (a straight flight is all there is, so a tall room's is long), the
-same stair joining more than two floors in a stairwell, and residents drawn climbing it.
+- **Stacked flights.** In a stairwell (the Yards' tenement, Tunstall Buildings) a landing's flight down lies right under
+  its flight up. `groundAt` and `openingCrossed` take the one nearest your height, so pass them the height you're at, and
+  each flight's end rail has a height range (`stackedAt`) so it doesn't stand across the other. Until 2026-12-28 neither
+  was so: walking up one of those sent you down, and you couldn't step off the landing onto the flight down.
+
+**People climb it** (built 2026-12-28, `actor-stairs.js`). Somebody who leaves by a flight is seen going up or down it,
+a foot on every tread, instead of vanishing at its foot and turning up in the room at the other end.
+
+- **The plan** (`stairPlan`): which foot goes on which tread and when, worked out once for a flight and a direction. The
+  hips follow a smoothed line over the feet, the leg is solved to each tread, and the shoe clears the noses. Up is 1.8
+  steps a second and down 2. Straight flights, spirals and ladders all go by it.
+- **The pose** (`climber`): laid over the person's own walk inside `figurePeople` (gl/room-people.js), after the foot lock,
+  with a gap from the walk sprung away as any change of clip is. Their stride shortens or lengthens over the last couple of
+  metres so the right foot arrives at the first step.
+- **The walk** (oneworld-people.js `flightWalk`): one walk joins the floor in one room, the flight, and the floor in the
+  other. Both rooms work it out, and only one draws the body: `syncWalks` holds the second room's until the first's is
+  done. If you change rooms while they're on it, `owStairCross` (freelook-view.js) carries them over, still on their step.
+- **A ship's ladder** is climbed holding on: each hand on its own stile or rail, hand over hand, moving with the other
+  side's foot (`climbHands`). Going down, somebody walks forwards to the top and then backs down, so the plan's two
+  floor steps at each end swap feet and the last one at the top is short, or the elbows fold the wrong way.
+- **Not done:** a hand on the banister of an ordinary stair, and somebody seen on a stair from another room, who is the
+  crowd body on its plain walk at the right height, not stepping tread by tread.
+- **Gates:** `scripts/shapes/actor-stairs.mjs` (the feet, shoes, hips and hands on every flight in `content/` and a spread
+  more) and `scripts/client/stair-walk.mjs` (both rooms, both ways, one body throughout, you on every flight both ways,
+  and you following, leading and meeting them on it; `--all` draws every flight). `__stairs.on = false` in the console is
+  the old walk.
+
+Still to come: a flight with a half landing or a turn (a straight flight is all there is, so a tall room's is long).
 
 ### 4. Drawing the next room: built
 
@@ -412,6 +447,24 @@ out of a neighbour into one of them is the dim passage step 3 draws.
   10b in the room-stage gate furnishes a room with four doorways as full as `placeSpot` goes and fails
   any piece in a way through. With the doorways hidden from `placeSpot`, 4 of its 8 pieces landed in
   one.
+- **What hangs on a wall keeps out of them too** (2026-12-29). Until then a television or a cupboard
+  was tested against the doorways in the back wall only, so in a flat whose front door is in a side
+  wall the set could hang across it. `overDoorway` and `overReader` in `room-layout.js` now test every
+  wall, and a lock's reader. A piece staff placed by hand (`flags.spot_staff`) stays where it was put.
+- **A home is laid out as a home** (2026-12-29). In a flat, a private room (`flags.private_to`) or
+  anywhere else `roomSpecOf` marks `home`, `layHome` in
+  [client/shared/room-home.js](../../client/shared/room-home.js) places the authored pieces that have no
+  `flags.spot` together, not one at a time: the set on a wall with the sofa turned to it, the armchair
+  and coffee table by the sofa, the kitchen in one run, the bed against a wall and away from the front
+  door, chairs round their table. It tries several orders and keeps the cheapest one you can walk
+  round. A flat with a studio `plan` keeps its plan. So give a home's piece no `flags.spot` unless its
+  room's text says where it is, and don't run `room-settle.mjs` on a home: it moves pieces one by one,
+  and it refuses.
+- **The check** is [scripts/content/room-pieces.mjs](../../scripts/content/room-pieces.mjs). In every
+  walked room it fails a piece across a doorway, in the way through one, over the glass, over a reader
+  or in another piece. In a home it also fails a set nobody faces, a kitchen in bits, a table with
+  no chair, and a bed or sofa left adrift. `--report` lists what staff placed by hand that breaks a
+  rule, which it leaves alone, and a zone's name after it prints where everything in that room stands.
 
 Doors aren't portals yet: a shell is drawn whether or not you can see it through a doorway. Six is
 cheap enough that culling can wait. Check 11 in

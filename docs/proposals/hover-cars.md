@@ -6,7 +6,7 @@ with HOVER, LOCK, BOOST and PIT working for any car in the class. Every hover ca
 (Shift+G in the seat, or `underglow <colour>`); the setup menu is still the Merlin's alone. On 2026-11-30
 all four got faceted cowls that stand the fans up off the body (`cowl` in hovercar-lib.mjs, `COWL` in merlin.mjs), and the
 Wolverine a V8 lope and a backfire-then-roar on a sharp lift-off or BOOST release (`backfire` in engine-audio.js). On 2026-12-22 the Castellan was renamed
-from the Wraith to the Regent and redrawn as a low coupe with its fans inside its wings, so it no longer has cowls. The dealership on Marrow Street that sells them is a separate build.**
+from the Wraith to the Regent and redrawn as a coupe with its fans inside its wings, so it no longer has cowls. The dealership on Marrow Street that sells them is a separate build.**
 
 The Merlin is a class of one. This adds three more cars to the class, each from its own maker, so a
 new player has four to pick from at the dealership on Marrow Street. They are starting cars: a
@@ -79,14 +79,18 @@ lowest premium band of anything with fans.
 | Control | cut yoke with a hub screen | three-spoke wood-rim wheel | deep-dish steel wheel and a floor lever | squared wheel round one big dial |
 | Liveries | Rosso, Nero, Giallo, Bianco | Racing, Claret, Ivory, Midnight | Orange, Black, Primer, Plum | Mint, Custard, Coral, Slate |
 
-**Castellan Regent.** A low coupe, 1.41 m to the roof on its feet. The cab sits two thirds of the way
+**Castellan Regent.** A coupe, 1.58 m to the roof on its feet. The cab sits two thirds of the way
 back behind a long bonnet with a power bulge and two rows of louvres, and the roof falls in one curve
 to a small tail. One line runs the length of the car: over the front wing, down through the door and
 up over the haunch, with the cream coachline drawn along it. The fans are inside the wings, so what
 you see of them is a row of gills on top and a teal light underneath after dark (`fanGlow` in
 `hover-cars.js`, until the owner picks an underglow). A low oval mouth in a chrome ring, one round lamp
-in the nose of each wing, one round tail lamp a side, slim chrome window frames. No wing. Modelled on
-the Jaguar E-Type.
+in the nose of each wing, one round tail lamp a side, slim chrome window frames. The side glass is one
+teardrop: it follows the screen pillar down to a point, runs close under the roof, and ends in a tip
+behind the door. No wing. Modelled on the Jaguar E-Type.
+
+It was 17 cm lower until 2026-12-29, when David found it too low to get into. The roof, the glass and
+the seat went up, and the bonnet and wings came up about half as far to keep it one shape.
 
 **Brakk Wolverine.** Square and wide, with a high waist and a short strip of glass. A flat bonnet
 with a scoop through it, a full-width grille with four lamps set into it, a flat tail with one
@@ -188,7 +192,7 @@ door bins, cup holders.
 
 | | Length | Width across the fans | Height on its feet | Faces near, far |
 | --- | --- | --- | --- | --- |
-| Regent | 4.90 m | 2.06 m | 1.41 m | 6,417, 258 |
+| Regent | 4.90 m | 2.06 m | 1.58 m | 7,059, 258 |
 | Wolverine | 4.70 m | 2.88 m | 1.45 m | 4,803, 164 |
 | Hornet | 4.00 m | 2.44 m | 1.73 m to the roof | 3,993, 149 |
 
@@ -210,7 +214,7 @@ the sill, lets himself down into the seat and draws the other leg in after him. 
   across the edge (the waist line, a coachline, the canopy hoop) goes through `onDoor`, which hands the part inside the
   doorway to the door.
 - **A piece of roof goes with the door** on the Regent and the Wolverine (`door.roof`), as on a Ford GT40, and the
-  Merlin's door reaches up to the edge of its canopy. With a roof 1.4 m off the ground, nobody gets a head under a
+  Merlin's door reaches up to the edge of its canopy. With a roof under 1.6 m off the ground, nobody gets a head under a
   fixed rail without folding flat. The Hornet is tall enough not to need it.
 - **They stand higher:** 11 to 29 cm more leg, so a sill is about half a metre up. The legs lean out where you can see
   them, and slide up into their sleeves in the air and on the road (`legs`, eased in `cockpit.js` `classAnim`).
@@ -223,6 +227,10 @@ the sill, lets himself down into the seat and draws the other leg in after him. 
   street's, and after dark a lamp comes up while a door's open. `RENDER_TUNE.carCabin` 0 leaves it out.
 - **The glass** of such a car is laid as film each frame, so you see through it. Past that range it's the dark mirror it
   was, with stand-in seats behind it and a dark board in the doorway (the parts that carry `whenNot: 'cabin'`).
+- **A side window can have its own shape.** `glass.side.outline` in a cabin is a convex run of `[f, angle]`, and the door,
+  the cockpit's lining, its film and the chrome round it are all cut to it. Only the Regent has one; the others' are
+  rectangles. It has to lie wholly on the door. The Regent's `quarter` window is dark glass laid on the skin, since
+  what's behind it is the firewall.
 - **What the move is fitted to** is each car's `inside` row in `hover-cars.js`: the floor, the eye, the doorway's edge,
   the lining and the corner a hand takes. `scripts/shapes/ride-seats.mjs` holds the row to the body and the clip to the
   row, and fails if his head goes through the roof at any point. After changing a cabin, run the car's concept script,

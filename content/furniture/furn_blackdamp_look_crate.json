@@ -1,0 +1,36 @@
+{
+  "description": "Flares, two of them, and a card that says they aren't to be used.",
+  "flags": {
+    "aliases": [
+      "crate",
+      "flares",
+      "card"
+    ],
+    "interactions": [
+      "examine"
+    ],
+    "look": {
+      "arche": "store",
+      "dims": [
+        0.72,
+        0.5,
+        0.44
+      ],
+      "form": "crate"
+    },
+    "spot": {
+      "at": [
+        -3.2,
+        4.8
+      ],
+      "turn": 8
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_blackdamp_look_crate",
+  "name": "a crate",
+  "object_type": "fixture",
+  "price": 0,
+  "zone_id": "zone_blackdamp_lookout"
+}

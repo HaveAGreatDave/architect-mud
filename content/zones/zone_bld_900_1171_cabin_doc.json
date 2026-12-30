@@ -1,9 +1,9 @@
 {
   "ambient_events": [],
   "ambient_theme": "indoors",
-  "description": "A motel cabin: a sagging bed, a lamp on a chair, a fan that rattles, and a window onto the walk. Nobody lives in it right now, and it shows.",
+  "description": "A motel cabin on the gallery: a sagging bed, one chair, a basin, and a window with a view of the pool you can't swim in. Nobody lives in it right now, and it shows.",
   "exits": {
-    "north": "zone_bld_900_1171_walk2"
+    "south": "zone_bld_900_1171_walk2"
   },
   "flags": {
     "floor": "boards",
@@ -11,11 +11,56 @@
     "is_dwelling": true,
     "is_interior": true,
     "lawless": true,
+    "room": {
+      "balcony": false,
+      "cut_front": 3.69,
+      "d": 4.9,
+      "decor": {
+        "walls": {
+          "hex": "#6a4c32",
+          "kind": "walnut",
+          "rail": 0.95,
+          "trim": "#2e2216",
+          "y1": 1.05
+        }
+      },
+      "doors": {
+        "south": -0.93
+      },
+      "face": 180,
+      "ground": "boards",
+      "h": 3,
+      "panes": [
+        {
+          "a": -1.22,
+          "b": -0.07,
+          "kind": "sash",
+          "wall": "front",
+          "y0": 0.93,
+          "y1": 2.29
+        },
+        {
+          "a": -1.04,
+          "b": -0.03,
+          "kind": "sash",
+          "wall": "back",
+          "y0": 1,
+          "y1": 2.43
+        }
+      ],
+      "studio": false,
+      "tone": {
+        "ceiling": "#6e6250",
+        "trim": "#4a3624",
+        "wall": "#9a8c74"
+      },
+      "w": 3.11
+    },
     "world_exit_zone": "zone_the_reach_873_1954"
   },
   "grid_x": 2,
-  "grid_y": 1,
-  "grid_z": 0,
+  "grid_y": -1,
+  "grid_z": 1,
   "id": "zone_bld_900_1171_cabin_doc",
   "map_id": "map_int_bld_900_1171",
   "name": "Cabin 4",

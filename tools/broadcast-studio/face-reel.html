@@ -72,7 +72,8 @@ const cast = () => Object.fromEntries([['a', 'castA'], ['b', 'castB']].map(([r, 
 const speak = (it, trace) => {
   if (!$('voice').checked || sheeting) return null;
   const was = $('was').checked, m = was ? null : moodSpec(it.beat.face?.[it.role]), effort = was ? 0 : effortFromLine(it.text), d = m || effort ? voiceDelivery({ mood: m?.m, i: m?.i, effort }) : null;
-  return window.AudioEngine?.speak(it.text, { channel: 'npc', seed: cast()[it.role].name, trace, ...(d ? { delivery: d } : {}) });
+  const who = cast()[it.role];
+  return window.AudioEngine?.speak(it.text, { channel: 'npc', seed: who.name, ...(who.sex ? { sex: who.sex } : {}), trace, ...(d ? { delivery: d } : {}) });
 };
 let sheeting = false;
 window.AudioEngine?.applyVolumeSettings({ sibyl: true });   // the voices players hear

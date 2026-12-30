@@ -1,270 +1,295 @@
-// THE ECHELON'S ROOMS, FITTED TO HER HULL (docs/proposals/echelon-decks.md).
+// THE ECHELON'S ROOMS, FITTED TO HER HULL (docs/proposals/echelon-superyacht.md "The deck plan").
 //
-//   node scripts/content/echelon-fit.mjs            write the rooms' flags.room, grid and exits, and the stair files
+//   node scripts/content/echelon-fit.mjs            write the rooms' flags.room, grid and exits, and her connections
 //   node scripts/content/echelon-fit.mjs --check    write nothing; fail if a file differs from what this would write
 //
-// Rooms fit the model (docs/reference/building-styles.md): every room's size, the taper and lean of its walls, its raked
-// screen, its height and where its stairs are come from client/shared/yacht-hull.js, the table GLASS draws her from.
-// Edit a number there or here and run this, never the zone files by hand. It writes only `flags.room` (keeping the
-// decor, tone and anything else a room already carries), `grid_x/y/z`, `exits`, and the connection files for her stairs
-// and the suite's hatch.
+// Rooms fit the model (docs/reference/building-styles.md): where every room is, the taper and lean of its walls, its
+// raked screen and its windows come from client/shared/yacht-hull.js, the table GLASS draws her from. What's here is
+// how they join up: which way each one faces, the doors, and the stairs between decks.
+// Edit a number there or here and run this, never the zone files by hand. It writes only the shape in `flags.room`
+// (keeping the decor, tone and anything else a room already carries), `grid_x/y/z`, `exits`, and the connection files.
 //
-// Her decks, bow (north) to stern:
-//   lower deck, in the hull:  Broadcast Complex | Engineering Corridor | Engine Room
-//   main deck, tier 0:        Cyd's Suite (+ head) | Boarding Foyer | Stern Lounge | Helipad (open, aft deck)
-//   owner's deck, tier 1:     Stair Landing
-//   bridge deck, tier 2:      Bridge
-//   sun deck, tier 2's roof:  Sun Deck (open)
+// Then it builds the plan the game walks (building-graph.js) and fails if any room doesn't stand where the table has it.
 import fs from 'node:fs';
 import path from 'node:path';
-import { YACHT_TIERS, YACHT_DECKZ, YACHT_RAKE, YACHT_PAD_OY, YACHT_BOW, YACHT_LEN, M_OX, M_OY, M_Z, yachtHullAt, YACHT_GANGWAY_FZ } from '../../client/shared/yacht-hull.js';
-import { ROOM_GAP } from '../../client/shared/building-graph.js';
-import { flightOf, stairSpecOf, roomSpecOf, withAnnex } from '../../client/shared/room-layout.js';
+import { YACHT_ROOMS, roomSides, windowsOf, GLASS_WALL, DECK_H, YACHT_DECKZ, YACHT_PAD_OY, YACHT_GANGWAY_FZ, YACHT_SUN_HATCH, YACHT_WELL, YACHT_LOOK, M_OY, M_Z } from '../../client/shared/yacht-hull.js';
+import { ROOM_GAP, OPPOSITE, buildingGraph, buildingLayout, zoneSpecOf } from '../../client/shared/building-graph.js';
+import { flightOf, stairSpecOf, roomSpecOf, withAnnex, hallOf } from '../../client/shared/room-layout.js';
+import { canonicalJson } from './lib.mjs';
 
 const CHECK = process.argv.includes('--check');
 const C = path.resolve(process.cwd(), 'content');
-const r2 = (x) => Math.round(x * 100) / 100;
+const r2 = (x) => Math.round(x * 100) / 100 + 0;
+const T = YACHT_ROOMS, H = DECK_H, zone = (k) => T[k].zone;
+const mid = ([a, b]) => (a + b) / 2;
 
-// ── the ship in metres: `fz` is metres forward of her origin, so the bow is +33 and the transom −22 ──
-const fz = (oy) => -oy * M_OY;
-const DECK = 3.0;                                 // deck to deck, metres; the tiers are 3.0, 2.99 and 2.93
-const LINING = 0.15;                              // the house's skin inboard of its glass
-const HULL_IN = 0.35;                             // the hull's frames and lining, inboard of the plating
-const T = YACHT_TIERS.map((t) => ({ fore: fz(t.fore), aft: fz(t.aft), half: t.hw * M_OX - LINING, head: t.hwT * M_OX - LINING, deck: t.deck * M_OX }));
-const hullHalfAt = (f) => yachtHullAt(-f / M_OY)[0] * M_OX;   // the hull's half-beam at `fz`
-const TRANSOM = fz(YACHT_BOW + YACHT_LEN);
-const RAKE = YACHT_RAKE * M_OY;
+// ── the way each room faces: its front wall is the one its v is measured back from ──
+// Forward for most, aft for a room whose glass or whose old layout is aft, outboard for one down her side.
+const FACE = { plates: 180, engine: 180, beach: 180, stern: 180, helipad: 180, dining: 180, foyer: 90, study: 90, control: 90, cabin_starboard: 90, wing_starboard: 90, dressing: 270, galley: 270, cabin_port: 270, wing_port: 270 };
+// where each is on her map: column (1 is starboard), row (aft is +), storey
+const GRID = {
+  plates: [0, 1, -1],
+  crew: [0, -2, 0], broadcast: [0, -1, 0], corridor: [0, 0, 0], cabin_port: [-1, 0, 0], cabin_starboard: [1, 0, 0], galley: [-1, 1, 0], control: [1, 1, 0], engine: [0, 1, 0], beach: [0, 2, 0],
+  foredeck: [0, -3, 1], suite: [0, -2, 1], study: [0, -1, 1], dressing: [-1, -1, 1], foyer: [0, 0, 1], side_port: [-1, 0, 1], side_starboard: [1, 0, 1], stern: [0, 1, 1], helipad: [0, 2, 1],
+  terrace: [0, -2, 2], saloon: [0, -1, 2], landing: [0, 0, 2], dining: [0, 1, 2],
+  bridge: [0, -1, 3], wing_port: [-1, -1, 3], wing_starboard: [1, -1, 3], sky: [0, 0, 3],
+  sundeck: [0, 0, 4],
+};
 
-// ── a room of a face-0 or face-180 run along her length: [fore, aft] in fz, and its sides from the hull or a tier ──
-// `side(f)` is [floor half-width, head half-width] at fz `f`. v runs back from the front wall: aft for face 0, forward
-// for face 180.
-function sides(fore, aft, face, side, n = 4) {
-  const d = fore - aft, rows = [];
-  for (let i = 0; i <= n; i++) { const v = d * i / n, f = face === 0 ? fore - v : aft + v, [a, b] = side(f); rows.push([r2(v), r2(a), r2(b)]); }
-  return rows;
-}
-const tierSide = (t) => () => [T[t].half, T[t].head];
-const hullSide = (inset, flare = 0.15) => (f) => { const h = hullHalfAt(f) - inset; return [h, h + flare]; };
-const widest = (rows) => r2(Math.max(...rows.map((r) => Math.max(r[1], r[2]))) * 2);
+// ── a room's own frame: u across, v back from its front wall, from fz and sx on the ship ──
+const midSx = (k) => (T[k].sx ? mid(T[k].sx) : 0), midFz = (k) => mid(T[k].fz);
+const faceOf = (k) => FACE[k] || 0;
+const at = (k, fz, sx) => {
+  const [fore, aft] = T[k].fz, [p, s] = roomSides(T[k], mid(T[k].fz)), f = faceOf(k);
+  if (f === 0) return [r2(sx - midSx(k)), r2(fore - fz)];
+  if (f === 180) return [r2(midSx(k) - sx), r2(fz - aft)];
+  if (f === 90) return [r2(midFz(k) - fz), r2(s - sx)];
+  return [r2(fz - midFz(k)), r2(sx - p)];
+};
+const back = (k, [u, v]) => {   // and back: [fz, sx]
+  const [fore, aft] = T[k].fz, [p, s] = roomSides(T[k], mid(T[k].fz)), f = faceOf(k);
+  return f === 0 ? [fore - v, midSx(k) + u] : f === 180 ? [aft + v, midSx(k) - u] : f === 90 ? [midFz(k) - u, s - v] : [midFz(k) + u, p + v];
+};
 
-// ── the main deck, fore to aft, each room butted against the next across ROOM_GAP ──
-const SUITE_D = 4.6, SUITE_BATH = { w: 3, d: 2.2, finish: 'fine' }, FOYER_W = 3.6;
-const suite = { fore: T[0].fore, aft: T[0].fore - SUITE_D };
-const suiteDeep = 0.14 + SUITE_BATH.d;            // building-graph.js deepOf: WALL_T + the en-suite
-const foyer = { fore: suite.aft - suiteDeep - ROOM_GAP };
-foyer.aft = foyer.fore - FOYER_W;
-const stern = { fore: foyer.aft - ROOM_GAP, aft: T[0].aft };
-const pad = { fore: stern.aft - ROOM_GAP, aft: TRANSOM + 0.45 };
-const foyerMid = (foyer.fore + foyer.aft) / 2;
-
-// ── the lower deck: the corridor under the foyer, the studio forward of it and the engines aft ──
-const CORRIDOR_D = 6.0;
-const corridor = { fore: foyerMid + CORRIDOR_D / 2, aft: foyerMid - CORRIDOR_D / 2 };
-const broadcast = { fore: corridor.fore + ROOM_GAP + 6.0, aft: corridor.fore + ROOM_GAP };
-const engine = { fore: corridor.aft - ROOM_GAP, aft: corridor.aft - ROOM_GAP - 9.0 };
-
-// ── up the house: the landing over the foyer, the bridge filling tier 2, the sun deck on its roof ──
-const LANDING_D = 4.0;
-const landing = { fore: foyerMid + LANDING_D / 2, aft: foyerMid - LANDING_D / 2 };
-const bridge = { fore: T[2].fore, aft: T[2].aft + 0.15 };
-// the sun deck is tier 2's roof plate, which the model carries a little past the house at each end
-const sun = { fore: fz(YACHT_TIERS[2].fore + YACHT_RAKE - 0.012), aft: fz(YACHT_TIERS[2].aft + 0.018) };
-// the companionway up to it, where drawYacht's hatch is (sunAft - 0.046)
-const HATCH = fz(YACHT_TIERS[2].aft + 0.018 - 0.046);
-// a point at fz `f` as v in a face-0 room's frame
-const v0 = (R, f) => r2(R.fore - f);
+// ── the doors: from, the way, to, and where: metres to starboard for one in a wall across her, metres forward for one
+// in a wall along her. Every room's place follows from these, so one that's out is a room out of place ──
+const SIDE_DOOR = YACHT_GANGWAY_FZ - 1.2;   // the side decks' doors, aft of the boarding door in the foyer's glass
+const SUITE_DOOR = -0.3;   // the way out of the suite: the head is to port of the hall past it and the boudoir to starboard, and it's a tight fit
+const DOORS = [
+  ['crew', 'south', 'broadcast', 0], ['broadcast', 'south', 'corridor', 0], ['corridor', 'south', 'engine', 0], ['engine', 'south', 'beach', 0],
+  // (the cabins and the galley open well forward of the ladder up, which is down the corridor's starboard side)
+  ['corridor', 'west', 'cabin_port', 8.69], ['corridor', 'east', 'cabin_starboard', 8.69], ['corridor', 'west', 'galley', 4.95], ['corridor', 'east', 'control', 4.95],
+  ['suite', 'south', 'study', SUITE_DOOR], ['study', 'west', 'dressing', mid(T.study.fz)], ['study', 'south', 'foyer', 2.3],
+  ['foyer', 'west', 'side_port', SIDE_DOOR], ['foyer', 'east', 'side_starboard', SIDE_DOOR], ['foyer', 'south', 'stern', 0],
+  ['stern', 'south', 'helipad', 0], ['side_port', 'south', 'helipad', midSx('side_port')], ['side_starboard', 'south', 'helipad', midSx('side_starboard')],
+  ['terrace', 'south', 'saloon', 0], ['saloon', 'south', 'landing', 0], ['landing', 'south', 'dining', 0],
+  ['bridge', 'west', 'wing_port', 6.3], ['bridge', 'east', 'wing_starboard', 6.3], ['bridge', 'south', 'sky', 0],
+];
+// her side decks run straight out onto the aft deck, with nothing across the end
+const WHOLE = new Set(['side_port', 'side_starboard']);
 
 // ── between decks (docs/proposals/echelon-ladders.md): one guest spiral, and ladders through hatches everywhere else ──
-// A point in each kind of room's frame from fz and `sx`, metres to starboard of her centreline. A face-0 room's u is
-// to starboard and v aft from its front wall; a face-180 room's u is to port and v forward from its aft wall; the
-// foyer (face 90) has u aft of its middle and v to port from its starboard wall.
-const FOYER_C = r2(T[0].half);
-const at0 = (R, f, sx) => [r2(sx), r2(R.fore - f)];
-const at180 = (R, f, sx) => [r2(-sx), r2(f - R.aft)];
-const atFoyer = (f, sx) => [r2(foyerMid - f), r2(FOYER_C - sx)];
-// where a flight authored at `st` in a room `h` high comes out, in that room's frame
-const headOf = (st, h = DECK) => flightOf(stairSpecOf(st), h).head;
-// fz of a point in a face-0 room's frame, and its sx
-const fz0 = (R, [u, v]) => [R.fore - v, u];
-const RISE = DECK;
-// corridor to foyer: a companion ladder up through a panel in the foyer's floor, to starboard of the spiral
-const CORR_SX = 0.8, CORR_HEAD = foyerMid - 0.9;
-const corrLen = flightOf(stairSpecOf({ at: [0, 0], climb: 'back', form: 'companion', pitch: 65 }), RISE).len;
-const corrStair = { at: at0(corridor, CORR_HEAD + corrLen, CORR_SX), climb: 'back', form: 'companion', pitch: 65, w: 0.7, hatch: { lid: 'panel', coaming: 0 } };
-const corrHeadFz = corridor.fore - headOf(corrStair)[1];
-// foyer to landing: the guest spiral, a half turn round a newel on the foyer's middle, out to port
-const SPIRAL_R = 1.15, SPIRAL_SX = -0.23;
-const foyerStair = { at: atFoyer(foyerMid + SPIRAL_R, SPIRAL_SX), climb: 'back', spiral: 'right', r: SPIRAL_R, w: 0.9, going: 0.24 };
-const [fsu, fsv] = headOf(foyerStair), foyerHead = [foyerMid - fsu, FOYER_C - fsv];   // [fz, sx]
-// landing to bridge: a companion ladder up to starboard, coming out aft of the helm
-const LAND_SX = 1.2, LAND_HEAD = foyerMid - 0.25;
-const landLen = flightOf(stairSpecOf({ at: [0, 0], climb: 'back', form: 'companion', pitch: 70 }), RISE).len;
-const landStair = { at: at0(landing, LAND_HEAD + landLen, LAND_SX), climb: 'back', form: 'companion', pitch: 70, w: 0.7, hatch: { lid: 'hinged', coaming: 0.05 } };
-const landHead = fz0(landing, headOf(landStair));
-// bridge to sun deck: a vertical ladder up the trunk to the companionway hatch the model draws
-const bridgeLen = flightOf(stairSpecOf({ at: [0, 0], climb: 'back', form: 'ladder', pitch: 80 }), RISE).len;
-const bridgeStair = { at: at0(bridge, HATCH + bridgeLen, 0), climb: 'back', form: 'ladder', pitch: 80, w: 0.55, hatch: { lid: 'hinged', coaming: 0.3 } };
-const bridgeHead = fz0(bridge, headOf(bridgeStair));
-// engine room to the helipad: the escape trunk, a vertical ladder to a flush hatch forward on the pad, to port and
-// clear of the 9.6 m circle
-const TRUNK_FZ = -5.4, TRUNK_SX = -3.9;
-const trunkLen = flightOf(stairSpecOf({ at: [0, 0], climb: 'back', form: 'ladder', pitch: 88 }), RISE).len;
-const engineStair = { at: at180(engine, TRUNK_FZ - trunkLen, TRUNK_SX), climb: 'back', form: 'ladder', pitch: 88, w: 0.5, hatch: { lid: 'flush', coaming: 0.1 } };
+// Each is { from, to, stair }: `from` the room below, `at` its foot. `aft(k, headFz, sx, o)` climbs aft and comes out at
+// headFz, `fwd` climbs forward: `back` in a room's own frame is aft in one that faces forward and forward in one that faces aft.
+const lenOf = (o) => flightOf(stairSpecOf({ at: [0, 0], climb: 'back', ...o }), H).len;
+const flight = (k, headFz, sx, way, o) => {
+  const f = faceOf(k), v = (f === 0 ? -1 : 1) * way;   // way: 1 forward, -1 aft
+  return { at: at(k, headFz - way * lenOf(o), sx), climb: v > 0 ? 'back' : 'front', ...o };
+};
+const fwd = (k, h, sx, o) => flight(k, h, sx, 1, o), aft = (k, h, sx, o) => flight(k, h, sx, -1, o);
+// (its newel stands forward of the foyer's middle, which leaves a way round it aft to the port side deck's door)
+const foyerMid = midFz('foyer'), SPIRAL_R = 1.02, SPIRAL_SX = -0.23, SPIRAL_FZ = foyerMid + 0.35;
+const STAIRS = [
+  // corridor to foyer: a companion ladder up through a panel in the foyer's floor, to starboard of the spiral
+  { from: 'corridor', to: 'foyer', stair: aft('corridor', foyerMid - 0.9, 0.8, { form: 'companion', pitch: 65, w: 0.7, hatch: { lid: 'panel', coaming: 0 } }) },
+  // foyer to landing: the guest spiral, a half turn round a newel, out to port
+  { from: 'foyer', to: 'landing', stair: { at: at('foyer', SPIRAL_FZ + SPIRAL_R, SPIRAL_SX), climb: 'back', spiral: 'right', r: SPIRAL_R, w: 0.75, going: 0.22 } },
+  // landing to sky lounge: a companion ladder up to starboard
+  { from: 'landing', to: 'sky', stair: aft('landing', foyerMid - 0.5, 1.2, { form: 'companion', pitch: 70, w: 0.7, hatch: { lid: 'hinged', coaming: 0.05 } }) },
+  // sky lounge to sun deck: a vertical ladder to the companionway hatch the model draws
+  { from: 'sky', to: 'sundeck', stair: aft('sky', YACHT_SUN_HATCH, 0, { form: 'ladder', pitch: 80, w: 0.55, hatch: { lid: 'hinged', coaming: 0.3 } }) },
+  // engine room to the aft deck: the escape trunk, to a flush hatch forward on the pad, to port and clear of its circle
+  { from: 'engine', to: 'helipad', stair: fwd('engine', -5.4, -3.9, { form: 'ladder', pitch: 88, w: 0.5, hatch: { lid: 'flush', coaming: 0.1 } }) },
+  // the plates to the gallery over them
+  { from: 'plates', to: 'engine', stair: fwd('plates', -2.7, 2.9, { form: 'ladder', pitch: 75, w: 0.6, hatch: { lid: 'flush', coaming: 0.05 } }) },
+  // the crew's own way up to the foredeck
+  { from: 'crew', to: 'foredeck', stair: aft('crew', 23.55, 0, { form: 'ladder', pitch: 80, w: 0.55, hatch: { lid: 'hinged', coaming: 0.3 } }) },
+  // and the guests' way from the aft deck down to the water, aft of the pad's circle
+  { from: 'beach', to: 'helipad', stair: fwd('beach', -17.7, 3.3, { form: 'companion', pitch: 62, w: 0.8, hatch: { lid: 'flush', coaming: 0.05 } }) },
+];
 
-const rooms = {
-  zone_echelon_suite: {
-    grid: [0, -1, 1], face: 0, d: SUITE_D, h: DECK, glass: ['front', 'left', 'right'],
-    hull: { sides: sides(suite.fore, suite.aft, 0, tierSide(0), 1), rake: r2(RAKE) }, ensuite: SUITE_BATH,
-    // the hatch to the foyer in the middle of the back wall, beside the head (a flat's door defaults to a corner)
-    doors: { south: 0 },
-    exits: { south: 'zone_echelon_foyer', in: 'zone_echelon_suite_bath' },
-  },
-  zone_echelon_foyer: {
-    // face 90: its front wall is her starboard side, where the gangway door is, and her fore and aft are its sides
-    grid: [0, 0, 1], face: 90, w: FOYER_W, d: r2(T[0].half * 2), h: DECK, glass: ['front'],
-    doors: { down: atFoyer(corrHeadFz, CORR_SX) }, stair: foyerStair,
-    exits: { north: 'zone_echelon_suite', south: 'zone_echelon_stern', up: 'zone_echelon_landing', down: 'zone_echelon_engineering', out: 'zone_echelon_exterior' },
-  },
-  zone_echelon_stern: {
-    // face 180: its front is the aft glass onto the helipad
-    grid: [0, 1, 1], face: 180, d: r2(stern.fore - stern.aft), h: DECK, glass: ['front', 'left', 'right'],
-    hull: { sides: sides(stern.fore, stern.aft, 180, tierSide(0), 1) },
-    exits: { north: 'zone_echelon_foyer', south: 'zone_echelon_helipad' },
-  },
-  zone_echelon_helipad: {
-    doors: { down: at180(pad, TRUNK_FZ, TRUNK_SX) },
-    grid: [0, 2, 1], face: 180, d: r2(pad.fore - pad.aft), h: DECK, open: true,
-    hull: { sides: sides(pad.fore, pad.aft, 180, hullSide(0.25, 0), 6), deck: true },
-    pad: { at: [0, r2(fz(YACHT_PAD_OY) - pad.aft)], r: 4.8 },
-    // the pad's screen (room-hangar-kiosk.js): against the deckhouse to port, clear of the circle and the bowser
+// ── what else a room is, past its shape ──
+const padAt = [0, r2(-YACHT_PAD_OY * M_OY - T.helipad.fz[1])];
+const SUITE_BATH = { w: 2.85, d: 2.2, finish: 'fine', dress: 'spa', at: -2.66 };   // to port, clear of the hall out to his study
+const MORE = {
+  suite: { ensuite: SUITE_BATH },
+  helipad: {
+    pad: { at: padAt, r: 4.8 },
+    // the pad's screen (room-hangar-kiosk.js): against the deckhouse to starboard, clear of the circle and the bowser
     kiosk: { at: [-3.2, 16.4], face: 'front', fly: true, kept: 'On the pad', label: 'HELIPAD' },
-    exits: { north: 'zone_echelon_stern', down: 'zone_echelon_engine' },
-  },
-  zone_echelon_engineering: {
-    grid: [0, 0, 0], face: 0, w: 2.6, d: CORRIDOR_D, h: DECK, windowless: true,
-    // the stair up comes out where the foyer's `down` is (building-graph.js stacks the two by them)
-    stair: corrStair,
-    exits: { north: 'zone_echelon_broadcast', south: 'zone_echelon_engine', up: 'zone_echelon_foyer' },
-  },
-  zone_echelon_broadcast: {
-    grid: [0, -1, 0], face: 0, d: r2(broadcast.fore - broadcast.aft), h: DECK, windowless: true,
-    hull: { sides: sides(broadcast.fore, broadcast.aft, 0, hullSide(HULL_IN), 3) },
-    exits: { south: 'zone_echelon_engineering' },
-  },
-  zone_echelon_engine: {
-    grid: [0, 1, 0], face: 180, d: r2(engine.fore - engine.aft), h: DECK, windowless: true,
-    hull: { sides: sides(engine.fore, engine.aft, 180, hullSide(HULL_IN), 3) },
-    stair: engineStair,
-    exits: { north: 'zone_echelon_engineering', up: 'zone_echelon_helipad' },
-  },
-  zone_echelon_landing: {
-    grid: [0, 0, 2], face: 0, d: LANDING_D, h: DECK, glass: ['left', 'right'],
-    hull: { sides: sides(landing.fore, landing.aft, 0, tierSide(1), 1) },
-    doors: { down: at0(landing, ...foyerHead) }, stair: landStair,
-    exits: { down: 'zone_echelon_foyer', up: 'zone_echelon_bridge' },
-  },
-  zone_echelon_bridge: {
-    grid: [0, 0, 3], face: 0, d: r2(bridge.fore - bridge.aft), h: DECK, glass: ['front', 'left', 'right'],
-    hull: { sides: sides(bridge.fore, bridge.aft, 0, tierSide(2), 1), rake: r2(RAKE) },
-    doors: { down: at0(bridge, ...landHead) }, stair: bridgeStair,
-    exits: { down: 'zone_echelon_landing', up: 'zone_echelon_sundeck' },
-  },
-  zone_echelon_sundeck: {
-    grid: [0, 0, 4], face: 0, d: r2(sun.fore - sun.aft), h: DECK, open: true,
-    hull: { sides: sides(sun.fore, sun.aft, 0, () => [T[2].deck - 0.12, T[2].deck - 0.12], 1), deck: true },
-    doors: { down: at0(sun, ...bridgeHead) },
-    exits: { down: 'zone_echelon_bridge' },
+    // what's down on the pad, stood in the middle of its circle with her nose forward, as the landing leaves her
+    // (cockpit.js stepRoofLanding). `deck`: nothing under it but the engine room, so no lift. It makes this an open pad
+    // (plugins/flight state.js isOpenPad): you land and you're on foot beside her
+    stand: { kind: 'aircraft', at: padAt, face: 'back', len: 9.2, wid: 9.2, from: 'deck' },
   },
 };
-for (const R of Object.values(rooms)) if (R.hull && !R.w) R.w = widest(R.hull.sides);
-// Every flight is on her centreline. The foyer faces starboard, so its `up` (u -0.9) is 0.9 m forward of its middle
-// and its `down` 0.9 m aft; the rooms over and under it put theirs at the same fz, and building-graph.js stacks each
-// pair by them (across). buildingLayout's gate fails a pair that doesn't meet.
+
+// ── each room's shape, from the table ──
+const WALL_OF = { 0: { port: 'left', starboard: 'right', fore: 'front', aft: 'back' }, 180: { port: 'right', starboard: 'left', fore: 'back', aft: 'front' }, 90: { starboard: 'front', port: 'back' }, 270: { port: 'front', starboard: 'back' } };
+function shapeOf(k) {
+  const R = T[k], f = faceOf(k), [fore, aftFz] = R.fz, along = r2(fore - aftFz), out = { face: f, h: H };
+  if (f % 180) { const [p, s] = roomSides(R, mid(R.fz)); out.w = along; out.d = r2(s - p); } else out.d = along;
+  // a room down the middle of her follows her sides; one off the centreline, and any faced outboard, is a box
+  if (!(f % 180) && (R.side || R.open)) {
+    const n = R.side === 'hull' ? Math.max(2, Math.ceil(along / 1.6)) : 1, rows = [], c = midSx(k);
+    for (let i = 0; i <= n; i++) { const v = along * i / n, fz = f ? aftFz + v : fore - v; rows.push([r2(v), r2(roomSides(R, fz, 0)[1] - c), r2(roomSides(R, fz, R.open ? 0 : 1)[1] - c)]); }
+    out.hull = { sides: rows, ...(R.rake ? { rake: r2(R.rake) } : {}), ...(R.open ? { deck: true, rail: false } : {}) };
+    out.w = r2(Math.max(...rows.map((r) => Math.max(r[1], r[2]))) * 2);
+  } else if (!out.w) out.w = r2(R.sx[1] - R.sx[0]);
+  else if (R.open) out.hull = { sides: [[0, r2(out.w / 2), r2(out.w / 2)]], deck: true, rail: false };
+  if (R.open) out.open = true;
+  // its windows: a wall that's all glass, or openings in it
+  const wins = windowsOf(k), glass = new Set(), panes = [];
+  for (const q of wins) {
+    const wall = WALL_OF[f][q.wall], ends = q.wall === 'fore' || q.wall === 'aft';
+    if (q.kind === 'glass' && wall !== 'back' && (ends ? wall === 'front' : out.hull)) { glass.add(wall); continue; }
+    const p = ends ? [at(k, 0, q.a)[0], at(k, 0, q.b)[0]] : f % 180 ? [at(k, q.a, 0)[0], at(k, q.b, 0)[0]] : [at(k, q.a, 0)[1], at(k, q.b, 0)[1]];
+    const y = q.kind === 'glass' ? [GLASS_WALL.up, GLASS_WALL.top] : [q.y0, q.y1];
+    panes.push({ wall, a: r2(Math.min(...p)), b: r2(Math.max(...p)), y0: y[0], y1: y[1] });
+  }
+  if (glass.size) out.glass = ['front', 'left', 'right'].filter((w) => glass.has(w));
+  if (panes.length) out.panes = panes;
+  if (!wins.length && !R.open) out.windowless = true;
+  return Object.assign(out, MORE[k]);
+}
+const rooms = Object.fromEntries(Object.keys(T).map((k) => [k, { ...shapeOf(k), doors: {}, exits: {} }]));
+
+// the doors: each room's own offset along its wall, and the way through it
+const ways = {};
+const way = (a, dir, b) => { ((ways[a] ||= {})[dir] ||= []).push(b); };
+const door = (a, dir, b, off) => { const D = rooms[a].doors; (D[dir] ||= {})[zone(b)] = r2(off); };
+for (const [a, dir, b, p] of DOORS) {
+  const across = dir === 'north' || dir === 'south', c = across ? midSx : midFz;
+  way(a, dir, b); way(b, OPPOSITE[dir], a);
+  door(a, dir, b, p - c(a)); door(b, OPPOSITE[dir], a, p - c(b));
+  if (WHOLE.has(a)) rooms[a].door_w = { [dir]: 'whole' };
+}
+for (const { from, to, stair } of STAIRS) {
+  rooms[from].stair = stair; way(from, 'up', to); way(to, 'down', from);
+  const [fz, sx] = back(from, flightOf(stairSpecOf(stair), H).head);
+  (rooms[to].doors.down ||= {})[zone(from)] = at(to, fz, sx);
+}
+// the well through the gallery's floor, and the control room's window into it: each cut in both rooms, in their own frames
+const boxOf = (k, { fz, sx }) => { const p = at(k, fz[0], sx[0]), q = at(k, fz[1], sx[1]); return [Math.min(p[0], q[0]), Math.max(p[0], q[0]), Math.min(p[1], q[1]), Math.max(p[1], q[1])].map(r2); };
+{ const W = YACHT_WELL; rooms[W.upper].well = { wall: 'floor', box: boxOf(W.upper, W), to: zone(W.lower) }; rooms[W.lower].well = { wall: 'ceiling', box: boxOf(W.lower, W), to: zone(W.upper) }; }
+{ const Q = YACHT_LOOK, pane = (k, wall, to) => { const a = at(k, 0, Q.sx[0]), b = at(k, 0, Q.sx[1]), i = faceOf(k) % 180 ? 1 : 0; return [{ wall, a: Math.min(a[i], b[i]), b: Math.max(a[i], b[i]), y0: Q.y[0], y1: Q.y[1], clear: true, to: zone(to) }]; };
+  rooms[Q.from].twoway = pane(Q.from, 'right', Q.to); rooms[Q.to].twoway = pane(Q.to, 'back', Q.from); }
+for (const [k, R] of Object.entries(rooms)) {
+  for (const [dir, list] of Object.entries(ways[k] || {})) R.exits[dir] = list.length > 1 ? list.map(zone) : zone(list[0]);
+  // one way through a wall is just its number; two are keyed by the room through each
+  for (const [dir, q] of Object.entries(R.doors)) { const v = Object.values(q); if (v.length === 1) { if (v[0] === 0 && k !== 'suite') delete R.doors[dir]; else R.doors[dir] = v[0]; } }
+  if (!Object.keys(R.doors).length) delete R.doors;
+}
+rooms.foyer.exits.out = 'zone_echelon_exterior';
+rooms.suite.exits.in = 'zone_echelon_suite_bath';
 
 // ── write ──
-const changed = [];
+const changed = [], written = new Map();
+const read = (file) => (written.has(file) ? JSON.parse(written.get(file)) : JSON.parse(fs.readFileSync(path.join(C, file), 'utf8')));
 const put = (file, obj) => {
-  const p = path.join(C, file), text = JSON.stringify(obj, null, 2) + '\n';
-  const was = fs.existsSync(p) ? fs.readFileSync(p, 'utf8') : null;
+  const p = path.join(C, file), text = canonicalJson(obj);
+  const was = fs.existsSync(p) ? fs.readFileSync(p, 'utf8').replace(/\r\n/g, '\n') : null;
+  written.set(file, text);
   if (was === text) return;
-  changed.push(file);
+  if (!changed.includes(file)) changed.push(file);
   if (!CHECK) fs.writeFileSync(p, text);
 };
-const sortKeys = (o) => (o && typeof o === 'object' && !Array.isArray(o) ? Object.fromEntries(Object.keys(o).sort().map((k) => [k, sortKeys(o[k])])) : o);
-for (const [id, R] of Object.entries(rooms)) {
-  const file = `zones/${id}.json`, z = JSON.parse(fs.readFileSync(path.join(C, file), 'utf8'));
-  const room = { ...(z.flags.room || {}) };
-  for (const k of ['w', 'd', 'h', 'face', 'glass', 'hull', 'doors', 'ensuite', 'windowless', 'open', 'stair']) delete room[k];
-  Object.assign(room, { w: R.w, d: R.d, h: R.h, face: R.face });
-  if (R.glass) room.glass = R.glass;
-  if (R.hull) room.hull = R.hull;
-  if (R.doors) room.doors = R.doors;
-  if (R.stair) room.stair = R.stair;
-  if (R.ensuite) room.ensuite = R.ensuite;
-  if (R.windowless) room.windowless = true;
-  if (R.open) room.open = true;
+const SHAPE = ['w', 'd', 'h', 'face', 'glass', 'panes', 'hull', 'doors', 'door_w', 'ensuite', 'windowless', 'open', 'stair', 'stand', 'well'];
+for (const [k, R] of Object.entries(rooms)) {
+  const file = `zones/${zone(k)}.json`, z = read(file), room = { ...(z.flags.room || {}) };
+  for (const s of SHAPE) { delete room[s]; if (R[s] !== undefined) room[s] = R[s]; }
+  if (R.twoway) room.twoway = R.twoway;
   if (R.kiosk) room.kiosk = R.kiosk;
   if (R.pad) room.decor = { ...(room.decor || {}), pad: R.pad };
   z.flags.room = room;
-  [z.grid_x, z.grid_y, z.grid_z] = R.grid;
+  [z.grid_x, z.grid_y, z.grid_z] = GRID[k];
   z.exits = R.exits;
-  put(file, sortKeys(z));
+  put(file, z);
 }
 // THE BOUDOIR (docs/proposals/echelon-decks.md "The boudoir"): behind the suite's back wall, in the band the head takes
-// to port, beside it to starboard, from the head's wall to the deckhouse's side and from the suite's back wall to the
-// foyer's front. No door reaches it: the plan stands it there by `behind` (building-graph.js), and the suite's mirrored
-// wardrobe (furn_echelon_suite_wardrobe, its `spot` behind the boudoir's middle) is the way in. It's on no map, since
-// her map's minimap would draw it; the plan takes it into her building by its host (building-graph.js hiddenRooms).
+// to port, to starboard of the hall between them out to the study, from that hall's wall to her side and from the suite's back wall to the study's front.
+// No door reaches it: the plan stands it there by `behind` (building-graph.js), and the suite's mirrored wardrobe
+// (furn_echelon_suite_wardrobe, its `spot` behind the boudoir's middle) is the way in. It's on no map, since her map's
+// minimap would draw it; the plan takes it into her building by its host (building-graph.js hiddenRooms).
 {
-  const file = 'zones/zone_echelon_suite_boudoir.json', z = JSON.parse(fs.readFileSync(path.join(C, file), 'utf8'));
-  // the suite as written above (in --check, as it already is), with its head where the game draws it
-  const suiteFlags = JSON.parse(fs.readFileSync(path.join(C, 'zones/zone_echelon_suite.json'), 'utf8')).flags;
-  const suiteSpec = withAnnex(roomSpecOf(suiteFlags, false), 'zone_echelon_suite_bath', '');
-  const u0 = suiteSpec.annex.u[1] + ROOM_GAP, u1 = T[0].half - 0.1, d = r2(suiteDeep - ROOM_GAP);
+  const file = 'zones/zone_echelon_suite_boudoir.json', z = read(file);
+  // the suite as written above, with its head where the game draws it
+  const suiteSpec = withAnnex(roomSpecOf(read('zones/zone_echelon_suite.json').flags, false), 'zone_echelon_suite_bath', '');
+  // (her side draws in toward the bow, so it's as wide as she is at the suite's back wall)
+  const hall = hallOf(suiteSpec, { wall: 'back', a: SUITE_DOOR - 0.45, b: SUITE_DOOR + 0.45, deep: 1 });
+  const u0 = Math.max(suiteSpec.annex.u[1], hall.b) + ROOM_GAP, u1 = roomSides(T.suite, T.suite.fz[1])[1] - 0.1, d = r2(0.14 + SUITE_BATH.d - ROOM_GAP);
   const room = { ...(z.flags.room || {}) };
   for (const k of ['w', 'd', 'h', 'face', 'behind', 'glass', 'hull', 'windowless', 'balcony', 'studio']) delete room[k];
   // THE MIRROR BETWEEN THEM: the wardrobe's glass (room-fittings.js mirrorwall, its look.dims: 2.6 wide, 2.5 high, the
   // glass from 7 cm to 10 cm under its top, 3 cm in from each side) is one-way, silvered to the suite. Behind it the
   // suite's back wall is cut (`twoway` with `mirror`, the glass is the wardrobe's), and so is the boudoir's front wall,
   // glazed in smoked glass: from in there the suite is seen through both.
-  const mid = r2((u0 + u1) / 2), [MW, , MH] = [2.6, 0.5, 2.5], gw = r2(MW / 2 - 0.03), gy = [0.07, r2(MH - 0.1)];
-  Object.assign(room, { w: r2(u1 - u0), d, h: DECK, face: 0, behind: { room: 'zone_echelon_suite', at: mid }, windowless: true,
+  const m = r2((u0 + u1) / 2), [MW, , MH] = [2.6, 0.5, 2.5], gw = r2(MW / 2 - 0.03), gy = [0.07, r2(MH - 0.1)];
+  Object.assign(room, { w: r2(u1 - u0), d, h: H, face: 0, behind: { room: 'zone_echelon_suite', at: m }, windowless: true,
     twoway: [{ wall: 'front', a: -gw, b: gw, y0: gy[0], y1: gy[1] }] });
   z.flags.room = room;
   z.map_id = null;
-  put(file, sortKeys(z));
-  const wf = 'furniture/furn_echelon_suite_wardrobe.json', w = JSON.parse(fs.readFileSync(path.join(C, wf), 'utf8'));
-  w.flags.spot = { wall: 'back', along: mid };
+  put(file, z);
+  const wf = 'furniture/furn_echelon_suite_wardrobe.json', w = read(wf);
+  if (!w.flags.spot_staff) w.flags.spot = { wall: 'back', along: m };   // (one moved by hand in Arrange stays where it was put)
   w.flags.look = { ...(w.flags.look || {}), dims: [MW, 0.5, MH] };
-  put(wf, sortKeys(w));
-  const sf = 'zones/zone_echelon_suite.json', sz = JSON.parse(fs.readFileSync(path.join(C, sf), 'utf8'));
-  sz.flags.room.twoway = [{ wall: 'back', a: r2(mid - gw), b: r2(mid + gw), y0: gy[0], y1: gy[1], mirror: true }];
-  put(sf, sortKeys(sz));
+  put(wf, w);
+  const sf = 'zones/zone_echelon_suite.json', sz = read(sf);
+  sz.flags.room.twoway = [{ wall: 'back', a: r2(m - gw), b: r2(m + gw), y0: gy[0], y1: gy[1], mirror: true }];
+  put(sf, sz);
 }
 // her plan's middle (the foyer's) in her own frame, and her main deck over the water, for one-world to put her rooms on
 // her hull (plugins/roomstage buildingRoomsNear)
 {
-  const file = 'zones/zone_echelon_exterior.json', z = JSON.parse(fs.readFileSync(path.join(C, file), 'utf8'));
+  const file = 'zones/zone_echelon_exterior.json', z = read(file);
   z.flags.vessel_plan = { deck_m: r2(YACHT_DECKZ * M_Z), fz: r2(foyerMid) };
-  put(file, sortKeys(z));
+  z.flags.swim_ladder = zone('beach');   // out of the water at her swim platform
+  put(file, z);
 }
-const conn = (id, a, b, dir, extra = {}) => put(`connections/${id}.json`, sortKeys({ a, b, blocked: false, dir, id, lockable: false, one_way: false, ...extra }));
-conn('conn_echelon_landing_up_xy1p', 'zone_echelon_landing', 'zone_echelon_bridge', 'up');
-conn('conn_echelon_bridge_up_sun1', 'zone_echelon_bridge', 'zone_echelon_sundeck', 'up');
-conn('conn_echelon_engine_up_trk1', 'zone_echelon_engine', 'zone_echelon_helipad', 'up');
-conn('conn_echelon_foyer_north_cyd1', 'zone_echelon_foyer', 'zone_echelon_suite', 'north', { lockable: true });
-const gone = path.join(C, 'connections/conn_echelon_landing_north_zvua.json');
-if (fs.existsSync(gone)) { changed.push('connections/conn_echelon_landing_north_zvua.json (deleted)'); if (!CHECK) fs.unlinkSync(gone); }
+// ── her connections, one file a pair: the one a pair has keeps its id, and a pair she no longer has loses its file ──
+const OWN = new Set(Object.values(T).map((R) => R.zone));
+const files = fs.readdirSync(path.join(C, 'connections')).filter((f) => f.includes('echelon'));
+const have = new Map();
+const pair = (a, b) => [a, b].sort().join('|');
+for (const f of files) { const c = JSON.parse(fs.readFileSync(path.join(C, 'connections', f), 'utf8')); if (OWN.has(c.a) && OWN.has(c.b)) have.set(pair(c.a, c.b), { f, c }); }
+// (the ids that changed which rooms they join when the bridge was cut in two and the study built: rows that already exist)
+const REUSE = { 'landing|sky': 'conn_echelon_landing_up_xy1p', 'sky|sundeck': 'conn_echelon_bridge_up_sun1', 'foyer|study': 'conn_echelon_foyer_north_cyd1' };
+const want = new Set(), LOCK_DECK = (k) => !T[k].open || k === 'helipad';
+const conn = (a, dir, b, lockable) => {
+  const key = pair(zone(a), zone(b)), old = have.get(key), named = REUSE[[a, b].sort().join('|')];
+  const id = named || old?.c.id || `conn_echelon_${a}_${dir}_${b}`, was = old?.c.id === id ? old.c : null;
+  want.add(id);
+  // a pair's file keeps the way round it was written, or its door's `exit_dir` would point the other way
+  const flip = was && was.a === zone(b);
+  put(`connections/${id}.json`, { a: zone(flip ? b : a), b: zone(flip ? a : b), blocked: false, dir: flip ? OPPOSITE[dir] : dir, id, lockable: lockable || !!was?.lockable, one_way: false });
+};
+for (const [a, dir, b] of DOORS) if (a === 'study' && b === 'foyer') conn('foyer', 'north', 'study', true); else conn(a, dir, b, !WHOLE.has(a) && LOCK_DECK(a) && LOCK_DECK(b));
+for (const { from, to } of STAIRS) conn(from, 'up', to, false);
+// two rooms next to each other on her map with a wall between them: blocked, or the grid gives them an exit
+for (const [a, [x, y, z]] of Object.entries(GRID)) for (const [dir, dx, dy] of [['east', 1, 0], ['south', 0, 1]]) {
+  const b = Object.keys(GRID).find((k) => GRID[k][0] === x + dx && GRID[k][1] === y + dy && GRID[k][2] === z);
+  if (!b || Object.values(ways[a] || {}).flat().includes(b)) continue;
+  const id = have.get(pair(zone(a), zone(b)))?.c.id || `conn_echelon_${a}_${dir}_${b}_wall`;
+  want.add(id);
+  put(`connections/${id}.json`, { a: zone(a), b: zone(b), blocked: true, dir, id, lockable: false, one_way: false });
+}
+for (const { f, c } of have.values()) if (!want.has(c.id)) { changed.push(`connections/${f} (deleted)`); if (!CHECK) fs.unlinkSync(path.join(C, 'connections', f)); }
 {
-  const file = 'doors/door_echelon_suite.json', d = JSON.parse(fs.readFileSync(path.join(C, file), 'utf8'));
-  Object.assign(d, { connection_id: 'conn_echelon_foyer_north_cyd1', zone_id: 'zone_echelon_foyer', exit_dir: 'north' });
-  put(file, sortKeys(d));
+  const file = 'doors/door_echelon_suite.json', d = read(file);
+  Object.assign(d, { connection_id: REUSE['foyer|study'], zone_id: zone('foyer'), exit_dir: 'north', target_zone: zone('study') });
+  put(file, d);
 }
 
-console.log(`echelon-fit: ${changed.length ? (CHECK ? 'would change ' : 'wrote ') + changed.join(', ') : 'every file already fits'}`);
-console.log(`  main deck: suite ${r2(suite.fore)}..${r2(suite.aft)}, foyer ${r2(foyer.fore)}..${r2(foyer.aft)}, stern ${r2(stern.fore)}..${r2(stern.aft)}, pad ${r2(pad.fore)}..${r2(pad.aft)} (fz, metres)`);
-console.log(`  lower: broadcast ${r2(broadcast.fore)}..${r2(broadcast.aft)}, corridor ${r2(corridor.fore)}..${r2(corridor.aft)}, engine ${r2(engine.fore)}..${r2(engine.aft)}`);
-console.log(`  up: landing ${r2(landing.fore)}..${r2(landing.aft)}, bridge ${r2(bridge.fore)}..${r2(bridge.aft)}, sun deck ${r2(sun.fore)}..${r2(sun.aft)}, hatch ${r2(HATCH)}`);
+// ── the plan the game walks, from what was written: every room has to stand where the table puts it ──
+const zones = new Map();
+for (const f of fs.readdirSync(path.join(C, 'zones')).filter((f) => f.includes('echelon'))) { const z = read(`zones/${f}`); zones.set(z.id, z); }
+const specOf = (z) => zoneSpecOf(zones, z);
+const maps = [read('maps/map_echelon.json')], B = [...buildingGraph({ zones, maps, specOf }).values()].find((b) => b.entry === zone('foyer'));
+const plan = B && buildingLayout(B, { zones, specOf }), wrong = [];
+if (!plan) wrong.push('no building from her map');
+else {
+  for (const p of plan.problems) wrong.push(JSON.stringify(p));
+  for (const [k, R] of Object.entries(T)) {
+    const q = plan.rooms[R.zone];
+    if (!q) { wrong.push(`${k} isn't in the plan`); continue; }
+    const s = R.sx || (() => { const e = rooms[k].w / 2; return faceOf(k) % 180 ? roomSides(R, mid(R.fz)) : [-e, e]; })();
+    const has = [q.box[0], q.box[1], q.box[4] + foyerMid, q.box[5] + foyerMid, q.floor], is = [s[0], s[1], R.fz[1], R.fz[0], H * R.deck];
+    if (has.some((x, i) => Math.abs(x - is[i]) > 0.03)) wrong.push(`${k} stands at ${has.map(r2).join(' ')}, the table has ${is.map(r2).join(' ')} (port, starboard, aft, fore, floor)`);
+  }
+}
+console.log(`echelon-fit: ${changed.length ? (CHECK ? 'would change ' : 'wrote ') + changed.length + ': ' + changed.join(', ') : 'every file already fits'}`);
+console.log(`  ${Object.keys(T).length} rooms on ${new Set(Object.values(T).map((R) => R.deck)).size} decks, ${DOORS.length} doorways, ${STAIRS.length} stairs`);
 // her boarding door, which GLASS draws her accommodation ladder from, is in the middle of the foyer's side
-if (Math.abs(YACHT_GANGWAY_FZ - foyerMid) > 0.05) { console.error(`echelon-fit: YACHT_GANGWAY_FZ is ${YACHT_GANGWAY_FZ}, the foyer's middle is ${r2(foyerMid)}`); process.exit(1); }
+if (Math.abs(YACHT_GANGWAY_FZ - foyerMid) > 0.05) wrong.push(`YACHT_GANGWAY_FZ is ${YACHT_GANGWAY_FZ}, the foyer's middle is ${r2(foyerMid)}`);
+if (wrong.length) { console.error(`echelon-fit: ${wrong.length} wrong\n  ` + wrong.join('\n  ')); process.exit(1); }
 if (CHECK && changed.length) process.exit(1);

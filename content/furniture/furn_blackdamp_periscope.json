@@ -1,0 +1,31 @@
+{
+  "description": "Brass, and handmade, with a rubber cup worn to the shape of somebody else's face. Through it there's a lot of ash, very close up. If you turn it south you get the mountain.",
+  "flags": {
+    "aliases": [
+      "periscope",
+      "scope",
+      "eyepiece"
+    ],
+    "interactions": [
+      "examine"
+    ],
+    "look": {
+      "arche": "prop",
+      "form": "periscope"
+    },
+    "spot": {
+      "at": [
+        -0.1,
+        2.9
+      ],
+      "turn": 0
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_blackdamp_periscope",
+  "name": "the periscope",
+  "object_type": "fixture",
+  "price": 0,
+  "zone_id": "zone_blackdamp_lookout"
+}

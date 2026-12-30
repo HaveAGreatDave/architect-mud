@@ -1,0 +1,29 @@
+{
+  "description": "Sectionals pinned edge to edge, every one of them out of date and corrected by hand. Three routes are inked over so often the paper has gone through.",
+  "flags": {
+    "aliases": "charts,sectionals,maps,map",
+    "look": {
+      "arche": "prop",
+      "dims": [
+        1.5,
+        0.05,
+        1
+      ],
+      "form": "corkboard"
+    },
+    "spot": {
+      "along": 3,
+      "wall": "right"
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_layover_cass_charts",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "the charts",
+  "object_type": "furniture",
+  "power_draw_kw": null,
+  "price": 0,
+  "zone_id": "zone_bld_900_1171_cabin_cass"
+}

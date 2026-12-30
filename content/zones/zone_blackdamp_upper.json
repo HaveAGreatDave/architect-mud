@@ -1,0 +1,266 @@
+{
+  "ambient_theme": "indoors",
+  "description": "A drained lava tube, wide enough for a truck, with a roof of black rock that set while it was still dripping. A trolley rail runs down the plated walk in the middle. It's all oil lamps at this end, and the walls are warm.",
+  "exits": {
+    "east": "zone_blackdamp_workshop",
+    "north": "zone_blackdamp_check",
+    "south": "zone_blackdamp_lower"
+  },
+  "flags": {
+    "ambient_pool": "blackdamp_below",
+    "building_name": "Blackdamp",
+    "emp_shadow": true,
+    "floor": "metal",
+    "is_interior": true,
+    "lawless": true,
+    "no_spawn": true,
+    "region_id": "region_blackdamp",
+    "room": {
+      "balcony": false,
+      "cave": {
+        "deck": {
+          "half": 1.35
+        },
+        "pads": [
+          [
+            -2.3,
+            -1.35,
+            2.2,
+            4.4
+          ],
+          [
+            -2.6,
+            -1.35,
+            15.6,
+            18.4
+          ],
+          [
+            1.35,
+            2.5,
+            6.6,
+            9.4
+          ]
+        ],
+        "rail": true,
+        "ribAt": [
+          1.2,
+          5.2,
+          10.6,
+          14.6,
+          19.2
+        ],
+        "rough": 1,
+        "rows": [
+          [
+            0,
+            2.3,
+            2.9,
+            0
+          ],
+          [
+            3,
+            2.45,
+            3.2,
+            -0.14
+          ],
+          [
+            8,
+            2.75,
+            3.6,
+            0.05
+          ],
+          [
+            12.5,
+            2.4,
+            3.1,
+            0.2
+          ],
+          [
+            17,
+            2.7,
+            3.55,
+            -0.1
+          ],
+          [
+            22,
+            2.45,
+            3.05,
+            0
+          ]
+        ],
+        "seed": 311
+      },
+      "d": 22,
+      "decor": {
+        "downlights": false,
+        "rug": false,
+        "works": {
+          "boxes": [
+            {
+              "side": "left",
+              "text": "Lamps upper",
+              "v": 7.4,
+              "y": 1.7
+            }
+          ],
+          "lamps": [
+            {
+              "k": 1.36,
+              "kind": "oil",
+              "side": "right",
+              "v": 2.2,
+              "y": 1.72
+            },
+            {
+              "k": 1.36,
+              "kind": "oil",
+              "side": "left",
+              "v": 5.9,
+              "y": 1.72
+            },
+            {
+              "k": 1.36,
+              "kind": "oil",
+              "side": "right",
+              "v": 11.2,
+              "y": 1.72
+            },
+            {
+              "k": 1.36,
+              "kind": "oil",
+              "side": "left",
+              "v": 14.1,
+              "y": 1.72
+            },
+            {
+              "k": 1.36,
+              "kind": "oil",
+              "side": "right",
+              "v": 17.4,
+              "y": 1.72
+            },
+            {
+              "at": [
+                0.6,
+                20.4
+              ],
+              "k": 1.36,
+              "kind": "bulb",
+              "y": 2.3
+            }
+          ],
+          "lines": [
+            {
+              "every": 1.35,
+              "kind": "cable",
+              "n": 5,
+              "side": "left",
+              "y": 2.45
+            },
+            {
+              "every": 1.7,
+              "kind": "knob",
+              "side": "right",
+              "y": 2.5
+            },
+            {
+              "bare": [
+                [
+                  12.2,
+                  13.4
+                ]
+              ],
+              "gauges": [
+                [
+                  13.2,
+                  0.44
+                ]
+              ],
+              "kind": "pipe",
+              "r": 0.055,
+              "side": "left",
+              "v0": 9,
+              "v1": 22,
+              "valves": [
+                12.8
+              ],
+              "y": 0.78
+            }
+          ],
+          "tags": [
+            {
+              "h": 0.12,
+              "side": "right",
+              "text": "Workshop",
+              "v": 8,
+              "y": 2.5
+            }
+          ],
+          "tools": [
+            {
+              "h": 0.8,
+              "side": "left",
+              "v": 16.9,
+              "w": 1.5,
+              "y": 1.6
+            }
+          ],
+          "tubes": [
+            {
+              "side": "right",
+              "text": "Workshop",
+              "v": 5.9
+            }
+          ]
+        }
+      },
+      "door_w": {
+        "east": 1.4,
+        "south": 1.5
+      },
+      "doors": {
+        "east": 3,
+        "north": 0,
+        "south": 0
+      },
+      "face": 0,
+      "finish": "fine",
+      "h": 3.9,
+      "mood": {
+        "air": 0.09,
+        "bounce": 1.1,
+        "fill": 1.8,
+        "gain": 2
+      },
+      "studio": false,
+      "tone": {
+        "ceiling": "#4a4648",
+        "floor": "#dfe5ee",
+        "metal": "#b08d45",
+        "trim": "#5a5f66",
+        "wall": "#dde5f2"
+      },
+      "w": 6,
+      "windowless": true
+    },
+    "senses": {
+      "smell": [
+        "lamp oil and warm rock",
+        5
+      ],
+      "sound": [
+        "the engine, a long way down",
+        5,
+        true
+      ]
+    },
+    "world_exit_zone": "zone_bd_786_1029"
+  },
+  "grid_x": 0,
+  "grid_y": 1,
+  "grid_z": -1,
+  "id": "zone_blackdamp_upper",
+  "map_id": "map_int_blackdamp",
+  "name": "The Upper Gallery",
+  "parent_zone": "zone_bd_786_1029"
+}

@@ -55,6 +55,10 @@ class FetchImage {
       .then((bm) => { this.bitmap = bm; this.width = bm.width; this.height = bm.height; this.onload?.(); }, () => this.onerror?.());
   }
 }
+// ⚠ ON THE PAGE TOO, FOR THE CLOSE-UP FIGURE (gl/figure-hd.js). An <img> uploaded with no colour conversion is decoded
+// again inside texImage2D, whatever decode() did: 0.44 s of frozen page as a TV drew its first person (2026-12-29).
+// Undefined where it can't be made, and the feed takes its default.
+export const offPageImage = () => (typeof document !== 'undefined' && typeof fetch === 'function' && typeof createImageBitmap === 'function' ? FetchImage : undefined);
 // (read at each call, as the default always was: a page or a gate's stub may set Image after this module loads)
 const defaultImg = () => (typeof globalThis.Image === 'function' ? globalThis.Image
   : typeof fetch === 'function' && typeof createImageBitmap === 'function' ? FetchImage : undefined);

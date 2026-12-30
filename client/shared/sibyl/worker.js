@@ -4,6 +4,7 @@
 //        { type: 'failed', message }
 //   in   { type: 'line', id, line, mix, pitch, register, mods, whisper, due }  due: ms until its sound is wanted
 //        { type: 'cancel', id }
+//        { type: 'time' }                                              time it again: it was too slow, or late too often, and has had a rest
 //   out  { type: 'piece', id, at, audio, last }                          at: samples from the line's start
 //
 // Lines share the thread a piece at a time, whichever is wanted soonest first, so somebody starting
@@ -55,6 +56,9 @@ async function load() {
   const r = await fetch(new URL('voice.bin', import.meta.url));
   if (!r.ok) throw new Error(`voice.bin: ${r.status}`);
   voice = await NeuralVoice.load(await r.arrayBuffer());
+  ready();
+}
+function ready() {
   const { cast, plan, f0med } = voice.meta, { first, rate } = time();
   postMessage({ type: 'ready', plan, speakers: cast.map((c, i) => ({ id: voice.speakers[i], sex: c.sex, accent: c.accent, f0: f0med[i] })), lead: first / 1000, rate, effort: voice.effort });
 }
@@ -66,5 +70,6 @@ onmessage = ({ data: m }) => {
     jobs.set(m.id, { id: m.id, due: performance.now() + m.due, gain, pieces: voice.stream(m.line, m.mix, { pitch: m.pitch, register: m.register, mods: m.mods, whisper: m.whisper }) });
     run();
   } else if (m.type === 'cancel') jobs.delete(m.id);
+  else if (m.type === 'time' && voice) ready();
 };
 load().catch((e) => postMessage({ type: 'failed', message: String(e?.message || e) }));

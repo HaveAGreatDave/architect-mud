@@ -1,0 +1,23 @@
+{
+  "description": "A china basin with a crack mended in gold paint. The hot tap works most days.",
+  "flags": {
+    "look": {
+      "arche": "sink",
+      "form": "basin"
+    },
+    "spot": {
+      "along": 1.1,
+      "wall": "left"
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_layover_basin_del",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "a basin",
+  "object_type": "furniture",
+  "power_draw_kw": null,
+  "price": 0,
+  "zone_id": "zone_bld_900_1171_cabin_del"
+}

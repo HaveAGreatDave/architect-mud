@@ -10,7 +10,8 @@
 // ⚠ PURE: no DOM, no GL, no clock, and seeded, so it's the same on every machine. Its sizes are the grown trees' own
 // (scripts/shapes/groundkit.mjs grows each and holds this to it), and nothing is grown to make it: a far tree is 25 to
 // 80 ms, and the thread that builds the shadow map may not hold the meshes.
-import { TREE_VARIANTS, FIR_VARIANT, WILLOW_VARIANT, CONIFER_VARIANT } from './tree-kit.js';
+import { DESERT_BASE, desertShade } from './cactus-kit.js';
+import { TREE_VARIANTS, FIR_VARIANT, WILLOW_VARIANT, CONIFER_VARIANT, JUNIPER_VARIANT, BUSH_VARIANT } from './tree-kit.js';
 
 // Per variant: how high it stands and how far its crown reaches (metres), where the crown starts, and its form:
 // 'round' a broadleaf, 'spire' the poplar, 'cone' a conifer, 'weep' the willow, whose curtain hangs nearly to the ground.
@@ -22,9 +23,11 @@ export const TREE_SHADE = {
   [FIR_VARIANT]: { top: 15.0, r: 4.8, base: 0.9, form: 'cone' },
   [WILLOW_VARIANT]: { top: 8.0, r: 4.7, base: 0.9, form: 'weep' },
   [CONIFER_VARIANT]: { top: 8.4, r: 3.0, base: 0.9, form: 'cone' },
+  [JUNIPER_VARIANT]: { top: 4.9, r: 2.5, base: 0.3, form: 'round' },
+  [BUSH_VARIANT]: { top: 1.35, r: 1.0, base: 0.06, form: 'round', n: 7 },   // (few bunches: there are far more of them)
 };
-/** Which of them a tree record is (windshield.js woodRec, heroTreeRec, grownWeepingGL), as park-trees.js picks its mesh. */
-export const shadeVariant = (r) => r.fir ? FIR_VARIANT : r.wil ? WILLOW_VARIANT : r.con ? CONIFER_VARIANT
+/** Which of them a tree record is (windshield.js woodRec, heroTreeRec, grownFloraGL), as park-trees.js picks its mesh. */
+export const shadeVariant = (r) => r.mesh ? r.mesh : r.fir ? FIR_VARIANT : r.wil ? WILLOW_VARIANT : r.con ? CONIFER_VARIANT : r.jun ? JUNIPER_VARIANT : r.bush ? BUSH_VARIANT
   : ((r.v | 0) % TREE_VARIANTS + TREE_VARIANTS) % TREE_VARIANTS;
 
 const TAU = Math.PI * 2;
@@ -74,7 +77,7 @@ function build(v, lod) {
   const girth = S.top * 0.05;
   limb([0, 0, 0], [0, 0, S.form === 'cone' ? S.top * 0.96 : mid], girth, girth * (S.form === 'cone' ? 0.15 : 0.6));
   // THE BUNCHES, spread round the crown on the golden angle, most of them out near its skin.
-  const N = S.form === 'cone' ? 26 : S.form === 'spire' ? 14 : 17, bunches = [];
+  const N = S.n ? S.n : S.form === 'cone' ? 26 : S.form === 'spire' ? 14 : 17, bunches = [];
   for (let i = 0; i < N; i++) {
     const f = S.form === 'cone' ? 1 - Math.sqrt(1 - (i + 0.5) / N * 0.985) : (i + 0.5) / N, a = i * 2.39996 + rnd() * 0.5;
     const rr = reach(f), hb = S.form === 'cone' ? rr * 0.46 + 0.2 : S.form === 'spire' ? S.r * 0.52 : S.r * 0.34;
@@ -101,8 +104,10 @@ function build(v, lod) {
 }
 
 const KEPT = new Map();
-/** The triangles variant `v` casts, x y z in metres about its own foot: `lod` 0 close by, 1 further off. Made once. */
+/** The triangles variant `v` casts, x y z in metres about its own foot: `lod` 0 close by, 1 further off. Made once.
+ *  A desert plant casts its own coarse mesh, the same at any distance (gl/cactus-kit.js desertShade). */
 export function treeShade(v, lod = 0) {
+  if (v >= DESERT_BASE) return desertShade(v);
   const k = v * 2 + (lod ? 1 : 0);
   let t = KEPT.get(k);
   if (!t) KEPT.set(k, t = build(v, lod));

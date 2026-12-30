@@ -1,0 +1,35 @@
+{
+  "description": "Boots, all of them left. The right ones are on their way.",
+  "flags": {
+    "aliases": [
+      "crate",
+      "boots"
+    ],
+    "interactions": [
+      "examine"
+    ],
+    "look": {
+      "arche": "store",
+      "dims": [
+        0.72,
+        0.5,
+        0.44
+      ],
+      "form": "crate"
+    },
+    "spot": {
+      "at": [
+        -1.9,
+        3.8
+      ],
+      "turn": 97
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_blackdamp_up_crate2",
+  "name": "a crate",
+  "object_type": "fixture",
+  "price": 0,
+  "zone_id": "zone_blackdamp_upper"
+}

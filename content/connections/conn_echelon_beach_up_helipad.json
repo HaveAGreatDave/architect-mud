@@ -1,0 +1,9 @@
+{
+  "a": "zone_echelon_beach",
+  "b": "zone_echelon_helipad",
+  "blocked": false,
+  "dir": "up",
+  "id": "conn_echelon_beach_up_helipad",
+  "lockable": false,
+  "one_way": false
+}

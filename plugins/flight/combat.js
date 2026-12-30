@@ -23,7 +23,7 @@ import {
 } from './state.js';
 import { conspicuousnessMult } from './livery.js';
 import { getZonePlayers, getZoneNpcs, getZoneEnemies } from '../../server/engine/world.js';
-import { gatherHook } from '../../server/engine/plugins.js';
+import { gatherHook, gatherHookSync } from '../../server/engine/plugins.js';
 import { applyStrikeToPlayer, killNpcInstance, killEnemyInstance } from '../../server/engine/combat.js';
 import { handlePlayerDeath } from '../../server/engine/gameLoop.js';
 import { dispatchAction } from '../../server/engine/actions.js';
@@ -286,8 +286,9 @@ async function fireSwarmGround(live, player) {
     if (off > SWARM_CONE) continue;
     if (!best || d < best.d) best = { site: s, d };
   }
-  const tx = best ? best.site.grid_x : Math.round(a.grid_x + fx * GROUND_SWARM_REACH);
-  const ty = best ? best.site.grid_y : Math.round(a.grid_y + fy * GROUND_SWARM_REACH);
+  const prey = best ? null : vehicleAhead(a, fx, fy);
+  const tx = best ? best.site.grid_x : Math.round(prey ? prey.x : a.grid_x + fx * GROUND_SWARM_REACH);
+  const ty = best ? best.site.grid_y : Math.round(prey ? prey.y : a.grid_y + fy * GROUND_SWARM_REACH);
   const zone = surfaceAt(tx, ty);
 
   const n = Math.min(salvoOf(live), mslAmmo(live));
@@ -319,8 +320,9 @@ async function fireSwarmGround(live, player) {
     out(player.id, `<span class="text-amber">The swarm walks wide of ${best.site.name}, and now it knows you're here.</span>`);
   }
   if (zone && hits > 0) await swarmBlastTile(zone, live, player);
+  if (hits > 0) await strikeVehicles(player, { x: prey?.x ?? tx, y: prey?.y ?? ty, r: 1.2, dmg: [70 * hits, 110 * hits], how: 'missile' });
 
-  const where = best ? best.site.name : `${tx},${ty}`;
+  const where = best ? best.site.name : prey ? prey.name : `${tx},${ty}`;
   return { type: 'emote', message: `<span class="text-cyan">RIFLE: ${n} missiles off the rails onto ${where}.</span>` };
 }
 
@@ -420,6 +422,7 @@ async function cmdBomb(args, raw, player) {
   }
   // An emplacement standing on the aim point is simply gone — this is the weapon for that job.
   await bombKillAA(ax, ay, zone, player);
+  await strikeVehicles(player, { x: ax, y: ay, r: 2, dmg: [340, 480], how: 'bomb', all: true });
 
   const off = (ax !== tx || ay !== ty);
   const grade = q > 0.75 ? 'Dead centre.' : q > 0.4 ? 'Close enough.' : "Ugly, but it's down.";
@@ -813,6 +816,38 @@ function announceKill(pilotId, name) {
   sendToPlayer(pilotId, { type: 'flight_kill', name });   // big top-of-glass kill banner in the cockpit
 }
 
+// ── SOMETHING DRIVING ALONG DOWN THERE ───────────────────────────────────────
+// `vehicle.struck` is asked with the point, the radius and the damage, and whoever has a vehicle
+// there takes it and answers what happened to it (plugins/column). Asked by point rather than by
+// tile, because a road in the void has no tile under it. Returns whether anything was hit.
+const GUN_VEHICLE_MUL = 1.6;
+async function strikeVehicles(player, hit) {
+  const got = (await gatherHook('vehicle.struck', { ...hit, player })).filter((r) => r?.name);
+  for (const r of got) {
+    out(player.id, r.wrecked ? `<span class="text-green">SPLASH: ${r.name} goes up.</span>`
+      : `<span class="text-cyan">Hits on ${r.name}: ${r.pct}% of it left.</span>`);
+  }
+  return got.length > 0;
+}
+async function rakeVehicles(live, player) {
+  const now = Date.now();
+  if (live.lastVehicleGun && now - live.lastVehicleGun < GROUND_GUN_COOLDOWN_MS) return false;
+  live.lastVehicleGun = now;
+  const k = gunMult(live.type) * GUN_VEHICLE_MUL;
+  return strikeVehicles(player, { x: live.row.grid_x, y: live.row.grid_y, r: 1.4, dmg: [Math.round(STRAFE_DMG.min * k), Math.round(STRAFE_DMG.max * k)], how: 'guns' });
+}
+// The nearest thing with a hull ahead of the nose, for a barrage with no emplacement to go for.
+function vehicleAhead(a, fx, fy) {
+  let best = null;
+  for (const c of gatherHookSync('vehicle.contacts', a.grid_x, a.grid_y, GROUND_SWARM_RANGE)) {
+    if (!(c?.hullPct > 0) || c.far) continue;
+    const dx = c.x - a.grid_x, dy = c.y - a.grid_y, d = Math.hypot(dx, dy);
+    if (d > GROUND_SWARM_RANGE || (d > 0.7 && (dx * fx + dy * fy) / d < Math.cos(SWARM_CONE * Math.PI / 180))) continue;
+    if (!best || d < best.d) best = { x: c.x, y: c.y, name: c.reg, d };
+  }
+  return best;
+}
+
 async function rakeGroundBelow(live, player) {
   const zone = surfaceAt(live.row.grid_x, live.row.grid_y);
   if (!zone) return;
@@ -885,6 +920,7 @@ async function cmdStrafe(args, raw, player) {
   if (live.row.altitude_band !== 'low') return advise('Come down to LOW for a gun pass.');
   // Continuous cockpit: the same held trigger rakes people/NPCs/enemies on the tile
   // below (its own cooldown gates the rate); the AA-silencing pass resolves alongside.
+  const raked = await rakeVehicles(live, player);
   if (isContinuous(live)) await rakeGroundBelow(live, player);
   const a = live.row;
   const { rows: sites } = await query(
@@ -893,6 +929,7 @@ async function cmdStrafe(args, raw, player) {
   const wanted = args.join(' ').toLowerCase();
   const inRange = sites.filter(s => s.grid_x != null && cheb(a.grid_x, a.grid_y, s.grid_x, s.grid_y) <= 1);
   const target = wanted ? inRange.find(s => s.name.toLowerCase().includes(wanted)) : inRange[0];
+  if (!target && raked) return { type: 'noop' };
   if (!target) return advise('Nothing in gun range on this pass. Line it up and come around.');
 
   // Continuous cockpit: no modal reticle deck — resolve the gun pass with a piloting

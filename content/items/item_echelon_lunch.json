@@ -1,0 +1,17 @@
+{
+  "description": null,
+  "flags": {},
+  "id": "item_echelon_lunch",
+  "name": "plate of grilled sea bass",
+  "tags": {
+    "consumable": true,
+    "description": "A fillet of sea bass with the skin crisped up, on new potatoes with butter and dill. There's a wedge of lemon in a little muslin bag so you don't get the pips.",
+    "restore_hp": 4,
+    "restore_hunger": 38,
+    "stackable": true,
+    "well_fed": true
+  },
+  "type": "consumable",
+  "value": 0,
+  "weight": 480
+}

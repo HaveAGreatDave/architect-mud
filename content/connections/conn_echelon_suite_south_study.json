@@ -1,0 +1,9 @@
+{
+  "a": "zone_echelon_suite",
+  "b": "zone_echelon_study",
+  "blocked": false,
+  "dir": "south",
+  "id": "conn_echelon_suite_south_study",
+  "lockable": true,
+  "one_way": false
+}

@@ -1,0 +1,40 @@
+{
+  "description": "Three stools in white canvas at the bar.",
+  "flags": {
+    "aliases": [
+      "stools",
+      "stool"
+    ],
+    "interactions": [
+      "sit"
+    ],
+    "look": {
+      "arche": "seat",
+      "dims": [
+        2,
+        0.45,
+        0.76
+      ],
+      "fabric": "#e8e4d8",
+      "form": "stools",
+      "wear": 0.04
+    },
+    "spot": {
+      "at": [
+        2.4,
+        6.5
+      ],
+      "turn": 180
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_echelon_beach_stools",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "the beach stools",
+  "object_type": "furniture",
+  "power_draw_kw": null,
+  "price": null,
+  "zone_id": "zone_echelon_beach"
+}

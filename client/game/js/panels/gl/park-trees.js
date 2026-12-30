@@ -28,6 +28,9 @@
 //     of leaves (tree-kit.js aBunch), so a bunch is outlined against the sky and the bunch behind it and the
 //     gaps inside it aren't filled; then the tree lit, with a faint line round each leaf and down its midrib
 //     that fades once a leaf is a few pixels across. The mirror (noInk) and the plain look draw the lit pass alone.
+//   · THE DESERT'S PLANTS (gl/cactus-kit.js, r.mesh) are more meshes on the same layer. What a face is made of is aCol.a
+//     (cactus-kit.js MAT): a skin is lit as wood is, off its own normal, with pleats, spine cushions and their spines drawn on it
+//     where wood has bark; a petal takes the plant's second colour (r.acc), and a spine draws in to its root with distance.
 //   · GROWN A LEVEL A FRAME: the far meshes on first use (about 5 ms each), then the near ones one
 //     per frame (about 25 ms each). A near tree whose mesh isn't grown yet draws its far one.
 //
@@ -41,15 +44,18 @@ import { PROP_SHADOW_GLSL, PROP_SHADOW_UNIFORMS, bindPropShadow } from './propsh
 import { HOUSE } from './house-style.js';
 import { TILE_M } from '../../../../shared/world-scale.js';
 import { linearOut, applyLinOut } from './colour.js';
-import { growTree, BARK_OF, FIR_VARIANT, WILLOW_VARIANT, CONIFER_VARIANT, TREE_MESHES, TREE_STRIDE, TREE_VARIANTS, TREE_DEPTH, WIND_LEAN, WIND_SWING, WIND_FREQ, LEAF_TWIST, LEAF_FREQ, WIND_FLOOR, WHIP_ROOT, WHIP_LAG, WHIP_GIVE } from './tree-kit.js';
+import { growDesert, desertBark, DESERT_BASE, ALL_MESHES } from './cactus-kit.js';
+import { growTree, BARK_OF, FIR_VARIANT, WILLOW_VARIANT, CONIFER_VARIANT, JUNIPER_VARIANT, BUSH_VARIANT, TREE_MESHES, TREE_STRIDE, TREE_VARIANTS, TREE_DEPTH, WIND_LEAN, WIND_SWING, WIND_FREQ, LEAF_TWIST, LEAF_FREQ, WIND_FLOOR, WHIP_ROOT, WHIP_LAG, WHIP_GIVE } from './tree-kit.js';
 
-// Per instance: x, y, z, tiles a metre | cos turn, sin turn, phase, alpha | leaf rgb, night dim
-const ISTRIDE = 12;
+// Per instance: x, y, z, tiles a metre | cos turn, sin turn, phase, alpha | leaf rgb, night dim | its flowers' rgb, whether it has any
+const ISTRIDE = 16;
 // At most this many full trees a frame, the nearest; the rest near the eye draw the coarse one. A big park
 // in groves could otherwise put a hundred full trees in a frame, at about 37,000 vertices each.
 export const NEAR_MAX = 24;
 // And this many full willows, the nearest: one is 135,000 vertices, three of any other tree.
 export const WILLOW_NEAR_MAX = 5;
+// And this many full desert plants, the nearest, on their own count: a third of a tree each, and they stand closer together.
+export const DESERT_NEAR_MAX = 36;
 // A texture unit no other layer binds (0-5 the world pass, 7 fauna, 8-17 the murmuration, 20-21 actors).
 const UNIT = 23;
 // The bark, the street furniture's shadow map and the city's sun map. Every layer that uses these three binds its own
@@ -59,7 +65,7 @@ const BARK_UNIT = 12, PROP_UNIT = 11, SUN_UNIT = 19;
 // in view: that frame grew four far trees and a near one (118 to 187 ms) and the next three a near one each (50 to 80
 // ms). growTree is pure, so the worker's tree is the one the page would grow. Until one arrives the layer grows it
 // here as before, and where there's no module worker (a gate under Node) it always does. Keyed lod * 16 + variant.
-// ⚠ THEY AREN'T KEPT. All twelve are 32 MB, and every thread with the renderer in it held them for good (the page, the
+// ⚠ THEY AREN'T KEPT. All eighteen are 46 MB, and every thread with the renderer in it held them for good (the page, the
 // street's worker and its build worker: about 100 MB). A tree goes once its mesh is on the GPU; the build worker, which
 // sends a packing GL nothing, keeps only their counts (self.__packThread); and the page, whose scene is let go while the
 // street's worker draws, drops what it hasn't built after GROWN_MS. A layer made with none to hand asks for them again.
@@ -80,6 +86,24 @@ function growAhead() {
   } catch { growing = false; /* no module workers here: grown on the page */ }
 }
 growAhead();
+// The desert's are grown the same way, but only once one is in view: most pages never see one.
+let desertGrowing = false, desertAsked = false;
+function growDesertAhead() {
+  if (desertAsked || typeof Worker !== 'function' || typeof window === 'undefined') return;
+  desertAsked = desertGrowing = true;
+  try {
+    const w = new Worker(new URL('./tree-worker.js', import.meta.url), { type: 'module' });
+    let n = 0;
+    const done = () => { desertGrowing = false; w.terminate(); if (ON_PAGE) setTimeout(() => { for (const k of [...GROWN.keys()]) if (k >= DESERT_KEY) GROWN.delete(k); }, GROWN_MS); };
+    w.onmessage = ({ data }) => { if (data && data.t) GROWN.set(grownKey(data.v, data.lod), PACK_THREAD ? { ...data.t, data: null, piv: null } : data.t); if (++n >= ALL_MESHES - DESERT_BASE) done(); };
+    w.onerror = (e) => { e.preventDefault?.(); done(); };
+    w.postMessage({ desert: 1 });
+  } catch { desertGrowing = false; }
+}
+// A tree's key is lod * 16 + variant; the desert's have a range of their own, as there are more than sixteen.
+const DESERT_KEY = 64;
+const grownKey = (v, lod) => (v >= DESERT_BASE ? DESERT_KEY + lod * 64 + v : lod * 16 + v);
+const growAny = (v, lod) => (v >= DESERT_BASE ? growDesert(v, lod) : growTree(v, lod));
 // THE COMIC LINE: a bunch's outline between these many px of a 900-wide picture (a little under HOUSE.px, as a
 // crown is all edge), set this far behind the tree in tiles (35 cm), and the faint line on each leaf as a share of ink.
 const INK_PX = [1.6, 4.2], INK_BACK = 0.35 / TILE_M, LEAF_LINE = 0.4;
@@ -99,6 +123,7 @@ in vec3 aBunch;
 in vec4 iPos;
 in vec4 iRot;
 in vec4 iLeaf;
+in vec4 iAcc;
 uniform highp sampler2D uPiv;
 uniform vec2 uOrig;      // the window's centre in the world, so a gust doesn't jump when the window recentres
 uniform mat4 uViewProj;
@@ -145,6 +170,10 @@ void main() {
   float along = dot(iPos.xy + uOrig, uWind.xy);
   float g = 1.0 + 0.32 * sin(uWind.w * 0.71 - along * 1.9) + 0.16 * sin(uWind.w * 1.93 - along * 4.3 + 1.7);
   vec3 p = aPos;
+  // A SPINE DRAWS IN TO ITS ROOT with distance (aRib.x is how many metres off it's gone), or it would be thinner than a pixel
+  bool spine = aCol.a == 4.0 || aCol.a == 6.0;
+  if (spine && aRib.x > 0.0) p = mix(aStem.xyz, p, 1.0 - smoothstep(0.55, 1.0, length(uEyeV - iPos.xyz) / iPos.w / aRib.x));
+  if (aCol.a == 3.0 && iAcc.w < 0.5) p = aStem.xyz;   // no second colour, no flowers
   if (aStem.w >= 0.0) {
     float ph = aStem.w;
     float a = ${f(LEAF_TWIST)} * (0.25 + 0.75 * s) * g * sin(T * ${f(LEAF_FREQ)} * (0.8 + 0.5 * ph) + ph * 31.0);
@@ -192,7 +221,8 @@ void main() {
   vBary = vec3(vi == 0 ? 1.0 : 0.0, vi == 1 ? 1.0 : 0.0, vi == 2 ? 1.0 : 0.0);
   vW = w;
   vLeaf = aCol.a;
-  vCol = aCol.a > 0.5 ? iLeaf.rgb * aCol.rgb : aCol.rgb;
+  // what it takes its colour from: the plant's (leaf, skin, a cholla's spines), its flowers' (petals, fruit), or its own (wood, spines)
+  vCol = aCol.a == 1.0 || aCol.a == 2.0 || aCol.a == 6.0 ? iLeaf.rgb * aCol.rgb : aCol.a == 3.0 || aCol.a == 5.0 ? iAcc.rgb * aCol.rgb : aCol.rgb;
   vAlpha = iRot.w;
   vDim = iLeaf.w;
   vBk = vec4(0.0); vN = vT = vec3(0.0, 0.0, 1.0); vCast = 1.0;
@@ -201,7 +231,14 @@ void main() {
       vec3 q = (uSunVP * vec4(w, 1.0)).xyz * 0.5 + 0.5;
       if (q.x > 0.0 && q.y > 0.0 && q.x < 1.0 && q.y < 1.0 && q.z < 1.0) vCast = step(q.z - uSunK.y * 2.0, textureLod(uSunT, q.xy, 0.0).r);
     }
-    if (aCol.a < 0.5) {
+    if (aCol.a == 2.0 || aCol.a == 5.0) {
+      // a skin: its pattern's own corner, its shade and its surface. vT is the pattern: pleats, cushions, spines
+      vBk = vec4(aStem.xyz, aPos.z);
+      vN = vec3(aBunch.x * iRot.x - aBunch.y * iRot.y, aBunch.x * iRot.y + aBunch.y * iRot.x, aBunch.z);
+      vT = aRib.xyz;
+    } else if (aCol.a > 2.5) {
+      vBk.x = vCast;   // a petal or a spine stands clear of the plant
+    } else if (aCol.a < 0.5) {
       vBk = vec4(aStem.xyz, aPos.z);
       vN = vec3(aBunch.x * iRot.x - aBunch.y * iRot.y, aBunch.x * iRot.y + aBunch.y * iRot.x, aBunch.z);
       vT = vec3(aRib.x * iRot.x - aRib.y * iRot.y, aRib.x * iRot.y + aRib.y * iRot.x, aRib.z);
@@ -269,8 +306,10 @@ void main() {
   if (vLeaf > 0.5 && d < 0.0) k += 0.22 * -d;
   vec3 c = vCol * k;
   float up = n.z;          // how far up this faces, for the snow
+  int mat = int(vLeaf + 0.5);
+  bool skin = mat == 2 || mat == 5;
   if (uTreeF.x > 0.0) {
-    if (vLeaf > 0.5) {
+    if (vLeaf > 0.5 && !skin) {
       // IN THE SUN AND FACING YOU, lit. In the sun with the sun behind it, the light comes through: warmer, brighter, and
       // most of all in line with the sun itself. Out of the sun, the sky's light alone, a little blue.
       vec3 shade = vCol * vec3(0.50, 0.57, 0.62) * (0.92 + 0.22 * tone(0.35, n.z));
@@ -280,22 +319,45 @@ void main() {
       vec3 sunny = mix(through, front, smoothstep(-0.06, 0.06, dot(n, uSunF.xyz)));
       c = mix(c, mix(shade, sunny, vBk.x), uSunF.w * uTreeF.x);
     } else {
-      vec4 t = uTreeF.y < 0.0 ? vec4(0.5) : textureGrad(uBark, vec3(vBk.xy, uTreeF.y), bx, by);   // (plain wood until it's painted)
-      vec3 N = normalize(vN), T = normalize(vT), U = cross(T, N);
-      vec2 lean = t.gb * 2.0 - 1.0;
-      vec3 m = normalize(N + (U * lean.x + T * lean.y) * 1.25);
-      vec3 b = uBarkCol.rgb * t.r * 2.0;
+      vec3 N = normalize(vN), m = N, b = vCol;
+      float line = 0.0, wide = max(length(bx), length(by));
+      if (skin) {
+        // A CACTUS'S SKIN. u counts the ribs round it and v the spine cushions up it, so a crest is a whole u and a cushion a
+        // whole u and v. Each part fades to its own average as it gets down to a pixel or two, so nothing sparkles.
+        if (dot(N, n) < 0.0) N = -N;
+        m = N;
+        float fu = length(vec2(bx.x, by.x)), fv = length(vec2(bx.y, by.y)), aa = max(fu, fv);
+        float crest = abs(fract(vBk.x) - 0.5) * 2.0, near = 1.0 - smoothstep(0.30, 0.80, fu);
+        b *= mix(1.0, mix(0.93, mix(0.66, 1.10, smoothstep(0.08, 0.80, crest)), near), vT.x);
+        vec2 q = fract(vBk.xy + 0.5) - 0.5;
+        float r = length(q), clear = 1.0 - smoothstep(0.16, 0.42, aa), turn = floor(vBk.x + 0.5) * 1.7 + floor(vBk.y + 0.5) * 2.3;
+        float spoke = abs(sin(atan(q.y, q.x) * 3.5 + turn)) * r;
+        float star = (1.0 - smoothstep(0.022, 0.022 + 1.2 * aa + 0.02, spoke)) * (1.0 - smoothstep(vT.z * 0.7, vT.z + 1e-4, r)) * step(1e-3, vT.z);
+        float pip = (1.0 - smoothstep(vT.y - aa, vT.y + aa, r)) * step(1e-3, vT.y);
+        b = mix(b, vec3(0.80, 0.72, 0.54), clear * max(star * 0.55, 0.0) + (1.0 - clear) * vT.z * 0.12);
+        b = mix(b, vec3(0.62, 0.52, 0.38), clear * pip * 0.9);
+        // the comic line: down the bottom of each pleat, and round the plant's own turning edge where it's over itself
+        line = vT.x * (1.0 - smoothstep(0.03, 0.03 + 1.6 * fu, crest)) * (1.0 - smoothstep(0.05, 0.16, fu)) * 0.62;
+        float face = dot(N, normalize(uEye - vW));
+        line = max(line, (1.0 - smoothstep(0.8, 1.9, face / max(1e-4, fwidth(face)))) * 0.75 * (1.0 - smoothstep(0.10, 0.45, fwidth(face))));
+      } else {
+        vec4 t = uTreeF.y < 0.0 ? vec4(0.5) : textureGrad(uBark, vec3(vBk.xy, uTreeF.y), bx, by);   // (plain wood until it's painted)
+        vec3 T = normalize(vT), U = cross(T, N);
+        vec2 lean = t.gb * 2.0 - 1.0;
+        m = normalize(N + (U * lean.x + T * lean.y) * 1.25);
+        b = uBarkCol.rgb * t.r * 2.0;
       // moss up from the ground, thick on the side away from the light and in the hollows first
       float moss = uTreeF.w * (1.0 - smoothstep(0.02, 0.62, vBk.w + 0.42 * (t.a - 0.5) - 0.22 * dot(N.xy, vec2(0.0, -1.0))));
       b = mix(b, vec3(0.27, 0.36, 0.15) * (0.55 + 0.9 * t.a), 0.75 * smoothstep(0.25, 0.55, moss));
+        line = 0.85 * (1.0 - smoothstep(0.14, 0.24, t.a)) * (1.0 - smoothstep(0.008, 0.022, wide));
+      }
       // three flat tones in the sun, two in its shade: the sky's light still finds the plates' upper sides
       float d1 = dot(m, uSunF.xyz), sun = (0.60 * tone(0.10, d1) + 0.40 * tone(0.58, d1)) * vCast;
       if (uPropOn > 0.0 && sun * uSunF.w > 0.0) sun *= 1.0 - 0.92 * propShadow(vW + N * 0.004);
       float sky = 0.44 + 0.10 * uSunF.z + 0.24 * tone(0.30, dot(m, uLight)) + 0.08 * m.z;
       vec3 lit = b * mix(vec3(0.52 + 0.58 * max(0.0, dot(m, uLight))), vec3(sky) + uSunCol * (0.66 * sun), uSunF.w) * vBk.z;
       // the comic look inks the furrows, while they're wide enough on the screen to carry a line
-      float wide = max(length(bx), length(by));
-      lit = mix(lit, uInkCol.rgb, step(0.001, uLeafLine) * 0.85 * (1.0 - smoothstep(0.14, 0.24, t.a)) * (1.0 - smoothstep(0.008, 0.022, wide)));
+      lit = mix(lit, uInkCol.rgb, step(0.001, uLeafLine) * line);
       c = mix(c, lit, uTreeF.x);
       up = m.z;            // off the round wood and its plates: off the flat sides, a root was a white triangle
     }
@@ -304,7 +366,7 @@ void main() {
   // THE LEAF'S OWN LINE: faint, about a pixel, round its edge and down its midrib, and gone once a leaf is a
   // few pixels across (1 / fwidth of a corner's weight is about the triangle's size on the screen), so a far
   // crown doesn't go dark with lines
-  if (vLeaf > 0.5 && uLeafLine > 0.0) {
+  if ((mat == 1 || mat == 3) && uLeafLine > 0.0) {
     vec3 fw = max(fwidth(vBary), vec3(1e-5));
     vec3 e = vBary / fw;
     float line = 1.0 - smoothstep(0.4, 1.3, min(min(e.x, e.y), e.z));
@@ -334,7 +396,7 @@ export function createParkTreeLayer(gl) {
   const prog = layerProgram(gl, VERT, FRAG, 'park trees');
   const A = (n) => gl.getAttribLocation(prog, n);
   const loc = {
-    pos: A('aPos'), col: A('aCol'), stem: A('aStem'), rib: A('aRib'), bunch: A('aBunch'), iPos: A('iPos'), iRot: A('iRot'), iLeaf: A('iLeaf'),
+    pos: A('aPos'), col: A('aCol'), stem: A('aStem'), rib: A('aRib'), bunch: A('aBunch'), iPos: A('iPos'), iRot: A('iRot'), iLeaf: A('iLeaf'), iAcc: A('iAcc'),
     piv: gl.getUniformLocation(prog, 'uPiv'), vp: gl.getUniformLocation(prog, 'uViewProj'), wind: gl.getUniformLocation(prog, 'uWind'), orig: gl.getUniformLocation(prog, 'uOrig'),
     fog: gl.getUniformLocation(prog, 'uFog'), fogNear: gl.getUniformLocation(prog, 'uFogNear'), fogFar: gl.getUniformLocation(prog, 'uFogFar'),
     fogAmt: gl.getUniformLocation(prog, 'uFogAmt'), eye: gl.getUniformLocation(prog, 'uEye'), light: gl.getUniformLocation(prog, 'uLight'),
@@ -345,14 +407,14 @@ export function createParkTreeLayer(gl) {
   for (const u of ['uSun', 'uCrown', 'uTree', 'uSunT', 'uSunVP', 'uSunK', 'uSunF', 'uSunCol', 'uTreeF', 'uBarkCol', 'uBark', ...PROP_SHADOW_UNIFORMS]) loc[u] = gl.getUniformLocation(prog, u);
   if (!GROWN.size) growAhead();
   // meshes[lod][variant]: null until grown
-  const meshes = [new Array(TREE_MESHES).fill(null), new Array(TREE_MESHES).fill(null)];   // after the broadleaves, the holiday fir (r.fir), the pond's willow (r.wil) and the woodland conifer (r.con)
+  const meshes = [new Array(ALL_MESHES).fill(null), new Array(ALL_MESHES).fill(null)];   // after the broadleaves, the holiday fir (r.fir), the pond's willow (r.wil), the woodland conifer (r.con), the wild juniper (r.jun) and the bush (r.bush), then the desert's (r.mesh)
   let data = new Float32Array(ISTRIDE * 64);
   let live = [], instances = 0, wind = null;
 
   function build(variant, lod) {
     if (PACKER) builtLog.push([variant, lod]);
-    const t = GROWN.get(lod * 16 + variant) || growTree(variant, lod);
-    if (!PACK_THREAD) GROWN.delete(lod * 16 + variant);
+    const t = GROWN.get(grownKey(variant, lod)) || growAny(variant, lod);
+    if (!PACK_THREAD) GROWN.delete(grownKey(variant, lod));
     const vao = gl.createVertexArray();
     gl.bindVertexArray(vao);
     const vb = gl.createBuffer();
@@ -366,7 +428,7 @@ export function createParkTreeLayer(gl) {
     const ib = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, ib);
     const IS = ISTRIDE * 4;
-    for (const [l, off] of [[loc.iPos, 0], [loc.iRot, 4], [loc.iLeaf, 8]]) {
+    for (const [l, off] of [[loc.iPos, 0], [loc.iRot, 4], [loc.iLeaf, 8], [loc.iAcc, 12]]) {
       if (l < 0) continue;
       gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, 4, gl.FLOAT, false, IS, off * 4); gl.vertexAttribDivisor(l, 1);
     }
@@ -375,7 +437,7 @@ export function createParkTreeLayer(gl) {
     const tex = texture2D(gl, { w: t.branches, h: 3, format: gl.RGBA32F, base: gl.RGBA, type: gl.FLOAT, filter: gl.NEAREST, data: t.piv });
     gl.bindTexture(gl.TEXTURE_2D, null);
     gl.activeTexture(gl.TEXTURE0);
-    return { vao, vb, ib, cap: 0, tex, verts: t.verts, w: t.branches, n: 0, list: [], leaves: t.leaves, v: variant, lod, egg: t.egg, bark: BARK_OF[variant] };
+    return { vao, vb, ib, cap: 0, tex, verts: t.verts, w: t.branches, n: 0, list: [], leaves: t.leaves, v: variant, lod, egg: t.egg, bark: variant >= DESERT_BASE ? desertBark(variant) : BARK_OF[variant] };
   }
   // the far meshes all at once (they're cheap), then the near ones: every one the worker has grown, and at most one
   // grown here a frame if it never will
@@ -384,11 +446,23 @@ export function createParkTreeLayer(gl) {
     if (!meshes[1][FIR_VARIANT]) meshes[1][FIR_VARIANT] = build(FIR_VARIANT, 1);
     if (!meshes[0][FIR_VARIANT]) meshes[0][FIR_VARIANT] = build(FIR_VARIANT, 0);
   }
-  // the willow and the woodland conifer, only once one is in view: the far one at once, the near one when the worker has
+  // the willow, the woodland conifer, the juniper and the bush, only once one is in view: the far one at once, the near one when the worker has
   // it (or where there's no worker), the far standing in till then
   function ensureKind(v) {
     if (!meshes[1][v]) meshes[1][v] = build(v, 1);
     if (!meshes[0][v] && (GROWN.has(v) || !growing)) meshes[0][v] = build(v, 0);
+  }
+  // A desert plant: the far one at once, the near one when it's wanted and the worker has it. ⚠ ONE NEAR ONE A FRAME where it's
+  // grown here, or a walk into the scrub with no worker grew eight in a frame.
+  let grewNear = false;
+  function ensureDesert(v, near) {
+    growDesertAhead();
+    if (!meshes[1][v]) meshes[1][v] = build(v, 1);
+    if (!near || meshes[0][v]) return;
+    const ready = GROWN.has(grownKey(v, 0));
+    if (!ready && (desertGrowing || grewNear)) return;
+    if (!ready) grewNear = true;
+    meshes[0][v] = build(v, 0);
   }
   function ensure() {
     for (let v = 0; v < TREE_VARIANTS; v++) if (!meshes[1][v]) meshes[1][v] = build(v, 1);
@@ -416,23 +490,32 @@ export function createParkTreeLayer(gl) {
     live = []; instances = 0;
     wind = w || null;
     if (!recs || !recs.length) return 0;
-    ensure();
-    let nearN = 0, wilN = 0;
-    for (const r of recs) if (!r.proxy && !r.lod) { nearN++; if (r.wil) wilN++; }
+    // (the park's own only once something of theirs is in view: a page in the desert has no use for them)
+    if (recs.some((r) => !r.mesh && !r.proxy)) ensure();
+    grewNear = false;
+    let nearN = 0, wilN = 0, desN = 0;
+    for (const r of recs) if (r.mesh) { if (!r.proxy && !r.lod) desN++; } else if (!r.proxy && !r.lod && !r.bush) { nearN++; if (r.wil) wilN++; }   // (a near bush is a sixth of a tree, and few are that near)
     if (wilN > WILLOW_NEAR_MAX) {
       const near = recs.filter((r) => r.wil && !r.proxy && !r.lod).sort((p, q) => (p.d || 0) - (q.d || 0));
       for (let i = WILLOW_NEAR_MAX; i < near.length; i++) { near[i].lod = 1; nearN--; }
     }
     if (nearN > NEAR_MAX) {
-      const near = recs.filter((r) => !r.proxy && !r.lod).sort((p, q) => (p.d || 0) - (q.d || 0));
+      const near = recs.filter((r) => !r.proxy && !r.lod && !r.bush && !r.mesh).sort((p, q) => (p.d || 0) - (q.d || 0));
       for (let i = NEAR_MAX; i < near.length; i++) near[i].lod = 1;
+    }
+    if (desN > DESERT_NEAR_MAX) {
+      const near = recs.filter((r) => r.mesh && !r.proxy && !r.lod).sort((p, q) => (p.d || 0) - (q.d || 0));
+      for (let i = DESERT_NEAR_MAX; i < near.length; i++) near[i].lod = 1;
     }
     for (const r of recs) {
       if (r.proxy) continue;
-      if (r.fir) ensureFir();
+      if (r.mesh) ensureDesert(r.mesh, !r.lod);
+      else if (r.fir) ensureFir();
       else if (r.wil) ensureKind(WILLOW_VARIANT);
       else if (r.con) ensureKind(CONIFER_VARIANT);
-      const v = r.fir ? FIR_VARIANT : r.wil ? WILLOW_VARIANT : r.con ? CONIFER_VARIANT : ((r.v | 0) % TREE_VARIANTS + TREE_VARIANTS) % TREE_VARIANTS;
+      else if (r.jun) ensureKind(JUNIPER_VARIANT);
+      else if (r.bush) ensureKind(BUSH_VARIANT);
+      const v = r.mesh ? r.mesh : r.fir ? FIR_VARIANT : r.wil ? WILLOW_VARIANT : r.con ? CONIFER_VARIANT : r.jun ? JUNIPER_VARIANT : r.bush ? BUSH_VARIANT : ((r.v | 0) % TREE_VARIANTS + TREE_VARIANTS) % TREE_VARIANTS;
       const m = (r.lod ? null : meshes[0][v]) || meshes[1][v];
       if (!m.n) live.push(m);
       m.n++; m.list.push(r);
@@ -442,10 +525,11 @@ export function createParkTreeLayer(gl) {
       if (data.length < floats) data = new Float32Array(Math.max(floats, data.length * 2));
       let o = 0;
       for (const r of m.list) {
-        const L = r.leaf || [0.3, 0.45, 0.22];
+        const L = r.leaf || [0.3, 0.45, 0.22], F = r.acc || L;
         data[o] = r.x; data[o + 1] = r.y; data[o + 2] = r.z || 0; data[o + 3] = r.s;
         data[o + 4] = Math.cos(r.h || 0); data[o + 5] = Math.sin(r.h || 0); data[o + 6] = r.ph || 0; data[o + 7] = r.a == null ? 1 : r.a;
         data[o + 8] = L[0]; data[o + 9] = L[1]; data[o + 10] = L[2]; data[o + 11] = r.dim == null ? 1 : r.dim;
+        data[o + 12] = F[0]; data[o + 13] = F[1]; data[o + 14] = F[2]; data[o + 15] = r.acc ? 1 : 0;
         o += ISTRIDE;
       }
       if (PACKER) sentLog.push([m.lod, m.v, m.n, data.slice(0, floats)]);

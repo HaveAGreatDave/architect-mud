@@ -3,7 +3,6 @@
   "description": "Bare red stone to the horizon. The pale pitting of old rain covers it like pockmarks, each ring a hair deep and bleached at the edge.",
   "exits": {
     "east": "zone_scw_1055_963",
-    "north": "zone_scw_1054_962",
     "south": "zone_scw_1054_964",
     "west": "zone_scw_1053_963"
   },

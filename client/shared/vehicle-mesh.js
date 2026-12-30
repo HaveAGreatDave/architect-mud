@@ -235,10 +235,11 @@ export const PART_KINDS = {
     regions: { t: 'list', hint: 'bays that are glass or another paint, or a hole: { at: [f…], k: [..]|"all", omit, role, tint, art, uvDiv, paint }' },
     capFore: { t: 'obj', hint: '{ kind: "apex", at } or { kind: "flat", sh }' },
     capAft: { t: 'obj', hint: '{ kind: "apex", at } or { kind: "flat", sh, reverse }' },
+    smooth: { t: 'int', hint: '1 lights it as one curve, not a flat panel per facet; an edge over 60 degrees stays an edge' },
   } },
   tube: { label: 'Tube', blurb: 'A round tube along a polyline: skids, rails, masts, exhausts.', fields: {
     pts: { t: 'pts', req: true, g: true }, r: { t: 'num', req: true }, sides: { t: 'int' }, role: { t: 'role' }, sh: { t: 'num' },
-    caps: { t: 'int', hint: '1 closes both ends of each segment' },
+    caps: { t: 'int', hint: '1 closes both ends of each segment' }, smooth: { t: 'int', hint: '1 lights it as a round bar, not a panel per facet; five sides or more' },
   } },
   strut: { label: 'Strut', blurb: 'A vertical oleo leg: dull cylinder over a bright piston.', fields: {
     at: { t: 'vec2', req: true, g: true, hint: '[f, g]' }, top: { t: 'num', req: true }, bot: { t: 'num', req: true },
@@ -308,7 +309,7 @@ export const PART_KINDS = {
     art: { t: 'str', hint: 'the canopy art spread over the whole skin' },
   } },
   poly: { label: 'Faces', blurb: 'Literal faces, for the shapes no primitive expresses.', fields: {
-    faces: { t: 'faces', req: true, g: true },
+    faces: { t: 'faces', req: true, g: true }, smooth: { t: 'int', hint: '1 lights it as one curve, its faces wound outward (-1 inward); an edge over 60 degrees stays an edge' },
   } },
   mirror: { label: 'Mirror', blurb: 'Its parts, then the same parts again on the other side.', fields: {
     parts: { t: 'parts', req: true },
@@ -343,6 +344,58 @@ const shadeK = (S, k, n) => {
   return v;
 };
 const LOFT_SHADE = { base: 0.6, amp: 0.36 };
+
+// A face's normal by Newell's sum, so a quad that isn't quite flat has one too. Not of unit length.
+function newell(p) {
+  let x = 0, y = 0, z = 0;
+  for (let i = 0; i < p.length; i++) {
+    const a = p[i], b = p[(i + 1) % p.length];
+    x += (a[1] - b[1]) * (a[2] + b[2]); y += (a[2] - b[2]) * (a[0] + b[0]); z += (a[0] - b[0]) * (a[1] + b[1]);
+  }
+  return [x, y, z];
+}
+// 1 if a face is wound so its normal points away from `mid`, -1 if it's wound the other way.
+function outSign(p, mid) {
+  const n = newell(p), c = [0, 1, 2].map((k) => p.reduce((t, v) => t + v[k], 0) / p.length - mid[k]);
+  return n[0] * c[0] + n[1] * c[1] + n[2] * c[2] < 0 ? -1 : 1;
+}
+// ── A SMOOTH PART ─────────────────────────────────────────────────────────────
+// A part with `smooth` is lit as the curve it stands for. Each of its faces gets a normal a corner (`vn`, outward) and
+// a baked shade a corner (`vsh`), both the average over the part's faces that meet there, weighted by each one's angle
+// at the corner. A neighbour turned more than 60 degrees is left out, so a hem keeps its edge: gl/solids.js smooths a
+// metal's reflection by the same rule. A tube is round whatever its sides, so its limit is 78 degrees: its caps stay
+// flat and five sides still blend. The renderer lights the corners in place of the flat face (drawAircraftModel).
+// ⚠ RUN ON THE FINISHED FACES, after every group has moved them, so no transform has to turn a normal. `smooth` on a
+// face until then is [the part's number, which way it's wound, the cosine of the limit]; it's taken off here.
+// It also gives each face a `cen`, a step behind it: without one a renderer takes "out" to be away from the model's
+// middle, which is the wrong way for part of anything standing at one end of it.
+function smoothFaces(faces) {
+  const at = new Map(), N = new Map(), key = (g, v) => g + '|' + v.map((x) => Math.round(x * 1e6)).join(',');
+  const list = faces.filter((f) => f.smooth);
+  if (!list.length) return;
+  for (const f of list) {
+    const [g, s] = f.smooth, n = newell(f.p), l = (Math.hypot(n[0], n[1], n[2]) || 1) * s, u = n.map((v) => v / l);
+    N.set(f, u);
+    f.p.forEach((v, i) => {
+      const a = f.p[(i + f.p.length - 1) % f.p.length], b = f.p[(i + 1) % f.p.length];
+      const d = norm3([a[0] - v[0], a[1] - v[1], a[2] - v[2]]), e = norm3([b[0] - v[0], b[1] - v[1], b[2] - v[2]]);
+      const w = Math.acos(Math.max(-1, Math.min(1, d[0] * e[0] + d[1] * e[1] + d[2] * e[2]))) || 0, k = key(g, v);
+      if (!at.has(k)) at.set(k, []);
+      at.get(k).push([u, w, f.sh]);
+    });
+  }
+  for (const f of list) {
+    const u = N.get(f), g = f.smooth[0], lim = f.smooth[2] ?? 0.5;
+    f.vn = []; f.vsh = [];
+    for (const v of f.p) {
+      let x = 0, y = 0, z = 0, sh = 0, t = 0;
+      for (const [m, w, s] of at.get(key(g, v))) if (m[0] * u[0] + m[1] * u[1] + m[2] * u[2] > lim) { x += m[0] * w; y += m[1] * w; z += m[2] * w; sh += s * w; t += w; }
+      f.vn.push(t ? norm3([x, y, z]) : u); f.vsh.push(t ? sh / t : f.sh);
+    }
+    if (!f.cen) f.cen = [0, 1, 2].map((k) => f.p.reduce((t, v) => t + v[k], 0) / f.p.length - u[k] * 0.02);
+    delete f.smooth;
+  }
+}
 
 function emitLoft(p, faces, detail = 1) {
   const n = p.sides, role = p.role || 'body', S = p.shade || LOFT_SHADE;
@@ -384,6 +437,7 @@ function emitLoft(p, faces, detail = 1) {
       // A region that is `omit` is a HOLE: a door the hull has cut in it, filled by a part of its own.
       if (rg && rg.omit) continue;
       const fc = { role, sh: shadeK(S, k, n), p: [R[i][k], R[i][j], R[i + 1][j], R[i + 1][k]] };
+      if (p.smooth) fc.smooth = outSign(fc.p, [(A.f + B.f) / 2, 0, (A.cz + B.cz) / 2]);
       if (rg) {
         if (rg.role) fc.role = rg.role;
         if (rg.tint) fc.tint = rg.tint;
@@ -608,7 +662,7 @@ function mirrorSpec(p) {
     case 'missile': q.g = ng(p.g); break;
     case 'drum': case 'ngon': if (p.g != null) q.g = ng(p.g); break;
     case 'cone': if (p.g != null) q.g = ng(p.g); q.apex = mv(p.apex); break;
-    case 'poly': q.faces = p.faces.map((f) => ({ ...f, p: f.p.map(mv), ...(f.hinge ? { hinge: f.hinge.map(mv) } : {}) })); break;
+    case 'poly': q.faces = p.faces.map((f) => ({ ...f, p: f.p.map(mv), ...(f.hinge ? { hinge: f.hinge.map(mv) } : {}) })); if (p.smooth) q.smooth = -p.smooth; break;
     // A reflection turns a skin inside out, so its winding goes the other way.
     case 'skin': q.rows = p.rows.map((r) => r.map((x, i) => (i % 3 === 1 ? ng(x) : x))); if (p.flip) delete q.flip; else q.flip = 1; break;
     case 'group': q.parts = p.parts.map(mirrorSpec); if (p.xf) q.xf = mirrorXf(p.xf); break;
@@ -699,8 +753,17 @@ function emitPart(p, faces, cx, path, srcs) {
   if (cx.detail === 0 && p.lod0) p = { ...p, ...p.lod0 };
   const from = faces.length;
   switch (p.kind) {
-    case 'loft': emitLoft(p, faces, cx.detail); break;
-    case 'tube': for (let i = 0; i < p.pts.length - 1; i++) addTube(faces, p.pts[i], p.pts[i + 1], p.r, p.role ?? 'gear', p.sh ?? 0.55, p.sides ?? 6, !!p.caps); break;
+    case 'loft': {
+      emitLoft(p, faces, cx.detail);
+      if (p.smooth) { const g = cx.smooth = (cx.smooth || 0) + 1; for (let i = from; i < faces.length; i++) if (faces[i].smooth) faces[i].smooth = [g, faces[i].smooth]; }
+      break;
+    }
+    case 'tube': for (let i = 0; i < p.pts.length - 1; i++) addTube(faces, p.pts[i], p.pts[i + 1], p.r, p.role ?? 'gear', p.sh ?? 0.55, p.sides ?? 6, !!p.caps);
+      if (p.smooth) {
+        const g = cx.smooth = (cx.smooth || 0) + 1, per = (p.sides ?? 6) + (p.caps ? 2 : 0);
+        for (let i = from; i < faces.length; i++) { const k = Math.floor((i - from) / per), a = p.pts[k], b = p.pts[k + 1]; faces[i].smooth = [g, outSign(faces[i].p, [0, 1, 2].map((j) => (a[j] + b[j]) / 2)), 0.2]; }
+      }
+      break;
     case 'strut': addStrut(faces, p.at[0], p.at[1], p.top, p.bot, p.r, p.sides ?? 6); break;
     case 'wheel': pushWheel(faces, p.at[0], p.at[1], p.at[2], p.r, p.hw, p.n ?? 12); break;
     case 'spat': addSpat(faces, p.at[0], p.at[1], p.at[2], p.s ?? 1); break;
@@ -713,7 +776,10 @@ function emitPart(p, faces, cx, path, srcs) {
     case 'cone': emitCone(p, faces); break;
     case 'blade': emitBlade(p, faces); break;
     case 'wing': emitWing(p, faces, cx.detail); break;
-    case 'poly': emitPoly(p, faces); break;
+    case 'poly':
+      emitPoly(p, faces);
+      if (p.smooth) { const g = cx.smooth = (cx.smooth || 0) + 1; for (let i = from; i < faces.length; i++) faces[i].smooth = [g, Math.sign(p.smooth)]; }
+      break;
     case 'skin': emitSkin(p, faces); break;
     case 'box': emitBox(p, faces); break;
     case 'group': {
@@ -809,7 +875,7 @@ export function compileMesh(params, { detail = 1, scheme = null, finish = true }
       const s = sch[k] ? { ...s0, alt: undefined, ...sch[k] } : s0;
       // `mat` is what the slot is made of, resolved to its number here (vehicle-materials.js).
       const mk = matK(s.mat);
-      slots[k] = { name: k, rgb: s.rgb, livery: s.livery || 'base', ...(s.alt ? { alt: s.alt } : {}), ...(mk !== undefined ? { mat: mk } : {}),
+      slots[k] = { name: k, rgb: s.rgb, livery: s.livery || 'base', ...(s.alt ? { alt: s.alt } : {}), ...(mk !== undefined ? { mat: mk } : {}), ...(s.plated ? { plated: 1 } : {}),
         // `tex` is the surface the GPU draws on it per pixel (gl/solids.js), as the cockpits' are.
         ...(s.tex ? { tex: s.tex } : {}), ...(s.ramp ? { ramp: s.ramp } : {}) };
     }
@@ -846,6 +912,7 @@ export function compileMesh(params, { detail = 1, scheme = null, finish = true }
       }
     }
   }
+  smoothFaces(faces);
   _src.set(faces, srcs);
   return { faces, warnings };
 }
@@ -1152,7 +1219,7 @@ const KEY_ORDER = {
   region: ['at', 'k', 'omit', 'role', 'tint', 'art', 'uvDiv', 'paint'],
   cap: ['kind', 'at', 'sh', 'role', 'tint', 'reverse', 'paint'],
   shade: ['base', 'amp', 'mul', 'alt', 'phase'],
-  paint: ['rgb', 'alt', 'livery', 'mat', 'tex', 'ramp', 'note'],
+  paint: ['rgb', 'alt', 'livery', 'mat', 'plated', 'tex', 'ramp', 'note'],
 };
 const ARRAY_OF = { parts: 'part', stations: 'station', faces: 'face', rotors: 'rotor', regions: 'region' };
 const OBJ_CTX = { params: 'params', cabin: 'cabin', truck: 'truck', trailer: 'trailer', capFore: 'cap', capAft: 'cap', shade: 'shade', sh: 'shade' };

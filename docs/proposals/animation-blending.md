@@ -1,6 +1,6 @@
 # Animation blending: inertialized switches, a layer stack, follow-through and stride warping
 
-**Status: steps 1 to 9 built (step 2 without the mood additive, step 3 as arm follow-through, step 4 shortening only for hand-written gaits and both ways for captured ones, step 5 the blow taken, step 6 turning on the spot, step 7 sitting down and standing up without lying down, step 8 ways of sitting, step 9 ways of standing).**
+**Status: steps 1 to 12 built (step 2 without the mood additive, step 3 as arm follow-through, step 4 shortening only for hand-written gaits and both ways for captured ones, step 5 the blow taken, step 6 turning on the spot, step 7 sitting down and standing up without lying down, step 8 ways of sitting, step 9 ways of standing, step 10 how each person walks, step 11 club dancing, step 12 free hair and coats).**
 
 The goal is movement that blends without seams and reads as a person (or a cat) with weight and a mood, without authoring more clips. Every step below works on the clips we already have, and every future clip inherits it.
 
@@ -190,11 +190,25 @@ Three things had to change in `figurePeople` for one body to cross from a frame 
 
 Gate: `scripts/shapes/actor-seat.mjs`. Sat is the seated pose to the last bit and stood matches a standing idle; the hips never go the other way by more than 12 mm; a foot on the floor doesn't slide; each foot leaves it once; then the same through `figurePeople` for a man and a woman, and through a room from "told to sit" to "stood where they were told".
 
+**A chair at a table** (built 2026-12-29, [room-chairs.js](../../client/game/js/panels/room-chairs.js), `CHAIR`, `__chair`). A chair pulled up to a table has no floor in front of it to stand on, so they walk up beside its back, take hold of it, draw it out (0.95 s), step round into the gap, sit, and hitch it in under them with a hand on the table's edge (1.35 s). Getting up is the same backwards, and they put the chair back.
+
+- `chairPlan` says how far the chair comes out (0.2 to 0.5 m), where they stand and which side they go round. It's null for a stool, a bench, a sofa, a chair with nothing tall in front of it, and one with no room behind it, and they sit down as they did before.
+- The chair is moved in the shader ([gl/slide-glsl.js](../../client/game/js/panels/gl/slide-glsl.js)), never by building the room again, and the server knows nothing about it. `chairRows` gives each chair's shift for the frame, off the clock.
+- **One body at a time.** A chess player is drawn as the close-up figure, and until 2026-12-29 the crowd's copy of them, or the walk they were on, was still being drawn too, so John Akerson sat down as two people. A walk in progress now keeps somebody out of the seated and lying lists, and a room's people are dropped from the crowd in the same frame they're drawn close up.
+
+**A bar stool** (built 2026-12-29, [room-stools.js](../../client/game/js/panels/room-stools.js) and [actor-stool.js](../../client/game/js/panels/actor-stool.js), `STOOL`, `__stool`). The bar is where a chair's sitter would stand, so they walk to beside the stool, put their back to it, sit up onto it, and swivel round to the bar with a hand on its edge. Getting off is the same backwards. Every stool in the game has somewhere to get on from.
+
+- `stoolPlan` picks where they stand: 70° to 180° round from the way the seat faces, the nearest clear floor to where they came from, and not in the next stool or somebody else. It's null when the stool is boxed in, and then they're just sat on it. With nothing in front (an artist's stool) they get on from in front and there's no swivel.
+- Sat, one foot is flat on the floor and the other's heel is on the ring with its knee out to the side (`STOOL_SITS`: three ways, two a person). The closer the bar, the further out the knees, and more for long legs. In a close row everybody hooks the same foot, so neighbours' knees don't meet.
+- The body's frame stays on the floor (its `lift` is taken off again), because a foot is on it. A host with no layout to read the stool off passes `stool` on the body, as `owSit` does for your own.
+- On the swivel the foot on the floor is held where it is and steps round after the seat (`spinAt`). It's the only foot down, so while it's up the pose has to say so (`spunAir`), or the whole body sinks by as much.
+
+Gates: `scripts/shapes/room-stools.mjs` (the parts in order, one foot down and one on the ring, knees out of the bar, no slide), `scripts/shapes/room-chairs.mjs` (the hand on the chair, the feet planted, no jumps, and told the other thing at any point in it) and `scripts/client/one-body.mjs` (a person in a room is drawn once at every frame).
+
 Not built:
 
-- **A seat with something tall in front of it.** A chair pulled up to a table or a stool at a bar has no floor to stand on in front, so they settle where they are, as before. It needs the chair drawn out, or a sideways way in.
 - **A coffee table close to a sofa.** Anything 0.5 m high or less doesn't count as in the way, so they stand in front of the sofa with their shins in the table's edge for the couple of seconds it takes. Unit 4B's tray table is 8 cm from its sofa, and seated feet were already in it.
-- **A raised seat** is climbed onto, but roughly: the feet leave the floor as the legs fold, and the gate is looser for it.
+- **A raised seat that isn't a stool** (a tattoo chair, the resurfacer) is climbed onto, but roughly: the feet leave the floor as the legs fold, and the gate is looser for it.
 - **Lying down and getting up.** A lying body is stood in another frame altogether (its up runs along the bed), so this needs the same re-framing with a quarter turn in it. Still an inertialized switch.
 - **Hands on the chair's arms** on the way down. The arms go to the thighs; the armrest contact (gl/room-touch.js) starts once they're sat.
 - **Your own sit.** You're the camera, and `owSit` puts your eye on the seat at once.
@@ -258,6 +272,59 @@ The Figure Lab has a `stood` list for it. `__stand.on = false` in the console tu
 
 Gate: `scripts/shapes/actor-stand.mjs`. The shares, the feet and the hold are held to the measurements. Under each of 165 clips, in every stance either way round, the leg they're on is straight, both soles are on the floor, the hips and the shoulders tip opposite ways, the head is over the feet and a hand on the hip stays there. Changing over, no planted foot slides and the hips don't lurch.
 
+## 10. How each person walks ✅
+
+A captured gait is several cycles averaged and its two sides evened, so what's left is nobody's walk in particular. Everybody in the ordinary walk swung their arms the same 18 degrees and took one step for ever.
+
+`actor-gait-style.js` gives a person a style: a few numbers off their id, their sex, weight and age. It says how far the hips drop and turn, how the shoulders go against them, how far each arm swings (the left a little more on average), how wide and how turned out the feet are, and how much they lean. It's laid on the gait before the legs are solved, so a planted foot is still planted. The ranges are measured ones ([bibliography](../reference/bibliography.md#motion)). The named gaits with no capture of their own (Stroll, Poise, Timid and the rest) are styles too, laid under the person's own.
+
+No step is the last one again. Each stride's length and each part of the style wander by a few percent, slowly, so a long step is followed by long ones. `strideWander` takes no id: your footsteps are worked out from the same distance under another one, and have to land with the drawn foot. A clip posed with no stride count (`at`) doesn't wander, so it still meets itself where it loops.
+
+Measured over fifty people:
+
+| | Average | Spread (standard deviation) |
+|---|---|---|
+| Arm swing | 33.5° | 10.6° |
+| Hip drop, side to side | 8.4° | 1.3° |
+| Hip turn | 9.4° | 1.6° |
+| Width between the feet | 7.8 cm | 1.2 cm |
+
+The walk under it was baked again on the same day, with straighter knees: [mocap-clips.md](mocap-clips.md) step 8. `__gaitStyle.on = false` in the console turns the styles off.
+
+Gate: `scripts/shapes/gait-style.mjs`.
+
+## 11. Club dancing ✅
+
+Half of the Cherry Pit's floor list never lifted a foot, carried the hips 3 to 10 cm a second, and played each clip four times running. `actor-club.js` is dancing built from parts, put together differently by everybody who dances:
+
+- **Steps.** Eleven of them, each a list of where a foot lands, on which beat, and how much weight it takes. The legs are solved to that by `plant`.
+- **The body at its own speeds.** The knees bounce once a beat, the arms go over two and the whole body over four. The hips go over the holding foot first, then the chest, then the head.
+- **Arms** in phrases of eight beats, out of a dancer's own few, never the same size left and right.
+- **A dancer** (`dancerKept` in gl/room-people.js): which side leads, how deep, how big and how loose, off the id.
+
+There are 13 clips. The floor, the pole and the punters' lists play them. Clips that stood still, or were there for show and not for dancing, came out of the ordinary lists (`squeeze`, `wiggle`, `shimmy`, `dropLow`, `hipCircle`, `kneelRoll` off the floor, `wiggle` and `squeeze` at the pole). The `Hot` lists weren't touched.
+
+The hips now cover 17 to 50 cm a second and a planted foot slips under 2. Of 45 pairs of dancers told the same step, 3 look alike.
+
+**The stand-in dances too.** Until somebody's close-up figure is built, the street's plain body stands in for them, and it's all you see of somebody in the next room. Dancers stood still on it. They now play `crowdDance`, one of the club's steps baked into the street's clips, each from a beat of their own. ⚠ That bake is a texture one row to a frame and WebGL2 only promises 2048 rows. It's at 1948.
+
+Gate: `scripts/shapes/club-dance.mjs`.
+
+## 12. Hair and coats thrown by the body ✅
+
+Long hair swung only to a run, and a coat's hem didn't know its wearer had turned. In a room and on the street, everybody but you now has hair hung on a looser spring from the back of the head (`HAIR_FREE`, `HAIR_LINKS_FREE` in gl/room-people.js), thrown by whatever the head does. A coat or a skirt is left behind by a turn and swings past after it (`spinOf`). The springs are 0.4 to 0.6 of critical, so they overshoot once and settle.
+
+Your own body keeps the old springs, since it turns with the camera and the mouse would throw it about.
+
+| | Hair tip moves | Hem moves |
+|---|---|---|
+| Standing | 1.7 cm | 0.7 cm |
+| Walking | 10.6 cm | 28.5 cm |
+| A turn on the spot | 8.7 cm | 27.5 cm |
+| Dancing | 20.5 cm | 36.1 cm |
+
+Gate: `scripts/shapes/hair-cloth.mjs`.
+
 ## Order and cost
 
 | Step | Touches | CPU per figure | Depends on |
@@ -269,6 +336,9 @@ Gate: `scripts/shapes/actor-stand.mjs`. The shares, the feet and the hold are he
 | 6 Turning | `actor-turn.js`, `replant`, `figurePeople` | one leg solve while a foot's turned | 1 |
 | 7 Sitting down, standing up | `actor-seat.js`, `figurePeople`, `oneworld-people.js` | three leg solves, during the move only | 1, 6 |
 | 8 Ways of sitting | `actor-seat.js`, `figurePeople` | one leg solve a seated pose | 1 |
+| 10 to 12 Walks, dancing, hair and coats | `actor-gait-style.js`, `actor-club.js`, `figurePeople` | 2 to 4% on a person, 19% (0.08 ms) on a dancer | 1, 3 |
+
+Compare two copies of the tree with `node scripts/perf/peoplecost.mjs --against <dir>`. It plays both in one process a frame about, because two runs one after the other differ by half on a busy machine.
 
 Steps 1 and 4 are independent of 2 and 3, and can land in either order.
 

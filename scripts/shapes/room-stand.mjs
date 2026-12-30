@@ -13,9 +13,11 @@
 //   9. SERVICE is done there: every job has a page that fits, each key is its verb, and nothing leads to the old bench
 //  10. a roof pad's display flies, parks and brings up what the pad keeps
 //  11. a sale ends on a page that says where it is, with Done and Step back on it
+//  12. a smooth part (vehicle-mesh.js smoothFaces) stays smooth on the stand, a showroom's floor and the display
 //
 //   node scripts/shapes/room-stand.mjs
 import './dom-stub.mjs';
+import { readFileSync } from 'node:fs';
 import { roomLayout, roomSpecOf, placeSpot } from '../../client/shared/room-layout.js';
 import { createBatch, STRIDE } from '../../client/game/js/panels/gl/ballpark-mesh.js';
 import { DEPOT_SHED } from '../../client/shared/depot-shed.js';
@@ -24,6 +26,7 @@ import { buildRoom } from '../../client/game/js/panels/gl/room-mesh.js';
 const { loadAircraft3d } = await import('../../client/game/js/panels/aircraft3d-lazy.js');
 await loadAircraft3d();
 const { createRoomHoist } = await import('../../client/game/js/panels/room-hoist.js');
+const { padActs } = await import('../../client/game/js/panels/room-hangar-kiosk.js');
 
 let fails = 0, checks = 0;
 const check = (name, ok, info = '') => { checks++; if (!ok) { fails++; console.log(`  ✗ ${name}${info ? ` — ${info}` : ''}`); } };
@@ -44,6 +47,9 @@ const ROOMS = [
   // a hangar's floor lift: the deck parts, the turntable comes up turning (room-hoist.js drawCarousel)
   { kind: 'aircraft', name: 'aircraft carousel', carousel: true, room: { w: 30, d: 30, h: 12, studio: false, windowless: true, stand: { kind: 'aircraft', at: [0, 15], face: 'front', len: 18, wid: 20, from: 'below', kiosk: { at: [13, 3], face: 'left' } } },
     look: { cls: 'prop', livery: {} }, board: 'hangaract launch a1' },
+  // a roof pad: the same lift is the roof you're standing on, painted, with glass round it and a hole under it
+  { kind: 'aircraft', name: 'open pad', carousel: true, pad: true, room: { w: 12, d: 11, h: 3, studio: false, open: true, parapet: 1.1, windowless: true, decor: { pad: { at: [1.8, 6], hex: '#ece2cc', r: 3 } }, stand: { kind: 'aircraft', at: [1.8, 6], face: 'front', len: 5.2, wid: 3, from: 'below', kiosk: { at: [5, 3], face: 'left' } } },
+    look: { cls: 'merlin', livery: {} }, board: 'hangaract launch a1' },
   { kind: 'boat', room: { w: 18, d: 22, h: 7, studio: false, windowless: true, stand: { kind: 'boat', at: [-3, 9], face: 'back', len: 13, wid: 5, from: 'front', water: true } },
     look: { cls: 'hydro', livery: null }, board: 'boat take b1' },
   { kind: 'podracer', room: { w: 16, d: 20, h: 6, studio: false, windowless: true, stand: { kind: 'podracer', at: [0, 11], face: 'front', len: 11, wid: 6, from: 'back' } },
@@ -102,13 +108,26 @@ for (const R of ROOMS) {
     lift: { id: 'v1', name: 'One', look: R.look, mine: true, board: R.board, age: 0 } });
   await new Promise((ok) => setTimeout(ok, 10));   // the model loader's then
   if (R.carousel) {
-    check(`${name}: the spec keeps the display's spot`, S.kiosk?.face === 'left' && S.kiosk.at[0] === 13, JSON.stringify(S.kiosk));
+    check(`${name}: the spec keeps the display's spot`, S.kiosk?.face === 'left' && S.kiosk.at[0] === R.room.stand.kiosk.at[0], JSON.stringify(S.kiosk));
     // a tenth of the way: the leaves are drawing back and she's still down in the well, nothing of her above the floor
     NOW = 1000 + 900;
     const early = createBatch(1024);
-    H.into(early, NOW);
+    const glass = createBatch(256);
+    H.into(early, NOW, glass);
+    // (a pad's guard glass stands round the opening, so only what's over the opening counts)
+    const mid0 = L.world(S.at[0], S.at[1], 0), over = R.pad ? 2.6 : Infinity;
     let above = 0;
-    for (let i = 0; i < early.n; i++) if (early.data[i * STRIDE + 1] > 0.2) above++;
+    for (let i = 0; i < early.n; i++) if (early.data[i * STRIDE + 1] > 0.2 && Math.hypot(early.data[i * STRIDE] - mid0[0], early.data[i * STRIDE + 2] - mid0[2]) < over) above++;
+    if (R.pad) {
+      check(`${name}: it knows it's a pad, and glass comes up round it`, H.onPad === true && glass.n > 30, `${glass.n} vertices of glass`);
+      NOW = 1000 + 4500; H.frame(NOW); H.into(createBatch(1024), NOW, createBatch(256));
+      const w = H.well;
+      check(`${name}: halfway up there's a hole the size of the opening, right down the shaft`, w?.open === 1 && Math.abs(w.R - 2.8) < 0.01 && w.depth >= 5 && w.at[0] === S.at[0] && w.at[1] === S.at[1], JSON.stringify(w));
+      const ring = (L.solid || []).filter((q) => q._hoist);
+      check(`${name}: and nobody can walk into it`, ring.length >= 1 && [[0, 0], [2, 0], [-2, 0], [0, 2], [0, -2]].every(([u, v]) => ring.some((q) => S.at[0] + u >= q[0] && S.at[0] + u <= q[1] && S.at[1] + v >= q[2] && S.at[1] + v <= q[3])), `${ring.length} boxes`);
+      const off = H.stepOff([S.at[0] + 0.5, S.at[1]]);
+      check(`${name}: stood on it as it starts, you're put clear of it`, !!off && Math.hypot(off[0] - S.at[0], off[1] - S.at[1]) > 2.8, JSON.stringify(off));
+    }
     check(`${name}: early on she's still under the floor`, above === 0 && early.n > 200, `${above} vertices above the floor of ${early.n}`);
     check(`${name}: the rim lamps chase while it moves`, (early.lights || []).length > 0 && early.lights.every((l) => l.c[0] === 1), JSON.stringify(early.lights?.[0]));
   }
@@ -130,7 +149,7 @@ for (const R of ROOMS) {
     local.push(p);
   }
   check(`${name}: out on the floor it's drawn`, n > 30, `${n} vertices above the floor`);
-  check(`${name}: under the ceiling`, hi[1] <= spec.h + 0.05, `top ${hi[1].toFixed(2)} of ${spec.h}`);
+  check(`${name}: under the ceiling`, R.pad || hi[1] <= spec.h + 0.05, `top ${hi[1].toFixed(2)} of ${spec.h}`);
   // in the room's own frame: every world point back to u, v
   const toUV = (p) => { const o = L.world(0, 0, 0), eu = L.world(1, 0, 0), ev = L.world(0, 1, 0);
     const a = [eu[0] - o[0], eu[2] - o[2]], c = [ev[0] - o[0], ev[2] - o[2]], q = [p[0] - o[0], p[2] - o[2]];
@@ -313,7 +332,7 @@ for (const R of ROOMS) {
     const room = JSON.parse(readFileSync(new URL(`../../content/zones/zone_${P}_pad.json`, import.meta.url), 'utf8')).flags.room;
     const { fh, h } = buildingScale(5, tileSeed(x, y)), m = (p) => shapeVal(p, fh, h) * TILE_M;
     const wide = shapeFor(name, 'vtol_park').map((b) => ({ half: m(b.hx), z: m(b.z0), z1: m(b.z1) })).filter((b) => b.half > 5.5).sort((a, b) => b.z1 - a.z1)[0];
-    const over = room.floor_m - wide.z;
+    const over = room.floor_m - wide.z1;   // (the slab's top: the parapet's walls are too thin for the baked shape)
     check(`${name}: the deck is on the model's roof, and no wider`, over > 0.12 && over < 0.25 && room.w <= wide.half * 2 && !!room.kiosk?.fly, `${over.toFixed(2)} m over it, ${room.w} m of ${(wide.half * 2).toFixed(1)}`);
   }
 }
@@ -344,6 +363,76 @@ for (const R of ROOMS) {
   check('sold: every key is whole on the glass', screen.hits.every((h) => h.x >= 0 && h.y >= 0 && h.x + h.w <= SCREEN_W && h.y + h.h <= SCREEN_H), JSON.stringify(screen.hits));
   screen.paint({ ...base, now: 5100, acts: deskActs(it, {}) });
   check('using it: Step back is a key on every page', screen.hits.some((h) => h.id === 'leave' && h.w > 150), screen.hits.map((h) => h.id).join(' '));
+}
+
+// 12. a smooth part is lit and painted a corner at a time here too, metal under a colour is the room's chrome, and
+// brightwork is its polish, in either paint
+{
+  const { standFaces, liveryPalette } = await import('../../client/game/js/panels/aircraft3d-lazy.js');
+  const { floorFaces, layVehicle } = await import('../../client/game/js/panels/vehicle-floor.js');
+  const { craftMesh } = await import('../../client/game/js/panels/hangar-kiosk-craft.js');
+  const { CRAFT_STRIDE } = await import('../../client/game/js/panels/gl/kiosk-craft.js');
+  // how many triangles have a normal that turns across them, and of the corners that meet in one place, the share that
+  // step from one normal to another: a facet steps at every edge, a smooth part only where it runs into a hard one
+  // (`only` keeps the read to some of the corners)
+  const read = (d, n, st, no, only = null) => {
+    let turning = 0, met = 0, steps = 0, unit = true; const at = new Map();
+    for (let i = 0; i < n; i += 3) {
+      if (only && !only(i)) continue;
+      const N = [0, 1, 2].map((k) => Array.from(d.subarray((i + k) * st + no, (i + k) * st + no + 3)));
+      if (![1, 2].some((k) => Math.hypot(...N[k].map((v, j) => v - N[0][j])) > 1e-4)) continue;
+      turning++;
+      for (const v of N) if (Math.abs(Math.hypot(...v) - 1) > 1e-3) unit = false;
+      for (let k = 0; k < 3; k++) {
+        const o = (i + k) * st, key = [0, 1, 2].map((j) => Math.round(d[o + j] * 1e4)).join();
+        for (const q of at.get(key) || []) { const c = q[0] * N[k][0] + q[1] * N[k][1] + q[2] * N[k][2]; if (c > 0.9) { met++; if (c < 0.999) steps++; } }
+        if (!at.has(key)) at.set(key, []); at.get(key).push(N[k]);
+      }
+    }
+    return { turning, unit, stepped: +(steps / Math.max(1, met)).toFixed(4) };
+  };
+  for (const [variant, base, plated] of [['racing', '#163e2c', true], ['claret', '#701222', false]]) {
+    const look = { cls: 'courser', armed: false, variant, livery: { base, trim: '#ece2cc', pattern: 'factory', finish: 'metallic', variant } };
+    const faces = floorFaces(standFaces('courser', false, variant, look.livery), liveryPalette(look.livery, 'courser', false));
+    const b = createBatch(4096), c = Math.cos(0.7) * 2.3, s = Math.sin(0.7) * 2.3;
+    layVehicle(b, { faces, c: [0, 0, 0.3] }, (p) => [4 + p[0] * c - p[1] * s, p[2] * 2.3, -3 + p[0] * s + p[1] * c]);
+    const R = read(b.data, b.n, STRIDE, 3), chrome = faces.filter((f) => f.mat === 45).length, bright = faces.filter((f) => f.mat === 49);
+    check(`courser ${variant}: its wings are smooth on the floor`, R.turning > 1000 && R.unit && R.stepped < 0.02, JSON.stringify(R));
+    check(`courser ${variant}: ${plated ? 'chrome' : 'lacquer, not chrome'}`, plated ? chrome > 500 : chrome < 100, `${chrome} faces`);   // (the lacquered one still has a few bare metal fittings)
+    check(`courser ${variant}: her brightwork mirrors the room, and it's lit as round`, bright.length > 2000 && bright.filter((f) => f.vn).length > bright.length * 0.8, `${bright.length} faces, ${bright.filter((f) => f.vn).length} smooth`);
+    // The display's wings, told by their colour: the thinning brings the corners round a thin pipe together, so its
+    // chrome steps however it's lit.
+    const m = craftMesh(look), px = new Uint8Array(m.batch.data.buffer), painted = (i) => { const o = i * CRAFT_STRIDE * 4 + 24, hi = Math.max(px[o], px[o + 1], px[o + 2]); return hi - Math.min(px[o], px[o + 1], px[o + 2]) > hi * 0.4; };
+    const H = read(m.batch.data, m.batch.n, CRAFT_STRIDE, 3, painted);
+    check(`courser ${variant}: and on the display, thinned`, H.turning > 500 && H.unit && H.stepped < 0.1,   // (thinning moves near corners together)
+      JSON.stringify(H));
+    if (process.argv.includes('--smooth')) console.log(variant, JSON.stringify({ floor: R, display: H, chrome }));
+  }
+}
+
+// A SHIP'S PAD (`from: 'deck'`): nothing under it and no lift, so she's simply there, with no hole, edge or tug
+{
+  console.log('· ship deck');
+  const deck = JSON.parse(readFileSync('content/zones/zone_echelon_helipad.json', 'utf8')).flags.room, spec = roomSpecOf({ room: deck }, false), S = spec.stand;
+  check('ship deck: the Echelon\'s stand comes through the spec, on her painted circle', S?.from === 'deck' && S.kind === 'aircraft' && Math.hypot(S.at[0] - deck.decor.pad.at[0], S.at[1] - deck.decor.pad.at[1]) < 0.05, JSON.stringify([S, deck.decor?.pad?.at]));
+  const L = roomLayout(spec, []), sent = [];
+  host.children.length = 0;
+  const H = createRoomHoist({ host, send: (c) => sent.push(c), walker: () => [S.at[0] + 1.5, S.at[1]] });
+  H.load(L, { kind: 'aircraft', moveMs: 9000, from: 'deck', label: 'X', call: 'callup', back: 'callup back', lift: null, mine: [{ id: 'v1', name: 'One' }] });
+  NOW = 500000;
+  const empty = createBatch(256); H.into(empty, NOW);
+  check('ship deck: with nothing on it nothing is drawn', empty.n === 0, `${empty.n} vertices`);
+  H.load(null, { kind: 'aircraft', moveMs: 9000, from: 'deck', label: 'X', call: 'callup', back: 'callup back', mine: [], lift: { id: 'v1', name: 'One', look: { cls: 'swift', livery: {} }, mine: true, board: 'hangaract launch v1', age: 9000 } });
+  await new Promise((ok) => setTimeout(ok, 10));
+  H.frame(NOW);
+  const on = createBatch(4096); H.into(on, NOW);
+  const c = L.world(S.at[0], S.at[1], 0); let far = 0, lo = Infinity;
+  for (let i = 0; i < on.n; i++) { const o = i * STRIDE; far = Math.max(far, Math.hypot(on.data[o] - c[0], on.data[o + 2] - c[2])); lo = Math.min(lo, on.data[o + 1]); }
+  check('ship deck: she stands on the circle, on the deck, and nothing else is drawn', on.n > 1000 && far < 2 && lo > -0.05, `${on.n} vertices, ${far.toFixed(2)} m out, ${lo.toFixed(2)} m`);
+  check('ship deck: there\'s no hole under her', !(H.well?.open > 0), JSON.stringify(H.well));
+  const ids = (a) => a.map((q) => q.id).join();
+  check('ship deck: the display flies the one on the pad, or puts one of yours on it',
+    ids(padActs({ id: 'v1' }, { id: 'v1', mine: true })) === 'fly,down,service' && ids(padActs({ id: 'v2' }, { id: 'v1', mine: true })) === 'service' && ids(padActs({ id: 'v1' }, null)) === 'up,service');
 }
 
 console.log(fails ? `room-stand: ${fails} of ${checks} checks failed` : `room-stand: ${checks}/${checks} passed`);

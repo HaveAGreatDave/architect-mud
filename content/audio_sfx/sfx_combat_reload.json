@@ -16,7 +16,7 @@
           "q": 2,
           "type": "bandpass"
         },
-        "gain": 0.701,
+        "gain": 1.211,
         "noiseMix": 1,
         "noiseSeed": 481213,
         "waveform": "noise"
@@ -25,12 +25,12 @@
         "adsr": {
           "a": 0.0005,
           "curve": "exp",
-          "d": 0.03,
-          "r": 0.015,
+          "d": 0.05,
+          "r": 0.025,
           "s": 0
         },
         "freq": 608,
-        "gain": 0.2804,
+        "gain": 0.4844,
         "pitchBend": {
           "time": 0.012,
           "to": 380
@@ -41,8 +41,8 @@
         "adsr": {
           "a": 0.0004,
           "curve": "exp",
-          "d": 0.018,
-          "r": 0.01,
+          "d": 0.03,
+          "r": 0.015,
           "s": 0
         },
         "filter": {
@@ -50,7 +50,7 @@
           "q": 1.8,
           "type": "bandpass"
         },
-        "gain": 0.2003,
+        "gain": 0.346,
         "noiseMix": 1,
         "noiseSeed": 497051,
         "waveform": "noise"
@@ -69,7 +69,7 @@
           "q": 2,
           "type": "bandpass"
         },
-        "gain": 0.8011,
+        "gain": 1.384,
         "noiseMix": 1,
         "noiseSeed": 504970,
         "waveform": "noise"
@@ -78,13 +78,13 @@
         "adsr": {
           "a": 0.0005,
           "curve": "exp",
-          "d": 0.04,
-          "r": 0.02,
+          "d": 0.06,
+          "r": 0.03,
           "s": 0
         },
         "delay": 0.18,
         "freq": 480,
-        "gain": 0.4206,
+        "gain": 0.7266,
         "pitchBend": {
           "time": 0.012,
           "to": 300
@@ -95,8 +95,8 @@
         "adsr": {
           "a": 0.0004,
           "curve": "exp",
-          "d": 0.024,
-          "r": 0.012,
+          "d": 0.036,
+          "r": 0.018,
           "s": 0
         },
         "delay": 0.18,
@@ -105,7 +105,7 @@
           "q": 1.8,
           "type": "bandpass"
         },
-        "gain": 0.3004,
+        "gain": 0.519,
         "noiseMix": 1,
         "noiseSeed": 520808,
         "waveform": "noise"
@@ -124,7 +124,7 @@
           "q": 3,
           "type": "bandpass"
         },
-        "gain": 0.2403,
+        "gain": 0.1887,
         "mods": [
           {
             "a": 0.034999999999999996,
@@ -148,34 +148,34 @@
       },
       {
         "delay": 0.36,
-        "gain": 0.5007,
+        "gain": 0.3932,
         "modes": {
           "hardness": 0.95,
           "partials": [
             {
-              "decay": 0.082,
+              "decay": 0.2049,
               "freq": 1900,
               "gain": 1
             },
             {
-              "decay": 0.0579,
+              "decay": 0.1448,
               "freq": 5244,
               "gain": 0.7
             },
             {
-              "decay": 0.0432,
+              "decay": 0.1081,
               "freq": 10260,
               "gain": 0.49
             },
             {
-              "decay": 0.034,
+              "decay": 0.0849,
               "freq": 16967,
               "gain": 0.343
             }
           ],
-          "strike": 0.5
+          "strike": 0.2
         },
-        "waveform": "sine"
+        "noiseSeed": 536646
       },
       {
         "adsr": {
@@ -185,9 +185,9 @@
           "r": 0.025,
           "s": 0
         },
-        "delay": 0.36,
+        "delay": 0.363,
         "freq": 416,
-        "gain": 0.4907,
+        "gain": 0.3853,
         "pitchBend": {
           "time": 0.012,
           "to": 260
@@ -202,13 +202,13 @@
           "r": 0.015,
           "s": 0
         },
-        "delay": 0.36,
+        "delay": 0.363,
         "filter": {
           "freq": 572,
           "q": 1.8,
           "type": "bandpass"
         },
-        "gain": 0.3505,
+        "gain": 0.2752,
         "noiseMix": 1,
         "noiseSeed": 552484,
         "waveform": "noise"

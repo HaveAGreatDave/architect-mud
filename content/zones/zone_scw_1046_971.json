@@ -2,7 +2,6 @@
   "ambient_theme": "wasteland",
   "description": "Workshops open to the lane: a wheelwright, a stitcher, somebody rebuilding a pump on a trestle with the parts laid out on a cloth in the order they came off.",
   "exits": {
-    "east": "zone_scw_1047_971",
     "north": "zone_scw_1046_970",
     "south": "zone_scw_1046_972",
     "west": "zone_scw_1045_971"

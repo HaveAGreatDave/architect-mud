@@ -1,0 +1,37 @@
+{
+  "description": "An oak chair with a blue seat, tucked under the desk.",
+  "flags": {
+    "aliases": [
+      "chair",
+      "cabin chair"
+    ],
+    "interactions": [
+      "sit"
+    ],
+    "look": {
+      "arche": "seat",
+      "dress": "dining",
+      "fabric": "#3c566e",
+      "form": "chair",
+      "wear": 0.04,
+      "wood": "#a5835c"
+    },
+    "spot": {
+      "at": [
+        1.35,
+        0.92
+      ],
+      "turn": 0
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_echelon_cabin_port_chair",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "the cabin chair",
+  "object_type": "furniture",
+  "power_draw_kw": null,
+  "price": null,
+  "zone_id": "zone_echelon_cabin_port"
+}

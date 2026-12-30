@@ -34,7 +34,8 @@ export function hullFloor(hull, D, y, lay, top = false) {
 }
 
 // The hull's own walls. Returns the light descriptors of its glass, as drawPane's, for the room's daylight.
-export function drawHullShell(K, L, { H, D, wallC, plaster, trim, accent, glass = [] }) {
+// `holes` is what buildRoom cuts in each wall for its doorways, { left: [{ a, b, y0, y1 }], ... }.
+export function drawHullShell(K, L, { H, D, wallC, plaster, trim, accent, glass = [], holes = {} }) {
   const hull = L.spec.hull, lights = [];
   const dir = (du, dv) => { const a = L.world(du, dv, 0), o = L.world(0, 0, 0); const n = [a[0] - o[0], 0, a[2] - o[2]], l = Math.hypot(n[0], n[2]) || 1; return [n[0] / l, 0, n[2] / l]; };
   const neg = (n) => [-n[0], -n[1], -n[2]];
@@ -67,29 +68,77 @@ export function drawHullShell(K, L, { H, D, wallC, plaster, trim, accent, glass 
   const vs = hullStations(hull, D), rk = hull.rake || 0;
   // where a side wall's front edge is at height t: back of the raked screen
   const vAt = (v, t) => Math.max(v, rk * t);
+  if (hull.deck && !hull.rail) return [];   // the ship's model draws her rails
   if (hull.deck) return drawRail(K, L, { D, both, bar, dir, trim, accent });
+
+  // a stretch of a side that's all glass: from a low upstand to just under the ceiling, mullions every metre and a half
+  const lerp = (a, b, t) => a.map((x, k) => x + (b[k] - x) * t);
+  const glaze = (s, nIn, inN, ps, run) => {
+    const up = 0.32, top = H - 0.08, atY = (pf, ph, y) => lerp(pf, ph, y / H);
+    const g = [atY(ps[0], ps[3], up), atY(ps[1], ps[2], up), atY(ps[1], ps[2], top), atY(ps[0], ps[3], top)];
+    both([ps[0], ps[1], g[1], g[0]], nIn, trim);   // the upstand
+    both([g[3], g[2], ps[2], ps[3]], nIn, trim);   // the head
+    pane(g, inN);
+    const n = Math.max(1, Math.round(run / 1.5));
+    for (let j = 0; j <= n; j++) bar(lerp(g[0], g[1], j / n), lerp(g[3], g[2], j / n), 0.05, nIn);
+    bar(g[0], g[1], 0.06, nIn, accent || '#16181c'); bar(g[3], g[2], 0.05, nIn);
+    light([(g[0][0] + g[1][0]) / 2, (g[0][1] + g[1][1]) / 2], nIn, [0, run], up, top, run / 2);
+  };
+  // a window cut in a side (the room's `panes`): its glass on the wall's outer face, the wall's thickness lined, a frame
+  const port = (s, nIn, inN, at, { a, b, y0, y1 }) => {
+    const c = [at(a, y0), at(b, y0), at(b, y1), at(a, y1)], out = c.map((p) => [p[0] + s * T, p[1], p[2]]);
+    for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; K.quad(K.solid, [c[i], c[j], out[j], out[i]], i === 0 ? [0, 1, 0] : i === 2 ? [0, -1, 0] : dir(0, i === 1 ? -1 : 1), K.C(trim, i === 0 ? 1.1 : 0.9), SATIN); }
+    pane(out, inN);
+    const n = Math.max(1, Math.round((b - a) / 1.5));
+    for (let j = 0; j <= n; j++) bar(lerp(c[0], c[1], j / n), lerp(c[3], c[2], j / n), j && j < n ? 0.04 : 0.05, nIn);
+    bar(c[0], c[1], 0.05, nIn, accent || '#16181c'); bar(c[3], c[2], 0.05, nIn);
+    light([(c[0][0] + c[1][0]) / 2, (a + b) / 2], nIn, [0, b - a], y0, y1, (b - a) / 2);
+  };
 
   // THE SIDES, segment by segment, floor to ceiling, leaning in by the plan
   for (const s of [-1, 1]) {
     const wall = s < 0 ? 'left' : 'right', isGlass = glass.includes(wall), nIn = [-s, 0];
+    const doors = holes[wall] || [], ports = isGlass ? [] : (L.spec.windows || []).filter((q) => q.wall === wall);
+    // the wall's face at v and height y
+    const at = (v, y) => [s * hullHalf(hull, v, y / H), v, y];
     for (let i = 0; i < vs.length - 1; i++) {
       const v0 = vs[i], v1 = vs[i + 1];
       const f0 = hullHalf(hull, v0, 0), f1 = hullHalf(hull, v1, 0), h0 = hullHalf(hull, vAt(v0, 1), 1), h1 = hullHalf(hull, vAt(v1, 1), 1);
       const ps = [[s * f0, v0, 0], [s * f1, v1, 0], [s * h1, vAt(v1, 1), H], [s * h0, vAt(v0, 1), H]];
       const inN = dir(-s, 0);
-      if (!isGlass) { both(ps, nIn, wallC, '#0a0c10', SATIN, plaster ? { key: plaster.t, c: plaster.c, t: 1 } : null); continue; }
-      // glass from a low upstand to just under the ceiling, mullions every metre and a half
-      const up = 0.32, top = H - 0.08, lerp = (a, b, t) => a.map((x, k) => x + (b[k] - x) * t);
-      const atY = (pf, ph, y) => lerp(pf, ph, y / H);
-      const g = [atY(ps[0], ps[3], up), atY(ps[1], ps[2], up), atY(ps[1], ps[2], top), atY(ps[0], ps[3], top)];
-      both([ps[0], ps[1], g[1], g[0]], nIn, trim);   // the upstand
-      both([g[3], g[2], ps[2], ps[3]], nIn, trim);   // the head
-      pane(g, inN);
-      const n = Math.max(1, Math.round((v1 - v0) / 1.5));
-      for (let j = 0; j <= n; j++) bar(lerp(g[0], g[1], j / n), lerp(g[3], g[2], j / n), 0.05, nIn);
-      bar(g[0], g[1], 0.06, nIn, accent || '#16181c'); bar(g[3], g[2], 0.05, nIn);
-      light([(g[0][0] + g[1][0]) / 2, (g[0][1] + g[1][1]) / 2], nIn, [0, v1 - v0], up, top, (v1 - v0) / 2);
+      const paper = plaster ? { key: plaster.t, c: plaster.c, t: 1 } : null;
+      if (!isGlass) {
+        const cuts = [...doors, ...ports].filter((q) => q.a < v1 - 1e-4 && q.b > v0 + 1e-4);
+        if (!cuts.length || v0 < rk - 1e-4) { both(ps, nIn, wallC, '#0a0c10', SATIN, paper); continue; }
+        // cut into uprights at every edge of an opening, each solid over and under what's in it
+        const vsx = [...new Set([v0, v1, ...cuts.flatMap((q) => [q.a, q.b])])].filter((v) => v >= v0 - 1e-6 && v <= v1 + 1e-6).sort((a, b) => a - b);
+        for (let j = 0; j < vsx.length - 1; j++) {
+          const p = vsx[j], q = vsx[j + 1], m = (p + q) / 2;
+          if (q - p < 0.002) continue;
+          let y = 0;
+          for (const c of cuts.filter((c) => c.a < m && c.b > m).sort((a, b) => a.y0 - b.y0)) { if (c.y0 > y + 0.002) both([at(p, y), at(q, y), at(q, c.y0), at(p, c.y0)], nIn, wallC, '#0a0c10', SATIN, paper); y = Math.max(y, c.y1); }
+          if (y < H - 0.002) both([at(p, y), at(q, y), at(q, H), at(p, H)], nIn, wallC, '#0a0c10', SATIN, paper);
+        }
+        continue;
+      }
+      // a doorway in the glass: plain wall over it, and the glass either side
+      const gaps = doors.filter((q) => q.a < v1 && q.b > v0).sort((a, b) => a.a - b.a);
+      if (gaps.length && v0 >= rk - 1e-4) {
+        let p = v0;
+        for (const q of gaps) { if (q.a > p + 0.02) glaze(s, nIn, inN, [at(p, 0), at(q.a, 0), at(q.a, H), at(p, H)], q.a - p); both([at(q.a, q.y1), at(q.b, q.y1), at(q.b, H), at(q.a, H)], nIn, trim); p = q.b; }
+        if (v1 > p + 0.02) glaze(s, nIn, inN, [at(p, 0), at(v1, 0), at(v1, H), at(p, H)], v1 - p);
+        continue;
+      }
+      glaze(s, nIn, inN, ps, v1 - v0);
     }
+    for (const q of ports) port(s, nIn, dir(-s, 0), at, q);
+  }
+
+  // an end wall is drawn as wide as the floor is there, so where the sides lean out over it a wedge of it is missing
+  for (const [v, inw] of [[0, [0, 1]], [D, [0, -1]]]) {
+    if (hull.deck || (!v && rk)) continue;
+    const f = hullHalf(hull, v, 0), h = hullHalf(hull, v, 1);
+    if (h > f + 0.01) for (const s of [-1, 1]) both([[s * f, v, 0], [s * h, v, H], [s * f, v, H], [s * f, v, H]], inw, wallC, '#0a0c10', SATIN, plaster ? { key: plaster.t, c: plaster.c, t: 1 } : null);
   }
 
   // THE RAKED FRONT: from the floor at v 0 to the ceiling at v rake, glass between a low upstand and the head
@@ -98,12 +147,13 @@ export function drawHullShell(K, L, { H, D, wallC, plaster, trim, accent, glass 
     const ps = [[f, 0, 0], [-f, 0, 0], [-h, rk, H], [h, rk, H]];
     if (!glass.includes('front')) both(ps, nIn, wallC);
     else {
-      const up = 0.45, top = H - 0.06, lerp = (a, b, t) => a.map((x, k) => x + (b[k] - x) * t);
+      const up = 0.45, top = H - 0.06;
       const g = [lerp(ps[0], ps[3], up / H), lerp(ps[1], ps[2], up / H), lerp(ps[1], ps[2], top / H), lerp(ps[0], ps[3], top / H)];
       both([ps[0], ps[1], g[1], g[0]], nIn, trim);
       both([g[3], g[2], ps[2], ps[3]], nIn, trim);
       pane(g, inN);
-      const n = Math.max(2, Math.round(f * 2 / 1.6));
+      // an odd number of panes: an even one stands a post on the centreline, in front of whoever's at the wheel
+      const n = Math.max(1, Math.round((f * 2 / 1.3 - 1) / 2)) * 2 + 1;
       for (let j = 0; j <= n; j++) bar(lerp(g[1], g[0], j / n), lerp(g[2], g[3], j / n), 0.06, nIn);
       bar(g[1], g[0], 0.07, nIn, accent || '#16181c');
       light([0, rk * 0.3], nIn, [-2 * f, 0], up, top, f);

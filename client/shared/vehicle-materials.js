@@ -78,7 +78,9 @@ export function metalKOf(face, pal) {
   if (face.mk !== undefined) return face.mk < 0 && !face.fixed && coat && PAINT_ROLE.has(face.role) ? -coat : face.mk;
   const slot = face.paint && typeof face.paint === 'object' ? face.paint : null;
   const owned = (s) => !pal.factory && (!s || s.livery !== 'fixed' || !!(pal.parts && pal.parts[s.name]));
-  if (slot && slot.mat !== undefined) return slot.mat <= 0 && owned(slot) ? -coat : slot.mat;
+  // A metal slot stays metal under an owner's paint, unless it's `plated`: then the metal is the factory's finish, and
+  // the booth's goes over it.
+  if (slot && slot.mat !== undefined) return (slot.mat <= 0 || slot.plated) && owned(slot) ? -coat : slot.mat;
   // ⚠ A NAMED PAINT SLOT BEATS THE ROLE. `role` says what a face DOES (it retracts with the gear),
   // the slot says what it is MADE of. The Drake's gear doors are role `gear` painted `belly` cream,
   // and as a 0.45 mirror each flat door turned into a bright pale square beside the minigun.

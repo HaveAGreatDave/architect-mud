@@ -1,0 +1,37 @@
+{
+  "description": "A steel chair with a jacket on the back of it and a clip that hooks it to the deck.",
+  "flags": {
+    "aliases": [
+      "mess chair",
+      "chair",
+      "jacket"
+    ],
+    "interactions": [
+      "sit"
+    ],
+    "look": {
+      "arche": "seat",
+      "fabric": "#3f5a6c",
+      "form": "chair",
+      "tone": "metal",
+      "wear": 0.04
+    },
+    "spot": {
+      "at": [
+        1.72,
+        4.35
+      ],
+      "turn": 180
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_echelon_crew_chair_3",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "a mess chair",
+  "object_type": "furniture",
+  "power_draw_kw": null,
+  "price": null,
+  "zone_id": "zone_echelon_crew"
+}

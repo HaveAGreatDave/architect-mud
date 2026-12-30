@@ -1,0 +1,18 @@
+{
+  "description": "A pair of brass reading lights on jointed arms, switched at the door.",
+  "flags": {
+    "interactions": [
+      "switch"
+    ]
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_light_zone_echelon_cabin_port",
+  "light_type": "overhead",
+  "lumen_output": 500,
+  "name": "the cabin reading lights",
+  "object_type": "light",
+  "power_draw_kw": 4,
+  "price": 0,
+  "zone_id": "zone_echelon_cabin_port"
+}

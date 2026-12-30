@@ -32,6 +32,7 @@ import { misScales, shapeScales } from '../../../shared/morphex-catalog.js';
 import { framedBuild, framedPose } from '../../../shared/frame.js';
 import { formNormals, faceDesigned } from './form-normals.js';
 import { FIGURE_KITS, kitTab } from './figure-kits.js';
+import { vineMesh } from './figure-vine.js';
 import { footballRing, footballRed } from '../../../shared/football-helmet.js';
 import { LEATHER_HELMET, leatherRim, leatherPoint, leatherOpen, leatherBrowTh } from '../../../shared/leather-helmet.js';
 import { REF_K, REF_TORSO, REF_ARM, REF_LEG } from './figure-body-ref.js';
@@ -261,7 +262,9 @@ export const FIG_PIECE = { torso: 0, sleeve: 1, boot: 2, belt: 3, strap: 4, pouc
   // the weapon you're carrying, strapped on (slungMesh): bare metal, the grip's wrap, and blued steel or a scabbard
   slungMetal: 46, slungGrip: 47, slungDark: 48,
   // a kit's (figure-kits.js): a sock, a hard shell (a skate's boot and holder, a helmet), and a skate's steel
-  sock: 49, shell: 50, steel: 51 };
+  sock: 49, shell: 50, steel: 51,
+  // living thorn (figure-vine.js): the stem and its thorns, leaves and the flowers' cups, petals, what's in the middle
+  vine: 52, leaf: 53, petal: 54, pistil: 55 };
 // The gear a person can wear, each optional (figureGear picks it off the outfit's rand).
 
 // ── Fabrics ─────────────────────────────────────────────────────────────────────────────────────────
@@ -4406,7 +4409,7 @@ function earMesh(Lv) {
   M.open = true;
   return M;
 }
-const bodyCode = (b) => (b ? Object.entries(BODY_LETTER).map(([k, c]) => (k === 'mighty' ? (b.mighty ? c + b.mighty : '') : b[k] ? c : '')).join('') : '');
+const bodyCode = (b) => (b ? Object.entries(BODY_LETTER).map(([k, c]) => (k === 'mighty' ? (b.mighty ? c + b.mighty : '') : b[k] ? c : '')).join('') + (b.vine ? 'v' + b.vine : '') : '');
 function thornMesh(PT, Lv) {
   const M = newPart('thorns', FIG_SLOT.horn), P = PT.armR, rr = rng(0x7a0);
   for (let i = 0; i < 8; i++) {
@@ -4957,7 +4960,8 @@ function buildFigureNow({ kit = '', cut = 'coat', style = 0, level = 'hd', wear 
   JOINED = !!(sculpt && Lv.skin && anatomyOn() && SHOULDER.on);
   const C0 = FIGURE_CUTS[cut] || FIGURE_CUTS.coat, C = sculpt ? sculptCut(C0, SW ? SW.fat : 0) : C0, code = gearCode(gear);
   const G = { belt: code.includes('b'), strap: code.includes('s') && Lv.skin, pouch: code.includes('p') && Lv.skin, pads: code.includes('k') && Lv.skin && !apron && (C.legs || !FIGURE_BOTTOMS[bottoms]?.skirt) };   // (no knee pads under an apron or a skirt: they came out through it)
-  const on = { top: true, legs: true, shoes: true, ...(wear || {}) };
+  // (`boots: 'bare'`: no shoes at all)
+  const on = { top: true, legs: true, shoes: boots !== 'bare', ...(wear || {}) };
   // a sport's kit (figure-kits.js): its pads under the cut, socks, skates, gloves
   const KIT = FIGURE_KITS[kit] || null;
   const TR0 = sculpt ? { ...TROUSERS, hug: 0.5, ease: 0.011, seatDrape: 3, seatFoot: 0.8 } : TROUSERS;
@@ -5322,7 +5326,9 @@ function buildFigureNow({ kit = '', cut = 'coat', style = 0, level = 'hd', wear 
     if (held && PROPS[held]) parts.push(propMesh(held, s, Lv, hk));
     if (BD.claws && Lv.fingers) parts.push(clawMesh(hand, s, Lv));
   }
-  if (BD.thorn) parts.push(thornMesh(PT, Lv));
+  if (BD.thorn && !BD.vine) parts.push(thornMesh(PT, Lv));
+  // living thorn (body.vine, how far its flowers are open: 1 to 3), close up only
+  if (BD.vine && Lv.skin) parts.push(vineMesh(PT, Lv, BD.vine, { newPart, addV, stitchRings, capFan, tubeAlong, partPoint, armW, torsoW, rng, SLOT: FIG_SLOT, PIECE: FIG_PIECE }));
   if (BD.teeth) parts.push(teethMesh(Lv, layers));
   // the mutations' growths (MUTATION_LOOK), over whatever they wear
   if (BD.blades) parts.push(bladeMesh(PT));

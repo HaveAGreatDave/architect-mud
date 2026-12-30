@@ -6,6 +6,7 @@ import { gatherHookSync } from './plugins.js';
 import { DIR_OFFSET } from './directions.js';
 import { loafCode } from '../../client/shared/slum-life.js';
 import { bodyRest } from './dreamscape.js';
+import { veiled } from './veil.js';
 
 /**
  * STREET ACTORS — who is standing on the open world grid, right now.
@@ -145,7 +146,7 @@ export function streetActors(cx, cy, radius, excludeId = null) {
   const out = [];
   for (const a of tally()) {
     if (a.id === excludeId) continue;
-    if (Math.abs(a.x - cx) > radius || Math.abs(a.y - cy) > radius) continue;
+    if (Math.abs(a.x - cx) > radius || Math.abs(a.y - cy) > radius || veiled(a.x, a.y, cx, cy)) continue;
     const o = { t: a.t, x: a.x, y: a.y };
     if (a.f) o.s = 1;
     if (a.g) o.g = a.g;

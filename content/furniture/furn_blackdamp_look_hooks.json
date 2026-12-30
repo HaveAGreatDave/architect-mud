@@ -1,0 +1,32 @@
+{
+  "description": "Four grey coats and four sets of goggles, all one size, and that size is too big for most people. The ash gets everywhere, so it stops here.",
+  "flags": {
+    "aliases": [
+      "hooks",
+      "coats",
+      "coat",
+      "goggles"
+    ],
+    "interactions": [
+      "examine"
+    ],
+    "look": {
+      "arche": "prop",
+      "form": "coathooks"
+    },
+    "spot": {
+      "at": [
+        3.55,
+        4.2
+      ],
+      "turn": 90
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_blackdamp_look_hooks",
+  "name": "the coat hooks",
+  "object_type": "fixture",
+  "price": 0,
+  "zone_id": "zone_blackdamp_lookout"
+}

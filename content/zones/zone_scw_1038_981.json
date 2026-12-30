@@ -1,12 +1,13 @@
 {
   "ambient_events": [],
   "ambient_theme": "wasteland",
-  "description": "A hedge of thorn over a skeleton of rail and plate, finger-thick stems bristling with spines.",
+  "description": "Wrecks and girders to four times your height, bristling with sharpened rail. The thorn has grown right through it, and the thorn bristles too.",
   "exits": {},
   "flags": {
     "building_name": "The Thorn Wall",
     "building_type": "ruins",
-    "floors": 1,
+    "entrance": "west",
+    "floors": 4,
     "lawless": true,
     "no_spawn": true,
     "radiation": 20,

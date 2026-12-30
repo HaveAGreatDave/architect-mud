@@ -1,0 +1,20 @@
+{
+  "blurb": "Flat grey ash all the way out, and the Null's works in the middle of it.",
+  "color": "#9aa3ad",
+  "id": "deadband",
+  "landmark": null,
+  "name": "Deadband",
+  "prefixes": [],
+  "regions": [
+    "region_deadwater"
+  ],
+  "signature": [
+    "Ash lifts in the wind and settles again.",
+    "The air is dry and smells of cold ash.",
+    "A smell of sulphur comes and goes. There are hot springs out here.",
+    "Fine grey dust gets in at your cuffs and collar."
+  ],
+  "skyline": null,
+  "sort": 210,
+  "wealth": "poor"
+}

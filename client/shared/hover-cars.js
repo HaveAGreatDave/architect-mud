@@ -30,7 +30,7 @@ export const HOVER_CARS = {
     tiles: 0.13, inside: { f: -0.11, g: 0.27, floor: 0.51, eye: 1.31, rail: 1.38, railG: 0.46, top: 1.47, hold: [0.46, 1.26, 0.5] } },
   regent: { id: 'regent', name: 'Regent', maker: 'castellan', air: 'regent', road: 'regent_road', lengthM: 4.9,
     nozzle: [-0.895, 0, 0.006], bore: 0.034, washM: 5, acc: '#54e2d0', rgb: [84, 226, 208], doors: 'front-hinged', fanGlow: [84, 226, 208],
-    tiles: 0.13, inside: { f: -0.67, g: 0.28, floor: 0.48, eye: 1.21, rail: 1.38, railG: 0.41, top: 1.41, hold: [0.63, 1.12, 0.5] } },
+    tiles: 0.13, inside: { f: -0.67, g: 0.28, floor: 0.48, eye: 1.31, rail: 1.56, railG: 0.37, top: 1.58, hold: [0.59, 1.27, 0.5] } },
   wolverine: { id: 'wolverine', name: 'Wolverine', maker: 'brakk', air: 'wolverine', road: 'wolverine_road', lengthM: 4.7,
     nozzle: [-0.855, 0, 0.035], bore: 0.055, washM: 5.6, acc: '#d6e8ff', rgb: [214, 232, 255], doors: 'scissor',
     tiles: 0.13, inside: { f: -0.61, g: 0.31, floor: 0.51, eye: 1.31, rail: 1.41, railG: 0.47, top: 1.43, hold: [0.66, 1.22, 0.5] } },

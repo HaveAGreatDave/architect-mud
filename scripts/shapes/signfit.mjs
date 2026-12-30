@@ -56,6 +56,16 @@ const TOL = 1.18;
 // a new one silently the moment somebody removes an old one, which is the failure this gate exists
 // to stop being silent.
 const KNOWN = new Map([
+  // Measured on 2026-12-30 with the pull off, as the distance of each stroke from the sign's own plane.
+  ['named:buzzardfield',
+    "two orange tubes run behind the hangar's name, 0.040 of a tile back from its plane, and " +
+    "reach the front of it only through emitWire's pull: named:mintcondition's mechanism below."],
+  ['named:thelayover',
+    "the motel's room numbers are on the wall at the back of a gallery, with a string of lights and " +
+    "lamp stems hung along its front edge, 0.2 to 0.34 of a tile nearer the eye. A number read past " +
+    "a cable is what a walk-up motel looks like."],
+  ['type:mercantile',
+    "goods hang on short wires from the edge of the porch, in front of the shop window and the neon in it."],
   ['named:rationnine',
     "the roundel is a neon sign, and its tubes are the sign: a ring round the disc and an outline " +
     "round the ribbon, each framing its own word. They cross the lettering's quads only in the glow " +

@@ -2,32 +2,143 @@
   "ambient_events": [],
   "ambient_theme": "indoors",
   "bg_color": "#20221f",
-  "description": "Inside the palisade: a strip of oil-black hardstanding and then the rows, rigs nose-in under a sky cut into squares by the fence tops. Nothing is running. There is a hut by the gate with a hatch and a bell push, a laminated card of the release fees screwed to the wall beside it, and a yard dog on a running line who has long ago worked out that the people who come here are not the people worth barking at.",
+  "description": "A strip of oil-black hardstanding inside the fence, with a pit in it. The carousel comes up out of the pit and goes five storeys into the air, sixteen steel cradles on a loop of chain, most of them with a vehicle in. Yours will be the one at the bottom. There's a hut by the gate with a hatch and a bell push, trailers along the sides, and a yard dog on a running line who doesn't bother to bark at you.",
   "exits": {
     "west": "zone_district_919_918"
   },
   "flags": {
-    "building_name": "Long Stay",
+    "building_name": "Coldwater Basin Impound Lot",
     "building_type": "vehicle_pound",
     "floor": "concrete",
     "impound_pound": true,
     "is_building": true,
     "is_interior": true,
     "room": {
-      "bay": "truck",
-      "d": 16.786,
+      "d": 16.5,
+      "decor": {
+        "rug": false
+      },
+      "door_w": {
+        "west": 4
+      },
       "doors": {
-        "west": 0
+        "west": 2.2
       },
       "face": 270,
-      "ground": "stone",
-      "h": 5.33,
+      "ground": "concrete",
+      "h": 4,
+      "stand": {
+        "at": [
+          3.7,
+          4.4
+        ],
+        "face": "front",
+        "from": "deck",
+        "kind": "truck",
+        "len": 6.8,
+        "wid": 2.4
+      },
+      "street_door": {
+        "own": true,
+        "through": true
+      },
       "studio": false,
-      "w": 16.786,
-      "windowless": true
+      "w": 16.6,
+      "windowless": true,
+      "yard": {
+        "floor": 0.09,
+        "lamps": [
+          [
+            2.2,
+            5.5,
+            3.6,
+            1
+          ],
+          [
+            -1.2,
+            2,
+            2.8,
+            0.7
+          ],
+          [
+            -6.4,
+            2.6,
+            4,
+            0.6
+          ]
+        ],
+        "solids": [
+          [
+            4.4,
+            8.3,
+            0,
+            0.9
+          ],
+          [
+            -0.46,
+            -0.04,
+            0,
+            0.56
+          ],
+          [
+            -4.35,
+            -0.55,
+            0,
+            3.56
+          ],
+          [
+            -8.3,
+            -4.35,
+            0,
+            0.42
+          ],
+          [
+            -8.12,
+            -7.75,
+            2.5,
+            2.82
+          ],
+          [
+            5.24,
+            7.96,
+            4.95,
+            9.55
+          ],
+          [
+            5.3,
+            8.3,
+            9.55,
+            16.5
+          ],
+          [
+            -8.3,
+            -5.7,
+            5.25,
+            16.5
+          ],
+          [
+            -5.7,
+            5.1,
+            8.25,
+            16.5
+          ],
+          [
+            -5.1,
+            -3,
+            3.73,
+            7.9
+          ],
+          [
+            6.95,
+            8.1,
+            1.1,
+            2.3
+          ]
+        ]
+      }
     },
     "truck_depot": {
-      "name": "Long Stay",
+      "name": "Coldwater Basin Impound Lot",
       "yard": "zone_district_918_918"
     },
     "world_exit_zone": "zone_district_919_918"
@@ -37,6 +148,6 @@
   "grid_z": 0,
   "id": "zone_gatepound_lot",
   "map_id": "map_int_gatepound",
-  "name": "Long Stay",
+  "name": "Coldwater Basin Impound Lot",
   "parent_zone": "zone_district_919_918"
 }

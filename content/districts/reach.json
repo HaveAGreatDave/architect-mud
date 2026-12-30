@@ -1,0 +1,20 @@
+{
+  "blurb": "One main street and an airstrip, with scrub and old wreckage on every side.",
+  "color": "#a89a5e",
+  "id": "reach",
+  "landmark": null,
+  "name": "the Reach",
+  "prefixes": [],
+  "regions": [
+    "region_the_reach"
+  ],
+  "signature": [
+    "The wind whistles through old wreckage.",
+    "There's a sweetish chemical smell in the air.",
+    "Grit blows in off the scrub and gets in your teeth.",
+    "Something small runs off through the thorn."
+  ],
+  "skyline": null,
+  "sort": 220,
+  "wealth": "poor"
+}

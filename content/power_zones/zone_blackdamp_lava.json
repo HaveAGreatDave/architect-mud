@@ -1,0 +1,9 @@
+{
+  "capacity_kw": 10000,
+  "flags": {},
+  "generator_id": "gen_region_region_blackdamp",
+  "id": "zone_blackdamp_lava",
+  "max_capacity_kw": 5000,
+  "name": "Blackdamp, The Lava Window",
+  "source_type": "city_grid"
+}

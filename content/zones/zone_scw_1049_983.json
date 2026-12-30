@@ -3,7 +3,6 @@
   "description": "Where the town's water goes when it has been used: open channels running to a reed bed, the reeds looking better than anything else growing for sixty miles.",
   "exits": {
     "east": "zone_scw_1050_983",
-    "north": "zone_scw_1049_982",
     "west": "zone_scw_1048_983"
   },
   "flags": {

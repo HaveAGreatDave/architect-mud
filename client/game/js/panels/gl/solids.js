@@ -25,6 +25,7 @@ import { STALE_HIT, RETAIN_TUNE, retainNow, tooOld } from './retain.js';
 import { declareProgram, layerProgram, layerProgramAsync, compileShader } from './programs.js';
 import { linearOut, applyLinOut } from './colour.js';
 import { LIGHTGRID_GLSL, LIGHTGRID_UNIFORMS, bindNoLightGrid } from './lightgrid.js';
+import { LAMP_SPEC_GLSL } from './core/glsl/lampspec.js';
 import { lampGlsl, bindLampGround } from './lamp-ground.js';
 import { TOON_GLSL, TOON_INK_GLSL, TOON_INK_UNIFORMS, bindToonInk } from './toon.js';
 import { COMIC, COMIC_LIGHT_GLSL } from './comic-light.js';
@@ -334,7 +335,9 @@ uniform vec2  uLGOrigin;
 uniform float uLGInv;
 uniform ivec2 uLGDim;
 ${LIGHTGRID_GLSL}
+${LAMP_SPEC_GLSL}
 uniform float uWLDim;
+uniform float uShine;   // lamps and signs as highlights on paint, metal and the chrome walkways (gl/core/glsl/lampspec.js)
 uniform float uWLWrap;
 uniform float uWLFocus;
 // The cel look (RENDER_TUNE.glToon, glInk) on the vehicles, as on the walls: gl/toon.js.
@@ -958,6 +961,73 @@ ${STUFF_GLSL}
 uniform sampler2D uLampG; uniform vec4 uLampK; uniform vec4 uLampD;   // the night on the ground and the street lamps in it (gl/lamp-ground.js)
 ${lampGlsl('ground', 'moon', 'grey')}
 #endif
+#ifdef WORLD
+uniform mat4 uGroupM;
+// ── A SHIP'S OWN MATERIALS (glass/echelon.js SHIP_TEX): -8 lacquer, -9 smoked glass, -10 laid teak, -11 a lit strip ──
+// vLocal is hers in metres: x to starboard, y forward, z up from still water. A pane (-9) carries the length of the room
+// behind it as well, its aft end in the hundreds of y and its fore end in the hundreds of z, in quarter metres from -40,
+// and the glass looks into that box (interior mapping): the far wall, the floor and the lamps in the ceiling.
+vec3 shipSurface(int kind, vec3 c, vec3 n) {
+  vec3 v = normalize(uEye - vPos);
+  if (dot(n, v) < 0.0) n = -n;
+  float night = uMarkP.x, wet = uMarkP.y, nv = max(0.0, dot(n, v)), seen = kitSunVis(vPos), sunK = uMarkP.z * seen;
+  if (kind == -11) return c * mix(0.62, 1.15, night);
+  vec3 R = reflect(-v, n);
+  // what a polished side shows: the sky over the horizon and the sea under it, broken by the ripple
+  vec3 sky = mix(uMarkHor, uMarkTop, clamp(R.z * 1.7, 0.0, 1.0)) * (1.0 - 0.78 * night);
+  float px = length(fwidth(vLocal.xz)), rip = vnoise(vec2(vLocal.y * 0.55 + uWaterT * 0.35, vLocal.z * 3.4 - uWaterT * 0.55));
+  vec3 sea = mix(vec3(0.012, 0.035, 0.046), uMarkHor * 0.62, smoothstep(0.42, 0.86, rip) * clamp(1.0 - px * 1.5, 0.0, 1.0) + 0.12) * (1.0 - 0.8 * night);
+  vec3 env = mix(sea, sky, smoothstep(-0.06, 0.05, R.z));
+  float nl = max(0.0, dot(n, uMarkL)), k = (0.34 + 0.20 * (0.5 + 0.5 * n.z)) * mix(1.0, uMarkN.x, night) + 0.62 * nl * sunK;
+  float nb = night * 0.32;
+  if (kind == -10) {
+    // planks 11 cm wide laid fore and aft, the seams caulked black; each its own tone, gone before it's finer than a pixel
+    float w = 0.11, u = vLocal.x / w, fu = fwidth(u), id = floor(u), run = floor(vLocal.y / 2.6 + fract(id * 0.37));
+    float tone = fract(sin(id * 12.99 + run * 4.13) * 43758.5), near = clamp(1.4 - fu * 1.6, 0.0, 1.0);
+    float grain = vnoise(vec2(vLocal.x * 46.0, vLocal.y * 2.2)) - 0.5;
+    c *= 1.0 + near * ((tone - 0.5) * 0.16 + grain * 0.14);
+    float seam = 1.0 - smoothstep(0.05, 0.05 + max(fu, 0.03), min(fract(u), 1.0 - fract(u)));
+    c = mix(c, vec3(0.05, 0.045, 0.042), seam * near * 0.85 * step(0.6, abs(n.z)));
+    c *= 1.0 - 0.28 * wet;
+    c = c * k * (1.0 - nb) + vec3(0.118, 0.149, 0.227) * nb;
+    return mix(c, env, (0.02 + 0.5 * wet) * pow(1.0 - nv, 4.0));
+  }
+  float glint = pow(max(0.0, dot(R, uMarkL)), 420.0) * 2.2 + pow(max(0.0, dot(R, uMarkL)), 36.0) * 0.14;
+  if (kind == -8) {
+    float mx = max(c.r, max(c.g, c.b)), F = 0.075 + 0.925 * pow(1.0 - nv, 4.0);
+    vec3 b = c * k * (1.0 - nb) + vec3(0.118, 0.149, 0.227) * nb * 0.35;
+    return clamp(b * (1.0 - 0.6 * F) + env * F * mix(0.95, 0.4, smoothstep(0.35, 0.8, mx)) + glint * sunK, 0.0, 1.0);
+  }
+  // ── the glass ──
+  float qa = floor((vLocal.y + 50.0) / 100.0), qb = floor((vLocal.z + 50.0) / 100.0);
+  vec3 p = vec3(vLocal.x, vLocal.y - 100.0 * qa, vLocal.z - 100.0 * qb);
+  float A = qa * 0.25 - 40.0, B = qb * 0.25 - 40.0, f0 = floor((p.z - 5.53) / 3.0) * 3.0 + 5.53, half_ = max(abs(p.x), 3.6);
+  vec3 d = transpose(mat3(uGroupM)) * -v; d.y = -d.y; d = normalize(d);
+  vec3 lo = vec3(-half_, min(A, p.y), f0 + 0.02), hi = vec3(half_, max(B, p.y), f0 + 2.9);
+  vec3 tt = mix((lo - p) / min(d, -1e-4), (hi - p) / max(d, 1e-4), step(0.0, d));
+  tt = max(tt, vec3(0.0)) + vec3(step(tt.x, 0.02), step(tt.y, 0.02), step(tt.z, 0.02)) * 99.0;
+  float t = min(tt.x, min(tt.y, tt.z));
+  vec3 q = p + d * t; q.z -= f0;
+  float fade = clamp(1.5 - length(fwidth(vLocal.xy - vec2(0.0, 100.0 * qa))) * 1.6, 0.0, 1.0);
+  vec3 room;
+  if (t == tt.z) {
+    // the floor's carpet and the ceiling's two runs of lamps
+    float lamps = (1.0 - smoothstep(0.05, 0.12, abs(abs(q.x) - 1.7))) * step(0.5, fract(q.y * 0.55));
+    room = d.z < 0.0 ? vec3(0.30, 0.24, 0.19) * (0.85 + 0.3 * vnoise(q.xy * 1.3)) : vec3(0.62, 0.58, 0.52) + vec3(2.2) * lamps * fade * night;
+  } else {
+    // a wall: panels, a picture on some, and the backs of the furniture against it
+    float s = t == tt.x ? q.y : q.x, id = floor(s / 1.7), h = fract(sin(id * 91.7 + A * 3.1 + f0) * 4375.85), e = abs(fract(s / 1.7) - 0.5);
+    room = mix(vec3(0.46, 0.34, 0.24), vec3(0.58, 0.51, 0.43), h) * (1.0 - 0.3 * smoothstep(0.46, 0.49, e) * fade);
+    if (h > 0.55 && e < 0.27 && q.z > 1.15 && q.z < 2.05) room = mix(room, mix(vec3(0.12, 0.22, 0.30), vec3(0.62, 0.30, 0.18), fract(h * 7.3)), fade);
+    if (q.z < 0.85 && h < 0.7) room *= 0.42;
+    room *= 0.7 + 0.45 * smoothstep(0.0, 2.6, q.z);
+  }
+  float far = exp(-t * 0.07);
+  vec3 lit = room * (vec3(0.34) * k * (0.5 + 0.5 * far) * (1.0 - night) + c * c * 1.25 * night * (0.35 + 0.65 * far));
+  float F = 0.17 + 0.83 * pow(1.0 - nv, 4.0);   // (coated glass: it gives back more than a plain pane)
+  return clamp(lit * vec3(0.80, 0.86, 0.92) * (1.0 - F) + env * F * 0.92 + glint * sunK, 0.0, 1.0);
+}
+#endif
 // One lamp's pool on a mark, ground.js's poolLum and poolLight: white lamps only, since neon shows on
 // a road by reflection, and inverse square above a lamp head so a tower beacon doesn't light the street.
 float markPool(vec3 P, vec3 C, vec3 at) {
@@ -969,19 +1039,7 @@ float markPool(vec3 P, vec3 C, vec3 at) {
   float r2 = dot(rel, rel) + h * h;
   return lum * min(1.0, (0.33 * 0.33) / (h * h)) * ((h * h * h) / (r2 * sqrt(r2)));
 }
-// A VESSEL'S STOREY, CUT OUT OF HER (setVesselCut): while you stand in one of her rooms in one-world, her hull and
-// deckhouse are taken out across her whole plan between that storey's floor and ceiling, as a building's storey is
-// cut out of its mass (gl/context.js uCutA). Her rooms stand in the gap. uVCutA: her middle [x, y] in the window's
-// tiles, her heading in radians, 1 when on; uVCutB: her half-beam, how far forward and how far aft (tiles, aft
-// negative) the cut runs; uVCutZ: the band's floor and ceiling over the water as she sits level; uVCutT: her heave and
-// the sines of her roll and pitch, so the band tilts with her as her hull does (windshield.js drawYacht's lift).
-uniform vec4 uVCutA; uniform vec4 uVCutB; uniform vec2 uVCutZ; uniform vec3 uVCutT;
 void main() {
-  if (uVCutA.w > 0.5) {
-    vec2 q = vPos.xy - uVCutA.xy; float sh = sin(uVCutA.z), ch = cos(uVCutA.z);
-    float fw = q.x * sh - q.y * ch, st = q.x * ch + q.y * sh, zl = vPos.z - (uVCutT.x + st * uVCutT.y + fw * uVCutT.z);
-    if (zl > uVCutZ.x && zl < uVCutZ.y && abs(st) < uVCutB.x && fw < uVCutB.y && fw > uVCutB.z) discard;
-  }
   if (vAlpha <= 0.002) discard;
   vec3 c = vColor;
   // A packed flip colour (writeQuad's rgb2): the base is what's left under it.
@@ -1013,12 +1071,14 @@ void main() {
   // None of them is tinted by the sky below or lifted by the lamps as a wall is; the lamps reach them
   // as the road's pools instead (see below). Their night floor is uMarkN.x, not the walls' dim.
 #ifdef WORLD
-  bool mk = vTex <= -2 && vTex >= -6;
+  bool mk = vTex <= -2 && vTex != -7;
 #else
   const bool mk = false;
 #endif
   vec3 mkAlb = c;   // the face's own colour, for the lamp pool below
+  float kitG = 0.0; vec3 kitN = vec3(0.0, 0.0, 1.0);   // how polished a chrome walkway panel is, and its normal
 #ifdef WORLD
+  if (vTex <= -8) c = shipSurface(vTex, c, normalize(dot(vN, vN) > 0.0 ? vN : vec3(0.0, 0.0, 1.0)));
   if (vTex <= -2 && vTex >= -7) {
     vec3 n = dot(vN, vN) > 0.0 ? normalize(vN) : vec3(0.0, 0.0, 1.0);
     vec3 v = normalize(uEye - vPos);
@@ -1065,6 +1125,7 @@ void main() {
         k = mix(k, (0.57 + 0.20 * sky + 0.23 * n.z) * gk * (1.0 - moon), night);
       }
       if (vTex == -2) k *= 1.0 - 0.22 * uMarkP.y;
+      if (vTex == -3) { kitG = st.x; kitN = n; }
       float spec = 0.0;
       if (vTex != -2) {
         float nh = max(0.0, dot(n, normalize(uMarkL + v)));
@@ -1604,6 +1665,13 @@ void main() {
     vec3 n = normalize(N0);
     if (dot(n, uEye - vPos) < 0.0) n = -n;
     vec3 lamp = vec3(0.0);
+#ifndef CABIN
+    // What polish there is: bare metal, or a clear coat (coatGloss). The car's own lamps sit on its skin, so a light
+    // within half a metre is left to its glow. Your own car has the street in its paint already (probeAt).
+    vec3 shine = vec3(0.0), shV = normalize(uEye - vPos);
+    float shG = mtl > 0.0 ? min(1.0, mtl * 1.2) : coatGloss(mtl);
+    float shA = mtl > 0.0 ? 0.2 : mix(0.4, 0.12, shG), shF = mtl > 0.0 ? 0.7 : 0.05;
+#endif
     if (uLGOn == 1) {
       // Every light whose reach covers this cell (gl/lightgrid.js, the wall's grid), not the twelve.
       uvec2 hc = lgCell(vPos.xy);
@@ -1617,6 +1685,9 @@ void main() {
         if (att <= 0.0) continue;
         float diff = max(0.0, (dot(n, d / max(0.001, dist)) + uWLWrap) / (1.0 + uWLWrap));
         lamp += LC * (pow(att, uWLFocus) * diff);
+#ifndef CABIN
+        if (uShine > 0.0 && shG > 0.0) shine += LC * (att * att * smoothstep(0.02, 0.05, dist) * lampSpec(d / max(0.001, dist), dist, n, shV, shA, shF));
+#endif
       }
     } else {
       for (int i = 0; i < 12; i++) {
@@ -1630,6 +1701,9 @@ void main() {
       }
     }
     c += max(vec3(0.0), undimmed - c) * min(vec3(1.0), lamp);
+#ifndef CABIN
+    if (uShine > 0.0) c += lampSpecSum(shine * (uShine * shG), 0.9, vComic) * (1.0 - 0.6 * uProbeOn);
+#endif
   }
   // ── THE ROAD'S LAMP POOLS, ON WHAT COVERS THE ROAD ─────────────────────────
   // The street kit is a mark laid over the ground pass, so ground.js's pools landed under it and a
@@ -1637,8 +1711,9 @@ void main() {
   // the wall's rule, can't do this: the lane's asphalt is darker by day than the night's blue leaves
   // it. So it's the road's own term, into the headroom, weighted by the face's colour so a belt stays
   // darker than the chrome beside it. Up-facing faces only, as a pool lies on the ground.
-  if (vTex <= -2 && vTex >= -4 && uMarkN.y > 0.0 && uMarkP.x > 0.01 && dot(N0, N0) > 0.01 && abs(normalize(N0).z) > 0.5) {
+  if (vTex <= -2 && vTex >= -4 && (uMarkN.y > 0.0 || uShine * kitG > 0.0) && uMarkP.x > 0.01 && dot(N0, N0) > 0.01 && abs(normalize(N0).z) > 0.5) {
     float pool = 0.0;
+    vec3 shine = vec3(0.0), shV = normalize(uEye - vPos);
     if (uLGOn == 1) {
       uvec2 hc = lgCell(vPos.xy);
       // A cell lists up to 81 lights and most are neon, so the position decides first: past a tile a
@@ -1647,13 +1722,22 @@ void main() {
         int li = lgAt(hc.x + k);
         vec3 P = lgP(li).xyz;
         vec2 rel = P.xy - vPos.xy;
-        if (dot(rel, rel) < 1.0) pool += markPool(P, lgC(li).rgb, vPos);
+        float r2 = dot(rel, rel);
+        if (r2 >= 1.0) continue;
+        if (uMarkN.y > 0.0) pool += markPool(P, lgC(li).rgb, vPos);
+        // The walkways are steel, so a sign over one lies down it toward you.
+        if (uShine * kitG > 0.0) {
+          vec3 d = P - vPos;
+          float dist = max(0.001, length(d)), far = 1.0 - sqrt(r2);
+          shine += lgY(li).yzw * (far * 0.65 * lampSpec(d / dist, dist, kitN, shV, 0.2, 0.45));
+        }
       }
     } else {
       for (int i = 0; i < 12; i++) { if (i >= uWLN) break; pool += markPool(uWLP[i], uWLC[i] * 0.45, vPos); }
     }
     float lit = 1.0 - exp(-pool * uMarkN.y * uMarkP.x);
     c += lit * 0.6 * (0.3 + 0.7 * max(mkAlb.r, max(mkAlb.g, mkAlb.b))) * max(vec3(0.0), 1.0 - c);
+    c += lampSpecSum(shine * (uShine * kitG), 0.6, 0.0) * max(vec3(0.0), 1.0 - c);
   }
   if (uUnder > 0.001 && vTex != 10) {
     vec3 nn = dot(N0, N0) > 0.01 ? normalize(N0) : vec3(0.0, 0.0, 1.0);
@@ -1747,10 +1831,6 @@ void main() {}`;
 const SHADOW_SIZE = 1024;
 
 
-// The storey of a vessel you're standing in (freelook-view.js owVesselTick): { x, y, rad, half, fore, aft, z0, z1, heave,
-// sinRoll, sinPitch } in the
-// window's tiles, or null. Module state, read by every solids layer's draw, set once a frame by the one view on foot.
-let VESSEL_CUT = null;
 // A Map whose keys are held weakly and which can still be walked: get/has/set/delete/clear/size and `for (const [k, v] of
 // m)`, which drops an entry whose key has been collected as it goes. `size` counts those until a walk passes them.
 // (the solids' retained groups, keyed by their records: see retain's ⚠ A GROUP IS KEPT BY ITS RECORDS ARRAY WEAKLY)
@@ -1768,7 +1848,6 @@ export function weakKeyMap() {
   };
 }
 
-export function setVesselCut(c) { VESSEL_CUT = c || null; }
 // RENDER_TUNE.smoothSolo (windshield.js sets it each frame): the smoothing memo leaves `alone` records out (smooth).
 let SMOOTH_SOLO = true;
 export function setSmoothSolo(v) { SMOOTH_SOLO = !!v; }
@@ -1918,7 +1997,7 @@ export function createSolidsLayer(gl, opt = {}, prebuilt = null) {
     underD: gl.getUniformLocation(prog, 'uUnderD'),
     wlN: gl.getUniformLocation(prog, 'uWLN'), wlP: gl.getUniformLocation(prog, 'uWLP'),
     wlC: gl.getUniformLocation(prog, 'uWLC'), wlR: gl.getUniformLocation(prog, 'uWLR'),
-    wlDim: gl.getUniformLocation(prog, 'uWLDim'), wlWrap: gl.getUniformLocation(prog, 'uWLWrap'),
+    shine: gl.getUniformLocation(prog, 'uShine'), wlDim: gl.getUniformLocation(prog, 'uWLDim'), wlWrap: gl.getUniformLocation(prog, 'uWLWrap'),
     wlFocus: gl.getUniformLocation(prog, 'uWLFocus'),
     markL: gl.getUniformLocation(prog, 'uMarkL'), markL2: gl.getUniformLocation(prog, 'uMarkL2'), markP: gl.getUniformLocation(prog, 'uMarkP'),
     markHor: gl.getUniformLocation(prog, 'uMarkHor'), markTop: gl.getUniformLocation(prog, 'uMarkTop'), markG: gl.getUniformLocation(prog, 'uMarkG'),
@@ -1930,7 +2009,6 @@ export function createSolidsLayer(gl, opt = {}, prebuilt = null) {
     uLampG: gl.getUniformLocation(prog, 'uLampG'), uLampK: gl.getUniformLocation(prog, 'uLampK'), uLampD: gl.getUniformLocation(prog, 'uLampD'),
     kitReflT: gl.getUniformLocation(prog, 'uKitReflT'), kitRefl: gl.getUniformLocation(prog, 'uKitRefl'), kitT: gl.getUniformLocation(prog, 'uKitT'),
     reflH: gl.getUniformLocation(prog, 'uReflH'), reflRe: gl.getUniformLocation(prog, 'uReflRe'),
-    vCutA: gl.getUniformLocation(prog, 'uVCutA'), vCutB: gl.getUniformLocation(prog, 'uVCutB'), vCutZ: gl.getUniformLocation(prog, 'uVCutZ'), vCutT: gl.getUniformLocation(prog, 'uVCutT'),
     envCube: gl.getUniformLocation(prog, 'uEnvCube'), envCubeOn: gl.getUniformLocation(prog, 'uEnvCubeOn'), envMaxLod: gl.getUniformLocation(prog, 'uEnvMaxLod'),
     probe: gl.getUniformLocation(prog, 'uProbe'), probeOn: gl.getUniformLocation(prog, 'uProbeOn'), probeMaxLod: gl.getUniformLocation(prog, 'uProbeMaxLod'), probeGain: gl.getUniformLocation(prog, 'uProbeGain'),
   };
@@ -2099,6 +2177,18 @@ export function createSolidsLayer(gl, opt = {}, prebuilt = null) {
     const VN = q.vn, N0 = VN ? null : (q.amb ? q.n : null), LP = q.lp, C = cabin ? (q.cab || CAB_NONE) : null;
     const v0 = P[0], n0 = VN ? VN[0] : N0, l0 = LP ? LP[0] : null;
     PV[0] = r; PV[1] = g; PV[2] = b; PV[3] = qa; PV[4] = mk;
+    // A smooth part (windshield.js drawAircraftModel): `vc` is the lit colour at each corner, in place of the face's one.
+    // The flip colour packed over the base (above) stays whole.
+    const K = q.vc;
+    if (K && !C && K.length === len) {
+      const fr = f2 ? 2 * (1 + (f2[0] | 0)) : 0, fg = f2 ? 2 * (1 + (f2[1] | 0)) : 0, fb = f2 ? 2 * (1 + (f2[2] | 0)) : 0;
+      for (let i = 1; i + 1 < len; i++) for (let j = 0; j < 3; j++) {
+        const at = j ? i + j - 1 : 0, k = K[at];
+        PV[0] = fr + Math.max(0, Math.min(1, k[0] / 255)); PV[1] = fg + Math.max(0, Math.min(1, k[1] / 255)); PV[2] = fb + Math.max(0, Math.min(1, k[2] / 255));
+        w = putVertex(d, w, P[at], VN ? VN[at] : N0, LP ? LP[at] : null, tx, C, null, null, false, 0);
+      }
+      return w;
+    }
     if (C) {
       const CN = q.cvn && q.cvn.length === len ? q.cvn : null, R = q.rp && q.rp.length === len ? q.rp : null, E = q.box === true;
       if (E) { const a = P[0], b = P[1], c4 = P[3]; EDGE_WH[0] = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]); EDGE_WH[1] = Math.hypot(c4[0] - a[0], c4[1] - a[1], c4[2] - a[2]); }
@@ -2684,12 +2774,6 @@ export function createSolidsLayer(gl, opt = {}, prebuilt = null) {
     gl.uniform1f(loc.fogNear, f ? f.near : 1e9);
     gl.uniform1f(loc.fogFar, f ? f.far : 1e9 + 1);
     gl.uniform1f(loc.fogAmt, f ? f.amt : 0);
-    // ⚠ SET ON EVERY DRAW, ON or OFF, as the ship's sun is: a cabin or the rig must never be cut by the yacht's storey
-    const vc = opts.film || cabin ? null : VESSEL_CUT;
-    gl.uniform4f(loc.vCutA, vc ? vc.x : 0, vc ? vc.y : 0, vc ? vc.rad : 0, vc ? 1 : 0);
-    gl.uniform4f(loc.vCutB, vc ? vc.half : 0, vc ? vc.fore : 0, vc ? vc.aft : 0, 0);
-    gl.uniform2f(loc.vCutZ, vc ? vc.z0 : 0, vc ? vc.z1 : 0);
-    gl.uniform3f(loc.vCutT, vc ? vc.heave : 0, vc ? vc.sinRoll : 0, vc ? vc.sinPitch : 0);
     // What the metals reflect (the sky the frame drew, handed over on the quads) and the eye they are
     // seen from. A buffer with no metal in it leaves these at harmless values the shader never reads.
     const e = eyePos(cam), E = env || {};
@@ -2788,6 +2872,7 @@ export function createSolidsLayer(gl, opt = {}, prebuilt = null) {
     if (!lgLoc) { lgLoc = {}; for (const n of LIGHTGRID_UNIFORMS) lgLoc[n] = gl.getUniformLocation(prog, n); }
     if (opts.lightGrid) opts.lightGrid(lgLoc, 8); else bindNoLightGrid(gl, lgLoc, 8);
     gl.uniform1f(loc.wlDim, opts.nightDim == null ? 1 : opts.nightDim);
+    gl.uniform1f(loc.shine, opts.shine > 0 ? opts.shine : 0);
     gl.uniform1f(loc.wlWrap, opts.lightWrap || 0);
     gl.uniform1f(loc.wlFocus, opts.lightFocus || 2);
     // The cel look and the main pass's ink (gl/toon.js), bound on every draw, on or off.

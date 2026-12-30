@@ -1036,6 +1036,12 @@ wss.on("connection", (ws, req) => {
 			if (session.playerId) emit("room.act", { playerId: session.playerId, act: typeof msg.act === "string" ? msg.act : null, hold: typeof msg.hold === "string" ? msg.hold : null });
 			return;
 		}
+		// Hands on a ship's wheel and telegraphs (plugins/yacht wheel.js), a few a second while they're moving. Same shape:
+		// the route only emits, and the plugin says who may and how often.
+		if (msg.type === "helm_hands") {
+			if (session.playerId) emit("helm.hands", { playerId: session.playerId, rud: msg.rud, port: msg.port, stbd: msg.stbd, thr: msg.thr });
+			return;
+		}
 		// Where a walker in GLASS is between tiles, and whether this client's minimap is the aerial one
 		// (plugins/aerialmap). Same shape as room_pos: the route only emits, and the plugin validates.
 		if (msg.type === "foot_pos") {
@@ -1209,7 +1215,7 @@ wss.on("connection", (ws, req) => {
 		}
 		if (msg.type === "tv_stage") {
 			if (!session.playerId) return;
-			emit("tv.stage", { playerId: session.playerId, channel: typeof msg.channel === "string" ? msg.channel.slice(0, 64) : "", ...(typeof msg.live === "boolean" ? { live: msg.live } : {}) });
+			emit("tv.stage", { playerId: session.playerId, channel: typeof msg.channel === "string" ? msg.channel.slice(0, 64) : "", ...(typeof msg.live === "boolean" ? { live: msg.live } : {}), ...(typeof msg.have === "string" ? { have: msg.have.slice(0, 16) } : {}) });
 			return;
 		}
 		// A Room Stage in a building's entry room asks for the street outside its door ahead of time, so walking out

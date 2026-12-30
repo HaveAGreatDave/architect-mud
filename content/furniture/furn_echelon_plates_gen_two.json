@@ -1,0 +1,37 @@
+{
+  "description": "The twin of number one. A tag on the panel says which of them was started last, in a very neat hand.",
+  "flags": {
+    "aliases": [
+      "generator",
+      "number two",
+      "number two generator",
+      "generator two",
+      "generator 2",
+      "tag"
+    ],
+    "interactions": [
+      "examine"
+    ],
+    "look": {
+      "arche": "prop",
+      "dress": "two",
+      "form": "genset",
+      "wear": 0.04
+    },
+    "ship_engine": "two",
+    "spot": {
+      "along": 2.6,
+      "wall": "back"
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_echelon_plates_gen_two",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "number two generator",
+  "object_type": "fixture",
+  "power_draw_kw": null,
+  "price": null,
+  "zone_id": "zone_echelon_plates"
+}

@@ -33,6 +33,7 @@ import {
   isWalkableCabin, isCabinZone, boardCabin,
 } from './state.js';
 import { removePlayerFromZone } from '../../server/engine/world.js';
+import { uncharted } from '../../server/engine/veil.js';
 import { ontoHangarFloor } from './hangars.js';
 import { boardCompanions, setDownCompanions } from './companions.js';
 import { prefersTextTravel } from './textmode.js';
@@ -390,7 +391,7 @@ function resolveDest(field, anywhere, destId) {
     const key = a0.toLowerCase();
     dest = getAllZones().find(z => z.map_id === 'map_world' && z.grid_x != null && ((z.name || '').toLowerCase() === key || (airfieldOf(z)?.name || '').toLowerCase() === key)) || null;
   }
-  if (!dest || dest.map_id !== 'map_world' || dest.grid_x == null || (dest.grid_z ?? 0) !== 0)
+  if (!dest || dest.map_id !== 'map_world' || dest.grid_x == null || (dest.grid_z ?? 0) !== 0 || uncharted(dest))   // not on their chart
     return { err: { type: 'emote', message: "That's not a place they can set down. Pick another." } };
   if (dest.id === field.id) return { err: { type: 'emote', message: "You're already here." } };
   if (!anywhere && !dest.flags?.airfield_id) return { err: { type: 'emote', message: 'The Mule needs a proper airfield to land. Pick an airfield, or ask for the off-airfield drop.' } };

@@ -1,18 +1,17 @@
 {
+  "ambient_events": [],
   "ambient_theme": "wasteland",
-  "description": "Dense wiry brush, chest-high, hissing in the wind. There are runs through it too low and narrow for a person.",
-  "exits": {
-    "east": "zone_scw_1051_958",
-    "north": "zone_scw_1050_957",
-    "south": "zone_scw_1050_959",
-    "west": "zone_scw_1049_958"
-  },
+  "description": "Two iron posts by the road with a cage swinging from each, and old bones in the cages. They're cattle bones. You have to get close to see that.",
+  "exits": {},
   "flags": {
-    "ambient_pool": "scarletwastes_the_grey_thicket",
+    "building_name": "Road Gibbets",
+    "building_type": "ruins",
+    "entrance": "north",
+    "floors": 3,
     "lawless": true,
+    "no_spawn": true,
     "radiation": 9,
     "region_id": "region_scarletwastes",
-    "scavenging_table_id": "scav_irradiated_salvage",
     "terrain": "scrub"
   },
   "grid_x": 1050,
@@ -20,5 +19,6 @@
   "grid_z": 0,
   "id": "zone_scw_1050_958",
   "map_id": "map_world",
+  "name": "Road Gibbets",
   "parent_zone": null
 }

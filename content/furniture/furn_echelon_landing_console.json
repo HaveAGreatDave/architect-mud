@@ -1,0 +1,42 @@
+{
+  "description": "A narrow walnut table with a vase of white lilies and a dish for keys. The dish has four sets in it, none of them for a car.",
+  "flags": {
+    "aliases": [
+      "hall table",
+      "table",
+      "lilies",
+      "keys",
+      "dish"
+    ],
+    "interactions": [
+      "examine",
+      "lean"
+    ],
+    "look": {
+      "arche": "surface",
+      "dims": [
+        1.4,
+        0.38,
+        0.84
+      ],
+      "dress": "lilies",
+      "form": "console",
+      "wear": 0.04,
+      "wood": "#4a3020"
+    },
+    "spot": {
+      "along": 2.62,
+      "wall": "front"
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_echelon_landing_console",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "the hall table",
+  "object_type": "furniture",
+  "power_draw_kw": null,
+  "price": null,
+  "zone_id": "zone_echelon_landing"
+}

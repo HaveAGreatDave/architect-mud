@@ -9,8 +9,9 @@
 .sq-g:where(:not(.sq-p)) b { font: 800 1em/1.05 'K7 Shoulders', 'Arial Narrow', Impact, sans-serif; letter-spacing: 0.02em; }
 .sq-g i { font-style: normal; }
 
+/* `--sq-foot` is how much of the bottom a film's captions take (sequence-player.js renderStaged), 0 anywhere else */
 .sq-lower {
-  left: 4cqw; bottom: 5cqw; transform: translateX(-3cqw); padding: 0.7cqw 1.8cqw 0.8cqw 1.3cqw;
+  left: 4cqw; bottom: max(5cqw, calc(var(--sq-foot, 0cqh) + 4.2cqw)); transform: translateX(-3cqw); padding: 0.7cqw 1.8cqw 0.8cqw 1.3cqw;
   background: var(--sq-panel); border-left: 0.6cqw solid var(--sq-accent); border: 0.14cqw solid var(--sq-ink); border-left: 0.7cqw solid var(--sq-accent);
   display: flex; flex-direction: column; gap: 0.3cqw;
 }
@@ -69,12 +70,12 @@
 .sq-full b { font-size: 3.6cqw; text-transform: uppercase; text-align: center; padding: 0 2cqw; }
 .sq-full i { font-size: 1.2cqw; color: var(--sq-dim); letter-spacing: 0.22em; text-transform: uppercase; text-align: center; }
 
-.sq-ticker { left: 0; right: 0; bottom: 0; padding: 0.6cqw 2cqw; font-size: 1.6cqw; background: var(--sq-panel); border-top: 0.2cqw solid var(--sq-accent); white-space: nowrap; overflow: hidden; }
+.sq-ticker { left: 0; right: 0; bottom: var(--sq-foot, 0); padding: 0.6cqw 2cqw; font-size: 1.6cqw; background: var(--sq-panel); border-top: 0.2cqw solid var(--sq-accent); white-space: nowrap; overflow: hidden; }
 .sq-ticker span { display: inline-block; animation: sq-crawl 22s linear infinite; }
 @keyframes sq-crawl { from { transform: translateX(100cqw); } to { transform: translateX(-100%); } }
 
 /* news: the headline strap, the story card over the shoulder, the network's bug */
-.sq-strap { left: 4cqw; right: 30cqw; bottom: 4cqw; display: flex; align-items: stretch; transform: translateY(2cqw); border: 0.14cqw solid var(--sq-ink); }
+.sq-strap { left: 4cqw; right: 30cqw; bottom: max(4cqw, calc(var(--sq-foot, 0cqh) + 1cqw)); display: flex; align-items: stretch; transform: translateY(2cqw); border: 0.14cqw solid var(--sq-ink); }
 .sq-strap em { font: 800 1.9cqw/1 'K7 Shoulders', Impact, sans-serif; font-style: normal; text-transform: uppercase; letter-spacing: 0.08em; background: var(--sq-accent); color: #fff; padding: 0 1.6cqw; display: flex; align-items: center; }
 .sq-strap > div { flex: 1; min-width: 0; background: rgba(248, 248, 250, 0.96); color: var(--sq-ink); padding: 0.7cqw 1.6cqw; display: flex; flex-direction: column; gap: 0.2cqw; border-top: 0.4cqw solid var(--sq-accent); }
 .sq-strap b { font-size: 2.2cqw; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

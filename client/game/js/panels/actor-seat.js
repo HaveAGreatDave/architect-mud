@@ -35,6 +35,7 @@ export const SEAT = {
   back: 5 * DEG,         // the rock back as they land
   blend: 0.86,           // how far sat before the legs go over to the seated pose's own
   lift: 0.028,           // metres a foot comes up on its step
+  high: 0.1,             // and how much more for each metre of the step over 10 cm, or a long one skims its toe along the floor
 };
 if (typeof globalThis !== 'undefined') globalThis.__seat = SEAT;
 
@@ -106,7 +107,10 @@ export function seater(K) {
     const up = !!o.up;
     if (!SEAT.on || (up ? !(p > 0) : !(p < 1))) return P;
     const { e, lean, foot } = seatCurves(p, up), lift = +o.lift || 0;
-    if (e >= 1 && Math.abs(lean) < 1e-6) return P;
+    // (`hook`: the foot a stool's ring has, actor-stool.js. It stays where it stood until they're down on the seat, and only
+    // then goes up to the ring; getting up, it comes down first)
+    const hook = o.hook || null, hung = hook ? smoother(up ? 1 - p / 0.3 : (p - 0.7) / 0.3) : 1;
+    if (e >= 1 && Math.abs(lean) < 1e-6 && hung >= 1) return P;
     const W = fk(P), sat = { r: P.r.slice(), root: P.root.slice() }, STAND = [STAND0[0], (o.z ?? STAND0[1]) - (+o.fwd || 0)];
     // the seated pose's floor, and which feet it has on it (a leg crossed over is in the air: for the move that foot
     // comes down under its knee, and goes up again at the end as the legs become the seated pose's own)
@@ -115,12 +119,14 @@ export function seater(K) {
     for (const s of ['L', 'R']) {
       const sg = s === 'L' ? 1 : -1, st = (o.feet || K.feet)[s], [u0, from] = foot[s], u = clamp(u0);
       // (nor is there a floor to put them on under a raised seat: the feet stay where they stood until they come up)
-      down[s] = !high && low(s) - y0 < 0.05; float[s] = low(s) - y0;
+      down[s] = !high && (s === hook || low(s) - y0 < 0.05); float[s] = low(s) - y0;
       // how far this foot is to its seated place (0 stood, 1 sat): up first, across, then down, so it never moves on the floor
       at[s] = from ? 1 - smoother((u - 0.14) / 0.72) : smoother((u - 0.14) / 0.72);
-      air[s] = u > 0 && u < 1 ? SEAT.lift * Math.sin(Math.PI * u) : 0;
+      const far = Math.hypot(W[B['foot' + s]][12] - st.x - STAND[0], W[B['foot' + s]][14] - st.z - STAND[1]);
+      air[s] = u > 0 && u < 1 ? (SEAT.lift + SEAT.high * clamp(far - 0.1, 0, 0.4)) * Math.sin(Math.PI * u) : 0;
       const seat = down[s] || high ? null : { x: sg * 0.1, z: 0.3, turn: 8 }, k = seat ? at[s] : 0;
       if (high) air[s] = 0;
+      if (s === hook) { at[s] = hung; air[s] = 0; }
       feet[s] = { x: st.x + STAND[0] + (seat ? (seat.x - st.x - STAND[0]) * k : 0), z: st.z + STAND[1] + (seat ? (seat.z - st.z - STAND[1]) * k : 0), turn: st.turn + (seat ? (seat.turn - st.turn) * k : 0), lift: air[s] };
     }
     // the trunk: the lean from the hips, the small of the back and the chest, the head kept up
@@ -133,7 +139,8 @@ export function seater(K) {
     // which a raised seat's frame leaves below it as it comes up (`floor`, in the pose's own terms).
     const a = smooth(0, 0.9, e), sx = STAND[0] + 0.01, sz = STAND[1] + 0.025;
     const dx = sx + (sat.root[0] - sx) * a, dz = sz + (sat.root[2] - sz) * a, floor = y0 - lift * w;
-    const weight = air.L > 0 && !(air.R > 0) ? 0.15 : air.R > 0 && !(air.L > 0) ? 0.85 : 0.5;
+    // (the weight goes over as each foot comes up: put across all at once, the hips hopped a centimetre in one frame)
+    const load = (s) => (high || s === hook ? 0 : smooth(-0.11, 0.25, foot[s][0]) * (1 - smooth(0.75, 1, foot[s][0]))), weight = 0.5 + 0.35 * (load('R') - load('L'));
     plant(P, feet, { weight, shift: 0, dx, dz });
     const top = P.root[1], y = top + (Math.min(top, sat.root[1] - y0 + lift) - top) * Math.pow(e, 1.15);
     // the legs solved twice at those hips: onto the floor where a standing body's feet are, and onto where the seated
@@ -144,19 +151,24 @@ export function seater(K) {
     P.root[1] = y + floor;
     const sides = ['L', 'R'].filter((s) => down[s]), Q = { r: P.r.slice(), root: P.root.slice() }, Ws = sides.length ? fk(P) : null;
     // (a foot the seated pose holds a little off the floor is stood on it until they're sat)
-    const moves = Object.fromEntries(sides.map((s) => { const a = Ws[B['foot' + s]], b = W[B['foot' + s]], k = 1 - at[s]; return [s, [(a[12] - b[12]) * k, (a[13] - b[13] + float[s]) * k + air[s] - float[s] * (1 - w), (a[14] - b[14]) * k]]; }));
+    const moves = Object.fromEntries(sides.map((s) => { const a = Ws[B['foot' + s]], b = W[B['foot' + s]], k = 1 - at[s]; if (s === hook) return [s, [(a[12] - b[12]) * k * (2 - k), (a[13] - b[13]) * k * k + 0.03 * Math.sin(Math.PI * k), (a[14] - b[14]) * k * (2 - k)]]; return [s, [(a[12] - b[12]) * k, (a[13] - b[13] + float[s]) * k + air[s] - float[s] * (1 - w), (a[14] - b[14]) * k]]; }));
     if (sides.length) replant(Q, sat, sides, moves);
     // (hips the seated feet can't reach from have come down: the standing feet are solved again under them)
     if (Q.root[1] < P.root[1] - 1e-5) { plant(P, feet, { weight, shift: 0, dx, dz, y: Q.root[1] - floor, heels: true }); P.root[1] = Q.root[1]; }
     // (the two solutions bend the knee different ways, the standing one over its foot and the seated one as the seat has
     // it, so the leg goes from one to the other over the whole of the step)
-    for (const s of sides) legMix(P, P, Q, s, at[s]);
+    for (const s of sides) legMix(P, P, Q, s, s === hook ? smooth(0, 0.35, at[s]) : at[s]);
+    // (at a stool each foot goes the whole way on its own line: between two sets of angles it came down still swinging across)
+    for (const s of hook ? sides : []) if (at[s] > 0 && at[s] < 1) {
+      const T = fk(Q)[B['foot' + s]], to = [T[12], T[13], T[14]], C = fk(P)[B['foot' + s]], was = { r: P.r.slice(), root: P.root.slice() };
+      replant(P, was, [s], { [s]: [to[0] - C[12], to[1] - C[13], to[2] - C[14]] });
+    }
     // sat, the legs and the root are the seated pose's own to the last bit. A leg solved onto the seated pose's foot is
     // all but there already, and takes the last of it at the very end; one that came down for the move goes back up.
     const last = smooth(0.97, 1, e);
     if (w > 0) {
       const from = { r: P.r.slice() };
-      for (const s of ['L', 'R']) legMix(P, from, sat, s, down[s] ? last : w);
+      for (const s of ['L', 'R']) legMix(P, from, sat, s, s === hook ? last * smooth(0.97, 1, hung) : down[s] ? last : w);
       P.root = mix(P.root, sat.root, last);
     }
     // heights are off the floor they stand on until the very end, as a standing clip's are, and only then off the seated
@@ -165,6 +177,24 @@ export function seater(K) {
     P.legs = undefined;
     return P;
   }
+  // HITCHING A CHAIR IN UNDER THEM, or pushing it back from the table, sat in it (room-chairs.js `hitch`: two short
+  // heaves, `h` = { e, foot: [leading, other], heave }). The host carries the frame `d` metres along with the chair, so here
+  // the feet are kept to the floor: each stays where it is while the seat goes over it and takes one small step of its own.
+  // The trunk goes with each heave, tipped to the side that has hold of the table (`hand` 'L' or 'R'), and the other hand
+  // is down on the thigh.
+  seatMove.scoot = (P, h, { d = 0.3, up = false, hand = 'R', hold = 1 } = {}) => {
+    // (`far`: further from the table they reach further for its edge)
+    const sg = hand === 'L' ? 1 : -1, far = hold * (up ? h.e : 1 - h.e), add = (b, x, y, z) => { const i = B[b] * 3; P.r[i] += x * DEG; P.r[i + 1] += y * DEG; P.r[i + 2] += z * DEG; };
+    const k = h.heave, off = hand === 'L' ? 'R' : 'L';
+    add('pelvis', 0, sg * 1.5 * k, 0); add('spine', (up ? 3 : 7) * k + 4 * hold + 10 * far, sg * 3 * hold, -sg * 2.5 * k); add('chest', (up ? 2 : 4) * k + 2 * hold + 8 * far, sg * 3 * hold, -sg * 2 * k); add('head', -4 * k - 9 * far, -sg * 3 * hold, sg * 2 * k);
+    for (const b of ['uarm' + off, 'farm' + off, 'hand' + off]) set(P, b, mix(get(P, b), get(thighs, b), hold));
+    const was = { r: P.r.slice(), root: P.root.slice() }, W = fk(was), low = (s) => Math.min(lowest(W[B['foot' + s]], HEEL), lowest(W[B['toe' + s]], TOES)), l = low('L'), r = low('R'), y0 = Math.min(l, r);
+    const down = ['L', 'R'].filter((s) => (s === 'L' ? l : r) - y0 < 0.05), dir = up ? -1 : 1;
+    const lead = hand, moves = Object.fromEntries(down.map((s) => { const g = h.foot[s === lead ? 0 : 1]; return [s, [0, SEAT.lift * g.up, dir * d * (g.f - h.e)]]; }));
+    if (down.length) replant(P, was, down, moves);
+    P.legs = undefined;
+    return P;
+  };
   seatMove.stand = STAND0;
   // a standing pose's own footholds ({ L, R }, each { x, z, turn }), for `o.feet`: where somebody about to sit has their
   // feet, so the move starts from them and not from a standing idle's in general
@@ -231,7 +261,7 @@ const ARMS_FREE = /^sit(Rest|Back|Stare|Tuck|Ankles|Cross|CrossR|Lean)?(Wide)?$/
 export const attitudeArms = (clip) => ARMS_FREE.test(String(clip || ''));
 
 // a number 0 to 1 off a string and a slot (FNV-1a with murmur3's finaliser, so ids that differ in a last digit don't cluster)
-function roll(s, n) {
+export function roll(s, n) {
   let h = 0x811c9dc5 ^ n;
   for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193); }
   h ^= h >>> 16; h = Math.imul(h, 0x85ebca6b); h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35); h ^= h >>> 16;

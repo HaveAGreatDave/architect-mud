@@ -30,9 +30,12 @@ const REV_SPEED = 1.1;
 const LEAF_TH = 0.035;
 // from inside, how far (tiles, 7 cm) the leaves stand out past their plane into the lobby wall's depth (drawStreetDoors)
 const IN_BACK = (2 * LEAF_TH) / TILE_M;
+// and how far past the lobby's doorway they run behind its frame (6 cm)
+const IN_LAP = 0.06 / TILE_M;
 
 import { emitDecoFill } from '../windshield.js';
 import { DOOR_KINDS } from '../../../../shared/street-door.js';
+import { doorLeaves, slid, isDoorStyle, doorFrameOf } from '../../../../shared/door-styles.js';
 import { TILE_M } from '../../../../shared/world-scale.js';
 import { promptInkNow } from '../gl/house-style.js';
 
@@ -88,10 +91,10 @@ export function streetDoorCuts(cam, v) {
 export const DOOR_ROOM_FAR = 1.8;
 export function doorRooms(cam, v, has) {
   const ox = v.mapCenter ? v.mapCenter.x + ((v.mapOffset && v.mapOffset.x) || 0) : 0, oy = v.mapCenter ? v.mapCenter.y + ((v.mapOffset && v.mapOffset.y) || 0) : 0;
-  const out = new Set();
+  const out = new Set(), open = new Set((v.streetDoors || []).filter((d) => d.look?.through).map((d) => d.x + ',' + d.y));   // a yard's gate is open to the model behind it
   for (const c of streetDoorCuts(cam, v) || []) {
     const tile = Math.round(c.a[0] + ox) + ',' + Math.round(c.a[1] + oy);
-    if (c.r <= DOOR_ROOM_FAR * DOOR_ROOM_FAR && has(tile)) out.add(tile);
+    if (c.r <= DOOR_ROOM_FAR * DOOR_ROOM_FAR && !open.has(tile) && has(tile)) out.add(tile);
   }
   return out.size ? out : null;
 }
@@ -105,7 +108,8 @@ export function drawStreetDoors(ctx, cam, v, now, night, portals = null) {
   const glass = night ? ['rgb(206,204,198)', 'rgb(140,138,132)'] : ['rgb(170,168,162)', 'rgb(80,78,74)'];
   const rail = night ? 'rgb(96,84,62)' : 'rgb(122,104,74)';
   for (const d of doors) {
-    const E = d.E, half = d.half, top = d.top;
+    const E = d.E;
+    let half = d.half, top = d.top;
     if (!E || !(half > 0.01) || !(top > 0.01)) continue;
     // ⚠ ONLY A DOOR YOU CAN SEE, AND ONLY CLOSE TO (DOOR_FAR). Each glass pair is a few dozen quads clipped and
     // projected by hand, about half a millisecond, and freelook-view.js doorLeaves hands over every door within 8
@@ -139,6 +143,10 @@ export function drawStreetDoors(ctx, cam, v, now, night, portals = null) {
     // past its own opening, and none of the opening is left empty under them. They also stand IN_BACK out into the
     // wall's depth: on the plane, the nearer leaf's box stood 3 cm proud of the wall's face, and its top showed over
     // the lobby's door head.
+    // ⚠ AND FROM INSIDE THEY'RE THE SIZE OF THE LOBBY'S DOORWAY (`w` metres, `leafZ` tiles up), a hand's breadth behind its
+    // frame all round. Cut to it but still as tall as the model's door, a shop's 2.5 m leaves had no top rail in a 2 m
+    // doorway: the glass and the lock's light ran straight up into the head (David, 2026-12-30).
+    if (inside && d.w > 0 && Number.isFinite(d.leafZ) && d.leafZ > 0.05) { half = d.w / 2 / TILE_M + IN_LAP; top = d.leafZ + IN_LAP; }
     const sill = inside ? Math.min(0, d.sill || 0) : d.sill || 0, H = top - sill, pull = inside ? 0 : LEAF_PULL;
     const dl = inside ? { ...d, plane: d.plane + IN_BACK } : d, P = (lx, z) => at(lx, dl.plane, z);
     // ⚠ AND CUT TO WHAT SHOWS THROUGH THAT OPENING. The leaves run on behind the lobby's wall where the model's doorway is
@@ -186,7 +194,7 @@ export function drawStreetDoors(ctx, cam, v, now, night, portals = null) {
     const portal = !!(portals && portals.has(d.x + ',' + d.y));
     // ⚠ NOT FROM INSIDE. The backing stands for the lobby seen from the street; with the eye behind the leaves'
     // plane (walking the lobby in one-world) it is a slab of colour across the street through the glass.
-    if (!portal && !inside) {
+    if (!portal && !inside && !L?.through) {
       const back = d.back ?? d.plane - 0.006, B = (lx, z) => at(lx, back, z);
       const quad = [B(-half, top), B(half, top), B(half, sill), B(-half, sill)];
       // ⚠ NEVER A BLACK BLOCK. A dark door backed its opening in near-black and an unlit lobby in charcoal, which
@@ -220,13 +228,16 @@ export function drawStreetDoors(ctx, cam, v, now, night, portals = null) {
     const dark = false, dim = 1, tint = L?.glass ? shade(L.glass, (night ? 1.25 : 1) * dim) : (dark ? shade('#5a6e74', dim) : null);
     // the pane is clear: a tint keeps its brightness and loses its hue, so no door reads as painted blue
     // at night it takes the lobby's lamplight, the amber of the lit windows round it
-    const pane = (tint ? [grey(tint, 1.35), grey(tint, 1)] : glass).map((c) => (night ? warm(c) : c)), trim = L?.trim ? shade(L.trim, night ? 0.85 : 1) : rail;
+    const pane = (tint ? [grey(tint, 1.35), grey(tint, 1)] : glass).map((c) => (night ? warm(c) : c)), trim = L?.trim ? shade(L.trim, night ? 0.85 : 1) : rail, shadeTrim = trim;
     // one-way glass (flags.room.street_door.oneway): a mirror from the street, so the room doesn't show through
     const see = L?.oneway ? 0.92 : portal ? (night ? 0.24 : 0.34) : (d.card ? 0.28 : 0.6);
     // a door the model drew no doorway for (fit 'room': the room's own width on a plain wall or a curtain of glass)
     // gets a frame of its own, jambs and a head, so it's set in the wall and doesn't float on it
     // (as boxes with a depth, a jamb you can see the side of as you come along the wall, not a painted strip)
+    // the door's own style, by where the building stands (client/shared/door-styles.js); a crest is a door of its own
+    const style = isDoorStyle(L?.style) && L.style !== 'steel' && !L.crest && (kind === 'hololock' || kind === 'glasslock') ? L.style : null;
     if (d.fit === 'room') {
+      const trim = L?.trim || !style ? shadeTrim : shade(doorFrameOf(style).jamb, night ? 0.72 : 1);
       const fw = Math.max(half * 0.09, 0.003), M = 1 / TILE_M, dep = 0.07 * M, mid = dl.plane - 0.02 * M;
       const piece = (x0, x1) => boxer((f, z, o) => at(x0 + (x1 - x0) * f, mid + (o || 0), z), seesFrom(eye), Q);
       piece(-half - fw, -half)(0, 1, sill, top + fw, trim, 3, dep);
@@ -237,6 +248,11 @@ export function drawStreetDoors(ctx, cam, v, now, night, portals = null) {
     const D = { d: dl, Q, P, at, half, top, sill, z0, z1, open, pane, trim, L, night, see, now, eye, sees: seesFrom(eye), opaque: !K.glass, locked: !!d.locked, inside };
     if (K.move === 'revolve') revolving(D);
     else if (kind === 'vault') vaultPair(D);
+    else if (style) {
+      const zf = L?.fanlight ? sill + (top - sill) * FAN_AT : top;
+      if (L?.fanlight) fanlight({ P, Q, half, top, sill, z1: zf, metal: trim, pane, see });
+      styledLeaves({ ...D, top: zf }, style);
+    }
     else if (kind === 'hololock') hololockPair(D);
     else if (kind === 'glasslock' && L?.fanlight) {
       // a fanlight over a glass hololock (the Embassy's): the leaves stop at the transom and the bars fill the head
@@ -643,6 +659,33 @@ function hololockPair({ d, Q, at, sees, half, z0, z1, open, night, locked }) {
     box(1 - fx(0.05), 1 - fx(0.02), m(0.5), top(0.3), glow, 3, T * 1.6);
   }
 }
+// A DOOR IN A STYLE OF ITS OWN (client/shared/door-styles.js): the leaves that table draws, in metres, stood in this
+// doorway. The same table draws the building's doors indoors (gl/room-lock.js styledLeaves), so the two match. Every part
+// is as proud of one face as of the other, so a door is the same from both sides; the lock's light is LOCK_HUE's.
+// FINE_FAR: past this far off (tiles) the rivets and the plates' thin edges are left out, which are most of the quads.
+const FINE_FAR = 0.4, GAIN = { matte: 1, satin: 1.12, metal: 1.28, lock: 1, lamp: 1 };
+function styledLeaves({ d, Q, at, sees, half, top, sill, open, pane, L, see, night, now, eye, locked, opaque }, style) {
+  const M = 1 / TILE_M, hm = half * TILE_M, H = (top - sill) * TILE_M, T = LEAF_TH * M, lit = night ? 0.72 : 1;
+  const list = doorLeaves(style, { half: hm, H, glass: !opaque, body: L?.leaf, trim: L?.trim });
+  if (!list) return;
+  const mid = at(0, d.plane, (sill + top) / 2), near = !eye || Math.hypot(mid[0] - eye[0], mid[1] - eye[1], mid[2] - eye[2]) < FINE_FAR;
+  const sg = sees(mid, at(0, d.plane + 1e-4, (sill + top) / 2)) ? 1 : -1, glow = locked ? 'rgb(255,42,79)' : 'rgb(47,243,192)';
+  for (const l of list) {
+    const go = (x, y) => { const [X, Y] = slid(l, x, y, open, hm, H); return [X * M, sill + Y * M]; };
+    // the glass first, so what's fixed to it lies over it
+    for (const p of [...l.parts.filter((q) => q.m === 'glass'), ...l.parts.filter((q) => q.m !== 'glass')]) {
+      if (p.fine && !near) continue;
+      const col = p.m === 'lock' ? glow : shade(p.hex, lit * (GAIN[p.m] || 1)), lay = p.d / 0.005, th = T + p.d * M;
+      if (p.poly) { const c = p.poly.map(([x, y]) => go(x, y)); Q(c.map(([x, z]) => at(x, d.plane + sg * th, z)), col, 1, lay + 0.5); continue; }
+      const [x0, z0] = go(p.x0, p.y0), [x1, z1] = go(p.x1, p.y1), pt = (f, z, o) => at(x0 + (x1 - x0) * f, d.plane + (o || 0), z);
+      // gathered at the edge, only the leaf itself is worth its quads
+      if ((x1 - x0 < 1e-4 || z1 - z0 < 1e-4) && p.d > 0) continue;
+      if (p.m === 'glass') { glassPane(pt, sees, Q, 0, 1, z0, z1, pane, Math.max(see, 0.42), night, 0); continue; }
+      if (p.d > 0 && (p.d < 0.014 || p.fine) && !near) { Q([pt(0, z1, sg * th), pt(1, z1, sg * th), pt(1, z0, sg * th), pt(0, z0, sg * th)], col, 1, lay + 0.5); continue; }
+      boxer(pt, sees, Q)(0, 1, z0, z1, col, lay, th);
+    }
+  }
+}
 // THE SECURE PAIR (kind 'vault'): the hololock's steel pair made dearer. Gunmetal leaves in a brass border, two raised
 // panels a leaf, a lit strip down each meeting stile in the lock's colour (gl/room-lock.js LOCK_HUE), and three bolts
 // on the left leaf. Locked, the bolts are shot across the seam into keepers on the right leaf, so the pair is one barred
@@ -693,7 +736,7 @@ function vaultPair({ d, Q, at, sees, half, z0, z1, open, L, night, locked }) {
 // `crest: 'embassy'` (the Embassy Hotel's): the same pair in dark bronze with gilt hairlines and warm smoked glass,
 // under the hotel's fanlight (drawn by the caller); no lock light and no amber band, as the Solenne's.
 const GL_BANDS = 5;
-function glassLockPair({ d, Q, at, sees, half, z0, z1, open, pane, L, night, see, locked, inside }) {
+function glassLockPair({ d, Q, at, sees, half, top, z0, z1, open, pane, L, night, see, locked, inside }) {
   const T = LEAF_TH / TILE_M, h = z1 - z0, lit = night ? 0.72 : 1, emb = L?.crest === 'embassy', sol = L?.crest === 'solenne' || emb;
   const steel = shade(emb ? '#5e4428' : sol ? '#16171b' : (L?.leaf || '#3a414c'), lit * (sol ? 1 : 1.1)), dark = shade(emb ? '#2e2214' : '#1c2026', lit);
   const metal = shade(emb ? '#d2ab5a' : L?.trim || (sol ? '#c9a14a' : '#5a6370'), lit), glow = locked ? 'rgb(255,42,79)' : 'rgb(47,243,192)';
@@ -705,6 +748,10 @@ function glassLockPair({ d, Q, at, sees, half, z0, z1, open, pane, L, night, see
   const span = (s, xa, xb) => { const pt = (f, z, o) => at(xa + (xb - xa) * f, plane(s, o), z); return { pt, box: boxer(pt, sees, Q) }; };
   const tw = half * 0.2, stile = half * 0.13, tongue = half * 0.045, sh = (half + tw) * open * 0.92;
   const gz0 = z0 + h * 0.11, gz1 = z1 - h * 0.05, bh = (gz1 - gz0) / GL_BANDS, rail = bh * 0.07;
+  // THE HEAD the leaves run in: a fixed steel rail from their tops to the doorway's own head, under no fanlight. They stop
+  // short of it (HEAD), and that strip was open to the room, 14 cm of it over a shop door (2026-12-29). From inside, the
+  // room's own wall is there.
+  if (!inside && !L?.fanlight && top - z1 > 0.0005) span(0, -half, half).box(0, 1, z1, top, steel, 1, T * 1.6);
   for (const s of [-1, 1]) {
     const jamb = s * half, inner = s * (half - stile);
     // the band's meeting end shut: past the middle on this leaf's own bands, short of it on the other's

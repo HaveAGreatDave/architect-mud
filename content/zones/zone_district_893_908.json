@@ -12,6 +12,7 @@
     "building_name": "Threshold Helipad Hangar",
     "building_type": "hangar",
     "district": "glasshouse",
+    "door_style": "steel",
     "entrance": "east",
     "facade": true,
     "is_building": true,

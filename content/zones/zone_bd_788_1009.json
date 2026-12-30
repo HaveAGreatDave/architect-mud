@@ -1,0 +1,22 @@
+{
+  "ambient_theme": "wasteland",
+  "description": "Ash again, packed by feet into a path about as wide as a door. A handcart has been down it with something heavy on.",
+  "exits": {
+    "north": "zone_bd_788_1008",
+    "south": "zone_bd_788_1010"
+  },
+  "flags": {
+    "ambient_pool": "blackdamp_trail",
+    "emp_shadow": true,
+    "lawless": true,
+    "no_spawn": true,
+    "region_id": "region_blackdamp",
+    "terrain": "ash"
+  },
+  "grid_x": 788,
+  "grid_y": 1009,
+  "grid_z": 0,
+  "id": "zone_bd_788_1009",
+  "map_id": "map_world",
+  "parent_zone": null
+}

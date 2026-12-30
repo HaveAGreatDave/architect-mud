@@ -12,11 +12,25 @@
 import { query } from '../../server/models/db.js';
 import { getZone } from '../../server/engine/world.js';
 import { noteParked, noteGone } from '../../server/engine/vehicle-access.js';
+import { TILE_M } from '../../client/shared/world-scale.js';
+import { padSpot } from './state.js';   // (state.js imports this file too; it's only called once both are in)
 
 export const AIRCRAFT_WORDS = ['plane', 'aircraft', 'craft', 'heli', 'helicopter', 'chopper', 'jet'];
 
 /** A craft somebody owns outright: the only kind the lock applies to. */
 export const isPrivateCraft = (r) => !!r?.owner_id && !r.rental && r.custom_data?.charter !== true;
+
+// ⚠ ONE KEPT AT A BUILDING'S OWN FIELD ISN'T IN THE STREET. A dealer's roof and a car park are fields on a building's tile,
+// and what's kept there is up on the pad or down the garage. Her row holds only the tile, so she was drawn at street level
+// in the middle of it: on the Carriage House's showroom floor, two and three in one spot (2026-12-28). She has a place in
+// the street there only where somebody left her on the pavement, clear of the building's middle and of its pad.
+const PAVEMENT_M = 6;
+function streetSpot(r, at) {
+  const z = getZone(r.parked_zone_id);
+  if (!at || !z?.flags?.airfield_id || !z.flags.is_building || z.grid_x == null) return at;
+  const pad = padSpot(z), off = (p) => Math.hypot(at.x - p.x, at.y - p.y) * TILE_M;
+  return at.left && Math.min(off(pad), off({ x: z.grid_x, y: z.grid_y })) > PAVEMENT_M ? at : null;
+}
 
 /**
  * Put an aircraft row in the index where it stands, or take it out if it isn't parked in the open
@@ -34,7 +48,7 @@ export function indexAircraft(r, tname, at = null) {
   noteParked(r.parked_zone_id, {
     kind: 'aircraft', id: r.id, name, ownerId: r.owner_id,
     locked: r.custom_data?.locked !== false, cmd: `embark ${name}`, words: AIRCRAFT_WORDS,
-    at: at || (r.tclass ? { x: r.grid_x ?? 0, y: r.grid_y ?? 0, hdg: r.heading, cls: r.tclass, cd: r.custom_data || null } : null),
+    at: streetSpot(r, at || (r.tclass ? { x: r.grid_x ?? 0, y: r.grid_y ?? 0, hdg: r.heading, cls: r.tclass, cd: r.custom_data || null } : null)),
   });
 }
 export const unindexAircraft = (id) => { if (id) noteGone('aircraft', id); };

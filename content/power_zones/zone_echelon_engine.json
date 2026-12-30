@@ -4,6 +4,6 @@
   "generator_id": "gen_zone_echelon_engine_jbox",
   "id": "zone_echelon_engine",
   "max_capacity_kw": 1000,
-  "name": "Echelon — Engine Room",
+  "name": "Echelon: Engine Room",
   "source_type": "junction_box"
 }

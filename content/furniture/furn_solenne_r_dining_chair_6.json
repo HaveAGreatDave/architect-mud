@@ -13,13 +13,6 @@
       "form": "chair",
       "wear": 0.04,
       "wood": "#2e2119"
-    },
-    "spot": {
-      "at": [
-        0.79,
-        3.45
-      ],
-      "turn": -90
     }
   },
   "id": "furn_solenne_r_dining_chair_6",

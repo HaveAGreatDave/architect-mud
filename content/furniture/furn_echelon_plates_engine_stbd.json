@@ -1,0 +1,39 @@
+{
+  "description": "A steam turbine as long as a car, bolted to a gearbox the size of a wardrobe. Somebody keeps it cleaner than the other one. The brass bands have been polished.",
+  "flags": {
+    "aliases": [
+      "engine",
+      "starboard engine",
+      "turbine",
+      "starboard turbine",
+      "gearbox"
+    ],
+    "interactions": [
+      "examine"
+    ],
+    "look": {
+      "arche": "prop",
+      "dress": "stbd",
+      "form": "turbine",
+      "wear": 0.04
+    },
+    "ship_engine": "stbd",
+    "spot": {
+      "at": [
+        -2.4,
+        5.2
+      ],
+      "turn": 0
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_echelon_plates_engine_stbd",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "the starboard engine",
+  "object_type": "fixture",
+  "power_draw_kw": null,
+  "price": null,
+  "zone_id": "zone_echelon_plates"
+}

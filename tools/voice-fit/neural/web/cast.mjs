@@ -39,8 +39,12 @@ for (const sex of ['male', 'female']) {
 const info = new Map(readFileSync(join(dir, '..', '..', 'speaker-info.txt'), 'utf8').split('\n').map(l => l.trim().split(/\s+/)).map(([id, , s, from]) => [id, { sex: s === 'M' ? 'male' : 'female', ...(from === 'English' ? { accent: 'rp' } : {}) }]));
 // the network reads RP's own vowels only once it knows somebody here says them
 if (v.speakers.some(id => info.get(id)?.accent)) { delete v.alias.ERR; delete v.alias.OWR; }
-// pack.py's --also: readers outside VCTK, in no list of who is who, and only ever cast by name
-for (const [i, id] of v.speakers.entries()) if (!info.has(id)) info.set(id, { sex: v.meta.f0med[i] < 165 ? 'male' : 'female' });
+// pack.py's --also: readers outside VCTK, only ever cast by name. LibriTTS says who's a man (SPEAKERS.txt). Lombard Grid
+// doesn't, and pitch alone got one wrong: g28, at 155 Hz, was called a man, but she has a woman's vocal tract (F2 to F4 add up to
+// 8464 Hz, where its men stop at 8179), and she's 25th from the bottom of a corpus with 24 men (2026-12-28). So each is
+// written down, off both measures, and a new one has to be.
+const ALSO = { male: ['g9', 'g14', 'g22', 'g46', 'g47', 'g48', 'g53', 'l374', 'l4788', 'l4898', 'l8629'], female: ['g28'] };
+for (const id of v.speakers) if (!info.has(id)) { const sex = Object.keys(ALSO).find(s => ALSO[s].includes(id)); if (!sex) { console.error(`${id}: a man or a woman? Add them to ALSO`); process.exit(1); } info.set(id, { sex }); }
 const cast = v.speakers.map((id, i) => { const { sex, accent } = info.get(id); return { sex, ...(accent ? { accent } : {}), level: +(target[sex] / loud(lines[sex + (accent || '')].map(l => v.speak(l, i)), v.sr)).toFixed(3) }; });
 
 const hl = b.readUInt32LE(0), meta = JSON.parse(b.subarray(4, 4 + hl).toString());

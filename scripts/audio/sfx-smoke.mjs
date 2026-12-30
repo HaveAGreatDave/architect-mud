@@ -7,17 +7,23 @@
 //     (sfx-lint.mjs) with no findings: no clicks, cuts, beeps, single thin layers, cues a laptop
 //     can't play, transients with no attack, or peaks over -1 dBFS. The aliasing check is left to
 //     `npm run audio:sfxlint`, which renders everything again at 192 kHz.
+//   • no struck layer (`modes`) names a waveform, in the presets, the beds and their sparkles, the
+//     SFX catalog, any client/shared/*-sfx.js bank or a procedural cue; and sfx-lib's `ring`, put
+//     through `cue`, sounds at its own partials and not at 440 Hz. Every ring in the presets was
+//     a 440 Hz sine until 2026-12-28, and the critic passed them
 //   • `vary`: a render with a seed is one draw (two seeds differ), a render without one is the
 //     cue as authored, and varying keeps the layers and the cue's shape
 //   • a `rand` mod with `density` gates a layer into sparse bursts, mostly silent
 // docs/reference/sfx-craft.md says why each of those matters.
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { tally, ROOT } from './stub-context.mjs';
-import { measure, findings, engines, render } from './sfx-lint.mjs';
+import { measure, findings, engines, render, unstruck, proceduralCases } from './sfx-lint.mjs';
+import { cue, ring } from './sfx-lib.mjs';
 
 const { check, done } = tally('audio:sfx');
-const { AE } = engines();
+const { AE, PS } = engines();
 
 for (const dir of ['audio_sfx', 'audio_ambient']) {
   for (const f of readdirSync(join(ROOT, 'content', dir)).filter((n) => n.endsWith('.json')).sort()) {
@@ -27,6 +33,20 @@ for (const dir of ['audio_sfx', 'audio_ambient']) {
     check(`${def.id} passes the critic`, !fs.length, fs.map((x) => `${x.code}: ${x.msg}`).join('; '));
   }
 }
+
+// struck layers
+check('a layer with modes and a waveform is caught, in a sparkle too',
+  unstruck({ sparkle: [{ layers: [{ waveform: 'sine', modes: { partials: [] } }, { modes: { partials: [] } }] }] }).join() === 'sparkle.0.layers.0');
+new Function(readFileSync(join(ROOT, 'client/shared/sfx-catalog.js'), 'utf8'))();
+const banks = { 'sfx-catalog.js': globalThis.SFXCatalog.defaults() };
+for (const f of readdirSync(join(ROOT, 'client/shared')).filter((n) => n.endsWith('-sfx.js') && n !== 'procedural-sfx.js')) {
+  banks[f] = { ...await import(pathToFileURL(join(ROOT, 'client/shared', f)).href) };
+}
+banks['procedural-sfx.js'] = ['limited', 'full'].flatMap((detail) => proceduralCases().map((c) => PS.buildActionCue({ ...c.params, seed: 11, detail })));
+for (const [f, bank] of Object.entries(banks)) { const bad = unstruck(bank); check(`${f}: no struck layer names a waveform`, !bad.length, bad.slice(0, 5).join(', ')); }
+const rung = await render(cue({ id: 'r', vary: null, layers: [ring({ base: 1000, ratios: [1, 2.76], decay: 0.5, strike: 0 })] }), 16000, 0.4);
+const toneAt = (hz) => { let c = 0, s = 0; for (let i = 0; i < rung.length; i++) { c += rung[i] * Math.cos(2 * Math.PI * hz * i / 16000); s += rung[i] * Math.sin(2 * Math.PI * hz * i / 16000); } return Math.hypot(c, s); };
+check('a ring built by cue() sounds at its partials, not at 440 Hz', toneAt(1000) > 20 * toneAt(440) && toneAt(2760) > 5 * toneAt(440), `1000 Hz ${toneAt(1000).toFixed(1)}, 2760 Hz ${toneAt(2760).toFixed(1)}, 440 Hz ${toneAt(440).toFixed(1)}`);
 
 // vary
 const hit = { id: 'v', category: 'combat', config: { duration: 0.05, vary: { pitch: 80, time: 0.1, filter: 200, gain: 2 }, layers: [

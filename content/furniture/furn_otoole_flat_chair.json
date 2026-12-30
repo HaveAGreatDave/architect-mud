@@ -1,0 +1,30 @@
+{
+  "description": "A plain kitchen chair pulled up to the table. One leg has been mended with wire and glue.",
+  "flags": {
+    "aliases": [
+      "chair"
+    ],
+    "interactions": [
+      "sit"
+    ],
+    "look": {
+      "arche": "seat",
+      "fabric": "#7b6a52",
+      "form": "chair",
+      "wear": 0.6,
+      "wood": "#6b4c30"
+    },
+    "spot": {
+      "at": [
+        0.21,
+        4.1
+      ],
+      "turn": 90
+    }
+  },
+  "id": "furn_otoole_flat_chair",
+  "name": "kitchen chair",
+  "object_type": "furniture",
+  "price": 0,
+  "zone_id": "zone_otoole_flat"
+}

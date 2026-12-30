@@ -1,5 +1,5 @@
 {
-  "description": "A long ribbon of heated water running to a vanishing edge, where it sheets silently off the roof and leaves nothing between you and a hundred and sixty metres of drop but nerve.",
+  "description": "A long ribbon of heated water along the south rail, its far edge level with the glass, so from the water there's nothing between you and a hundred and fifteen metres of drop but nerve.",
   "flags": {
     "interactions": [
       "lean"
@@ -15,10 +15,10 @@
     },
     "spot": {
       "at": [
-        -1.4,
-        5.6
+        -3.9,
+        3.16
       ],
-      "turn": 90
+      "turn": 0
     }
   },
   "hp": null,

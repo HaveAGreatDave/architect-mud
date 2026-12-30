@@ -1,0 +1,42 @@
+{
+  "description": "A small lift in a walnut case, its hatch at waist height, with a cloche waiting in it. It runs down to the galley. OPEN it to load it, and SEND it when you have.",
+  "flags": {
+    "aliases": [
+      "lift",
+      "dumbwaiter",
+      "hatch",
+      "cloche"
+    ],
+    "container": 30000,
+    "hoist_to": "furn_echelon_galley_lift",
+    "interactions": [
+      "open"
+    ],
+    "look": {
+      "arche": "store",
+      "dims": [
+        0.8,
+        0.48,
+        2.2
+      ],
+      "dress": "walnut",
+      "form": "dumbwaiter",
+      "label": "Galley",
+      "wear": 0.04
+    },
+    "spot": {
+      "along": -2.7,
+      "wall": "back"
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_echelon_dining_lift",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "the service lift",
+  "object_type": "container",
+  "power_draw_kw": null,
+  "price": null,
+  "zone_id": "zone_echelon_dining"
+}

@@ -779,13 +779,13 @@ export async function cmdMove(direction, player, broadcast, opts = {}) {
   let narration;
   if (doorWasLocked) {
     const unlockMsg = lockTag?.messages?.unlock ?? 'The lock disengages.';
-    const closeMsg = doorWasClosed ? ' It swings closed and locks behind you.' : '';
+    const closeMsg = doorWasClosed ? ' It slides shut and locks behind you.' : '';
     narration = `→ ${unlockMsg} You open the door ${narrateDir} into ${destName}.${closeMsg}`;
   } else if (doorWasClosed && door?.flags?.slides) {
     // automatic glass doors (`flags.slides` on the door row): nobody pushes them
     narration = `→ The glass doors slide apart and you go ${narrateDir} into ${destName}.`;
   } else if (doorWasClosed) {
-    narration = `→ You open the door ${narrateDir} into ${destName}. It swings closed behind you.`;
+    narration = `→ You open the door ${narrateDir} into ${destName}. It slides shut behind you.`;
   } else {
     narration = `→ You head ${narrateDir} to ${destName}.`;
   }

@@ -1,0 +1,29 @@
+{
+  "description": "A pressed-tin motel chair with its back to the wall and its front to the desert. Somebody's left a boot under it, only the one.",
+  "flags": {
+    "interactions": [
+      "sit"
+    ],
+    "look": {
+      "arche": "seat",
+      "form": "chair"
+    },
+    "spot": {
+      "at": [
+        2.05,
+        2.55
+      ],
+      "turn": 0
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_layover_walk_chair_2",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "a tin chair",
+  "object_type": "furniture",
+  "power_draw_kw": null,
+  "price": 0,
+  "zone_id": "zone_bld_900_1171_walk2"
+}

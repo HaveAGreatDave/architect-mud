@@ -1471,7 +1471,7 @@ Standard headers (`@broadcast`, `@channel`, `@category`, `@length`) plus:
 | `@presents "Meridian Reclamation Pictures"` | distributor card, auto-spliced in front of the picture |
 | `@rating "CERTIFIED — UNSUITABLE FOR CORPORATE VIEWING"` | certification card, same |
 | `@director "Auggie Prine"` | the "A film by" card, same |
-| `@titlecard <graphic_id>` | main title, shown via `TITLE`; pair with a `::asset` block |
+| `@titlecard <graphic_id>` | main title, shown via `TITLE`; pair with a `::asset` block. The block can be an SVG with an `<image href="/assets/titles/…">` for a picture title, and a `MUSIC` line just before `TITLE` starts under the card |
 | `@theme <song>` | rides the title card, as everywhere else |
 | `@airtime <hour…>` | **the screening start.** Snapped to in-game 3-hour blocks and auto-pinned on import by `ensureFilmSlots`, which flips the channel to daily mode and reserves **as many consecutive blocks as `@length` needs** (wrapping past midnight). Omit means a single all-day slot |
 | `@airday <day...>` | **which weekday(s) it screens.** Names or 1-7 (Mon=1), comma or space separated, repeatable. Written to each row's 7-bit `days` mask. Omit and it screens every day, which for a feature is usually wrong |
@@ -1555,6 +1555,16 @@ card back up, and the flat-message path would read the picture’s entire dialog
 lines. Without that the walker’s wrap-to-`_start` behaviour would
 put the distributor card and the first act back up in the last few minutes of the screening.
 
+The reel itself can finish before `@length` does. The world's clock only moves once a minute, so the
+schedule can still say the film is on. When the walker reaches the end with too little time left for
+another pass, `_overEarly` sends the rest of the slot to the adverts, as it does for a talk show. A
+film much shorter than its `@length` still plays again, but only whole passes.
+
+A film shorter than a block can have a row of its own instead of `@airtime`, sized to the reel. Hard
+Landing's is `content/media_channel_playlist/ksab-14c-1730-32.json`: Saturday 17:30 for 30 minutes,
+over the adverts at the end of The Mainspring's slot. A row's `duration_override` is in in-game
+seconds, so at a clock faster than 1× it has to be that much longer.
+
 ## Joining the reel already running
 
 This is the reason a film wants an `@airtime` run rather than a playlist slot. The picture runs
@@ -1579,6 +1589,45 @@ Two things the runner has to carry explicitly rather than infer:
 
 The seek's step budget also scales with the graph (`max(2000, nodes × 2)`); the old fixed cap
 would strand a latecomer partway through a feature-length chain.
+
+## Action films (as built)
+
+An action film's script also says what everybody does: who runs where, who's hit, what blows up. Those lines make the 3-D picture and the text picture shows none of them, so write the narration as well. The film to copy from is [hard_landing.bsm](../data/scripts/hard_landing.bsm).
+
+An action line starts with one of these words in capitals. A line that ends in `.`, `!` or `?` is narration whatever it starts with, so `RUN Mags cover` is a cue and `OPEN the door!` is prose. A misspelt name or an unknown stunt is an error with the reason, not a silent skip.
+
+| Line | What it does |
+|---|---|
+| `SET <set id>` | The film goes to another set. Each set remembers who was in it, its light, its broken glass and where its cars were |
+| `BEAT <id>` | Names the next beat, so a pose or a regress can find it. The builder names the rest `b1`, `b2`… |
+| `PLACE <who> <mark> [pose]` | Puts somebody on a mark. Nobody is on a set until they're placed. Poses: `stand` `sit` `crouch` `cower` `down` `crawl` `handsUp` `hang` |
+| `OFF <who>` | Takes them off it |
+| `WALK` `RUN` `SNEAK` `LIMP` `HURRY` `BACK` `CRAWL` `<who> to <mark> [via <marks>]` | Moves them. Without `over 3s` they go at that gait's own pace |
+| `TURN <who> to <target>`, `LOOK <who> at <target>` | Turns the body, or only the head. `camera` is a target, and `LOOK <who> at nobody` lets go |
+| `STUNT <who> <stunt> [to <mark>]` | `dive` `roll` `leap` `duck` `stand` `cower` `flinch` `stagger` `hit` `stumble` `drop` `collapse` `blown` `getup` `kick` `fall` `jump` `swing` `hang` `climb` |
+| `FIGHT <who> <whom> <blow> [MISS] [DOWN]` | `jab` `punch` `combo` `shove` `whip` `butt` `swing` `stab`. The other one reacts as it lands, and `DOWN` puts them on the floor |
+| `SHOOT <who> at <target> [x5] [MISS] [DOWN]`, `AIM <who> at <target>`, `AIM <who> off` | Fires what's in their hand. Without `MISS` it draws blood |
+| `GIVE <who> <thing>`, `TAKE <who> [thing]` | `pistol` `rifle` `knife` `baton` `sword` `shoe` `launcher` in the right hand; `radio` `phone` `torch` `detonator` `case` `mic` in the left. They keep it from set to set |
+| `WEAR <who> bare\|heels\|boots` | Changes their shoes from then on |
+| `BLOOD <who> <part> [0 to 1] [already]` | A wound on their clothes for the rest of the film. `already` is dry, from before the scene |
+| `BLAST` `GLASS` `SPARKS` `DEBRIS` `PAPERS` `DUST` `<where> [small\|medium\|big\|huge]` | An effect at a mark, a piece or somebody. `GLASS` on a pane breaks it for good |
+| `FIRE <where> [size]`, `SMOKE <where> [size]`, `FIRE out` | Burns until it's put out |
+| `OPEN <piece>`, `SHUT <piece>` | A lift, a vault, a hatch, a door |
+| `DRIVE <name> [a <vehicle>] to <mark>`, `DRIVE <name> away` | `police_car` `helicopter` `armoured_car` `news_van` `ambulance`. The first line for a name says what it is |
+| `LIGHT <state>` | `normal` `warm` `cold` `dim` `noir` `night` `blackout` `emergency` `alarm` `fire` `police` `neon` `gold` `dawn` |
+| `SLOWMO 0.3 for 2s`, `SHAKE 0.5 for 1s` | Slows the action, not the voices or the cut. Reduced motion turns both off |
+| `SFX <sound>`, `BED <sound>`, `BED off` | A sound once, or one that stays. They're in [action-sfx.js](../client/shared/action-sfx.js); gunfire, blows, glass and doors bring their own |
+| `CUT` `FOCUS` `DUTCH` `ANGLE` | About the next shot: `CUT dissolve\|dip\|wipe\|sting`, `FOCUS <who>`, `DUTCH 12`, `ANGLE low\|high\|top\|floor` |
+| `WALL <words>`, `GFX <kind> key="…"` | What a set's screen says, and any graphic in the Studio's list |
+
+- **When.** `after 2s`, `over 3s`, `for 2s` and `high 6` (metres) go on the end of any of them. With no `after` it happens as the beat starts.
+- **Where.** A mark, a piece's id, a person, or a spot on the floor as `2.4,6` (across, back from the cameras) with a third number for which way they face: 180 is at the cameras.
+- **`CAM` says more in a film:** `CAM 2 CLOSE PUSH on Mags ROUND 30 2.2 1.5 LOW DUTCH 8 FOCUS Ferrers BY DISSOLVE`. `ROUND` stands the camera 30° round from the way they're facing, 2.2 m off and 1.5 m up, wherever the set's own cameras are. `CAM 1 TWO on Mags Len` is the pair.
+- **What a beat is.** Lines gather until something airs: a line of dialogue, narration, or a `WAIT`. A beat lasts as long as its line or its action, whichever is longer.
+
+The words are `ACTION_WORDS` in [stage-action.js](../client/shared/stage-action.js), read by `parseAction`. Both copies of the compiler have to list them (bsm-compiler.js and the one inside `bsm-studio.html`).
+
+**Building one.** `node scripts/content/build-film.mjs hard-landing` compiles the script and writes the broadcast and its picture, a sequence with `airs`, `reel: true` and `staged: true`. What a script can't say (looks, poses keyed by hand, the numbers on a graphic) is in `scripts/content/films/hard-landing.mjs`, and its sets are `build-hard-landing-sets.mjs`. The builder checks every shot against the set: a camera with a wall in front of it, or a lamp across the speaker's mouth, is moved to the nearest angle that's clear. `--shots` lists the ones it moved, and a beat in the film's `keep` list is left alone. `--used` says which features the film doesn't use, and `--check` writes nothing and fails if `content/` is out of date. Run it after every edit, or [stage-action.mjs](../scripts/shapes/stage-action.mjs) fails the push.
 
 ## Compiler & runtime contract (as built)
 

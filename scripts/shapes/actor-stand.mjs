@@ -12,6 +12,7 @@
 //   node scripts/shapes/actor-stand.mjs [--report]
 import { actorSkinAt, actorStand, ACTOR_IDLES, ACTOR_ROOM_CLIPS, ACTOR_CLIPS } from '../../client/game/js/panels/actor3d.js';
 import { STAND, STANCES, STAND_CLIPS, STEADY, standAttitude } from '../../client/game/js/panels/actor-stand.js';
+import { MOMENT_STEPS } from '../../client/game/js/panels/actor-moments.js';
 import { FIGURE_BONES, figureSole, buildFigure } from '../../client/game/js/panels/figure.js';
 
 const fail = [], REPORT = process.argv.includes('--report'), DEG = Math.PI / 180, B = {}, REST = {};
@@ -61,7 +62,9 @@ check(secs > 150 && secs < 250, `a stance is held ${secs.toFixed(0)} s on averag
 check(seen.size > 190, `only ${seen.size} of 200 people stand unlike each other`);
 
 // ── under every clip ──
-const ALL = new Set([...ACTOR_CLIPS, ...ACTOR_ROOM_CLIPS].map((c) => c.name)), CLIPS = [...ALL].filter((c) => STAND_CLIPS.test(c));
+const ALL = new Set([...ACTOR_CLIPS, ...ACTOR_ROOM_CLIPS].map((c) => c.name)), 
+  // (not the moments that take a step or crouch, whose feet are meant to leave the stance: actor-moments.mjs holds those)
+  CLIPS = [...ALL].filter((c) => STAND_CLIPS.test(c) && !(c.startsWith('mo.') && MOMENT_STEPS[c.slice(3).split('.')[0]]));
 for (const [a, b] of Object.entries(STEADY)) check(ALL.has(a) && ALL.has(b) && STAND_CLIPS.test(b), `STEADY: ${a} is played as ${b}, which isn't a clip a stance goes under`);
 const listed = new Set(['stand', 'cool', 'cold', 'warm', 'hot'].flatMap((k) => ACTOR_IDLES[k]).map((e) => e[0]).map((c) => STEADY[c] || c));
 if (REPORT) says.push(`not under: ${[...listed].filter((c) => !STAND_CLIPS.test(c)).join(', ')}`);

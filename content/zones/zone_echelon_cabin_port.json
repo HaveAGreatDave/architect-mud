@@ -1,0 +1,128 @@
+{
+  "ambient_events": [
+    "A line of light off the water wanders over the ceiling.",
+    "Somebody goes along the corridor outside, not hurrying.",
+    "The panelling ticks as she settles."
+  ],
+  "ambient_theme": "indoors",
+  "bg_color": "#17130f",
+  "color": "#f0e4d2",
+  "description": "A guest cabin on the port side, panelled in pale oak. There's a double bed made up in white, a desk under one of the two windows and a wardrobe by the door. The windows are low enough to look straight out along the water. The engineering corridor is EAST.",
+  "exits": {
+    "east": "zone_echelon_engineering"
+  },
+  "flags": {
+    "allow_sleep": true,
+    "always_lit": true,
+    "building_name": "The Echelon",
+    "echelon": true,
+    "floor": "carpet",
+    "is_building": true,
+    "is_interior": true,
+    "needs_power": true,
+    "room": {
+      "balcony": false,
+      "cover": {
+        "wall": "cloth"
+      },
+      "d": 2.6,
+      "decor": {
+        "ceiling": {
+          "band": 0.4,
+          "drop": 0.15,
+          "hex": "#e9e2d6",
+          "kind": "panels",
+          "trim": "#b8913e"
+        },
+        "downlights": [
+          [
+            -0.3,
+            1.5,
+            0.9
+          ],
+          [
+            1.3,
+            1.5,
+            0.8
+          ],
+          [
+            -1.6,
+            0.5,
+            0.5
+          ]
+        ],
+        "edgelight": {
+          "hex": "#ffd9a0",
+          "k": 1.1
+        },
+        "rug": false,
+        "sconces": {
+          "points": [
+            [
+              "left",
+              0.24
+            ],
+            [
+              "left",
+              2.36
+            ]
+          ],
+          "y": 1.2
+        },
+        "walls": {
+          "hex": "#f4e6cc",
+          "kind": "walnut",
+          "on": [
+            "left",
+            "right",
+            "back"
+          ]
+        }
+      },
+      "face": 270,
+      "finish": "fine",
+      "ground": "carpet",
+      "h": 3,
+      "mood": {
+        "air": 0.2,
+        "bounce": 1.3,
+        "fill": 1.38,
+        "gain": 1.62
+      },
+      "panes": [
+        {
+          "a": -2.1,
+          "b": -0.6,
+          "wall": "front",
+          "y0": 0.95,
+          "y1": 1.95
+        },
+        {
+          "a": 0.61,
+          "b": 2.11,
+          "wall": "front",
+          "y0": 0.95,
+          "y1": 1.95
+        }
+      ],
+      "studio": false,
+      "tone": {
+        "accent": "#b8913e",
+        "ceiling": "#e9e2d6",
+        "floor": "#7c8a97",
+        "trim": "#d8cdb9",
+        "wall": "#c9b698"
+      },
+      "w": 5.42
+    },
+    "world_exit_zone": "zone_echelon_exterior",
+    "yacht": true
+  },
+  "grid_x": -1,
+  "grid_y": 0,
+  "grid_z": 0,
+  "id": "zone_echelon_cabin_port",
+  "map_id": "map_echelon",
+  "name": "Echelon: Port Guest Cabin",
+  "parent_zone": "zone_echelon_exterior"
+}

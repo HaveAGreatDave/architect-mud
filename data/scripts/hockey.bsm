@@ -9,7 +9,8 @@
 # v7: more passing in the rushes, and nine goals in ten assisted.
 # v8: the penalty box is timed right, so a power play runs while the man is in it.
 # v9: a delayed penalty. The arm goes up and play goes on until the offending side touches the puck.
-@sim 11
+# v12: nobody makes a save in an empty net, and a pulled goalie is back for overtime.
+@sim 12
 @announcer "Tug Brennan"
 # the colour man beside him: his lines are the colour.* pools at the bottom
 @analyst "Rennie Gault"

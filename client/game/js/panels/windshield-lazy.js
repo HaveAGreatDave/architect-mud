@@ -147,6 +147,7 @@ export function canvasResidue(...a) { return (_m || _cold('canvasResidue')).canv
 export function captureDoorways(...a) { return (_m || _cold('captureDoorways')).captureDoorways(...a); }
 export function captureModelMesh(...a) { return (_m || _cold('captureModelMesh')).captureModelMesh(...a); }
 export function captureModelTrace(...a) { return (_m || _cold('captureModelTrace')).captureModelTrace(...a); }
+export function carouselTurning(...a) { return (_m || _cold('carouselTurning')).carouselTurning(...a); }
 export function clearVehicleParams(...a) { return (_m || _cold('clearVehicleParams')).clearVehicleParams(...a); }
 export function cliffHeightAt(...a) { return (_m || _cold('cliffHeightAt')).cliffHeightAt(...a); }
 export function cliffLatticeSmoke(...a) { return (_m || _cold('cliffLatticeSmoke')).cliffLatticeSmoke(...a); }
@@ -382,6 +383,7 @@ export function vehicleFrameDist(...a) { return (_m || _cold('vehicleFrameDist')
 export function vehicleParamBase(...a) { return (_m || _cold('vehicleParamBase')).vehicleParamBase(...a); }
 export function vehicleParamIds(...a) { return (_m || _cold('vehicleParamIds')).vehicleParamIds(...a); }
 export function vehicleRenderSmoke(...a) { return (_m || _cold('vehicleRenderSmoke')).vehicleRenderSmoke(...a); }
+export function vehicleSolidFaces(...a) { return (_m || _cold('vehicleSolidFaces')).vehicleSolidFaces(...a); }
 export function viewFocal(...a) { return (_m || _cold('viewFocal')).viewFocal(...a); }
 export function viewLatFocal(...a) { return (_m || _cold('viewLatFocal')).viewLatFocal(...a); }
 export function viewRenderSmoke(...a) { return (_m || _cold('viewRenderSmoke')).viewRenderSmoke(...a); }

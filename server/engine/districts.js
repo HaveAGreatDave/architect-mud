@@ -28,13 +28,15 @@
 //   signature — sensory leitmotif pool (smell/sound/air), surfaced OUTDOORS only
 //               by the district-ambience plugin. Empty = no sensory layer.
 //   prefixes  — LEGACY id-prefix classification (see below)
+//   regions   — ids of the regions this district is the default for: what a tile there
+//               reads as when nothing else places it. Absent on every Coldwater district
 //   sort      — display order for authoring tools; not player-facing
 
 import { zoneDanger } from './danger.js';
 
 // POLICY, not content — which is why these two stay in code. Every zone must resolve
 // to some district, so an unclassified tile falls back: lethal ground reads as hazard,
-// everything else as the urban default. Changing either is a rules decision.
+// then its region's own default, then the urban one. Changing either is a rules decision.
 const FALLBACK_KEY = 'residential';
 const HAZARD_KEY = 'hazard';
 
@@ -48,6 +50,11 @@ export const DISTRICTS = {};
 // rely on it. Every tile on the modern grid is zone_district_<x>_<y>, which matches
 // nothing here — for those, flags.district is the only thing that assigns identity.
 export const DISTRICT_PREFIX = {};
+
+// Region id → district key, rebuilt from each district's own `regions`. The urban default is a
+// Coldwater neighbourhood, so without this 11,388 tiles and rooms of the other four regions read as
+// Nine Elms: its name, its televisions through the wall and its church tower on the skyline.
+export const DISTRICT_REGION = {};
 
 // Until the rows are in, districtFor() would have nothing to return. It must never
 // return null (every caller reads .key straight off it), so an unloaded registry
@@ -66,6 +73,7 @@ const UNLOADED = Object.freeze({
 export function loadDistricts(rows = []) {
   for (const k of Object.keys(DISTRICTS)) delete DISTRICTS[k];
   for (const k of Object.keys(DISTRICT_PREFIX)) delete DISTRICT_PREFIX[k];
+  for (const k of Object.keys(DISTRICT_REGION)) delete DISTRICT_REGION[k];
   for (const row of rows) {
     if (!row?.id) continue;
     DISTRICTS[row.id] = {
@@ -76,6 +84,7 @@ export function loadDistricts(rows = []) {
       signature: Array.isArray(row.signature) ? row.signature : [],
     };
     for (const p of Array.isArray(row.prefixes) ? row.prefixes : []) DISTRICT_PREFIX[p] = row.id;
+    for (const r of Array.isArray(row.regions) ? row.regions : []) DISTRICT_REGION[r] = row.id;
   }
   return Object.keys(DISTRICTS).length;
 }
@@ -88,8 +97,8 @@ export function registerZoneLookup(fn) { _getZone = typeof fn === 'function' ? f
 
 // The district a zone belongs to. Precedence: an explicit flags.district, then the
 // building an interior stands inside, then the legacy id-prefix table, then a
-// lethal-zone fallback to hazard, then the urban default. ALWAYS returns an entry —
-// never null, never a throw.
+// lethal-zone fallback to hazard, then the default its region has, then the urban
+// one. ALWAYS returns an entry — never null, never a throw.
 export function districtFor(zone) {
   const pick = (k) => DISTRICTS[k] || null;
   const fallback = pick(FALLBACK_KEY) || UNLOADED;
@@ -117,6 +126,7 @@ export function districtFor(zone) {
   // Sync and query-free, as this function is by contract — `_getZone` is a Map read.
   // Bounded and cycle-guarded because a mis-authored `parent_zone` must degrade to
   // the old behaviour, never hang the move/describe/ambient path it sits on.
+  let region = zone.flags?.region_id;   // most interiors carry none, so the walk finds their building's
   if (zone.parent_zone && _getZone) {
     const seen = new Set([zone.id]);
     let cur = zone;
@@ -127,10 +137,12 @@ export function districtFor(zone) {
       if (!cur) break;
       const inherited = cur.flags?.district;
       if (inherited && DISTRICTS[inherited]) return DISTRICTS[inherited];
+      region ||= cur.flags?.region_id;
     }
   }
 
   const p = (zone.id || '').match(/^zone_([a-z0-9]+)/)?.[1] || '';
-  const key = DISTRICT_PREFIX[p] || (zoneDanger(zone) === 'lethal' ? HAZARD_KEY : FALLBACK_KEY);
+  const key = DISTRICT_PREFIX[p]
+    || (zoneDanger(zone) === 'lethal' ? HAZARD_KEY : DISTRICT_REGION[region] || FALLBACK_KEY);
   return pick(key) || fallback;
 }

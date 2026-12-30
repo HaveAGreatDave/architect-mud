@@ -12,7 +12,8 @@
 
 import { roomKit } from './room-kit.js';
 import { MAT, STRIDE } from './ballpark-mesh.js';
-import { hallOf, annexWay, readerSpot, READER } from '../../../../shared/room-layout.js';
+import { doorLeaves } from '../../../../shared/door-styles.js';
+import { hallOf, annexWay, readerSpot, READER, pieceHangs, hungAtReader } from '../../../../shared/room-layout.js';
 
 // gl/room-renderer.js draws a face with this code unlit: the strip down a leaf's edge and the reader's lens
 const GLOW = 40;
@@ -49,10 +50,10 @@ function frameOf(L, o) {
 
 // Where along its wall a doorway's reader stands: on whichever side has the wall for it. The room's mesh
 // reads this too (gl/room-decor.js), to put the unit's plaque over the reader.
-// `busy`: whether anything tall stands within 0.7 m of the wall across [a0, a1] (L.placed), so a card isn't
-// hung behind a wardrobe or a bar's end
+// `busy`: whether anything tall stands within 0.7 m of the wall across [a0, a1] (L.placed), or hangs there at the
+// reader's height, so a card isn't hung behind a wardrobe or a bar's end, or over a flat's control panel
 function busyOn(L, F) {
-  const tall = (L.placed || []).filter((p) => p.h > 1.2);
+  const tall = (L.placed || []).filter((p) => (pieceHangs(p) ? hungAtReader(p) : p.h > 1.2));
   return (a0, a1) => {
     const [u0, u1, v0, v1] = F.span(a0 - 0.05, a1 + 0.05, -0.7, 0);
     return tall.some((p) => {
@@ -136,6 +137,28 @@ function vaultLeaves(L, F, o, { DH, hue, k, way, leaves }) {
   leaves.push({ rest: take(G), out: null, dir: dirOf(-1), slide: half - 0.02, at: [mid[0], mid[2]], way, to: k.to });
 }
 
+// THE LEAVES OF A PLACE WITH A STYLE OF ITS OWN (`spec.door_style`, client/shared/door-styles.js): the Reach's planks, the
+// Scarletwastes' scrap, a shutter in the slums. The same drawing the street door has, inside the wall's thickness, and each
+// leaf is held at the doorway's edge as it goes (`hold`, gl/room-mesh.js liftDoorBatch). False when it has none.
+const SURF = { matte: MAT.MATTE, satin: MAT.SATIN, metal: MAT.METAL, lock: MAT.EMISSIVE, lamp: MAT.EMISSIVE };
+function styledLeaves(L, F, o, { DH, hue, k, way, leaves }) {
+  const m = (o.a + o.b) / 2, half = (o.b - o.a) / 2, list = doorLeaves(L.spec?.door_style, { half, H: DH });
+  if (!list) return false;
+  const w = (a, y) => F.world(m + a, 0, y), O = w(0, 0), q0 = F.uv(m, 0), q1 = F.uv(m, -1), into = [q1[0] - q0[0], q1[1] - q0[1]];
+  for (const l of list) {
+    const K = kitFor(L), n = K.nrmOf(into[0], 0, into[1]);
+    for (const p of l.parts) {
+      const lock = p.m === 'lock', hex = lock ? (k.lock === false ? PULL : hue) : p.hex, surf = lock && k.lock === false ? MAT.METAL : SURF[p.m] ?? MAT.MATTE, kk = lock && k.lock !== false ? 1.6 : 1;
+      if (p.poly) { K.quad(K.solid, p.poly.map(([x, y]) => [...F.uv(m + x, 0.05 - p.d), y]), n, K.C(hex, kk), surf); continue; }
+      K.box(...F.span(m + p.x0, m + p.x1, 0.05 - p.d, p.d ? 0.05 : 0.095), Math.max(0.004, p.y0), p.y1, hex, kk, null, surf);
+    }
+    const D = w(l.way[0], l.way[1]), dir = [D[0] - O[0], D[1] - O[1], D[2] - O[2]];
+    leaves.push({ rest: take(K), out: null, dir: [dir[0], dir[2]], slide: l.dist, at: [O[0], O[2]], way, to: k.to,
+      hold: { at: O, dir, go: l.dist, end: l.way[0] ? half - 0.012 : l.way[1] > 0 ? DH - 0.012 : -0.012 } });
+  }
+  return true;
+}
+
 /**
  * The doors and readers for a room's locks. `locks` is the server's list; each needs a doorway in `ways`
  * (room-layout.js doorwaysOf) with the same `to`.
@@ -148,11 +171,11 @@ function vaultLeaves(L, F, o, { DH, hue, k, way, leaves }) {
 // doorway in the wall's plane, so the ink shader widens it to the line's own pixel width, the furniture's. One batch in
 // the room's frame.
 // ⚠ A STREET DOOR'S RING STANDS PROUD OF ITS FRAME. A front doorway (`kind: 'front'`, gl/room-mesh.js) is dressed out
-// from the wall: lacquer jambs, a bronze surround, an automatic pair's operator box 16 cm deep over the opening. A ring
-// on the wall ran behind all of them and showed only in pieces, so on a front it's laid just in front of the deepest: the operator box's on an automatic pair, the jambs' on any other.
+// from the wall: lacquer jambs, a bronze surround, a head in the door's own style. A ring on the wall ran behind all of
+// them and showed only in pieces, so on a front it's laid just in front of the deepest.
 // A stairs door's stands clear of its frame's face (room-decor.js STAIR_FRAME, 0.1): level with it, the two fight.
 export function doorRing(L, o) {
-  const F = frameOf(L, o), DH = Math.min(2.05, L.h - 0.3), P = o.kind === 'stairwell' ? -0.112 : o.kind !== 'front' ? -0.035 : o.slide && o.door !== 'single' ? -0.175 : -0.07;
+  const F = frameOf(L, o), DH = Math.min(2.05, L.h - 0.3), P = o.kind === 'stairwell' ? -0.112 : o.kind !== 'front' ? -0.035 : -0.07;
   const pt = (a, y) => F.world(a, P, y);
   const sub = (p, q) => { const x = p[0] - q[0], y = p[1] - q[1], z = p[2] - q[2], l = Math.hypot(x, y, z) || 1; return [x / l, y / l, z / l]; };
   const outA = sub(pt(o.a - 1, 0), pt(o.a, 0)), outB = sub(pt(o.b + 1, 0), pt(o.b, 0)), up = [0, 1, 0];
@@ -201,6 +224,7 @@ export function buildLocks(L, ways, locks) {
     // is the reader alone, and there's one door in the doorway
     // (nor behind the stairs door, `stairs`, whose one leaf is the room's own: gl/room-mesh.js stairLeaf)
     if (k.glass || k.stairs) { /* no leaves */ } else if (k.lock !== false && isVaultWay(L.spec)) vaultLeaves(L, F, o, { DH, hue, k, way, leaves });
+    else if (styledLeaves(L, F, o, { DH, hue, k, way, leaves })) { /* drawn */ }
     else for (const side of [-1, 1]) {
       const K = kitFor(L), a0 = side < 0 ? o.a - 0.01 : m + 0.003, a1 = side < 0 ? m - 0.003 : o.b + 0.01;
       const box = (b0, b1, p0, p1, y0, y1, hex, kk = 1, surf = MAT.METAL) => K.box(...F.span(b0, b1, p0, p1), y0, y1, hex, kk, null, surf);

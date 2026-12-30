@@ -2,10 +2,8 @@
   "ambient_theme": "wasteland",
   "description": "Open red country, trampled along two directions. Far south there's a dark band on the horizon.",
   "exits": {
-    "east": "zone_scw_1047_987",
     "north": "zone_scw_1046_986",
-    "south": "zone_scw_1046_988",
-    "west": "zone_scw_1045_987"
+    "south": "zone_scw_1046_988"
   },
   "flags": {
     "ambient_pool": "scarletwastes_hardpan",

@@ -1,0 +1,36 @@
+{
+  "description": "A small turbine and an alternator on one steel bed. Either of the pair can carry the whole ship, so the other one's a spare.",
+  "flags": {
+    "aliases": [
+      "generator",
+      "number one",
+      "number one generator",
+      "generator one",
+      "generator 1"
+    ],
+    "interactions": [
+      "examine"
+    ],
+    "look": {
+      "arche": "prop",
+      "dress": "one",
+      "form": "genset",
+      "wear": 0.04
+    },
+    "ship_engine": "one",
+    "spot": {
+      "along": 0.65,
+      "wall": "back"
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_echelon_plates_gen_one",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "number one generator",
+  "object_type": "fixture",
+  "power_draw_kw": null,
+  "price": null,
+  "zone_id": "zone_echelon_plates"
+}

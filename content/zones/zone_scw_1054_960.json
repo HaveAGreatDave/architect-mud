@@ -3,7 +3,6 @@
   "description": "Red rock to every horizon, pitted pale by the rain. The sky is enormous and there's nothing in it but wind.",
   "exits": {
     "east": "zone_scw_1055_960",
-    "north": "zone_scw_1054_959",
     "south": "zone_scw_1054_961",
     "west": "zone_scw_1053_960"
   },

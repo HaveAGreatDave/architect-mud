@@ -1,18 +1,17 @@
 {
+  "ambient_events": [],
   "ambient_theme": "wasteland",
-  "description": "Tracks everywhere in the red earth, most of them feet, some of them dogs. To the south the horizon carries a dark line that isn't a ridge.",
-  "exits": {
-    "east": "zone_scw_1048_987",
-    "north": "zone_scw_1047_986",
-    "south": "zone_scw_1047_988",
-    "west": "zone_scw_1046_987"
-  },
+  "description": "Two iron posts by the road with a cage swinging from each, and old bones in the cages. They're cattle bones. You have to get close to see that.",
+  "exits": {},
   "flags": {
-    "ambient_pool": "scarletwastes_hardpan",
+    "building_name": "Road Gibbets",
+    "building_type": "ruins",
+    "entrance": "north",
+    "floors": 3,
     "lawless": true,
+    "no_spawn": true,
     "radiation": 43,
     "region_id": "region_scarletwastes",
-    "scavenging_table_id": "scav_irradiated_salvage",
     "terrain": "redrock"
   },
   "grid_x": 1047,
@@ -20,5 +19,6 @@
   "grid_z": 0,
   "id": "zone_scw_1047_987",
   "map_id": "map_world",
+  "name": "Road Gibbets",
   "parent_zone": null
 }

@@ -1,0 +1,174 @@
+{
+  "ambient_events": [
+    "The chart redraws a corner of the coast and settles.",
+    "Voices from the bridge, short and in no hurry.",
+    "The sun deck creaks overhead as somebody crosses it."
+  ],
+  "ambient_theme": "indoors",
+  "bg_color": "#10141c",
+  "color": "#d8e8ff",
+  "description": "The sky lounge, behind the bridge. A chart table stands to port with the Basin hanging over it in blue light, and low sofas run along the smoked glass on both sides. Ladders go DOWN to the landing and UP to the sun deck. The bridge is FORWARD (NORTH).",
+  "exits": {
+    "down": "zone_echelon_landing",
+    "north": "zone_echelon_bridge",
+    "up": "zone_echelon_sundeck"
+  },
+  "flags": {
+    "always_lit": true,
+    "building_name": "The Echelon",
+    "echelon": true,
+    "echelon_view": true,
+    "floor": "carpet",
+    "is_building": true,
+    "is_interior": true,
+    "needs_power": true,
+    "open_house": "room",
+    "room": {
+      "balcony": false,
+      "d": 6.09,
+      "decor": {
+        "ceiling": {
+          "hex": "#c3c4c4",
+          "kind": "panels",
+          "trim": "#4fb3c9"
+        },
+        "downlights": [
+          [
+            -1.75,
+            1.55,
+            0.45
+          ],
+          [
+            -1.6,
+            3.9,
+            1
+          ],
+          [
+            2.2,
+            3.9,
+            1
+          ],
+          [
+            0.2,
+            1.2,
+            0.8
+          ],
+          [
+            0.3,
+            4.4,
+            0.8
+          ],
+          [
+            -1.7,
+            5.6,
+            0.9
+          ],
+          [
+            1.9,
+            5.6,
+            0.9
+          ]
+        ],
+        "edgelight": {
+          "hex": "#7fd0ff",
+          "k": 1.1
+        },
+        "holos": [
+          {
+            "at": [
+              -1.75,
+              1.55
+            ],
+            "from": 0.96,
+            "plinth": false,
+            "r": 0.46,
+            "show": "chart",
+            "y": 1.62
+          }
+        ],
+        "rug": {
+          "at": [
+            -1.6,
+            4
+          ],
+          "d": 2.2,
+          "hex": "#a9b4be",
+          "w": 2.9
+        },
+        "walls": {
+          "hex": "#5f4634",
+          "kind": "walnut",
+          "on": [
+            "back"
+          ]
+        }
+      },
+      "doors": {
+        "down": [
+          1.2,
+          1.83
+        ]
+      },
+      "face": 0,
+      "finish": "fine",
+      "glass": [
+        "left",
+        "right"
+      ],
+      "ground": "carpet",
+      "h": 3,
+      "hull": {
+        "sides": [
+          [
+            0,
+            3.07,
+            3.07
+          ],
+          [
+            6.09,
+            3.07,
+            3.07
+          ]
+        ]
+      },
+      "mood": {
+        "air": 0.3,
+        "bounce": 1.2,
+        "fill": 1.5,
+        "gain": 2.4
+      },
+      "stair": {
+        "at": [
+          0,
+          5.01
+        ],
+        "climb": "back",
+        "form": "ladder",
+        "hatch": {
+          "coaming": 0.3,
+          "lid": "hinged"
+        },
+        "pitch": 80,
+        "w": 0.55
+      },
+      "studio": false,
+      "tone": {
+        "accent": "#4fb3c9",
+        "ceiling": "#c3c4c4",
+        "floor": "#8d98a3",
+        "trim": "#0b0b0b",
+        "wall": "#1d1d1f"
+      },
+      "w": 6.14
+    },
+    "world_exit_zone": "zone_echelon_exterior",
+    "yacht": true
+  },
+  "grid_x": 0,
+  "grid_y": 0,
+  "grid_z": 3,
+  "id": "zone_echelon_sky",
+  "map_id": "map_echelon",
+  "name": "Echelon: Sky Lounge",
+  "parent_zone": "zone_echelon_exterior"
+}

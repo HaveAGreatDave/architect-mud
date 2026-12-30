@@ -157,19 +157,21 @@ function faceWearsTrim(face, pat) {
 }
 // Raw (pre-shade) rgb for a facet. Glass/windows read as dark panes; gear/struts/gun/
 // intakes as dark structural metal, all independent of the livery colour.
-export function faceBaseRgb(face, pal) {
+// `i` asks for the colour at one corner of a smooth face (`vn`, vehicle-mesh.js smoothFaces): the same paint and
+// pattern, with the finish worked out where the corner is, so it runs on into the next face and doesn't step.
+export function faceBaseRgb(face, pal, i = -1) {
   // `tone` shades a face against the rest of its paint: one plate of a riveted hull a little lighter or
   // darker than the next (skiffKit). It sits on top of whatever the paint is, so a livery still repaints her.
-  if (face.tone) { const c = paintRgb(face, pal); return [c[0] * face.tone, c[1] * face.tone, c[2] * face.tone]; }
-  return paintRgb(face, pal);
+  if (face.tone) { const c = paintRgb(face, pal, i); return [c[0] * face.tone, c[1] * face.tone, c[2] * face.tone]; }
+  return paintRgb(face, pal, i);
 }
-function paintRgb(face, pal) {
+function paintRgb(face, pal, i) {
   const role = face.role;
   // `pk` is a paint key a truck file's parts carry on their brightwork and running light. Absent on aircraft.
   if (face.pk === 'bright') return pal.chrome === 0 ? (pal.hw || [44, 48, 54]) : (pal.bright || face.tint || [226, 232, 240]);
   if (face.pk === 'glow') return pal.glow || face.tint || [96, 196, 214];
   // A hull bottom wears trim (stamped by buildBoat).
-  if (face.pk === 'trim') return finishCoat(pal.trim, pal, face);
+  if (face.pk === 'trim') return finishCoat(pal.trim, pal, face, i);
   // A fixed boat part keeps its literal colour; no livery or finish.
   if (face.fixed && face.tint) return face.tint;
   // Glass is scaled by GLASS_REF, so panes keep their relative darkness and the default is the identity.
@@ -181,16 +183,16 @@ function paintRgb(face, pal) {
     const s = face.paint;
     // A part painted by name beats everything.
     const own = pal.parts && pal.parts[s.name];
-    if (own) return finishCoat(own, pal, face);
-    if (pal.factory || s.livery === 'fixed') return finishCoat(s.rgb, pal, face);
+    if (own) return finishCoat(own, pal, face, i);
+    if (pal.factory || s.livery === 'fixed') return finishCoat(s.rgb, pal, face, i);
     // A truck body's slot is there for its surface (a flake, a weave), so the booth's flash still runs over it.
-    if (s.livery !== 'trim' && typeof pal.pat === 'string' && pal.pat.startsWith('truck:') && faceWearsTrim(face, pal.pat)) return finishCoat(pal.trim, pal, face);
-    if (s.livery === 'trim') return finishCoat(pal.trim, pal, face);
+    if (s.livery !== 'trim' && typeof pal.pat === 'string' && pal.pat.startsWith('truck:') && faceWearsTrim(face, pal.pat)) return finishCoat(pal.trim, pal, face, i);
+    if (s.livery === 'trim') return finishCoat(pal.trim, pal, face, i);
     // ⚠ A BASE SLOT ON THE HULL TAKES THE PATTERN, as a hull the builder drew does: it falls through
     // to the pattern code below. Until 2026-11-17 it returned the base colour here, so every pattern in
     // the maintenance list (stripes, camo, checker, warbird, jazz) painted a mesh aircraft one colour.
     // Anything off the hull (a nacelle, a strut, a fitting) keeps the plain base, as before.
-    if (!PATTERN_ROLE.has(role) || (typeof pal.pat === 'string' && pal.pat.startsWith('truck:'))) return finishCoat(pal.base, pal, face);
+    if (!PATTERN_ROLE.has(role) || (typeof pal.pat === 'string' && pal.pat.startsWith('truck:'))) return finishCoat(pal.base, pal, face, i);
   }
   // Truck hardware (`hw`) and box (`deck`). ⚠ Not `pal.accent`: the jazz scheme owns that, and it would turn every undercarriage magenta.
   if (role === 'strut' || role === 'gear' || role === 'gun') return pal.hw || [44, 48, 54];
@@ -198,8 +200,8 @@ function paintRgb(face, pal) {
   if (role === 'ramp') return [58, 61, 68];        // bare metal cargo ramp
   if (pal.pat === 'jazz' && JAZZ_ROLE.has(role)) return pal.ground || JAZZ_GROUND;   // chosen undercoat; overlayJazz paints the splatter on top
   // The flash runs over the box too.
-  if (faceWearsTrim(face, pal.pat)) return finishCoat(pal.trim, pal, face);
-  if (face.deck && pal.deck) return finishCoat(pal.deck, pal, face);
+  if (faceWearsTrim(face, pal.pat)) return finishCoat(pal.trim, pal, face, i);
+  if (face.deck && pal.deck) return finishCoat(pal.deck, pal, face, i);
   // Warbird's belly and camo are derived from base, so the scheme needs no extra stored colours.
   if (pal.pat === 'warbird' && PATTERN_ROLE.has(role)) {
     const [f, g, h] = faceCentroid(face.p);
@@ -207,7 +209,7 @@ function paintRgb(face, pal) {
     return camoHash(Math.round(f * 3.6), Math.round(g * 3.2), Math.round(h * 5)) > 0.52
       ? mix3(pal.base, [22, 30, 22], 0.45) : pal.base;                                       // the splinter break up top
   }
-  return finishCoat(pal.base, pal, face);
+  return finishCoat(pal.base, pal, face, i);
 }
 
 // The pane every pane is authored as a shade of (the truck's door glass).
@@ -221,17 +223,18 @@ const tintPane = (tint, glass) => [
 // Finish coat. Lives in faceBaseRgb so all four renderers agree. Geometry-driven, never camera-driven:
 // a per-frame colour would shimmer. Satin and unset return the colour untouched.
 const finishSat = (c, k) => { const m = (c[0] + c[1] + c[2]) / 3; return [c[0] + (c[0] - m) * k, c[1] + (c[1] - m) * k, c[2] + (c[2] - m) * k]; };
-function finishCoat(rgb, pal, face) {
+function finishCoat(rgb, pal, face, i = -1) {
   const fin = pal.finish;
   // Gloss is a highlight the renderers add, so it's untouched here.
   if (!fin || fin === 'satin' || fin === 'gloss') return rgb;
   const c = [rgb[0], rgb[1], rgb[2]];
-  const [f, g, h] = faceCentroid(face.p || [[0, 0, 0]]);
+  const [f, g, h] = i < 0 ? faceCentroid(face.p || [[0, 0, 0]]) : face.p[i];
   const up = h / (Math.hypot(g, h) || 1);            // +1 = pointing at the sky, 0 = a flank
   switch (fin) {
-    // Flake: wider spread by facing plus a fine stable grain.
+    // Flake: wider spread by facing plus a fine stable grain. A smooth face takes no grain: it's a shade a facet, and
+    // it draws the facets.
     case 'metallic': {
-      const k = 1 + (up - 0.25) * 0.5 + (camoHash(Math.round(f * 40), Math.round(g * 40), Math.round(h * 40)) - 0.5) * 0.10;
+      const k = 1 + (up - 0.25) * 0.5 + (i < 0 ? (camoHash(Math.round(f * 40), Math.round(g * 40), Math.round(h * 40)) - 0.5) * 0.10 : 0);
       return finishSat([c[0] * k, c[1] * k, c[2] * k], 0.10);
     }
     // Pearl: shifts hue toward trim as the face turns away.
@@ -2235,7 +2238,8 @@ export function meshLamps(cls, variant = '', armed = false) {
   return (row && Array.isArray(row.lamps) && row.lamps.length) ? row.lamps : null;
 }
 // A moving part at its default pose for renderers with no channel values.
-const poseAtRest = (f) => (f.anim ? { ...f, p: animFacePoints(f, null) } : f);
+// (a part moved to its rest is off the corner normals it was given, so it goes back to a flat face)
+const poseAtRest = (f) => (f.anim ? { ...f, p: animFacePoints(f, null), ...(f.vn ? { vn: null } : null) } : f);
 // One vehicle standing still, as the card's turntable draws it: at rest, buttoned up, its rotors left out (they're
 // drawn spinning or not at all), and a mesh's own channels (`anim`, a racer's kit parts) deciding which parts show.
 // For a vehicle stood on a Room Stage floor (room-hoist.js).

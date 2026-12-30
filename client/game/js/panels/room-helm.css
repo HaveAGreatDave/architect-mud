@@ -1,0 +1,23 @@
+/* At a ship's wheel (room-helm.js): the keys, and what the control under the pointer does, along the top of the picture, over
+   the headlining: the console's across the foot of it.
+   Each key is a button too, held down for the wheel and the thruster, so a finger can steer her. */
+.ow-helm { position: absolute; inset: 0; z-index: 5; pointer-events: none; container-type: size; }
+.ow-helm .rh-strip {
+	position: absolute; left: 50%; top: 46px; translate: -50% 0; width: max-content; max-width: calc(100% - 1.5em);
+	display: flex; flex-direction: column-reverse; align-items: center; gap: 0.35em;
+	font: 1em/1.25 var(--cy-lbl, inherit); font-size: clamp(11px, 1.8cqmin, 15px); color: var(--text-bright, var(--text, #e6fbff));
+}
+.ow-helm .rh-tip { margin: 0; padding: 0.2em 0.8em; background: color-mix(in srgb, var(--bg, #02060b) 78%, transparent); }
+.ow-helm .rh-tip:empty { visibility: hidden; }
+.ow-helm .rh-row {
+	display: flex; flex-wrap: wrap; justify-content: center; gap: 0.35em 0.9em; padding: 0.4em 0.8em; pointer-events: auto;
+	background: color-mix(in srgb, var(--bg, #02060b) 82%, transparent); border: 1px solid color-mix(in srgb, var(--accent, #00f0ff) 45%, transparent);
+}
+.ow-helm .rh-cell { display: inline-flex; align-items: center; gap: 0.3em; white-space: nowrap; }
+.ow-helm .rh-cell i { font-style: normal; color: var(--text-dim, #8fb8c8); }
+.ow-helm .rh-cell button {
+	font: inherit; color: inherit; cursor: pointer; min-width: 1.9em; padding: 0.15em 0.45em; background: transparent; touch-action: none; user-select: none;
+	border: 1px solid color-mix(in srgb, var(--accent, #00f0ff) 45%, transparent);
+}
+.ow-helm .rh-cell button:is(:hover, :active) { background: color-mix(in srgb, var(--accent, #00f0ff) 22%, transparent); }
+@media (pointer: coarse) { .ow-helm .rh-cell button { min-width: 2.8em; padding: 0.6em 0.6em; } }

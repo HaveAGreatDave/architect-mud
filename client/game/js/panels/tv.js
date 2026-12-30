@@ -20,7 +20,7 @@ import { wantVenue, venueOf } from './venue.js';
 import { state } from '../state.js';
 import { makeCornerResizable } from './corner-resize.js';
 import { createTvDesk } from './tv-desk.js';
-import { createTvStage, stageWanted, rememberStage, noteStageChannel } from './tv-stage.js';
+import { createTvStage, stageWanted, rememberStage, noteStageChannel, reelHave, rollCredits } from './tv-stage.js';
 import { voiceDelivery, effortFromLine, MOOD_I } from '../../../shared/delivery.js';
 import { isCameraLine } from '../../../shared/sequence.js';
 import { FIELD } from '../../../shared/field-recordings.js';
@@ -218,8 +218,8 @@ export function createTvView(root, opts = {}) {
   // `opts.stage.onFrame(host)` hears each frame, for a surface that copies its page (room-tv.js).
   // A speaker the stage wasn't given (asked between shows, or before they came on) gets the cast asked for
   // again, once a name a programme, so a real stranger can't restart the picture every line.
-  const stageOpts  = { inset: chassis === 'wall' ? '0' : null, onFrame: opts.stage?.onFrame || null, gl: opts.stage?.gl || null,
-    onStranger: (name) => { if (_stageAsked.has(name)) return; _stageAsked.add(name); sendRaw({ type: 'tv_stage', channel: _tvActiveChannelId }); } };
+  const stageOpts  = { inset: chassis === 'wall' ? '0' : null, onFrame: opts.stage?.onFrame || null, gl: opts.stage?.gl || null, fps: opts.stage?.fps || 0,
+    onStranger: (name) => { if (_stageAsked.has(name)) return; _stageAsked.add(name); sendRaw({ type: 'tv_stage', channel: _tvActiveChannelId, ...reelHave() }); } };
   const wantStage  = () => !!opts.stage?.always || stageWanted();
 
   // Scoped lookup — the whole reason two surfaces can coexist.
@@ -457,7 +457,7 @@ export function createTvView(root, opts = {}) {
     if (!_deliverQ.length) return;
     const now = performance.now();
     const waited = now - _deliverQ[0].at;
-    const busyUntil = Math.max(_busyUntil, _cardUntil);
+    const busyUntil = Math.max(_busyUntil, _cardUntil, _deliverQ[0].due || 0);
     if ((_speechQ.length || now < busyUntil) && waited < DELIVER_MAX_WAIT_MS) {
       _deliverTimer = setTimeout(_pumpDeliver, Math.max(30, busyUntil - now));
       return;
@@ -528,11 +528,13 @@ export function createTvView(root, opts = {}) {
   const RIDES_LINE = new Set(['blocking', 'stage', 'weather', 'newsfx']);
   function takeOverlay(overlay) {
     const kind = overlay?.overlayType || '', waiting = _deliverQ.length > 0;
+    // a film's cut, sent ahead of time: it's made when it's due, and what follows it waits behind it
+    const due = overlay?.wait > 0 ? performance.now() + overlay.wait : 0;
     if (!(_gamedayOpen && _gamedayView)) {
       const talking = _readAloud && _voiceLive && (_speechQ.length > 0 || performance.now() < _busyUntil);
       // (`before`: the server sent it ahead of the line it leads into)
-      if ((waiting || talking) && (!overlay || overlay.before || LEADS_IN.has(kind))) {
-        _deliverQ.push({ overlay: overlay ?? null, at: performance.now() });
+      if ((waiting || talking || due) && (!overlay || overlay.before || LEADS_IN.has(kind))) {
+        _deliverQ.push({ overlay: overlay ?? null, at: performance.now(), ...(due ? { due } : {}) });
         _pumpDeliver();
         return;
       }
@@ -958,6 +960,8 @@ export function createTvView(root, opts = {}) {
     if (overlay && overlay.overlayType === 'scorebug') { if (overlay.off) { _lastScorebug = null; _clearScorebug(); } else _applyScorebug(overlay); _stage?.data(_scoreFacts(_lastScorebug)); return; }
     // A script's CAM line: only the 3-D stage has cameras to cut, so the text picture ignores it.
     if (overlay && overlay.overlayType === 'direction') { _stage?.direction(overlay.label); return; }
+    // a film that carries its whole picture letters its own captions (tv-stage.js reel)
+    if (overlay && overlay.overlayType === 'lower_third' && _stage?.reel) return;
     // The show moving somebody on the set (the host to the star for his monologue): the 3-D stage's alone too.
     if (overlay && overlay.overlayType === 'blocking') { _stage?.block(overlay.name, overlay.to); return; }
     // A script's MARK, MOOD or ANIM line: where somebody stands, their face, an act by name. The 3-D stage's alone.
@@ -1394,12 +1398,12 @@ export function createTvView(root, opts = {}) {
     if (!can) { _stage?.close(); _stageKey = ''; return; }
     // load the player's code while the server looks the set up, so the first picture comes sooner
     const screen = wantStage() && el('gameday')?.parentElement;
-    if (screen) { _stage ??= createTvStage(screen, stageOpts); _stage.warm(); }
+    if (screen) { _stage ??= createTvStage(screen, { ...stageOpts, feed: _replayPic }); _stage.warm(); }
     if (wantStage() && _stageKey !== _programName) {
       _stageKey = _programName;
       _stageAsked.clear();
       _stageRetries = 0;
-      sendRaw({ type: 'tv_stage', channel: _tvActiveChannelId });
+      sendRaw({ type: 'tv_stage', channel: _tvActiveChannelId, ...reelHave() });
     }
   }
   function _toggleStage() {
@@ -1417,7 +1421,7 @@ export function createTvView(root, opts = {}) {
     if (msg.channel !== _tvActiveChannelId || !wantStage()) return;
     const screen = el('gameday')?.parentElement;
     if (!screen) return;
-    _stage ??= createTvStage(screen, stageOpts);
+    _stage ??= createTvStage(screen, { ...stageOpts, feed: _replayPic });
     // No set yet: the show's graph often isn't on the server's blackboard for a beat after the
     // programme starts. Ask again shortly rather than wait for a channel change (a few tries).
     if (!msg.set) {
@@ -1427,7 +1431,7 @@ export function createTvView(root, opts = {}) {
         const ch = _tvActiveChannelId, prog = _programName;
         _stageRetry = setTimeout(() => {
           if (_tvOpen && wantStage() && _tvActiveChannelId === ch && _programName === prog && !_stage?.open) {
-            _stageRetries++; sendRaw({ type: 'tv_stage', channel: ch });
+            _stageRetries++; sendRaw({ type: 'tv_stage', channel: ch, ...reelHave() });
           }
         }, 1500 * (1 + _stageRetries));
       }
@@ -2206,20 +2210,35 @@ export function createTvView(root, opts = {}) {
       // on the 3-D set a page is a panel beside whoever's talking, and only a replay takes the screen, with the
       // hosts in a box over it
       const onSet = !text && !!_stage?.live?.();
+      _showRail(text ? null : fx);
+      if (!text && fx.rail) _warmReplays(fx.sport);
+      // the next play goes ahead of its page, so it's rolled off screen by the time it's called for
+      if (fx.cue && !text) _cueReplay(fx.cue);
+      if (fx.page === 'cue') return;
+      // the monitor's play is the one just run back, never an older one under this one's name
+      const which = `${fx.replay?.player}|${fx.replay?.when}`, still = fx.page === 'react' && !!_rolled && _rolledAs === which;
+      if (fx.page === 'replay') _rolledAs = which;
       if (onSet && fx.page !== 'replay') {
-        _clearSportsFx();
-        if (_stage.graphic(m.showPanels(fx, { colour: _teamColour }))) return;
+        // back on the set with the play still running, on the monitor beside them
+        _clearSportsFx(still);
+        if (still) _airReplay();
+        // (tuned in since it was run back, so there's no picture for the monitor: his name does)
+        const page = fx.page === 'react' && !still ? { ...fx, gfx: [{ kind: 'lower', text: '{title}', sub: '{sub}' }] } : fx;
+        if (_stage.graphic(m.showPanels(page, { colour: _teamColour }))) { if (still) _fxTimer = setTimeout(_clearSportsFx, (fx.span || fx.duration || 12) * 1000 + 1500); return; }
       }
+      if (!text && fx.page === 'react' && !still) return;
       const inner = m.showCardHtml(fx, { esc: _esc, crest: _crest, colour: _teamColour }, text);
       const tag = text ? '' : _networkTag();
       host.innerHTML = (tag ? `<div class="tv-fx-net">${tag}</div>` : '') + inner;
       host.className = 'tv-fx-host on fx-pregame fx-show'; _stage?.split(false);
       _pregameUp = true;
-      if (!text && fx.page === 'replay' && fx.replay?.gd) _mountReplay(fx.replay.gd); else _restReplay();
+      if (!text && fx.page === 'replay' && fx.replay?.gd) _mountReplay(fx.replay.gd, fx.span || fx.duration || 12);
+      else if (!text && still) _mountReplay(_rolled, 0);
+      else _restReplay();
       if (_lastSpoken && performance.now() - _lastSpoken.at < 4000) _pregameCaption(_lastSpoken.text);
       if (_fxTimer) clearTimeout(_fxTimer);
       _fxTimer = setTimeout(_clearSportsFx, (fx.span || fx.duration || 12) * 1000);
-      _stage?.box(onSet);
+      _stage?.box(onSet, (fx.hosts || []).join('  ·  '));
       if (!text && fx.page === 'panel') _mountPanels(m.showPanels(fx, { colour: _teamColour }));
     }).catch(() => {});
   }
@@ -2239,37 +2258,79 @@ export function createTvView(root, opts = {}) {
   // kits rather than drawn as a diagram. It's this set's own copy of the game, made here from the stored
   // play: nothing goes to the server, so nobody watching a game in that park sees it. One view per sport,
   // cleared for each replay; it rests when the card goes and is let go with the TV.
+  // It's run back as a broadcast does it: real speed, then slowed down from other cameras (panels/replay-deck.js),
+  // with tv-replay.js's graphics kept to it.
   let _replayView = null;   // { sport, view, box }
-  async function _mountReplay(gd) {
-    const want = gd.sport === 'hockey' ? 'hockey' : 'baseball';
-    let views;
-    try { views = await loadGamedayViews(); } catch { return; }
-    const slot = el('fx')?.querySelector('.sc-live');
-    if (!slot) return;   // the card changed while the views loaded
+  let _rolled = null, _rolledAs = '', _followed = null;   // the play on now, and what stops its graphics
+  const _stillMotion = () => document.documentElement.dataset.motion === 'off' || !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  async function _replayViewFor(gd) {
+    const want = gd.sport === 'hockey' ? 'hockey' : 'baseball', views = await loadGamedayViews();
     if (_replayView && _replayView.sport !== want) _dropReplay();
     if (!_replayView) {
       const box = document.createElement('div');
       box.className = 'sc-live-box';
-      const lend = opts.gameday?.gl ? null : { gl: () => hostGL(), present: true };
-      const o = { fullscreen: false, onTv: true, ...lend, ...opts.gameday };
+      // always shown on its own canvas, on whoever's context it's drawn: the wall set paints the page it's on, and the
+      // set's monitor takes its picture from it. With no context to lend, the wall set's told of each frame to copy it.
+      const g = opts.gameday || {}, o = { fullscreen: false, onTv: true, ...g, gl: g.gl || (() => hostGL()), present: true, onFrame: g.gl || !g.onFrame ? null : () => g.onFrame(box) };
       const view = want === 'hockey' ? views.createRinkView(box, o) : views.createGrandstandView(box, { station: _networkLabel() || _stationName, ...o });
       _replayView = { sport: want, view, box };
-    } else {
-      // each replay is a clip of its own: the last one's ice (a fight's gloves, the men where it left them)
-      // goes. The view keeps its context and remounts on the next payload.
-      try { _replayView.view.clear(); } catch { /* gone */ }
     }
+    return _replayView.view;
+  }
+  // the rink's or the park's programs, from the show's first page: the first replay's a minute off
+  let _warmFor = '';
+  function _warmReplays(sport) {
+    if (_warmFor === sport || !_tvOpen) return;
+    _warmFor = sport;
+    (sport === 'hockey' ? import('./gl/arena.js').then((m) => m.warmArena?.()) : loadGamedayViews().then((v) => v.warmGrandstand?.(window))).catch(() => { /* the replay loads them itself */ });
+  }
+  function _cueReplay(gd) {
+    _replayViewFor(gd).then((v) => v.cue(gd)).catch((err) => console.error('[tv] a replay would not cue:', err));
+  }
+  // `span` the seconds it has; 0 goes round and round.
+  async function _mountReplay(gd, span) {
+    let view, over;
+    try { [view, over] = await Promise.all([_replayViewFor(gd), import('./tv-replay.js')]); } catch { return; }
+    const slot = el('fx')?.querySelector('.sc-live');
+    if (!slot) return;   // the card changed while the views loaded
     slot.appendChild(_replayView.box);
     slot.closest('.sc-pic')?.classList.add('live');
-    // (a fresh object each time: the views stage a payload once)
-    try { _replayView.view.apply({ ...gd }); } catch (err) { console.error('[tv] replay failed:', err); }
+    try { view.rollBack(gd, { span, loop: !span }); } catch (err) { console.error('[tv] replay failed:', err); }
+    _rolled = gd;
+    _followed?.();
+    const root = slot.closest('.sc-replay.is-live');
+    _followed = root ? over.followDeck(root, () => view.deckState(), { still: _stillMotion() }) : null;
+  }
+  // The play going on off the page, for the set's monitor to show: a picture has to be on the page to have a size.
+  function _airReplay() {
+    const screen = el('gameday')?.parentElement;
+    if (!screen || !_replayView || !_rolled) return;
+    let air = screen.querySelector(':scope > .sc-air');
+    if (!air) { air = document.createElement('div'); air.className = 'sc-air sc-live'; screen.appendChild(air); }
+    air.appendChild(_replayView.box);
+    try { _replayView.view.rollBack(_rolled, { loop: true }); } catch (err) { console.error('[tv] replay failed:', err); }
+  }
+  const _replayPic = () => (_rolled && _replayView?.view.deckState()?.ready ? _replayView.view.canvas : null);
+  // The show's rail along the foot of the picture, from the first page that carries one till the programme changes.
+  function _showRail(fx) {
+    const screen = el('gameday')?.parentElement;
+    let rail = screen?.querySelector(':scope > .tv-rail');
+    if (!fx?.rail) { if (!fx) { rail?.remove(); _stage?.rail(false); } return; }
+    if (!screen) return;
+    if (!rail) { rail = document.createElement('div'); rail.className = 'tv-rail'; screen.appendChild(rail); }
+    rail.style.setProperty('--brand', fx.colour);
+    const key = JSON.stringify([fx.show, fx.rail]);
+    if (rail.dataset.key !== key) { rail.dataset.key = key; import('./tv-replay.js').then((o) => { if (rail.dataset.key === key) rail.innerHTML = o.railHtml(fx, _esc); }).catch(() => {}); }
+    _stage?.rail(true);
   }
   function _restReplay() {
+    _followed?.(); _followed = null; _rolled = null;
     if (!_replayView) return;
     try { _replayView.view.rest ? _replayView.view.rest() : _replayView.view.clear(); } catch { /* gone */ }
     _replayView.box.remove();
   }
   function _dropReplay() {
+    _followed?.(); _followed = null; _rolled = null;
     if (!_replayView) return;
     try { _replayView.view.clear(); } catch { /* gone */ }
     _replayView.box.remove();
@@ -2282,7 +2343,9 @@ export function createTvView(root, opts = {}) {
     if (!strip) return;
     const t = String(text || '').replace(/\s+/g, ' ').trim();
     if (!t) return;
-    strip.textContent = t;
+    // a show's card has the hosts' names as the set's captions do
+    const who = el('fx')?.classList.contains('fx-show') ? /^(.+?) says, "([\s\S]*)"$/.exec(t) : null;
+    if (who) { const b = document.createElement('b'); b.textContent = `${who[1]}: `; strip.replaceChildren(b, who[2]); } else strip.textContent = t;
     strip.classList.remove('in');
     void strip.offsetWidth;   // restart the slide-in for each new line
     strip.classList.add('in');
@@ -2498,9 +2561,10 @@ export function createTvView(root, opts = {}) {
     return '';
   }
 
-  function _clearSportsFx() {
+  // `rolling` leaves a replay going, for the page that comes after it to show another way
+  function _clearSportsFx(rolling = false) {
     _pregameUp = false;
-    _restReplay();
+    if (rolling !== true) _restReplay();
     _wxKind = null;
     if (_fxTimer) { clearTimeout(_fxTimer); _fxTimer = null; }
     const host = el('fx');
@@ -2754,38 +2818,9 @@ export function createTvView(root, opts = {}) {
 
     if (style === 'credits') {
       const content = el('content');
-      const wrap = document.createElement('div');
-      wrap.className = 'tv-credits-wrap';
-      const inner = document.createElement('div');
-      inner.className = 'tv-credits-inner';
-      for (const line of text.split('\n')) {
-        const trimmed = line.trim();
-        if (!trimmed) {
-          const b = document.createElement('div');
-          b.className = 'credits-blank';
-          inner.appendChild(b);
-          continue;
-        }
-        // ALL-CAPS short lines become section headers
-        const isHeader = trimmed === trimmed.toUpperCase() && trimmed.length < 50 && /[A-Z]/.test(trimmed);
-        const p = document.createElement('p');
-        p.className = isHeader ? 'credits-header' : 'credits-line';
-        p.textContent = trimmed;
-        inner.appendChild(p);
-      }
-      wrap.appendChild(inner);
-      container.appendChild(wrap);
-      requestAnimationFrame(() => {
-        const contentH = content ? content.clientHeight : 0;
-        const innerH = inner.scrollHeight;
-        inner.style.transform = `translateY(${contentH}px)`;
-        inner.offsetHeight;
-        // CREDITS <seconds> from the script overrides the crawl duration; otherwise
-        // fall back to a constant 50px/sec pace based on content height.
-        const crawlSecs = duration != null ? duration : (contentH + innerH) / 50;
-        inner.style.transition = `transform ${crawlSecs.toFixed(1)}s linear`;
-        inner.style.transform = `translateY(${-innerH}px)`;
-      });
+      // CREDITS <seconds> from the script sets the crawl's length
+      const wrap = rollCredits(container, text, duration, () => content?.clientHeight || 0);
+      if (_stage?.credits(text, duration)) wrap.style.visibility = 'hidden';   // the 3-D picture rolls them itself
       _tvHistory.push(wrap);
       if (_tvHistory.length > MAX_TV_HISTORY) _tvHistory.shift().remove();
       return;
@@ -2944,6 +2979,7 @@ export function createTvView(root, opts = {}) {
     if (_programName && next !== _programName && (_lastGameday || _gamedayOpen)) _clearGameday();
     // and its score: the hockey FINAL bug isn't the ballgame's
     if (_programName && next !== _programName && _lastScorebug) { _lastScorebug = null; _clearScorebug(); }
+    if (_programName && next !== _programName) _showRail(null);
     _programName = next;
     const pn = el('program-name');
     if (pn) pn.textContent = next;

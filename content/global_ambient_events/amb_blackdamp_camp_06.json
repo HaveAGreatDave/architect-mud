@@ -1,0 +1,8 @@
+{
+  "enabled": 1,
+  "id": "amb_blackdamp_camp_06",
+  "loudness": 1,
+  "message": "The periscope on the Lookout turns a few degrees and stops.",
+  "theme": "blackdamp_camp",
+  "weight": 100
+}

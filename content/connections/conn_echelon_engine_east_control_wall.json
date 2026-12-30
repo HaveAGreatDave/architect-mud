@@ -1,0 +1,9 @@
+{
+  "a": "zone_echelon_engine",
+  "b": "zone_echelon_control",
+  "blocked": true,
+  "dir": "east",
+  "id": "conn_echelon_engine_east_control_wall",
+  "lockable": false,
+  "one_way": false
+}

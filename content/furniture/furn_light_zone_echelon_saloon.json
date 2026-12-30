@@ -1,0 +1,18 @@
+{
+  "description": "Warm light hidden along both edges of the ceiling.",
+  "flags": {
+    "interactions": [
+      "switch"
+    ]
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_light_zone_echelon_saloon",
+  "light_type": "overhead",
+  "lumen_output": 1600,
+  "name": "the saloon cove lighting",
+  "object_type": "light",
+  "power_draw_kw": 14,
+  "price": 0,
+  "zone_id": "zone_echelon_saloon"
+}

@@ -293,7 +293,10 @@ const NO_KIT = new Set(['trm_wall', 'thornwall', 'damwall', 'pier', 'harbour_yar
   // and the kit's gifts are a street lamp, a neon run, glazed windows and a name board. The Deadleg
   // and the Foundry were standing in a blue-white lamp until 2026-11-07.
   'sw_gate', 'sw_den', 'sw_roofwalk', 'sw_whelp', 'sw_physic', 'sw_kept', 'sw_flesh', 'sw_milk',
-  'sw_fire', 'sw_foundry', 'sw_kiln', 'sw_water', 'sw_hound', 'sw_merc', 'sw_bath', 'sw_depot']);
+  'sw_fire', 'sw_foundry', 'sw_kiln', 'sw_water', 'sw_hound', 'sw_merc', 'sw_bath', 'sw_depot',
+  'sw_tower', 'sw_gatetower', 'sw_plane', 'sw_cages', 'sw_shanty', 'sw_wreck',
+  // Blackdamp shows no light and carries no word (docs/proposals/blackdamp.md)
+  'bd_lookout', 'bd_mast_house', 'bd_vent']);
 // Spray colours: saturated and light, since a tag is read against a dark wall.
 export const TAG_COLS = ['#b8f03a', '#ff4a9a', '#5fd0ff', '#ffcf3e', '#ff6a4a', '#c88cff'];
 // ── A BUILDING MAY REFUSE ONE SECTION WITHOUT REFUSING THE KIT ─────────
@@ -381,6 +384,9 @@ const KIT_DECLINE = { meridian: ['signRoof', 'wall', 'pier'],   // 'wall' and 'p
   // Halcyon building sites: the arm prints the name on the hoarding, and nothing unfinished gets neon.
   ...Object.fromEntries(['shell_tower', 'hf_frame', 'hf_jumpform', 'hf_wrap', 'hf_scaffold', 'hf_stalled',
     'hf_hoist', 'hf_halfbuilt', 'hf_climber', 'hf_flood', 'hf_topout'].map((t) => [t, ['signRoof', 'neon']])) };
+// The coping, the collars and the fins go on ahead of the kit, so NO_KIT alone doesn't stop them: 13 of the Thornwarren's
+// models wore a square parapet, and the Chorus' Den had one across its face.
+for (const t of NO_KIT) if (t.startsWith('sw_') || t.startsWith('bd_')) KIT_DECLINE[t] = ['cope', 'collar', 'drumfin'];
 // Halcyon Fields signs in brushed metal and white light, never a neon tube. Every palette in the
 // quarter starts `ty_hf`.
 const quietSign = (pal) => typeof pal === 'string' && pal.startsWith('ty_hf');

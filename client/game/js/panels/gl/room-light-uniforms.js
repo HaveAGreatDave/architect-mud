@@ -13,7 +13,8 @@ const LP = new Float32Array(LAMPS * 3), LK = new Float32Array(LAMPS), TINT = new
 // strength about 1 at a couple of metres), `env.amb` the room's all-round light; cssW, cssH the picture.
 // For the people in a room (gl/interiors.js peopleEnv) the room's day and en-suite as well: `env.wins` its panes
 // ({ n, P, N, A, B, K, c }: flat arrays as gl/room-light.js's uWin* take them, `c` their light) and `env.annex`
-// ({ box }: the en-suite's lamp is then the last of `env.lamps` and lights only inside the box, uAnnex).
+// ({ box }: the en-suite's lamp is then the last of `env.lamps` and lights only inside the box, uAnnex). And `env.sun(u)`,
+// the sun through its windows, for a program that asks for it (gl/room-sun.js).
 export function setRoomLight(gl, P, env, cssW, cssH) {
   gl.uniform3fv(P.u('uEye'), env.eye);
   const lp = LP.fill(0), lk = LK.fill(0), tint = TINT.fill(1);
@@ -51,4 +52,5 @@ export function setRoomLight(gl, P, env, cssW, cssH) {
   gl.uniform1f(P.u('uComic'), 1);
   gl.uniform2f(P.u('uRes'), cssW, cssH);
   gl.uniform1f(P.u('uStreet'), LIN.out ? 2 : 1);
+  if (env.sun) env.sun(P.u);
 }

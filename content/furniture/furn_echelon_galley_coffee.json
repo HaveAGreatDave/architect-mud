@@ -1,0 +1,38 @@
+{
+  "description": "A chrome espresso machine strapped down with webbing, with a sleeve of paper cups beside it.",
+  "flags": {
+    "aliases": [
+      "coffee machine",
+      "espresso",
+      "coffee",
+      "cups",
+      "cup"
+    ],
+    "brew_tier": "barista",
+    "interactions": [
+      "examine"
+    ],
+    "look": {
+      "arche": "top",
+      "form": "press",
+      "wear": 0.04
+    },
+    "spot": {
+      "on": "furn_echelon_galley_counter_2",
+      "x": 0.2
+    },
+    "vend_drink": "black_coffee",
+    "vend_line": "The machine grinds, hisses, and fills a paper cup to a finger below the rim.",
+    "vends": "item_paper_cup"
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_echelon_galley_coffee",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "the galley coffee machine",
+  "object_type": "appliance",
+  "power_draw_kw": null,
+  "price": null,
+  "zone_id": "zone_echelon_galley"
+}

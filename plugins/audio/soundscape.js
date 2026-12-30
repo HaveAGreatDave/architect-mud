@@ -247,13 +247,31 @@ const HAWK = CALLER('hawk', 4, -20, [50, 160], { near: 40, far: 130, up: 50 }, 1
 const SONG = CALLER('robin', 8, -22, [7, 24], { near: 10, far: 42, up: 9 }, 2.2);
 const SPARROWS = CALLER('sparrow', 10, -23, [9, 30], { near: 7, far: 26, up: 5 }, 1.8);
 const GULLS = CALLER('gull', 4, -21, [16, 55], { near: 24, far: 90, up: 25 }, 1.6);
+// The wildlands' own: a raven going over, coyotes after dark, near ones answering and a pack a long way off.
+const RAVEN = CALLER('raven', 5, -21, [40, 130], { near: 25, far: 90, up: 30 }, 1.2);
+const COYOTE = CALLER('coyote', 5, -22, [45, 150], { near: 70, far: 200, up: 4 }, 1.3);
+const PACK = { ...CALLER('coyote_pack', 4, -23, [100, 280], { near: 160, far: 320, up: 6 }, 1), duration: 10 };
+// A camp built of scrap: a hung sign, sheeting pulling at its ropes, bits of metal strung up to ring.
+const SIGN = CALLER('sign_creak', 5, -24, [9, 30], { near: 6, far: 26, up: 4 }, 1.4);
+const SHEET = { ...CALLER('sheet_flap', 5, -25, [10, 32], { near: 7, far: 28, up: 4 }, 1.4), duration: 3.5 };
+const CHIME = { ...CALLER('scrap_chime', 3, -26, [18, 60], { near: 9, far: 34, up: 4 }, 1.3), duration: 5 };
 const GULLS_LATE = { ...GULLS, everyMin: 50, everyMax: 160 };   // most of them have gone to roost
 
 // Each kind of ground by day, in the hours the light goes (and before it comes), and at night. `insects: false` is the same
 // ground without them, for a winter.
 const LAND = {
   waste: { layers: [AIR(7401, 0.07, 260), rec('wind_breeze', -27), rec('wind_tunnel', -31), broad(noise(7403, 'brown', { type: 'lowpass', freq: 120, q: 0.7 }, 0.04, sway(7404, 0.05, 300, 0.5)))],
-    day: [SIFT, GROAN, SETTLE, RUSTLE(0.6, 3400), HAWK], dusk: [SIFT, GROAN, SETTLE, RUSTLE(0.6, 3400)], night: [SIFT, GROAN, SETTLE, RUSTLE(0.7, 3400)], insects: { night: CRICKETS(0.0135, true).slice(0, 2) } },
+    day: [SIFT, GROAN, SETTLE, RUSTLE(0.6, 3400), HAWK, RAVEN], dusk: [SIFT, GROAN, SETTLE, RUSTLE(0.6, 3400), COYOTE], night: [SIFT, GROAN, SETTLE, RUSTLE(0.7, 3400), COYOTE, PACK], insects: { night: CRICKETS(0.0135, true).slice(0, 2) } },
+  // ⚠ ASH IS NEARLY EMPTY, as its rooms say: wind with nothing to blow against, grit, and once in a while a bird. No insects
+  // and nothing that howls. The mountain over it is the page's (client/game/js/panels/mountain-audio.js).
+  ash: { layers: [AIR(7413, 0.06, 220), rec('wind_tunnel', -27), rec('wind_breeze', -31), broad(noise(7415, 'brown', { type: 'lowpass', freq: 110, q: 0.7 }, 0.045, sway(7416, 0.05, 300, 0.5)))],
+    day: [SIFT, SETTLE, { ...RAVEN, everyMin: 90, everyMax: 260 }], dusk: [SIFT, SETTLE, RUSTLE(0.4, 3800)], night: [SIFT, SETTLE], insects: {} },
+  // the white flats round hot water: mud working, and steam. (The water itself doesn't stir, so it's `ash`.)
+  vents: { layers: [AIR(7417, 0.05, 260), rec('mud_pots', -26), rec('wind_breeze', -31)],
+    day: [STEAM, SIFT, SETTLE], dusk: [STEAM, SIFT], night: [STEAM], insects: {} },
+  // people living in scrap out in the waste. ⚠ No dogs: the Houndyard's are silent, and say so.
+  camp: { layers: [AIR(7419, 0.05, 280), rec('bonfire', -27), rec('wind_breeze', -29)],
+    day: [SIGN, SHEET, CHIME, CLANK, RAVEN], dusk: [SIGN, SHEET, CHIME, CLANK, COYOTE], night: [SIGN, SHEET, CHIME, COYOTE, PACK], insects: {} },
   woods: { layers: [AIR(7405, 0.085, 380), rec('leaves', -25), rec('wind_breeze', -31)],
     day: [SONG, SPARROWS, RUSTLE(), CREAK], dusk: [SONG, RUSTLE(), CREAK, OWL], night: [OWL, CREAK, RUSTLE()], insects: { dusk: CRICKETS(0.015), night: CRICKETS(0.022), dayOne: [BUZZ] } },
   open: { layers: [AIR(7407, 0.06, 340), rec('wind_breeze', -26), rec('leaves', -32)],
@@ -268,12 +286,20 @@ for (const [kind, L] of Object.entries(LAND)) for (const part of ['day', 'dusk',
 }
 // Which land a zone's ambient theme is.
 export const LAND_THEMES = new Map([['wasteland', 'waste'], ['forest', 'woods'], ['outdoors', 'open'], ['coast', 'coast']]);
+// And the waste is several places: what's underfoot says which, and a pool of room lines that's somebody's town.
+const WASTE_GROUND = new Map([['ash', 'ash'], ['basalt', 'ash'], ['deadwood', 'ash'], ['hotspring', 'ash'], ['sinter', 'vents']]);
+const CAMP_POOLS = new Set(['scarletwastes_tank_row']);
+export function landKindFor(theme, flags = null) {
+  const kind = LAND_THEMES.get(theme) || null;
+  if (kind !== 'waste' || !flags) return kind;
+  return CAMP_POOLS.has(flags.ambient_pool) ? 'camp' : WASTE_GROUND.get(flags.terrain) || kind;
+}
 export function landPartFor(hour) {
   const h = ((hour % 24) + 24) % 24;
   return h >= 7.5 && h < 18.5 ? 'day' : h >= 20.5 || h < 5 ? 'night' : 'dusk';
 }
-export function landBedKeyFor(theme, hour, season = 'summer') {
-  const kind = LAND_THEMES.get(theme);
+export function landBedKeyFor(theme, hour, season = 'summer', flags = null) {
+  const kind = landKindFor(theme, flags);
   return kind ? `${kind}_${landPartFor(hour)}${season === 'winter' ? '_cold' : ''}` : null;
 }
 

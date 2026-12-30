@@ -6,6 +6,20 @@
     "interactions": [
       "watch"
     ],
+    "look": {
+      "arche": "screen",
+      "dims": [
+        1.2,
+        0.08,
+        0.7
+      ],
+      "form": "flat"
+    },
+    "spot": {
+      "along": -1.5,
+      "wall": "back"
+    },
+    "spot_staff": true,
     "tv": true,
     "tv_dial_freq": 7,
     "tv_skin": "flatscreen"

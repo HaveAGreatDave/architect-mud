@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Film sheet</title>
+<!-- A CONTACT SHEET OF A STAGED SEQUENCE: one frame a beat, thirty to a page, off the same player the television has.
+     /film-sheet.html?seq=seq_hard_landing&from=0&n=20&cols=4   beats `from` on, `n` of them (`beat=b12` for one, with
+     `n` moments through it). Click a frame to see that beat play. `__sheet(seq, sets, shots, cols)` draws any other. -->
+<style>
+  body{margin:0;background:#111;color:#ddd;font:12px system-ui,sans-serif}
+  #bar{padding:6px 10px;display:flex;gap:10px;align-items:center;flex-wrap:wrap} #bar button{background:#2a2a30;color:#eee;border:1px solid #444;padding:3px 9px}
+  #sheet{display:block;width:100%} #host{position:fixed;right:0;bottom:0;width:800px;height:450px;background:#000;opacity:0;pointer-events:none;z-index:2} #host.on{opacity:1;pointer-events:auto}
+</style></head><body>
+<div id="bar"><b id="name"></b><button id="prev">◀ Earlier</button><button id="next">Later ▶</button><span id="say"></span></div>
+<canvas id="sheet"></canvas><div id="host"></div>
+<script type="module">
+import { createSequencePlayer } from '/client/game/js/panels/sequence-player.js';
+import { resolveSet } from '/client/shared/sequence.js';
+const $ = (id) => document.getElementById(id), Q = new URLSearchParams(location.search), wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const player = createSequencePlayer($('host'), { mode: 'clock', onBeat: () => {} });
+const docs = new Map((await fetch('/api/docs').then((r) => r.json())).docs.map((d) => [d.id, d]));
+const setsOf = (seq) => { const ids = new Set([seq.set, ...seq.beats.map((b) => b.set).filter(Boolean)]); return Object.fromEntries([...ids].map((id) => [id, resolveSet(docs.get(id), (x) => docs.get(x))]).filter(([, s]) => s)); };
+let on = null, cells = [];
+async function load(seq, sets) {
+  if (on === seq) return;
+  on = seq; player.load({ seq, set: sets[seq.set], sets }); player.start();
+  for (let i = 0; i < 200 && !player.staged; i++) await wait(100);
+}
+// shots: [{ i: beat number, s: seconds into it, label }]
+async function sheet(seq, sets, shots, cols = 4, W = 1536) {
+  await load(seq, sets); player.pause();
+  const c = $('sheet'), w = Math.floor(W / cols), h = Math.floor(w * 9 / 16), H = h + 28, g = c.getContext('2d'), out = document.createElement('canvas'), errs = [];
+  c.width = W; c.height = Math.ceil(shots.length / cols) * H; out.width = w; out.height = h; g.fillStyle = '#111'; g.fillRect(0, 0, W, c.height); cells = [];
+  // once round to ask for everybody, then again when they've been built
+  for (const pass of [0, 1]) {
+    for (const [n, q] of shots.entries()) {
+      try { player.still(q.i, q.s, out); if (!pass) player.still(q.i, q.s, out); } catch (e) { if (pass) errs.push(`${q.i}: ${e.stack.slice(0, 260)}`); }
+      if (!pass) { await wait(5); continue; }
+      const x = (n % cols) * w, y = Math.floor(n / cols) * H; cells.push({ x, y, w, h: H, q });
+      g.drawImage(out, x, y); g.fillStyle = '#ffd'; g.font = '12px system-ui'; const t = String(q.label ?? `${q.i} @${q.s}`), cut = Math.floor(w / 6.2); g.fillText(t.slice(0, cut), x + 4, y + h + 12); g.fillText(t.slice(cut, cut * 2), x + 4, y + h + 24);
+    }
+    if (!pass) await wait(Number(Q.get('wait')) || 2500);
+  }
+  return { errs, frames: shots.length };
+}
+$('sheet').onclick = async (e) => { const r = $('sheet').getBoundingClientRect(), k = $('sheet').width / r.width, x = (e.clientX - r.left) * k, y = (e.clientY - r.top) * k, c = cells.find((o) => x >= o.x && x < o.x + o.w && y >= o.y && y < o.y + o.h); if (!c) return; $('host').classList.add('on'); player.seekBeat(c.q.i); player.play(); };
+$('host').onclick = () => { $('host').classList.remove('on'); player.pause(); };
+Object.assign(window, { __sheet: sheet, __player: player, __docs: docs, __setsOf: setsOf });
+const seq = docs.get(Q.get('seq') || '');
+if (seq) {
+  const n = Number(Q.get('n')) || 20, cols = Number(Q.get('cols')) || 4, one = Q.get('beat') ? seq.beats.findIndex((b) => b.id === Q.get('beat')) : -1;
+  let from = Number(Q.get('from')) || 0;
+  const secs = (b) => b.secs || b.hold || 3, tag = (b, i) => `${i} ${b.id} ${secs(b).toFixed(1)}s ${b.say ? `${b.say.role}: ${b.say.lines[0]}` : (b.note || '')}`;
+  const go = async () => {
+    $('name').textContent = seq.name; $('say').textContent = 'drawing…';
+    const shots = one >= 0 ? Array.from({ length: n }, (_, k) => ({ i: one, s: secs(seq.beats[one]) * (k + 0.5) / n })).map((x) => ({ ...x, label: `${x.s.toFixed(2)}s` })) : seq.beats.slice(from, from + n).map((b, k) => ({ i: from + k, s: secs(b) * (Number(Q.get('at')) || 0.5), label: tag(b, from + k) }));
+    window.__done = null; const r = await sheet(seq, setsOf(seq), shots, cols); window.__done = r; $('say').textContent = r.errs.length ? r.errs.join(' | ') : `${from} to ${Math.min(seq.beats.length, from + n) - 1} of ${seq.beats.length}`;
+  };
+  $('prev').onclick = () => { from = Math.max(0, from - n); go(); }; $('next').onclick = () => { from = Math.min(seq.beats.length - 1, from + n); go(); };
+  go();
+}
+window.__ready = true;
+</script></body></html>

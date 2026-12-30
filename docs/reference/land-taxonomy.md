@@ -6,7 +6,8 @@ truth is, and what it must **never** be confused with.
 
 The golden rule: **each concept has exactly one SSOT.** If you're adding a reader, read the SSOT for
 the thing you actually mean — don't infer a region from a zone-id prefix, or a district from a
-`region_id`.
+`region_id`. (A district row can name a region it's the default for. That's authored, on the row, and
+`districtFor` is the only thing that reads it.)
 
 ## The one-screen map
 
@@ -14,7 +15,7 @@ the thing you actually mean — don't infer a region from a zone-id prefix, or a
 |---|---|---|---|---|---|
 | **Map & grid** | *Where* is this tile in space | the whole world | `maps` table + `zones.grid_x/y/z`, `map_id` | authored (the **Studio**) | movement, minimap, flight, everything |
 | **Region** | Which named world-map **place** is this (Coldwater, The Reach) | a rectangle of the grid | `regions` table + `zones.flags.region_id` | dev-panel **World Editor** | World Editor, flight target guide |
-| **District** | What **neighborhood** does this *feel* like (North City, the Docks) | a cluster of zones | `server/engine/districts.js` (`DISTRICTS`) | zone-id **prefix** (or `flags.district` override) | ambience, minimap tint, move narration |
+| **District** | What **neighborhood** does this *feel* like (North City, the Docks) | a cluster of zones | `content/districts/`, resolved by `districtFor` in `server/engine/districts.js` | `flags.district`, else its building's, a legacy id prefix, or its region's default | room header, ambience, minimap tint, move narration |
 | **Terrain** | What is the **ground surface** of this one tile (road/water/grass) | a single tile | `zones.flags.terrain` | dev-panel **Terrain Painter** | minimap, flight tint, pacing (NOT passability) |
 | **Biome** | What does the ground **look like from the air** | a single tile | `plugins/flight/biomes.js` (`biomeOf`) — pure classifier | inferred from id-prefix + flags + danger | flight renderer only |
 | **Danger** | How **lethal** is it here | a zone | `server/engine/danger.js` (`zoneDanger`) | inferred from zone data | combat, district `hazard` fallback |
@@ -80,13 +81,56 @@ phrase, and the outdoor sensory pool.
 
 1. `flags.district` — painted in the Studio, and the only rung that means anything on the
    modern grid
-2. the district's `prefixes` list, matched against `zone_<prefix>_…` — **legacy**, and only
+2. the `flags.district` of the building an interior stands in, up its `parent_zone` chain
+3. the district's `prefixes` list, matched against `zone_<prefix>_…` — **legacy**, and only
    154 zones still resolve this way. Every grid tile is `zone_district_<x>_<y>`, which matches
    nothing
-3. `hazard` if the tile's danger is lethal, else `residential`
+4. `hazard` if the tile's danger is lethal
+5. the district whose `regions` list names the tile's region. An interior with no `region_id` of
+   its own uses its building's
+6. `residential`, which is Nine Elms
 
-So a tile with no `flags.district` is not undecided — it reads as the Residential Blocks.
-**1,150 tiles are in that state**, mostly interiors.
+So a tile with no `flags.district` is not undecided. In Coldwater it reads as Nine Elms: about 640
+tiles and rooms do, counting the 130 that carry no region at all.
+
+#### Outside Coldwater
+
+Each outer region has one district that covers all of it, and its tiles aren't painted:
+
+| Region | District | Shown as |
+|---|---|---|
+| `region_deadwater` | `deadband` | Deadband |
+| `region_the_reach` | `reach` | the Reach |
+| `region_scarletwastes` | `scarletwastes` | the Scarletwastes |
+| `region_terminus` | `terminus` | Terminus |
+
+Until 2026-12-29 there was no rung 5, so all 11,388 tiles and rooms out there read as Nine Elms. They
+got its header, its ambience, its smell and its church tower on the skyline.
+
+- **A new region needs a district row with `regions: ["region_<id>"]`**, or regress fails. Coldwater
+  has none on purpose: its default is rung 6.
+- **A quarter inside an outer region is painted**, like one in Coldwater. The Thornwarren reads as the
+  Scarletwastes today. To give it a district of its own, paint its streets and its building tiles, and
+  the rooms inherit it.
+- **Prefixes can't do this job.** The Reach's tiles are `zone_the_*`, and so are the prologue's rooms;
+  `util`, `bunk` and `yard` ids are in all four of these regions.
+- **The road rooms between regions are painted `wilds`** as they're made (`VOID_DISTRICT` in
+  `plugins/voidwalking`), since they belong to no region. Dream rooms, the prologue and the
+  Leviathan's cabin have no region either and still fall through to rung 6.
+- **Lethal ground stays `hazard`.** 392 tiles of the Scarletwastes do, most of them the irradiated
+  ground around the Water Road.
+
+#### Who reads it
+
+Two different things get read, and only the first goes through the order above.
+
+| Reads | Who |
+|---|---|
+| `districtFor` | the room header, the skyline line and `You cross into …`; the ambient and `smell` lines (`plugins/district-ambience`); the minimap's tooltip and tint, the text map and the tablet map; the bug report (`plugins/feedback`); and which class of furniture a shop sells (`wealthOfZone`, the one reader that isn't flavour) |
+| `flags.district` itself | patrol beats, the checkpoint at the South Gate, the street kit and hologram adverts, stray cats, the beach, slum talk, sewer grime, how grand a generated room is, finding dry ground for `out`, and which residents the quiz show asks about |
+
+Unrest reads neither: its cell is a grid square. The quiz show's "which part of town" question picks
+from the district rows and leaves out any with `regions`.
 
 Drives ambient sensory beats (`plugins/district-ambience`), the room's district tag,
 boundary-crossing narration, skyline landmarks, and the **regional-map** tint/legend — *not*
@@ -132,7 +176,8 @@ typed it is not a property of the world.
 ## Common confusions (the whole reason this file exists)
 
 - **Region ≠ district.** Region = the spatial place from the `regions` table (`flags.region_id`,
-  World Editor). District = the land-use feel from the id-prefix (`districtFor`, `flags.district`).
+  World Editor). District = the land-use feel (`districtFor`, `flags.district`). Outside Coldwater one
+  district covers a whole region and shares its name, but they're still two rows in two tables.
   Different SSOT, different scale. A pilot waypoints **regions**; a pedestrian crosses into
   **districts**.
 - **`flags.region_id` ≠ `flags.district`.** The first is spatial region membership; the second is a

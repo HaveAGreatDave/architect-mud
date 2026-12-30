@@ -1,0 +1,22 @@
+{
+  "ambient_theme": "wasteland",
+  "description": "Trodden ash inside the ring of posts. A dead straight line runs through it from the nearest post to a building with a mast, where a cable has been buried.",
+  "exits": {
+    "north": "zone_bd_786_1023",
+    "south": "zone_bd_786_1025"
+  },
+  "flags": {
+    "ambient_pool": "blackdamp_camp",
+    "emp_shadow": true,
+    "lawless": true,
+    "no_spawn": true,
+    "region_id": "region_blackdamp",
+    "terrain": "ash"
+  },
+  "grid_x": 786,
+  "grid_y": 1024,
+  "grid_z": 0,
+  "id": "zone_bd_786_1024",
+  "map_id": "map_world",
+  "parent_zone": null
+}

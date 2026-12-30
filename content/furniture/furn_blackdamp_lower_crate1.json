@@ -1,0 +1,36 @@
+{
+  "description": "Lamp oil, twelve tins, packed in ash.",
+  "flags": {
+    "aliases": [
+      "crate",
+      "lamp oil",
+      "tins"
+    ],
+    "interactions": [
+      "examine"
+    ],
+    "look": {
+      "arche": "store",
+      "dims": [
+        0.8,
+        0.56,
+        0.5
+      ],
+      "form": "crate"
+    },
+    "spot": {
+      "at": [
+        -2.2,
+        16.6
+      ],
+      "turn": 80
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_blackdamp_lower_crate1",
+  "name": "a crate",
+  "object_type": "fixture",
+  "price": 0,
+  "zone_id": "zone_blackdamp_lower"
+}

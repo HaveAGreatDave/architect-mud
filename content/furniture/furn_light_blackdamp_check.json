@@ -1,0 +1,18 @@
+{
+  "description": "One big carbon bulb over the table, where it shines in the eyes of whoever's on the ladder.",
+  "flags": {
+    "interactions": [
+      "switch"
+    ]
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_light_blackdamp_check",
+  "light_type": "overhead",
+  "lumen_output": 520,
+  "name": "the bulb",
+  "object_type": "light",
+  "power_draw_kw": 0.05,
+  "price": 0,
+  "zone_id": "zone_blackdamp_check"
+}

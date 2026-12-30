@@ -1,0 +1,9 @@
+{
+  "name": "volcano",
+  "version": "1.0.0",
+  "description": "What an eruption does to the people round it: ash that falls where the wind takes it and is that tile's weather, bombs that hurt whoever they land by, and what it looks and feels like in words. Any landform with an `eruption`; Mount Cinder is the only one. It all runs off the mountain's own clock. RAM only, no queries.",
+  "commands": [],
+  "hooks": ["zone.describeRoom"],
+  "ticks": ["1s"],
+  "extensionPoints": ["content/map/wildlands.json landforms[].eruption"]
+}

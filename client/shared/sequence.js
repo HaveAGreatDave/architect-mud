@@ -27,6 +27,7 @@ import { actOfLine, NPC_ACTS, moodOfLine, moodOfSpeech } from './npc-acts.js';
 import { propPoint, checkDress } from './stage-dress.js';
 import { checkPose } from './pose-keys.js';
 import { MOODS } from './expressions.js';
+import { parseAction, castCue, checkCues, isStaged, BURNS } from './stage-action.js';
 
 export const SEQ_FORMAT = 1;
 
@@ -35,6 +36,8 @@ export const FRAMES = Object.freeze({
   full: { label: 'Whole set', cover: null },
   wide: { label: 'Wide', cover: 3.0 },
   two: { label: 'Two-shot', cover: 1.5 },
+  // from the knees up: a fight, or somebody with something in their hands
+  knees: { label: 'Knees up', cover: 1.45 },
   medium: { label: 'Medium', cover: 0.95 },
   close: { label: 'Close-up', cover: 0.54 },
   tight: { label: 'Tight', cover: 0.34 },
@@ -65,6 +68,19 @@ export const MOVES = Object.freeze({
   drop: { label: 'Camera drops' },
   floor: { label: 'On the floor' },
   jolt: { label: 'Jolt' },
+  // an action film's (client/shared/stage-action.js): round somebody, along with them, up from their feet, the
+  // background rushing in behind a face that stays the same size, and up and away off the floor
+  arc: { label: 'Arc round' },
+  follow: { label: 'Follow alongside' },
+  tilt: { label: 'Tilt up' },
+  dolly: { label: 'Dolly zoom' },
+  rise: { label: 'Crane up' },
+  topple: { label: 'Tips over' },
+});
+// Where the camera is for a shot, whatever the set's camera's own height: `angle` on a shot.
+export const ANGLES = Object.freeze({
+  '': { label: "The camera's own" }, low: { label: 'Low, looking up', h: 0.35 }, eye: { label: 'Eye level' }, high: { label: 'High, looking down', up: 1.9, back: 1 },
+  top: { label: 'Straight down', up: 4, over: 0.9 }, floor: { label: 'On the floor', h: 0.08 },
 });
 
 export const CUTS = Object.freeze({
@@ -345,7 +361,9 @@ export function timeline(seq, data = {}, { cast = {}, seed = '' } = {}) {
     const raw = beat.say?.lines?.length ? pickLine(beat, d, s) : null;
     if (beat.say?.lines?.length && !raw && !beat.hold) return;
     const text = raw ? fill(raw, d).trim() : '';
-    const dur = text ? lineSeconds(text) + (beat.pad || 0) : Math.max(0.4, beat.hold || 3);
+    // (a beat with action in it can be held longer than its line, so a fall isn't cut off by a short one)
+    // (`secs` is a film's own time for the beat, worked out with it: film-reel.js timeReel)
+    const dur = text ? Math.max(lineSeconds(text) + (beat.pad || 0), beat.cues?.length ? beat.secs || beat.hold || 0 : 0) : Math.max(0.4, beat.secs || beat.hold || 3);
     const roll = beat.roll ? fill(beat.roll, d).trim() : '';
     cover.last = `${beat.shot?.cam}|${[].concat(beat.shot?.on || [])}`;
     out.push({ i, bi, beat, role: beat.say?.role || '', text, spoken: !!text, t0: t, dur, data: d, ...(roll ? { roll } : {}), ...(text && beat.excite ? { excite: beat.excite } : {}), ...(text && beat.mood ? { mood: beat.mood } : {}) });
@@ -479,7 +497,10 @@ export function roleMark(set, seq, role) {
 }
 // A place a shot can aim at: a role, or a mark by name. A mark on a deck or a stool (`lift`) has its eyes that much higher.
 // A prop on the stage (stage-dress.js, its `pid`) is one too, aimed at its middle.
-function subjectPoint(set, seq, on) {
+// `live` (sequence-player.js, a staged sequence) is where everybody's head is this frame: role → [u, y, v].
+function subjectPoint(set, seq, on, live = null) {
+  if (live?.[on]) return live[on];
+  if (live && seq?.roles?.[on]) return null;   // not on the stage at all
   const m = roleMark(set, seq, on) || set?.marks?.[on];
   return m ? [m.at[0], eyeHeight(m.pose) + (+m.lift || 0), m.at[1]] : propPoint(set, on);
 }
@@ -508,27 +529,39 @@ export function peopleRegion(clear = {}) {
 // Somebody as the picture has to hold them, in metres about their eyes: to the top of their hair, to the
 // desk (or the waist, standing), and shoulder to shoulder.
 export const BODY = { half: 0.3, up: 0.25, sit: 0.42, stand: 0.7 };
-export function shotCamera(set, seq, shot = {}, k = 0, seconds = 0, aspect = 1.6, clear = null) {
+//
+// `live` is a staged sequence's people as they are now, { now, start }, each role → [u, y, v] of their eyes: a shot on
+// somebody who's moving turns with them, and a `follow` goes along beside them.
+export function shotCamera(set, seq, shot = {}, k = 0, seconds = 0, aspect = 1.6, clear = null, live = null) {
   let c = set?.cameras?.[shot.cam] || Object.values(set?.cameras || {})[0] || { at: [0, 1], h: 1.5 };
   // a shot on one person from a camera that sees them side-on or from behind (often past somebody else
   // and through the desk) takes the camera that faces them best instead
   const one = Array.isArray(shot.on) ? (shot.on.length === 1 ? shot.on[0] : '') : shot.on || '';
   const oneMark = one && shot.frame !== 'full' && shot.frame !== 'wide' ? roleMark(set, seq, one) || set?.marks?.[one] : null;
-  if (oneMark && set?.cameras) {
+  if (oneMark && set?.cameras && !live) {
     const ranked = camerasFacing(set, oneMark), mine = ranked.find((r) => set.cameras[r.id] === c);
     if (ranked[0] && (!mine || (mine.score < 0.6 && ranked[0].score > mine.score + 0.2))) c = set.cameras[ranked[0].id];
   }
-  const ons = (Array.isArray(shot.on) ? shot.on : shot.on ? [shot.on] : []).map((o) => subjectPoint(set, seq, o)).filter(Boolean);
+  const ons = (Array.isArray(shot.on) ? shot.on : shot.on ? [shot.on] : []).map((o) => subjectPoint(set, seq, o, live?.now)).filter(Boolean);
   const frame = FRAMES[shot.frame] || FRAMES.medium;
   const focus = set?.focus || [0, 1.1, (set?.room?.d || 8) / 2];
   const whole = frame.cover == null || !ons.length;
   let target = whole ? [focus[0], focus[1], focus[2]] : ons.reduce((s, p) => [s[0] + p[0] / ons.length, s[1] + p[1] / ons.length, s[2] + p[2] / ons.length], [0, 0, 0]);
   let eye = [c.at[0], c.h ?? 1.5, c.at[1]];
+  // `round` [degrees, metres, height]: a camera put where the shot needs it, that far round from the way they're facing
+  // (0 is face on, 180 behind them) and that far off, in place of one of the set's own
+  if (shot.round && shot.frame !== 'ots') {
+    const on0 = [].concat(shot.on || [])[0], m = on0 ? roleMark(set, seq, on0) || set?.marks?.[on0] : null;
+    const a = (live?.face?.[on0] ?? (m?.yaw ?? 180) * Math.PI / 180) + (+shot.round[0] || 0) * Math.PI / 180, d = +shot.round[1] || 2.2, hw = (set?.room?.w || 10) / 2 - 0.25, dep = (set?.room?.d || 8) - 0.25;
+    eye = [Math.max(-hw, Math.min(hw, target[0] + Math.sin(a) * d)), +shot.round[2] || (whole ? 1.6 : Math.max(0.5, target[1])), Math.max(-1.75, Math.min(dep, target[2] + Math.cos(a) * d))];
+  }
   const dist0 = Math.max(0.5, Math.hypot(target[0] - eye[0], target[1] - eye[1], target[2] - eye[2]));
   // two people have to fit across the picture
   let spread = 0;
   for (const p of ons) spread = Math.max(spread, Math.hypot(p[0] - target[0], p[2] - target[2]) * 2);
   let cover = whole ? (set?.room?.h || 3.5) * 1.05 : Math.max(frame.cover, (spread + 0.9) / Math.max(0.5, +aspect || 1.6));
+  // and up it: one of them on their feet and the other on the floor (only in a film, where people get up and fall down)
+  if (live && !whole && ons.length > 1) cover = Math.max(cover, (ons.reduce((m, p) => Math.max(m, p[1] - target[1]), 0) + 0.2) / 0.33);
   // graphics up: the people whole, in the part of the picture the graphics leave
   const room = clear && !whole && !frame.prop && shot.frame !== 'ots' && (clear.side || clear.low || clear.top || clear.name) ? peopleRegion(clear) : null;
   if (room) {
@@ -542,10 +575,28 @@ export function shotCamera(set, seq, shot = {}, k = 0, seconds = 0, aspect = 1.6
   } else if (!whole && !frame.prop) target = [target[0], target[1] - cover * 0.17, target[2]];
   // over the shoulder: from just behind the first person, a little to one side, onto the second
   if (shot.frame === 'ots' && ons.length >= 2) {
-    const [sh, to] = ons, dx = sh[0] - to[0], dz = sh[2] - to[2], l = Math.hypot(dx, dz) || 1, side = Math.sign(c.at[0] - sh[0] || 1);
+    const [sh, to] = ons, dx = sh[0] - to[0], dz = sh[2] - to[2], l = Math.hypot(dx, dz) || 1, side = shot.round ? Math.sign(+shot.round[0] || 1) : Math.sign(c.at[0] - sh[0] || 1);
     eye = [sh[0] + (dx / l) * 0.75 + (dz / l) * 0.36 * side, sh[1] + 0.06, sh[2] + (dz / l) * 0.75 - (dx / l) * 0.36 * side];
     target = [to[0], to[1] - 0.12, to[2]];
     cover = frame.cover;
+  }
+
+  const angle = ANGLES[shot.angle];
+  if (angle?.label && (angle.h != null || angle.up != null) && shot.frame !== 'ots') {
+    // under them or over them, on the same side as the set's camera
+    const fx = target[0] - eye[0], fz = target[2] - eye[2], fl = Math.hypot(fx, fz) || 1;
+    if (angle.over) eye = [target[0] - (fx / fl) * angle.over, Math.min((set?.room?.h || 4) - 0.25, target[1] + angle.up), target[2] - (fz / fl) * angle.over];
+    else if (angle.up != null) eye = [eye[0], Math.min((set?.room?.h || 4) - 0.3, target[1] + angle.up), eye[2]];
+    else { const near = Math.min(0.5, 2.4 / fl); eye = [eye[0] + fx * (0.35 * near), (whole ? 0 : Math.max(0, target[1] - 1.75)) + angle.h, eye[2] + fz * (0.35 * near)]; }
+  }
+  // along with them: the camera goes as far as they've gone since the beat began
+  // (a `round` camera is already placed off where they are now)
+  if (shot.move === 'follow' && live?.start && !whole && (!shot.round || shot.frame === 'ots')) {
+    const from = [].concat(shot.on || []).map((o) => live.start[o]).filter(Boolean);
+    if (from.length === ons.length && ons.length) {
+      const gone = [0, 1, 2].map((j) => ons.reduce((a, p, i) => a + (p[j] - from[i][j]) / ons.length, 0)), hw = (set?.room?.w || 10) / 2 - 0.25, dep = (set?.room?.d || 8) - 0.25;
+      eye = [Math.max(-hw, Math.min(hw, eye[0] + gone[0])), eye[1] + gone[1], Math.max(-1.75, Math.min(dep, eye[2] + gone[2]))];
+    }
   }
 
   // `speed` (SPEEDS): a slow move is still going at the cut, a fast one is done early and holds
@@ -563,6 +614,17 @@ export function shotCamera(set, seq, shot = {}, k = 0, seconds = 0, aspect = 1.6
       eye = [target[0] - (dx * ca - dz * sa), eye[1], target[2] - (dx * sa + dz * ca)];
     }
   } else if (move === 'crane') eye = [eye[0], eye[1] + lerp(0.9, 0, e) * amt, eye[2]];
+  else if (move === 'rise') { eye = [eye[0], Math.min((set?.room?.h || 4) - 0.25, eye[1] + lerp(0, 1.8, e) * amt), eye[2]]; cover *= lerp(1, 1.35, e); }
+  else if (move === 'tilt') target = [target[0], target[1] - lerp(1.15, 0, e) * amt, target[2]];
+  else if (move === 'arc') {
+    const dx = target[0] - eye[0], dz = target[2] - eye[2], a = lerp(-0.62, 0.62, e) * amt, ca = Math.cos(a), sa = Math.sin(a), hw = (set?.room?.w || 10) / 2 - 0.25, dep = (set?.room?.d || 8) - 0.25;
+    // (never through a wall)
+    eye = [Math.max(-hw, Math.min(hw, target[0] - (dx * ca - dz * sa))), eye[1], Math.max(-1.75, Math.min(dep, target[2] - (dx * sa + dz * ca)))];
+  } else if (move === 'dolly') {
+    // in towards them as the lens widens: they stay the same size and what's behind them falls away
+    const q = lerp(0, 0.58, e) * amt;
+    eye = [lerp(eye[0], target[0], q), lerp(eye[1], target[1], q), lerp(eye[2], target[2], q)];
+  }
   else if (move === 'snap') cover *= lerp(2.4, 1, ease(Math.min(1, k * 6)));
   else if (move === 'whip') dyaw = lerp(0.75, 0, ease(Math.min(1, k * 5))) * amt;
   else if (move === 'side') {
@@ -578,11 +640,21 @@ export function shotCamera(set, seq, shot = {}, k = 0, seconds = 0, aspect = 1.6
 
   const dx = target[0] - eye[0], dy = target[1] - eye[1], dz = target[2] - eye[2], flat = Math.hypot(dx, dz) || 0.001;
   const dist = Math.hypot(flat, dy) || dist0;
-  let yaw = Math.atan2(dx, dz) + dyaw, pitch = Math.atan2(dy, flat);
+  let yaw = Math.atan2(dx, dz) + dyaw, pitch = Math.atan2(dy, flat), roll = (+shot.roll || 0) * Math.PI / 180;
   if (move === 'jolt') { const j = Math.max(0, 1 - k * 4); yaw += Math.sin(seconds * 23) * 0.03 * j * amt; pitch += (0.06 * j + Math.sin(seconds * 19) * 0.02 * j) * amt; }
-  if (move === 'handheld') { yaw += Math.sin(seconds * 1.7) * 0.004 * amt + Math.sin(seconds * 3.1) * 0.002; pitch += Math.sin(seconds * 2.3) * 0.003 * amt; }
+  if (move === 'topple') roll += lerp(0, 24, ease(Math.min(1, k * 2.2))) * amt * Math.PI / 180;
+  if (move === 'handheld' || move === 'follow') { yaw += Math.sin(seconds * 1.7) * 0.004 * amt + Math.sin(seconds * 3.1) * 0.002; pitch += Math.sin(seconds * 2.3) * 0.003 * amt; }
   const fov = Math.max(FOV_MIN, Math.min(FOV_MAX, 2 * Math.atan(cover / 2 / dist) * 180 / Math.PI));
-  return { eye, yaw, pitch, fov };
+  return { eye, yaw, pitch, fov, ...(roll ? { roll } : {}), ...focusOf(set, seq, shot, k, eye, ons, live) };
+}
+// What the lens is sharp at, metres from it, for a shot with a `focus`: on that person, mark or prop, or racked from
+// whoever the shot's on to them over the middle of the beat.
+function focusOf(set, seq, shot, k, eye, ons, live) {
+  if (!shot.focus) return null;
+  const to = subjectPoint(set, seq, shot.focus, live?.now), far = (p) => Math.hypot(p[0] - eye[0], p[1] - eye[1], p[2] - eye[2]);
+  if (!to) return null;
+  const a = ons[0] ? far(ons[0]) : far(to), e = ease(Math.max(0, Math.min(1, (k - 0.3) / 0.3)));
+  return { focus: Math.max(0.3, lerp(a, far(to), e)) };
 }
 
 // ── Live coverage ────────────────────────────────────────────────────────────────────────────────
@@ -669,7 +741,13 @@ const CAM_WORDS = {
   INSERT: ['insert', 'push'], EXTREME_CLOSE: ['extreme', 'none'], ECU: ['extreme', 'none'], EXTREME: ['extreme', 'none'],
   TWO_SHOT: ['two', 'none'], OVER_SHOULDER: ['ots', 'none'], OTS: ['ots', 'none'], CRASH_ZOOM: ['tight', 'snap'],
   ZOOM_IN: ['close', 'push'], ZOOM_OUT: ['wide', 'pull'],
+  // an action film's
+  KNEES: ['knees', 'none'], COWBOY: ['knees', 'none'], FULL: ['full', 'none'], ARC: ['knees', 'arc'], TILT: ['knees', 'tilt'], VERTIGO: ['medium', 'dolly'],
+  CRASH: ['tight', 'snap'], CRANE_UP: ['wide', 'rise'], RISE: ['wide', 'rise'], TOPPLE: ['medium', 'topple'], TRUCK: ['medium', 'truck'], DRIFT: ['medium', 'drift'], JOLT: ['medium', 'jolt'],
 };
+// A second word can change the framing or the move of the first: `FOLLOW WIDE Mags`, `CLOSE HANDHELD on Roth`.
+const FRAME_WORDS = { WIDE: 'wide', KNEES: 'knees', MEDIUM: 'medium', CLOSE: 'close', TIGHT: 'tight', EXTREME: 'extreme', TWO: 'two', FULL: 'full', INSERT: 'insert' };
+const MOVE_WORDS = { HANDHELD: 'handheld', PUSH: 'push', PULL: 'pull', DRIFT: 'drift', PAN: 'pan', TRUCK: 'truck', ORBIT: 'orbit', ARC: 'arc', TILT: 'tilt', FOLLOW: 'follow', SNAP: 'snap', WHIP: 'whip', JOLT: 'jolt', CRANE: 'crane', RISE: 'rise', DOLLY: 'dolly', TOPPLE: 'topple', DROP: 'drop', SIDE: 'side', LOCKED: 'none' };
 const SPEED_WORDS = { SLOW: 'slow', SLOWLY: 'slow', GENTLY: 'slow', FAST: 'fast', QUICK: 'fast', QUICKLY: 'fast' };
 const NOT_A_NAME = new Set(['on', 'to', 'the', 'and', 'with', 'at', 'in', 'out', 'onto', 'into', 'of', 'a', '&']);
 export function parseCamLabel(label) {
@@ -678,6 +756,7 @@ export function parseCamLabel(label) {
   const words = (m[2] || '').trim().split(/\s+/).filter(Boolean);
   const at = words.findIndex((w) => CAM_WORDS[w.toUpperCase()]);
   let [frame, move] = at >= 0 ? CAM_WORDS[words[at].toUpperCase()] : ['medium', 'none'];
+  if (at >= 0 && at + 1 < words.length) { const w2 = words[at + 1]; if (w2 === w2.toUpperCase()) { if (FRAME_WORDS[w2] && !MOVE_WORDS[w2]) frame = FRAME_WORDS[w2]; else if (MOVE_WORDS[w2] && !/^(ZOOM|OVER_SHOULDER|OTS)$/.test(words[at].toUpperCase())) move = MOVE_WORDS[w2]; } }
   // ZOOM in / ZOOM out: the lens pushing in on them or pulling back
   const next = String(words[at + 1] || '').toUpperCase();
   if (at >= 0 && words[at].toUpperCase() === 'ZOOM' && (next === 'IN' || next === 'OUT')) [frame, move] = next === 'IN' ? ['close', 'push'] : ['wide', 'pull'];
@@ -815,16 +894,22 @@ export function sequenceFromBsm(compiled, { id = 'seq_new', set = '' } = {}) {
 
 // ── Checking a document ────────────────────────────────────────────────────────────────────────
 // What's wrong with a sequence on its set, as sentences. The Studio shows them and the gate fails on them.
-export function checkSequence(seq, set) {
+// `sets` (id → set, resolved) is every set the sequence uses, for one that changes set as it goes (`beat.set`).
+export const setIdAt = (seq, i) => { let id = seq?.set || ''; for (let k = 0; k <= i && k < (seq?.beats || []).length; k++) if (seq.beats[k].set) id = seq.beats[k].set; return id; };
+export const setsUsed = (seq) => [...new Set([seq?.set, ...(seq?.beats || []).map((b) => b.set)].filter(Boolean))];
+export function checkSequence(seq, set, sets = null) {
   const out = [];
   if (!seq?.id) out.push('the sequence has no id');
   if (!Array.isArray(seq?.beats) || !seq.beats.length) { out.push(`${seq?.id}: no beats`); return out; }
   if (!set) { out.push(`${seq.id}: no set`); return out; }
   const ids = new Set();
   // a prop a beat puts on the stage (`dress`) is something a shot can be on
-  const propIds = new Set(seq.beats.flatMap((b) => (b.dress || []).map((c) => c.prop?.id).filter(Boolean)));
+  const propIds = new Set(seq.beats.flatMap((b) => (b.dress || []).map((c) => c.prop?.id).filter(Boolean))), staged = isStaged(seq), first = set;
   seq.beats.forEach((b, i) => {
-    const at = `${seq.id} beat ${i + 1}`;
+    const at = `${seq.id} beat ${i + 1}${staged ? ` (${b.id})` : ''}`;
+    if (sets && b.set) { set = sets[b.set] || null; if (!set) { out.push(`${at}: no set called ${b.set}`); set = first; } }
+    for (const e of checkCues(b, seq, set)) out.push(`${at}: ${e}`);
+    if (b.shot?.angle && !ANGLES[b.shot.angle]) out.push(`${at}: no angle called ${b.shot.angle}`);
     if (!b.id || ids.has(b.id)) out.push(`${at}: its id is missing or repeated`);
     ids.add(b.id);
     for (const c of b.dress || []) for (const e of checkDress(set, c)) out.push(`${at}: ${e}`);
@@ -834,7 +919,7 @@ export function checkSequence(seq, set) {
     if (b.shot?.frame && !FRAMES[b.shot.frame]) out.push(`${at}: no framing called ${b.shot.frame}`);
     if (b.shot?.move && !MOVES[b.shot.move]) out.push(`${at}: no move called ${b.shot.move}`);
     if (b.shot?.cut && !CUTS[b.shot.cut]) out.push(`${at}: no cut called ${b.shot.cut}`);
-    for (const on of [].concat(b.shot?.on || [])) if (!roleMark(set, seq, on) && !set.marks?.[on] && !propIds.has(on)) out.push(`${at}: the shot is on ${on}, who has no mark`);
+    for (const on of [].concat(b.shot?.on || [])) if (!(staged && seq.roles?.[on]) && !roleMark(set, seq, on) && !set.marks?.[on] && !propIds.has(on) && !propPoint(set, on)) out.push(`${at}: the shot is on ${on}, who has no mark`);
     if (b.say?.role && !seq.roles?.[b.say.role]) out.push(`${at}: ${b.say.role} speaks and isn't a role`);
     if (b.say && !(b.say.lines || []).length && !b.hold) out.push(`${at}: a spoken beat with no lines`);
     for (const g of [...(b.gfx || []), ...(b.talk || []).flatMap((c) => c.turns.flatMap((u) => u.gfx || []))]) {
@@ -861,7 +946,8 @@ export function checkSequence(seq, set) {
     if (!seq.roles?.[r]) out.push(`${seq.id}: coverage for ${r}, who isn't a role`);
     for (const c of list || []) if (!set.cameras?.[c.cam]) out.push(`${seq.id}: coverage of ${r} on ${c.cam}, which ${set.id} doesn't have`); else if (!FRAMES[c.frame]) out.push(`${seq.id}: coverage of ${r} in a framing called ${c.frame}`);
   }
-  for (const [r, v] of Object.entries(seq.roles || {})) if (!set.marks?.[v.mark || r]) out.push(`${seq.id}: role ${r} stands on ${v.mark || r}, which ${set.id} doesn't have`);
+  // (a staged sequence puts its own people on their marks, checkCues)
+  if (!staged) for (const [r, v] of Object.entries(seq.roles || {})) if (!set.marks?.[v.mark || r]) out.push(`${seq.id}: role ${r} stands on ${v.mark || r}, which ${set.id} doesn't have`);
   return out;
 }
 

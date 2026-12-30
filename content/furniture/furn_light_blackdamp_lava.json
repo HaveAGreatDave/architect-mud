@@ -1,0 +1,18 @@
+{
+  "description": "Two oil lamps that nobody bothers to light. You could read by the wall.",
+  "flags": {
+    "interactions": [
+      "switch"
+    ]
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_light_blackdamp_lava",
+  "light_type": "oil",
+  "lumen_output": 420,
+  "name": "the oil lamps",
+  "object_type": "light",
+  "power_draw_kw": 0,
+  "price": 0,
+  "zone_id": "zone_blackdamp_lava"
+}

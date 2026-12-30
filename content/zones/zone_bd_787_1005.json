@@ -1,0 +1,22 @@
+{
+  "ambient_theme": "wasteland",
+  "description": "The prints run south in single file. Nobody who walks this way drops anything, not so much as a bottle top.",
+  "exits": {
+    "north": "zone_bd_787_1004",
+    "south": "zone_bd_787_1006"
+  },
+  "flags": {
+    "ambient_pool": "blackdamp_trail",
+    "emp_shadow": true,
+    "lawless": true,
+    "no_spawn": true,
+    "region_id": "region_blackdamp",
+    "terrain": "ash"
+  },
+  "grid_x": 787,
+  "grid_y": 1005,
+  "grid_z": 0,
+  "id": "zone_bd_787_1005",
+  "map_id": "map_world",
+  "parent_zone": null
+}

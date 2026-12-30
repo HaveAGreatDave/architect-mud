@@ -1,0 +1,9 @@
+{
+  "a": "zone_echelon_engine",
+  "b": "zone_echelon_beach",
+  "blocked": false,
+  "dir": "south",
+  "id": "conn_echelon_engine_south_beach",
+  "lockable": true,
+  "one_way": false
+}

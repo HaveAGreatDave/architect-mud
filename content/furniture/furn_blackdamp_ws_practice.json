@@ -1,0 +1,32 @@
+{
+  "description": "Five old machines bolted to a plank, all of them live, for people learning to get into things. Each one has a chalk mark for how hard it is. The easiest has been solved so often that the keys are blank.",
+  "flags": {
+    "aliases": [
+      "practice bench",
+      "practice",
+      "machines",
+      "plank"
+    ],
+    "interactions": [
+      "examine"
+    ],
+    "look": {
+      "arche": "surface",
+      "form": "practicebench"
+    },
+    "spot": {
+      "at": [
+        3.35,
+        6.3
+      ],
+      "turn": -90
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_blackdamp_ws_practice",
+  "name": "the practice bench",
+  "object_type": "fixture",
+  "price": 0,
+  "zone_id": "zone_blackdamp_workshop"
+}

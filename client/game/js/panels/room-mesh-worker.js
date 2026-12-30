@@ -11,6 +11,7 @@ import { buildRoom, paintRoomTexture, roomReliefFor } from './gl/room-mesh.js';
 import { STRIDE } from './gl/ballpark-mesh.js';
 import { chunkBatch } from './gl/room-chunk.js';
 import { measureProbe, measureMirrors } from './gl/interiors-probe.js';
+import { bakeRoomLight } from './gl/room-bake.js';
 
 // A material's picture (paintRoomTexture) is 5 to 35 ms of 2-D painting; on the page it ran as you turned round
 // the room you'd just walked into. Here it's painted on an OffscreenCanvas and sent back as an ImageBitmap.
@@ -28,6 +29,9 @@ function meanOf(canvas) {
   } catch { return null; }
 }
 
+// (a bake that fails leaves the room its lamps, and never costs it its mesh)
+function bakeRoom(m, L) { try { return bakeRoomLight(m, L, L.spec.mood); } catch (err) { console.warn('[room bake]', err && err.message); return null; } }
+
 self.onmessage = ({ data: { id, spec, pieces, opts, fields, texture, seed, chunk, measure } }) => {
   if (texture) {
     // (`lean`: the relief of its joints, gl/room-relief.js, or null for a material with none)
@@ -36,11 +40,13 @@ self.onmessage = ({ data: { id, spec, pieces, opts, fields, texture, seed, chunk
     return;
   }
   try {
-    const m = buildRoom(roomLayout(spec, pieces), opts);
+    const L = roomLayout(spec, pieces), m = buildRoom(L, opts);
     const out = {};
     for (const k of fields) if (k in m) out[k] = m[k];
+    // a room with a `mood` has its light baked here too, over the whole mesh, before anything's cut or sorted
+    if (spec.mood && fields.includes('bake')) out.bake = bakeRoom(m, L);
     // the batches cut to length here, as the page's cache would, so they're moved and not copied
-    const move = [];
+    const move = out.bake ? [out.bake.light.buffer, out.bake.way.buffer] : [];
     for (const b of [out.solid, out.glass, out.screen, out.view, ...(out.textured ? out.textured.values() : [])]) {
       if (!b?.data) continue;
       if (b.data.length > b.n * STRIDE) b.data = b.data.slice(0, b.n * STRIDE);

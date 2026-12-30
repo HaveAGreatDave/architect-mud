@@ -454,6 +454,16 @@ const DRAW_REASONS = {
   agreed: 'agreement',
 };
 
+// A position as the repetition rule sees it. Every double pawn push leaves an ep
+// square behind, but the rule counts it only where a pawn could really take: two
+// positions with the same moves in them are the same position. Left in, a game
+// that opened with 1. e4 needed a fourth occurrence to be drawn.
+function repetitionKey(fen) {
+  const fields = fen.split(' ').slice(0, 4);
+  if (fields[3] !== '-' && !generateMoves(parseFen(fen)).some(m => m.flags.includes('e'))) fields[3] = '-';
+  return fields.join(' ');
+}
+
 export class ChessGame {
   constructor(config = {}) {
     this.config = config;
@@ -569,7 +579,7 @@ export class ChessGame {
 
   // Threefold repetition compares the position only — piece placement, side to
   // move, castling rights and the ep square — never the move counters, which is
-  // why the FEN is truncated to its first four fields here.
+  // why the FEN is truncated to its first four fields here (repetitionKey).
   //
   // The count runs over the STARTING position followed by the position after
   // every move, because the opening position is a repetition candidate like any
@@ -578,8 +588,7 @@ export class ChessGame {
   // second occurrence — a draw nobody asked for, and it took a regress case
   // shaped like Nf3 Nf6 Ng1 Ng8 ×2 to see it.
   _isRepetition() {
-    const key = fen => fen.split(' ').slice(0, 4).join(' ');
-    const seen = [key(this.startFen), ...this.history.map(h => key(h.fen))];
+    const seen = [repetitionKey(this.startFen), ...this.history.map(h => repetitionKey(h.fen))];
     const current = seen[seen.length - 1];
     return seen.filter(k => k === current).length >= 3;
   }

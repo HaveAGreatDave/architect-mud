@@ -1,0 +1,18 @@
+{
+  "description": "Oil lamps on brackets, one every few paces. Somebody comes round with a can on Mondays.",
+  "flags": {
+    "interactions": [
+      "switch"
+    ]
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_light_blackdamp_upper",
+  "light_type": "oil",
+  "lumen_output": 480,
+  "name": "the oil lamps",
+  "object_type": "light",
+  "power_draw_kw": 0,
+  "price": 0,
+  "zone_id": "zone_blackdamp_upper"
+}

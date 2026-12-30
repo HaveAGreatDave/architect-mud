@@ -1,0 +1,31 @@
+{
+  "ambient_theme": "wasteland",
+  "description": "A black shed with a steel mast standing against the end of it and a dish at the top. The dish points east, a hand's breadth over the horizon. Seven cables come out of the wall and go into the ground.",
+  "exits": {
+    "north": "zone_blackdamp_mast",
+    "south": "zone_bd_788_1029"
+  },
+  "flags": {
+    "ambient_pool": "blackdamp_camp",
+    "building_name": "The Mast House",
+    "building_type": "bd_mast_house",
+    "emp_shadow": true,
+    "entrance": "south",
+    "facade": true,
+    "floors": 1,
+    "icon": "bldg_bd_mast_house",
+    "is_building": true,
+    "lawless": true,
+    "no_spawn": true,
+    "region_id": "region_blackdamp",
+    "world_exit_zone": "zone_bd_788_1029"
+  },
+  "grid_x": 788,
+  "grid_y": 1028,
+  "grid_z": 0,
+  "id": "zone_bd_788_1028",
+  "map_id": "map_world",
+  "marker": "M2",
+  "name": "The Mast House",
+  "parent_zone": null
+}

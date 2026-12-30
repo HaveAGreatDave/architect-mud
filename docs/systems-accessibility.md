@@ -233,7 +233,7 @@ The synth speaks on four channels, each with its own lines:
 |---|---|---|
 | `tv` | the TV, the announcer, the PA, the login welcome, the library | the tv bus's voice sub-gain |
 | `scene` | voices inside a broadcast's picture: Deadball's umpire, public address, vendor and arcade calls ([systems-deadball-sound.md](systems-deadball-sound.md)) | the tv bus's voice sub-gain |
-| `npc` | people in the room: what an NPC says aloud, in a bubble or a conversation (`panels/npc-bubbles.js`) | the tv bus's voice sub-gain |
+| `npc` | people in the room: what an NPC says aloud, in a bubble or a conversation (`panels/npc-bubbles.js`) | the sfx bus, with its own switch (`npcVoices`) |
 | `ui` | Read Aloud, in-world | the dry ui bus |
 
 `AudioEngine.speechLeft(channel)` says how long a channel has left to say, so a caller can keep its

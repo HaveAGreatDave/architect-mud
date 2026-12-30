@@ -1,0 +1,27 @@
+{
+  "description": "A plank of pale ash on two trestles, cut to match the table. It has no back, so dinner stays short.",
+  "flags": {
+    "aliases": [
+      "bench"
+    ],
+    "interactions": [
+      "sit"
+    ],
+    "look": {
+      "arche": "bench",
+      "dims": [
+        1.4,
+        0.36,
+        0.46
+      ],
+      "form": "bench",
+      "wear": 0.04,
+      "wood": "#c9b08a"
+    }
+  },
+  "id": "furn_solenne_apt_d_bench_2",
+  "name": "ash bench",
+  "object_type": "furniture",
+  "price": 0,
+  "zone_id": "zone_solenne_apt_d"
+}

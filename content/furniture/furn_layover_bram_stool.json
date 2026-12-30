@@ -1,0 +1,29 @@
+{
+  "description": "A stool with a burn the exact shape of a soldering iron.",
+  "flags": {
+    "interactions": [
+      "sit"
+    ],
+    "look": {
+      "arche": "seat",
+      "form": "stool"
+    },
+    "spot": {
+      "at": [
+        -0.45,
+        2.2
+      ],
+      "turn": 90
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_layover_bram_stool",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "a stool",
+  "object_type": "furniture",
+  "power_draw_kw": null,
+  "price": 0,
+  "zone_id": "zone_bld_900_1171_cabin_bram"
+}

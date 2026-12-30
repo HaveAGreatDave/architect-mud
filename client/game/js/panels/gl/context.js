@@ -16,11 +16,14 @@ import { createBoltLayer } from './bolts.js';
 import { createFightFxLayer } from './fight-fx3d.js';
 import { createSmokeLayer, smokeOf } from './smoke.js';
 import { createFogVolLayer, FOG_LEAST } from './fog-vol.js';
+import { createDustLayer } from './dust.js';
+import { createRoomAirLayer } from './room-air.js';   // the air in a room with its light baked, lit by it
 import { createRoomHazeLayer } from './room-haze.js';   // a club's air, its hazers' fog lit by its rig
 import { CLUB_DARK, clubHouseLevel, showClock } from './club-show.js';
 import { createDecalLayer } from './decals.js';
 import { createStrokeLayer } from './strokes.js';
 import { createInteriorLayer, interiorProgram, INTERIOR_LIGHT } from './interiors.js';
+import { sunThrough } from './room-sun.js';
 import { createGlassDof, photoLensOn } from './glass-dof.js';
 import { roomDofOn } from './room-dof.js';
 import { createPanoLayer } from './pano.js';
@@ -29,6 +32,7 @@ import { createBillboardLayer } from './billboards.js';
 import { createGroundLayer } from './ground.js';
 import { createVolcanoLayer, volcanoPrograms } from './volcano.js';
 import { createDriftLayer } from './drift.js';
+import { createCloakLayer, cloakProgram } from './cloak.js';
 import { createShoreKitLayer } from './shore-kit.js';
 import { createGroundKitLayer } from './ground-kit.js';
 import { createGroundSunLayer } from './ground-sun.js';
@@ -67,8 +71,10 @@ import { courseTable } from '../murmur.js';
 // SSAO inverts depth back to tiles with the same clip constants the vertices went through.
 import { NEAR, FAR, zRow } from './camera.js';
 import { declareProgram, prewarmPrograms, prewarmDone, layerProgram } from './programs.js';
+import { WELL_GLSL, wellUniforms } from './pad-well.js';
 import { passTimer, passTimes, timerFor, timeMethods, cpuMark } from './core/timer.js';
 import { linearOut, applyLinOut, LIN, linRgb, LIN_IN_GLSL } from './colour.js';
+import { LAMP_SPEC_GLSL } from './core/glsl/lampspec.js';
 import { LIGHTGRID_GLSL, LIGHTGRID_UNIFORMS, createLightGridTextures, bindNoLightGrid, makeGroundGrid, buildGroundGrid } from './lightgrid.js';
 import { createEnvCube, ENV_MAX_LOD } from './envcube.js';
 import { createCarProbe, PROBE_NEAR } from './car-probe.js';
@@ -82,7 +88,7 @@ import { paneGlsl, PANE_F0 } from './core/glsl/pane.js';
 import { TRIM_SOFT } from './trim-face.js';
 // The pages as texture arrays (RENDER_TUNE.glAtlasArray; glass-modern.md item 5).
 import { atlasArrayVert, atlasArrayFrag, LAYER_STEP } from './core/glsl/atlas-array.js';
-import { layerArray, blitLayers, finishLayers, mipLayers, maxLayers, anisoTop } from './core/texture-array.js';
+import { layerArray, blitLayers, copyLayers, finishLayers, mipLayers, maxLayers, anisoTop } from './core/texture-array.js';
 import { watchLoss } from './core/lost.js';
 // The material detail's array (docs/proposals/material-detail.md, RENDER_TUNE.glDetail), on the one unit this program
 // had left (0 to 7, the light grid's 8 to 10, the prop map's 11, the night page's 12, the near shadow's 13, the cloud
@@ -297,6 +303,7 @@ uniform vec3 uCutTile;   // .z: how far the building reaches from its tile's mid
 uniform vec4 uDoorA[4];
 uniform vec4 uDoorB[4];
 uniform vec3 uDoorC[4];
+${WELL_GLSL}
 // The ground-to-air crossfade. The 2-D pass multiplies every world object by it and drops the
 // object entirely below 0.02, which is how the Mode-7 city gives way to the flat airport scene
 // as you settle onto the deck. The mass had no idea it existed and drew the real city at full
@@ -332,6 +339,8 @@ uniform float uLightLR[GLASS_MAX_LIGHTS];
 uniform float uLampLift;
 // A sign's own light on its own wall (LIGHT_TUNE.sign; grid path only, see the grid loop below).
 uniform float uSignLift;
+// How strongly lamps and signs show as highlights on a wall, by what it's made of (gl/core/glsl/lampspec.js); 0 off.
+uniform float uShine;
 // The falloff exponent over the reach. 2.0 is the broad wash this pass shipped with; above it the
 // same energy moves in toward the source — a hot core, a fast edge, a faint tail. See LIGHT_TUNE.
 uniform float uLightFocus;
@@ -602,6 +611,7 @@ uniform vec2  uLGOrigin;
 uniform float uLGInv;
 uniform ivec2 uLGDim;
 ${LIGHTGRID_GLSL}
+${LAMP_SPEC_GLSL}
 // ⚠ PROTOTYPES, because linearOut (gl/colour.js) splices the colour helpers in just before main(),
 // which is after this function: without them the program doesn't compile and the city falls back
 // to 2-D on every machine.
@@ -688,6 +698,7 @@ void main() {
     float o = dot(q, E);
     if (abs(q.x*E.y - q.y*E.x - uDoorB[i].x) < uDoorB[i].y && o > uDoorB[i].z && o < uDoorB[i].w && vWorld.z > uDoorC[i].x && vWorld.z < uDoorC[i].y) discard;
   }
+  if (uWell[0].z > 0.0 && inWell(vWorld)) discard;   // a pad's roof standing open (gl/pad-well.js)
   // ⚠ THE FAR DISSOLVE IS SPLIT ACROSS TWO DRAWS, because the floor and the roads are drawn AFTER
   // this pass and test against its depth. A building at 20% opacity in the haze band still wrote
   // its whole silhouette into the depth buffer, so the ground behind it was rejected and what
@@ -1449,6 +1460,11 @@ void main() {
   // signage and was switched off); this term cannot.
   vec3 lamp = vec3(0.0);
   vec3 sign = vec3(0.0);
+  vec3 shine = vec3(0.0);
+  vec4 shM = mix(uMat[wallMat], uMat[uGlassMat], glassK);
+  float shA = sqrt(2.0 / (max(1.0, shM.x) + 2.0));
+  // Brick, stone, render and board (gloss 16 and under) take none, and don't pay for it.
+  float shOn = uShine * solid * smoothstep(16.0, 24.0, shM.x);
   // The city own lights, added on top of the key shading.
   if (uLGOn == 1) {
     // Every light whose reach covers this cell (gl/lightgrid.js, mass mode), in place of the slots.
@@ -1467,6 +1483,10 @@ void main() {
       vec3 raw = LC.rgb, C = X.rgb;
       if (uLinIn > 0.5) { raw = glassLin(raw); C = glassLin(C); }
       massLight(P.xyz, raw, LC.rgb, C, X.w, Y.x, n, Vw, wetW, lamp, base);
+      if (shOn > 0.0) {
+        float hd = max(0.001, length(dl)), ha = max(0.0, 1.0 - hd / max(0.001, Y.x));
+        shine += Y.yzw * (ha * ha * lampSpec(dl / hd, hd, n, Vw, shA, mix(0.04, 0.9, shM.y)));
+      }
       // ── A SIGN'S OWN LIGHT ON ITS OWN WALL (LIGHT_TUNE.sign, stage A2) ──────────────────────
       //
       // Not the wall wash: that was a broad field over the whole facade and was cut six times for
@@ -1480,7 +1500,7 @@ void main() {
         vec3 sd = P.xyz - vWorld;
         float sdist = length(sd);
         float sa = clamp(1.0 - sdist / SR, 0.0, 1.0);
-        sign += raw * (sa * sa * max(0.0, (dot(n, sd / max(0.001, sdist)) + 0.6) / 1.6));
+        sign += Y.yzw * (sa * sa * max(0.0, (dot(n, sd / max(0.001, sdist)) + 0.6) / 1.6));
       }
     }
   } else {
@@ -1493,7 +1513,20 @@ void main() {
   vec3 liftW = min(vec3(1.0), lamp * uLampLift);
   if (uLinIn > 0.5) { vec3 bD = glassSrgb(base); base = glassLin(bD + max(vec3(0.0), glassSrgb(undimmed) - bD) * liftW); }
   else base += max(vec3(0.0), undimmed - base) * liftW;
-  base += min(sign * uSignLift, max(vec3(0.0), undimmed - base));
+  // (a little past the wall's daylight colour, or a tube on black paint lights nothing: at two metres it can't be the wash)
+  // Brought under the cap whole, not a channel at a time, or a strong green sign turns the wall grey.
+  if (uSignLift > 0.0) {
+    vec3 sg = sign * uSignLift * (0.35 + 0.65 * sqrt(undimmed)) * (1.0 - litK);
+    float cap = 0.12 + 1.4 * max(undimmed.r, max(undimmed.g, undimmed.b));
+    base += min(sg * cap / (cap + max(sg.r, max(sg.g, sg.b))), max(vec3(0.0), undimmed * 1.4 + 0.12 - base));
+  }
+  // The lamps and signs in the wall itself. A metal's highlight takes its own colour, as its reflection does.
+  if (shOn > 0.0) {
+    vec3 hue = uLinIn > 0.5 ? glassSrgb(surf) : surf;
+    hue = mix(vec3(1.0), hue / max(max(hue.r, max(hue.g, hue.b)), 0.05), 0.7 * shM.y);
+    vec3 s = lampSpecSum(shine * hue * shOn * mix(1.0, 0.4, glassK), 0.9, uToon * (1.0 - glassK)) * ((1.0 - snowW) * clamp(uMatStr, 0.0, 1.0));
+    base += uLinIn > 0.5 ? glassLin(s) : s;
+  }
   // ⚠ AND THERE IS NO EMISSION TERM HERE, WHICH WAS MEASURED RATHER THAN ASSUMED. One sat on this
   // line and moved 0.0% of wall pixels at every seat: everything above IS light arriving at a wall,
   // and every emissive surface in the city is a FLAT face, which 'solid' has already excused from
@@ -1698,6 +1731,7 @@ export function createGLView(canvas, opts = {}) {
     doorA: gl.getUniformLocation(prog, 'uDoorA'),
     doorB: gl.getUniformLocation(prog, 'uDoorB'),
     doorC: gl.getUniformLocation(prog, 'uDoorC'),
+    well: gl.getUniformLocation(prog, 'uWell'), wellZ: gl.getUniformLocation(prog, 'uWellZ'),
     nb: gl.getUniformLocation(prog, 'uNB'),
     atlasN: gl.getUniformLocation(prog, 'uAtlasN'),
     atlasNOn: gl.getUniformLocation(prog, 'uAtlasNOn'),
@@ -1729,6 +1763,7 @@ export function createGLView(canvas, opts = {}) {
     lightLR: gl.getUniformLocation(prog, 'uLightLR'),
     lampLift: gl.getUniformLocation(prog, 'uLampLift'),
     signLift: gl.getUniformLocation(prog, 'uSignLift'),
+    shine: gl.getUniformLocation(prog, 'uShine'),
     lightWrap: gl.getUniformLocation(prog, 'uLightWrap'),
     lightFocus: gl.getUniformLocation(prog, 'uLightFocus'),
     ao: gl.getUniformLocation(prog, 'uAo'),
@@ -1954,7 +1989,9 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
   // just uploaded through setAtlas and the other setters, so no canvas is read twice. One array per
   // page that exists, on the page's own unit.
   // ⚠ An array can't grow (texStorage3D), so it's made with headroom, and when it's full a new one is
-  // made and every layer copied again. Returns false when the device can't hold the layers, and the
+  // made and the old one's layers copied over on the GPU (copyLayers).
+  // ⚠ AN APPEND'S `atlas` HOLDS ONLY THE NEW SURFACES (world.js), so it's never asked for a layer before `from`, and a
+  // page it hasn't got means the new layers say nothing on that page, not that the page is off. Returns false when the device can't hold the layers, and the
   // city goes to flat colours as it does when the atlas doesn't fit.
   let arrs = null;
   const arrStats = { builds: 0, refills: 0, ms: 0, bytes: 0, layers: 0, cap: 0, size: [0, 0] };
@@ -1984,19 +2021,30 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
     for (const k in pages) {
       const pg = pages[k];
       let a = arrs[k];
-      if (!pg.on || !pg.tex) { if (a) { gl.deleteTexture(a.tex); arrs[k] = null; } continue; }
-      let first = from;
+      const has = pg.on && !!pg.tex;
+      if (!has && !(a && from > 0)) { if (a) { gl.deleteTexture(a.tex); arrs[k] = null; } continue; }
+      let first = from, whole = to === Infinity;
       if (!a || a.w !== st.w || a.h !== st.h || n > a.cap) {
-        if (a) { gl.deleteTexture(a.tex); arrStats.refills++; }
+        const was = a;
+        if (was) arrStats.refills++;
         // A quarter again plus 32 for what the window meets next, within the device.
         a = arrs[k] = layerArray(gl, { w: st.w, h: st.h, layers: Math.min(top, Math.ceil(n * 1.25) + 32), mips: pg.mips !== false, mag: pg.mag });
-        if (!a) return false;
-        first = 0;
+        const keep = a && was && from > 0 && was.w === st.w && was.h === st.h;
+        if (keep) { copyLayers(gl, was, a, from); whole = true; }
+        if (was) gl.deleteTexture(was.tex);
+        if (!a || (from > 0 && !keep)) return false;   // nothing to copy the earlier layers from: the caller builds it all again
       }
-      blitLayers(gl, a, pg.tex, W, H, rects, first, Math.min(n, to));
+      blitLayers(gl, a, has ? pg.tex : null, W, H, has ? rects : rects.map(() => null), first, Math.min(n, to));
       // a chunk makes its own layers' mips; a whole fill makes every layer's at once
-      if (to !== Infinity) mipLayers(gl, a, first, Math.min(n, to)); else finishLayers(gl, a);
+      if (whole) finishLayers(gl, a); else mipLayers(gl, a, first, Math.min(n, to));
       bytes += a.bytes;
+    }
+    // The last layer is filled, so the 2-D pages have done their job: nothing draws from them with the arrays on
+    // (bindPage), and they were 16 MB each for a street of sharp walls (RENDER_TUNE.wallSharp). ⚠ Every caller uploads
+    // the pages again before it adds a layer (world.js), and the setters make a texture where there's none.
+    if (n <= to) {
+      for (const k in pages) if (pages[k].tex) gl.deleteTexture(pages[k].tex);
+      atlasTex = nightTex = matPageTex = surfPageTex = null;
     }
     hasAtlas = !!arrs.day; hasNightPage = !!arrs.night; hasMatPage = !!arrs.mat; hasSurfPage = !!arrs.surf;
     atlasW = st.w; atlasH = st.h;
@@ -2688,7 +2736,7 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
             if (solidQuads && !opts.blind) solidsLayer().drawDepth(vp, cam, opts.massCull > 0 ? cropVP(vp, opts.cullBox) : null);
             if (vehQuads && !opts.blind) vehLayer().drawDepth(vp, cam, opts.massCull > 0 ? cropVP(vp, opts.cullBox) : null);
             if (ownQuads) ownLayer().drawDepth(vp, cam);
-            if (actorInst) actorLayer().drawDepth(vp, cam);
+            if (actorInst) actorLayer().drawDepth(vp, cam, hidHD);
           } : null }));
     } catch { return null; }
   }
@@ -2825,6 +2873,7 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
       A.fill(0); B.fill(0); C.fill(0);
       for (let i = 0; i < Math.min(4, dc.length); i++) { A.set(dc[i].a, i * 4); B.set(dc[i].b, i * 4); C.set([dc[i].c[0], dc[i].c[1], 1], i * 3); }
       if (loc.doorA) { gl.uniform4fv(loc.doorA, A); gl.uniform4fv(loc.doorB, B); gl.uniform3fv(loc.doorC, C); } }
+    wellUniforms(gl, loc.well, loc.wellZ);
     const k = opts.keyDir || [-0.7, 0.35, -0.7];
     gl.uniform3f(loc.keyDir, k[0], k[1], k[2]);
     // ⚠ `shadow` is the vertex-light base colour and `sunShadow` is the sun. An object in `shadow`
@@ -2877,6 +2926,7 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
     gl.uniform1i(loc.nLight, nL);
     gl.uniform1f(loc.lampLift, opts.lampLift > 0 ? opts.lampLift : 0);
     gl.uniform1f(loc.signLift, opts.signLift > 0 ? opts.signLift : 0);
+    gl.uniform1f(loc.shine, opts.shine > 0 ? opts.shine : 0);
     // With the grid, the lift, wash and wet lobe walk the cell's lights instead of the slots; the
     // slots still go up for the light shaft. Walked only when one of those terms is live (`gridWall`).
     bindWallGrid(loc, 8);
@@ -3317,6 +3367,25 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
     if (!fogVol) return 0;
     return fogVol.draw({ ...o, depth, vp: fogFrame.vp, eye: fogFrame.eye });
   }
+  // Dust on the wind (gl/dust.js, RENDER_TUNE.dust), marched against the same depth. Lazy: a calm day never builds it.
+  let dustL = null, dustTried = false;
+  function drawDust(cam, d, cssH, o) {
+    const tex = hdr && targetLive && hdr.depthCopy ? hdr.depthCopy() : null, depth = tex ? { tex } : fogFrame && ssao ? ssao.depth : null;
+    if (!d || !depth) return 0;
+    if (!dustL && !dustTried) { dustTried = true; try { dustL = createDustLayer(gl); } catch (e) { dustL = null; console.warn('dust off:', e && e.message); } }
+    return dustL ? dustL.draw(cam, d, cssH || VH(), { ...o, depth }) : 0;
+  }
+  // The air of the room you're in, where it has a `mood` (gl/room-air.js): lit by the light baked into it. Only from inside
+  let airL = null, airTried = false;
+  function drawRoomAir() {
+    if (!rooms.inside) return 0;
+    const rs = rooms.ready.filter((x) => x.r.bake && x.r.bake.mood?.air > 0).map((x) => x.r);
+    if (!rs.length) return 0;
+    const depth = hdr && targetLive && hdr.depthCopy ? hdr.depthCopy() : null;
+    if (!depth) return 0;
+    if (!airL && !airTried) { airTried = true; try { airL = createRoomAirLayer(gl); } catch (err) { airL = null; console.warn('room air off:', err && err.message); } }
+    return airL ? timerFor(gl)('room:air', () => airL.draw({ depth, vp: rooms.lastVp, o: rooms.lastO, rooms: rs, volOf: rooms.airOf, t: performance.now() / 1000 })) : 0;
+  }
   // The haze in a club's air (gl/room-haze.js): the nearest ready room with hazers, marched in its own plan against the
   // whole frame's depth and lit by its lamps as lit this frame. Needs the float target's depth (the rooms are in it); the
   // mass's depth from the occlusion pass hasn't the rooms, so there's no haze without it. Lazy, as the street's fog is.
@@ -3330,7 +3399,7 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
       const b = x.r.box, d = b ? Math.hypot((b[0] + b[2]) / 2, (b[1] + b[3]) / 2) : 0;
       if (d < best) { best = d; e = x; }
     }
-    if (!e) return 0;
+    if (!e) return o.air > 0 ? drawRoomAir() : 0;
     const tex = hdr && targetLive && hdr.depthCopy ? hdr.depthCopy() : null;
     if (!tex) return 0;
     if (!hazeL && !hazeTried) { hazeTried = true; try { hazeL = createRoomHazeLayer(gl); } catch (err) { hazeL = null; console.warn('room haze off:', err && err.message); } }
@@ -3395,7 +3464,7 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
     const day = 1 - Math.max(0, Math.min(1, light.night || 0)), sd = light.sun && light.sun.dir;
     const el = (light.sun && light.sun.elev) || 0.5, sun = sd ? [sd[0] * day, sd[1] * day, Math.max(0, el) * day] : [0, 0, day];   // dir is flat [x, y]; elev lifts it
     // `target`: the frame's framebuffer and size, so the portals ask the GL for none of it (interiors.js drawPortals)
-    return cpuMark('rooms:draw', () => L.draw(w.cam, cssH, w.ox, w.oy, { target: frameTarget(), amb: [0.08 + 0.5 * day, 0.08 + 0.52 * day, 0.1 + 0.55 * day], sun, figures: roomFigures, ao: roomAo, detail: light.detail || 0, figShadow: light.figShadow || 0 }, list && list.portals));
+    return cpuMark('rooms:draw', () => L.draw(w.cam, cssH, w.ox, w.oy, { target: frameTarget(), amb: [0.08 + 0.5 * day, 0.08 + 0.52 * day, 0.1 + 0.55 * day], sun, sunIn: light.roomSun > 0 ? sunThrough(light.sun, light.night) : null, sunCity: [nearFrame, worldSun], figures: roomFigures, ao: roomAo, detail: light.detail || 0, figShadow: light.figShadow || 0 }, list && list.portals));
   }
   // The city past the glass from the worker's six faces (gl/pano.js), lazy. 'room' the room you're in ({ M, front,
   // right }), 'ground' metres down to the street, 'over' true to draw it over whatever the frame drew, its depth
@@ -3763,6 +3832,13 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
     if (!vlc) { if (!(vlcProg ||= volcanoPrograms(gl)).ready()) return 0; vlc = createVolcanoLayer(gl, vlcProg); }
     return vlc.draw(cam, v, cssH || VH(), opts);
   }
+  // The shell over a cloaked camp (gl/cloak.js). Late, like the mountain: nothing waits for it.
+  let clk = null, clkProg = null;
+  function drawCloak(cam, f, cssH) {
+    if (!f) return 0;
+    if (!clk) { if (!(clkProg ||= cloakProgram(gl)).ready()) return 0; clk = createCloakLayer(gl, clkProg.p); }
+    return clk.draw(cam, cssH || VH(), f);
+  }
   // What stands at the water's edge (gl/shore-kit.js): coping and fenders, reeds, boulders.
   let shk = null;
   function drawShoreKit(cam, d, cssH, opts) { return d ? (shk || (shk = createShoreKitLayer(gl))).draw(cam, d, cssH || VH(), opts) : 0; }
@@ -3800,6 +3876,8 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
   function setArenaPage(mb) { arenaPage = mb > 0 ? +mb : 0; if (shp) shp.setPage(arenaPage); if (vsl) vsl.setPage(arenaPage); }
   // true once the layer exists; until its program has compiled (solids.js solidsProgram) the street's solids draw nothing
   const solidsReady = () => !!(shp || ((shpProg ||= solidsProgram(gl)).ready() && (shp = createSolidsLayer(gl, {}, shpProg.p))));
+  // asked for and still compiling, so what it draws is missing from this frame (cockpit.js seatDrawn); asks nothing itself
+  const layersComing = () => !!((shpProg && !shp) || (vslProg && !vsl));
   let solidQuads = 0;
   // ── EVERY OTHER VEHICLE, IN THE VEHICLES' PROGRAM ── the world's has no paint finishes and no surface textures (solids.js,
   // the three programs), so a record marked `veh` goes here: a contact's kept group whole (its matrix with it, liveCars),
@@ -3894,7 +3972,8 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
       if (l.kitFade) kitFade = { n: groups.length, v: l.kitFade };
       if (l.fades) for (let i = 0; i < l.fades.length; i++) all.push(l.fades[i]);
     }
-    for (const l of lists) if (l && l.length) {
+    // (a list with groups and no loose record is a ship on open sea with nothing else in view, and still has to be drawn)
+    for (const l of lists) if (l && (l.length || l.groups?.length)) {
       // The marks' frame (marksGPU) rides on the list, once, for the solids layer's uniforms.
       if (l.menv) all.menv = l.menv;
       if (l.metalEnv) all.metalEnv = l.metalEnv;
@@ -4092,12 +4171,14 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
   // What the probe holds, for a bench (car-probe.js peak; a readPixels stall, so only on ask).
   const carProbePeak = (raw) => (carProbe ? carProbe.peak(raw) : null);
 
+  // Whether the last main pass drew its close-up people, so the next frame's ink leaves their crowd bodies out (ssaoPass)
+  let hidHD = false;
   function drawActors(cam, cssH, opts) {
     opts = opts || {};
     opts.lightGrid = bindWallGrid;
     opts.ink = opts.noInk ? null : inkFrame;
     // the close-up level first; once it has drawn, the crowd leaves those people out of this pass
-    opts.hideHD = shd && shd.count ? shd.draw(cam, cssH || VH(), opts) : false;
+    opts.hideHD = hidHD = shd && shd.count ? shd.draw(cam, cssH || VH(), opts) : false;
     // and anybody posed in a frame of their own this frame (gl/figure-queue.js: the angler on the skiff)
     if (figureQueue.list.length || (figureQueue.want && !figureQueue.ready)) streetHD().drawQueued(cam, cssH || VH(), opts);
     if (beastRecs.length) streetBeasts().draw(beastRecs, cam, cssH || VH(), opts);
@@ -4194,7 +4275,7 @@ const lightRaw = new Float32Array(MAX_LIGHTS * 3);
     // ⚠ AND THE MASS'S OWN COPY, 61 MB on foot: a closure somewhere outlives the view (a bench's global, a layer's draw),
     // so letting go of the view never let go of this
     dispose() { try { api.unwatch?.(); } catch { /* */ } kept = null; dbgData = null; massOps = []; tracked?.dispose(); },
-    massDrawn: () => [massDrawn, count], setMassHint, setArenaPage, splitFrame, hand: viewHand, take: viewTake, setNightPage, setSkyline, upload, uploadGroups, uploadKept, massStep, setVertPack, setMassShift, liveActors, liveMovers, liveCars, massDebug, draw, drawFade, beginTarget, hdrLive, composite, hdrPeak, keepDepth, keptDepth, setMatPage, setSurfPage, drawSeabed, drawSeabedPoints, drawFishShadows, drawSprites, drawCurtain, drawRain, drawSnow, drawBolts, drawFightFx, drawSmoke, drawFog, drawRoomHaze, drawCarProbe, carProbePeak, drawDecals, decalCost, drawStrokes, drawInteriors, setPanoFace, drawPano, panoReady: () => !!(panoL && panoL.ready()), interiorProject: (x, y, z) => (rooms ? rooms.project(x, y, z) : null), interiorVP: () => (rooms && rooms.lastVp ? { vp: rooms.lastVp, o: rooms.lastO } : null), interiorUp: (key) => !!rooms && rooms.ready.some((e) => e.r.key.startsWith(key + '|') && e.r.key.endsWith('#mesh') && rooms.vatsIn(e.r)), roomCats, roomFiguresReady: () => !!streetHD().roomReady(), drawBillboards, billboardTextures, drawGround, drawVolcano, drawDrift, drawShoreKit, drawGroundKit, drawGroundSun, groundGrid: () => (grd ? grd.grid : null), wallGrid: () => massGrid, setLightGrid, taaSplit, drawFloor, drawWater, drawCloudDeck, drawCloudVolume, cloudShadowFrame: () => (cloudVol ? cloudVol.shadowFrame() : null), drawMirror, mirrorPeak, uploadSolids, uploadShip, setLampGround, drawSolids, drawActors, treeCount: () => treeInst, uploadInterior, drawInterior, drawInteriorAlone, setAtlas, setAtlasLayers, atlasArrayStats: () => (ARR ? { ...arrStats } : null), lost: () => wasLost || gl.isContextLost(), unwatch: () => loss.dispose(),
+    massDrawn: () => [massDrawn, count], layersComing, setMassHint, setArenaPage, splitFrame, hand: viewHand, take: viewTake, setNightPage, setSkyline, upload, uploadGroups, uploadKept, massStep, setVertPack, setMassShift, liveActors, liveMovers, liveCars, massDebug, draw, drawFade, beginTarget, hdrLive, composite, hdrPeak, keepDepth, keptDepth, setMatPage, setSurfPage, drawSeabed, drawSeabedPoints, drawFishShadows, drawSprites, drawCurtain, drawRain, drawSnow, drawBolts, drawFightFx, drawCloak, drawSmoke, drawFog, drawRoomHaze, drawCarProbe, carProbePeak, drawDecals, decalCost, drawStrokes, drawInteriors, setPanoFace, drawPano, panoReady: () => !!(panoL && panoL.ready()), interiorProject: (x, y, z) => (rooms ? rooms.project(x, y, z) : null), interiorVP: () => (rooms && rooms.lastVp ? { vp: rooms.lastVp, o: rooms.lastO } : null), interiorUp: (key) => !!rooms && rooms.ready.some((e) => e.r.key.startsWith(key + '|') && e.r.key.endsWith('#mesh') && rooms.vatsIn(e.r)), roomCats, roomFiguresReady: () => !!streetHD().roomReady(), drawBillboards, billboardTextures, drawGround, drawVolcano, drawDrift, drawDust, drawShoreKit, drawGroundKit, drawGroundSun, groundGrid: () => (grd ? grd.grid : null), wallGrid: () => massGrid, setLightGrid, taaSplit, drawFloor, drawWater, drawCloudDeck, drawCloudVolume, cloudShadowFrame: () => (cloudVol ? cloudVol.shadowFrame() : null), drawMirror, mirrorPeak, uploadSolids, uploadShip, setLampGround, drawSolids, drawActors, treeCount: () => treeInst, uploadInterior, drawInterior, drawInteriorAlone, setAtlas, setAtlasLayers, atlasArrayStats: () => (ARR ? { ...arrStats } : null), lost: () => wasLost || gl.isContextLost(), unwatch: () => loss.dispose(),
     maxTexture: gl.getParameter(gl.MAX_TEXTURE_SIZE), get triangles() { return count / 3; },
     // The mesh's box in the window's frame (for the light projection) and the shadow map size (0: refused).
     get bounds() { return boundsInWindow(); }, get shadowSize() { return shadow ? shadow.size : 0; },
@@ -4227,7 +4308,7 @@ const TIMED_PASSES = [['draw', 'mass'], ['drawFade', 'fade'], ['drawMirror', 'mi
   // what was left under 'rest' (glass-120.md "Naming the GPU passes"): the target's clear, the TAA split's resolve, the
   // weather and the smaller layers
   ['beginTarget', 'target'], ['taaSplit', 'taasplit'], ['drawRain', 'rain'], ['drawSnow', 'snow'], ['drawFog', 'fog'], ['drawRoomHaze', 'haze'], ['drawPano', 'pano'],
-  ['drawDrift', 'drift'], ['drawShoreKit', 'shorekit'], ['drawGroundKit', 'groundkit'], ['drawGroundSun', 'groundsun'], ['drawBolts', 'bolts'], ['drawFightFx', 'fightfx'], ['drawSmoke', 'smoke'], ['drawSeabed', 'seabed'], ['drawSeabedPoints', 'seabed'], ['drawFishShadows', 'fish'],
+  ['drawDrift', 'drift'], ['drawDust', 'dust'], ['drawShoreKit', 'shorekit'], ['drawGroundKit', 'groundkit'], ['drawGroundSun', 'groundsun'], ['drawBolts', 'bolts'], ['drawFightFx', 'fightfx'], ['drawCloak', 'cloak'], ['drawSmoke', 'smoke'], ['drawSeabed', 'seabed'], ['drawSeabedPoints', 'seabed'], ['drawFishShadows', 'fish'],
   ['drawVolcano', 'volcano'], ['drawInteriorAlone', 'interior']];
 
 declareProgram(atlasArrayVert(withLights(VERT)), atlasArrayFrag(withLights(FRAG)));

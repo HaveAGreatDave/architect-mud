@@ -58,6 +58,7 @@ import { prefersReducedMotion, playByPlayOn } from '../../../shared/settings.js'
 import { comicOn } from './gl/house-style.js';
 import { target as glTarget } from './gl/core/target.js';
 import { presentTarget } from './gl/core/present.js';
+import { createDeck, playKey, stills } from './replay-deck.js';
 
 // On wherever it can draw (it gives way to the 2-D view by itself where it can't); the flag set
 // to '0' keeps the 2-D Gameday.
@@ -454,6 +455,7 @@ export function createGrandstandView(host, opts = {}) {
     if (opts.manual && !ticking) return;
     if (R.lost) { fallback('the WebGL context was lost'); return; }
     if (R.pending() && R.pump(14)) { lastNow = now; govAt = 0; draw(); return; }
+    if (deck) { deckFrame(now); return; }
     if (live) {
       // a final's last out holds still a moment before the champions' finish
       const dt = Math.min(0.25, Math.max(0, (now - (lastNow || now)) / 1000)) * speed * (now < frozenUntil ? 0 : 1);
@@ -732,6 +734,91 @@ export function createGrandstandView(host, opts = {}) {
     paintHud();
   }
   function stopReplay() { replayDue = null; if (replay) endReplay(); }
+
+  // ── a play run back for a highlight show (diamond/deck.js, replay-deck.js) ──
+  // `cue(p)` gets what it needs loaded and works the play out; `rollBack(p, o)` shows it, each pass in a world of its
+  // own, `o.span` the seconds the hosts talk for, `o.loop` round and round (the monitor on the set). `deckState()` is
+  // what the graphics over it go by.
+  let deck = null, cuedUp = null, rolled = null, coming = null;   // `coming` the play waiting on the park's programs
+  function cue(p) {
+    if (!host || !p || flat) return null;
+    const key = playKey(p);
+    for (const c of [cuedUp, rolled]) if (c?.key === key) return c;
+    const c = cuedUp = { key, p, roll: null, failed: false };
+    Promise.all([import('./diamond/deck.js'), loadMods()]).then(([m]) => { c.roll = m.createRoll(p); c.failed = !c.roll; prepare(); if (deck?.c === c) draw(); })
+      .catch((err) => { c.failed = true; console.error('[grandstand] a replay would not roll:', err); });
+    return c;
+  }
+  function rollBack(p, { span = 0, loop = false } = {}) {
+    if (!host || !p) return;
+    if (flat) { apply(p); return; }
+    const c = rolled = cue(p);
+    last = coming = p;
+    whenReady(() => {
+      if (coming === p) coming = null;
+      if (last !== p || flat || !mount()) return;
+      host.querySelector('.gds-idle')?.remove();
+      stopTimers(); stopTable(); stopWorld(); dropHolds();
+      freshGame(p);
+      R.setHour?.(Number.isFinite(p.clock) ? p.clock / 60 : null);
+      R.setWeather?.(p.wx || null, { flash: false });
+      R.setEmpty?.(false);
+      castFor(p); sides(p); R.setBoard?.(S);
+      deck = { c, span, loop, D: null, t: 0, i: -1, P: null, s: null, cam: null };
+      opts.onLive?.();
+      lastNow = 0;
+      draw();
+    });
+  }
+  function deckFrame(now) {
+    const K = deck, roll = K.c.roll, dt = lastNow ? Math.min(0.1, (now - lastNow) / 1000) : 0;
+    lastNow = now;
+    if (K.c.failed) { endDeck(); apply(K.c.p); return; }
+    if (!roll) { draw(); return; }
+    calm = prefersReducedMotion();
+    if (!K.D) K.D = createDeck(calm ? stills(roll.passes, K.span) : roll.passes, K.span);
+    else { K.t += dt * speed; if (K.loop && K.t > K.D.total + 1.2) { K.t = 0; K.i = -1; K.quiet = true; } }
+    const s = K.s = K.D.at(K.t);
+    if (s.i !== K.i) {
+      K.i = s.i; K.P?.stop(); settleR?.reset();
+      // (the first time through is heard as it was in the park)
+      K.P = roll.open(s.pass, s.i === 0 && !K.quiet ? (name, d) => { if (name === 'sound') sfx(d); } : null);
+      if (!K.P) { endDeck(); return; }
+    }
+    const P = K.P, RW = P.W, t = P.tBat + s.x;
+    P.to(s.x);
+    const sec = settleR ??= mods.createSettle(), posed = new Set();
+    for (const b of RW.bodies.values()) { const Q = RW.pose(b.slot, t); if (Q) { R.setPose(b.slot, sec.settle(b.slot, Q, t)); posed.add(b.slot); } }
+    R.idle?.(t, posed);
+    R.setBall(RW.ballAt(t), s.rate > 0 ? RW.ballAt(t - BALL_SHUTTER * s.rate) : null, RW.ball?.grip);
+    R.setBats?.(RW.batsAt(t));
+    R.setSpectacle?.(P.D.fx, t);
+    R.setCup?.(null);
+    R.setLightShow?.(null, t);
+    R.setCrowd?.(s.x > 0 ? 0.7 : 0.25, K.t, !calm);
+    R.setTime?.(t);
+    const sh = P.shot;
+    K.cam = sh && typeof sh === 'object' ? mods.shotAt(sh, t) : calm ? sh : mods.handheld(sh, t);
+    size(); sizeOut();
+    if (!R.render(K.cam, { room: false }) && R.lost) { deck = null; fallback('the WebGL context was lost'); return; }
+    if ((opts.present || doc?.fullscreenElement?.contains(canvas)) && glOut) presentTarget(GL(), glOut, canvas, { sizeDest: false });
+    opts.onFrame?.();
+    if (speed > 0) draw();
+  }
+  function endDeck() { if (!deck) return; deck.P?.stop(); deck = null; settleR?.reset(); }
+  function deckState() {
+    if (flat) return null;
+    if (!deck) return coming && coming === last ? { ready: false } : null;
+    const s = deck.s;
+    if (!s || !deck.P) return { ready: false };
+    let spot = null;
+    const at = s.held && s.pass.ring ? deck.P.mark(s.pass.ring) : null;
+    if (at) {
+      const w = canvas.width, h = canvas.height, f = mods.project(deck.cam, w, h, [at[0], 0, at[2]]), q = mods.project(deck.cam, w, h, [at[0], 6.4, at[2]]);
+      if (f && q && [f.x, f.y, q.x, q.y].every(Number.isFinite)) spot = { x: f.x / w, y: f.y / h, hx: q.x / w, hy: q.y / h };
+    }
+    return { ready: true, t: deck.t, total: deck.D.total, i: s.i, n: deck.D.passes.length, label: s.pass.label, rate: s.pass.rate, cut: s.cut, held: s.held, over: s.over, spot };
+  }
 
   // ── the comic replay (diamond/comic.js) ─────────────────────────────────────
   // run → freeze → after → page, by the live world's clock for the holds and the replay world's
@@ -1399,6 +1486,7 @@ export function createGrandstandView(host, opts = {}) {
 
   function apply(p) {
     if (!host || !p) return;
+    endDeck();
     if (flat) { flat.apply(p); opts.onLive?.(); return; }
     last = p;
     const go = () => {
@@ -1466,6 +1554,7 @@ export function createGrandstandView(host, opts = {}) {
   // build a GL context and compile every shader again). The renderer stays; the loop, the timers and
   // the sound stop, and the host is out of the page, so nothing draws till wake().
   function rest() {
+    endDeck();
     parkQueue = []; clearInterval(parkTimer); parkTimer = null; parkHold = 0;
     stopTimers(); stopLoop(); stopTable(); dropHolds(); stopWorld();
     snd?.dispose(); snd = null;
@@ -1477,6 +1566,7 @@ export function createGrandstandView(host, opts = {}) {
   }
   function clear() {
     era++;
+    endDeck(); cuedUp = rolled = null;
     if (flat) { flat.clear(); flat = null; }
     parkQueue = []; clearInterval(parkTimer); parkTimer = null; parkHold = 0;
     stopTimers(); stopLoop(); stopTable(); dropHolds(); stopWorld();
@@ -1545,6 +1635,8 @@ export function createGrandstandView(host, opts = {}) {
     tick, setCut(list) { cut = list || null; R?.setCut?.(cut || []); }, get turns() { return mounted && !flat && !!R; },
     // a point in the field's feet to the view's pixels ({ x, y, d } or null behind the eye)
     project: (pt, w, h) => (mods ? mods.project(view(), w, h, pt) : null),
+    // a play run back for a highlight show
+    cue, rollBack, deckState, endDeck, get canvas() { return canvas; },
     busy: () => playing || live || !!replayDue || !!replay,
   };
 }

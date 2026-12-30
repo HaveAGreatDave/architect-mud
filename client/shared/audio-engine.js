@@ -1,7 +1,7 @@
 /**
  * SIREN — Sources, Index, Resonance, Envelopes & Noise.
  *
- * The synthesizer: music, SFX and ambience synthesized in-browser, no samples.
+ * The synthesizer: music, SFX and ambience synthesized in-browser, plus recordings as `sample` layers.
  * Separate from the text "Sound" system (server/engine/sounds.js); never merge them.
  * `Index` is the FM modulation index.
  *
@@ -2677,7 +2677,8 @@
   // id -> { id, def, opts, priority, fraction, level, pos, live }. ⚠ `live` is null while a loop's asleep (loopSound)
   const activeLoops = new Map();
 
-  // `jitter` is a fraction (0.1 = ±10%) on freq and pitchBend; clones, never mutates.
+  // `jitter` is a fraction (0.1 = ±10%) on freq, pitchBend and a struck layer's partials (all by
+  // the same factor: the same object, a size up or down); clones, never mutates.
   function _jitterLayers(layers, jitter) {
     const j = jitter || 0;
     return layers.map(l => {
@@ -2685,6 +2686,7 @@
       const f = 1 + (Math.random() * 2 - 1) * j;
       if (typeof c.freq === 'number') c.freq = c.freq * f;
       if (c.pitchBend?.to) c.pitchBend = { ...c.pitchBend, to: c.pitchBend.to * f };
+      if (c.modes?.partials) c.modes = { ...c.modes, partials: c.modes.partials.map((q) => ({ ...q, freq: q.freq * f })) };
       if (c.filter) c.filter = { ...c.filter };
       return c;
     });
@@ -3810,7 +3812,7 @@
     // Words the packed lexicon gets wrong for speech, for every voice under a caller's own `opt.lex`. "you're" was
     // Y UW R, the long oo of "you" and then an R, which a slow voice drew out into two syllables ("you-er"); the
     // dictionary's other reading, Y UH R, is the one syllable people say. "chaotic" lost its EY, so it ran together; it is spelled out KAY-OT-ick.
-    const LEX_FIX = { "you're": 'Y * UH R', youre: 'Y * UH R', combatant: 'K * AA M B AX T AX N T', combatants: 'K * AA M B AX T AX N T S', crafter: 'K R * AE F T ER', chaotic: 'K EY * AA T IH K', chaotically: 'K EY * AA T IH K L IY' };
+    const LEX_FIX = { outta: '* AW T AX V', "you're": 'Y * UH R', youre: 'Y * UH R', combatant: 'K * AA M B AX T AX N T', combatants: 'K * AA M B AX T AX N T S', crafter: 'K R * AE F T ER', chaotic: 'K EY * AA T IH K', chaotically: 'K EY * AA T IH K L IY' };
     function lexLook(w){
       const v = (_lex && _lex[w]) || LEX_FIX[w];
       return v ? String(v).trim().split(/\s+/) : null;
@@ -4584,6 +4586,12 @@ return out;
       locusEq:     1.0,    // 1 bends each consonant's locus with its vowel (LOCUS_EQ); 0 is the fixed locus
       minDur:      1.0,    // 1 shortens only the part of a sound above its minimum (Klatt 1979); 0 is plain products
       lineGapMs:   180,    // breath between chained lines (tv.js reads this)
+      learned:     1,      // SIBYL's delivery learned from people (sibyl/tune.js); 0 is ORACLE's timing and tune, for comparing
+      learnedMax:  2,      // over this much `excite`, or `sell`, a line is ORACLE's to deliver after all; 2 is never, 0.15 was every big call
+      build:       3,      // how far a sentence with an action word in it climbs in a full call, semitones, on the learned delivery (5 in every sentence was sing-song)
+      swell:       3,      // and how much louder it gets by the end, dB, over what the voice does by itself
+      punch:       4,      // how much louder the words a full call leans on are, dB: emphasis is volume before it's length
+      learnedHold: 1,      // how much of ORACLE's held, climbing key vowel a sold line keeps on the learned delivery
       excitement:  1.0,    // scales every line's delivery (opt.excite, see deliveryFor); 0 reads it all flat
       vary:        1.0,    // scales a performing voice's line-to-line variety (opt.vary, see performLine); 0 is off
       compRatio:   3,      // the voice's compressor (1 is off)
@@ -4646,6 +4654,8 @@ return out;
     // Drawn-out sounds (s): V0 plus V per extra letter; the C pair for consonants.
     const LONG_V0 = 0.14, LONG_V = 0.16, LONG_V_MAX = 2.6;
     const LONG_C0 = 0.10, LONG_C = 0.11, LONG_C_MAX = 1.2;
+    const HIT_S = 0.2;               // s; the least a full call gives the vowel of a word it hits ("he SHOOTS", "WHAT a game")
+    const HELD_S = 0.24, HELD_MAX = 0.3;     // s; and the least and most it gives the one it lands on. Hardly anybody holds one longer, and the network growls if it does
     const VIBRATO = 0.02;            // depth (fraction of F0) a held, sold vowel wavers by
 
     // `opt.excite`: -1 grave, 0 plain, 1 a goal call. Every factor is exactly 1
@@ -4657,7 +4667,7 @@ return out;
         pitch:  2 ** ((9 * e - 3 * g) / 12),   // register: up to 9 semitones up, 3 down
         range:  1 + 1.0 * e - 0.4 * g,          // how far the accents move (scales lilt)
         decl:   1 - 0.55 * e + 0.25 * g,        // excited speech holds its height
-        rate:   1 + 0.1 * e - 0.12 * g,
+        rate:   1 - 0.12 * g,                   // a call isn't said any quicker than plain speech, or "in the net" is one blurred word
         pause:  1 - 0.35 * e + 0.3 * g,         // phrase pauses, not word junctures
         hold:   1 + 1.2 * e,                    // the nucleus vowel, stretched
         bright: 1 + 0.45 * e - 0.15 * g,        // the tilt filter's cutoffs
@@ -4681,14 +4691,27 @@ return out;
     //   '+' the light nucleus, right BEFORE the word's stress mark
     // '_M' is a minor break nobody typed.
     const isLong = p => typeof p === 'string' && p.charCodeAt(0) === 126;   // '~'
+    const isDrawn = p => isLong(p) && p.length > 1;                         // "~3": a drawn-out sound, and not the "~" of a secondary stress
+    //   '>' right before the stress mark of an action word in a sold line, until soldNucleus reads it
     //   '=' a filler word starts: quick and flat up to the next juncture (quickShape)
     // '~' is the lexicon's secondary stress ("CONverSAtion"): longer and a little pressed,
     // never accented. Every rule that reads stress reads '*' and '!' by name, so '~' passes
     // them by as a plain mark.
-    const isMark = p => p === '*' || p === '!' || p === '^' || p === '+' || p === '=' || p === '~' || p === '%' || isLong(p);
+    const isMark = p => p === '*' || p === '!' || p === '^' || p === '+' || p === '=' || p === '~' || p === '%' || p === '>' || isLong(p);
     const PRONOUN = new Set('it me him her us them you this that one'.split(' '));
     const FILLER_ONE = new Set('uh um er erm hmm mm'.split(' '));
     const FILLER_TWO = new Set(['you know', 'i mean', 'i guess', 'you see']);
+    // What a caller hits hardest wherever it falls, "he SHOOTS, he SCORES" (David, 2026-12-29). Only in a line sold as a call.
+    const ACTION = new Set(('shoots shot scores scored fires fired rips ripped blasts blasted slams slammed smashes smashed crushes crushed hits hammers ' +
+      'hammered launches launched swings strikes steals stole dives saves saved stops stopped wins won breaks crashes crashed explodes lands oh wow').split(' '));
+    // When a thing happens isn't the news of it: at the end of a phrase these give their accent to the word before, "what
+    // a SHOW we have tonight", "it's RAINing again" (David, 2026-12-29).
+    const WHEN = new Set(['tonight', 'today', 'tomorrow', 'yesterday', 'again', 'anymore']);
+    // "WHAT a game!" leans on "what", because the game is what everybody's already at. "What a SAVE!" is news (David, 2026-12-29).
+    const OCCASION = new Set('game match night day evening morning season week year finish crowd'.split(' '));
+    // Who a call is said to, after a comma, isn't what it's about: "you won't believe this, folks, but we have a WINNER!"
+    const ADDRESS = new Set("folks people everybody everyone ladies and gentlemen sir ma'am pal buddy partner friend friends my kids coldwater".split(' '));
+    let _sold = false;       // set round textToPhonemes, as _lex is
     const HEDGE_NOT = new Set('what which that this a the some any no every one'.split(' '));
 
     // Diphthongs, IY and UW keep their colour unstressed, so they're absent.
@@ -4937,6 +4960,7 @@ return out;
         // A flap from /t/ is DT, from /d/ DX: they sound alike, but the vowel before keeps a
         // little of its difference (PH's DT).
         const flap = out[i] === 'T' && TUNING.lenite > 0 ? 'DT' : 'DX';
+        if (_sold && out[i + 1] === '_' && (out[a - 1] === '!' || (out[a - 1] === '*' && out[a - 2] === '>'))) continue;      // a word a call leans on keeps its T: "WHAT a game", not "whadda"
         if (out[i + 1] === '_' && TUNING.lenite > 0) {
           let j = i + 2; while (isMark(out[j])) j++;
           if (VOWELS.has(out[j])) out[i] = flap;
@@ -5197,6 +5221,12 @@ return out;
       // else last given one (which gets its accent back).
       const nucleus = (from, to) => {
         let emph = -1, fresh = -1, given = -1;
+        if (_sold && from > 0 && seq[from - 1] === '_C') {
+          const said = seq.slice(from, to).filter(isWord);
+          if (said.length && said.every(e => ADDRESS.has(e.w) && !e.emph)) { for (const e of said) e.tail = true; return; }
+        }
+        let end = to - 1; while (end > from && !isWord(seq[end])) end--;
+        if (content(seq[end]) && WHEN.has(seq[end].w) && !seq[end].emph && seq.slice(from, end).some(e => content(e) && !e.given && !e.tail && !e.filler)) seq[end].tail = true;
         for (let i = from; i < to; i++) {
           const e = seq[i];
           if (!isWord(e) || !e.ph.some(p => p === '*' || p === '!')) continue;
@@ -5259,10 +5289,19 @@ return out;
         }
       }
 
+      // "WHAT a game!": the exclamation hits its first word, and nothing in it is held ('>>').
+      // Holding "what" was worse than useless: "whaat a save" was heard as "I want to save".
+      if (_sold) for (let i = 0; i < seq.length; i++) {
+        const j = isWord(seq[i]) && seq[i].w === 'what' && !seq[i].emph ? nextWord(i) : -1; if (j < 0 || (seq[j].w !== 'a' && seq[j].w !== 'an')) continue;
+        let k = j + 1, last = -1; while (k < seq.length && !isBreak(seq[k])) { if (isWord(seq[k])) last = k; k++; }
+        if (last >= 0 && seq[last].nucleus && OCCASION.has(seq[last].w) && !seq[last].emph && (seq[k] === '_X' || seq[k] === '_XX')) seq[i].what = '>>';
+      }
+
       const out = [];
       for (const e of seq) {
         if (!isWord(e)) { out.push(e); continue; }
         let ph = e.ph;
+        if (e.what) { ph = ph.filter(p => p !== '*' && p !== '!' && p !== '~'); const v = ph.findIndex(p => VOWELS.has(p)); out.push(...ph.slice(0, v), ...e.what, '*', ...ph.slice(v)); continue; }
         // a deaccented word keeps where its stress is, as a secondary: the length and the
         // press without the pitch ("a CONversation ... the conversation")
         if (e.given || e.tail) ph = TUNING.secondary > 0 ? ph.map(p => (p === '*' ? '~' : p)) : ph.filter(p => p !== '*');
@@ -5271,6 +5310,7 @@ return out;
           const s = ph.includes('!') ? ph.indexOf('!') : ph.indexOf('*');
           if (s >= 0) ph = [...ph.slice(0, s), '+', ...ph.slice(s)];
         }
+        if (_sold && !e.filler && ACTION.has(e.w)) { const s = ph.findIndex(p => p === '*' || p === '!' || p === '~'); if (s >= 0) ph = [...ph.slice(0, s), '>', ph[s] === '~' ? '*' : ph[s], ...ph.slice(s + 1)]; }
         // '%' before the stress mark: this accent is a contrast's scoop
         if (e.contrast) { const s = ph.includes('!') ? ph.indexOf('!') : ph.indexOf('*'); if (s >= 0) ph = [...ph.slice(0, s), '%', ...ph.slice(s)]; }
         out.push(...ph);
@@ -5279,23 +5319,46 @@ return out;
     }
 
     // One held vowel per terminal phrase of a sold line: last emphatic, else the
-    // '+' nucleus, else the last stressed. '^' replaces the '+'.
+    // '+' nucleus, else the last stressed. '^' replaces the '+'. An action word ('>') comes out emphatic, but doesn't take
+    // the hold for it: "he SHOOTS, and it's in the neeet!"
+    const REPEAT_LONG = '~2';                                    // as if it were written with two of its letter; the rest is volume
     function soldNucleus(phon) {
       const res = []; let seg = [];
       const flush = () => {
-        if (seg.some(isLong)) { res.push(...seg); seg = []; return; }
-        let best = -1, bestP = 0;
-        for (let k = 0; k + 1 < seg.length; k++) {
-          if ((seg[k] === '!' || seg[k] === '*') && VOWELS.has(seg[k + 1])) {
-            const pr = seg[k] === '!' ? 3 : seg[k - 1] === '+' ? 2 : 1;
-            if (pr >= bestP) { best = k + 1; bestP = pr; }
+        const back = seg.some(isDrawn) ? null : repeated(seg);
+        if (back) { seg.splice(back.last - 1, 1, '!', REPEAT_LONG); for (const k of back.quick) seg.splice(k, 0, '='); }
+        if (!seg.some(isDrawn) && !seg.some((p, k) => p === '>' && seg[k + 1] === '>')) {
+          let best = -1, bestP = 0;
+          for (let k = 0; k + 1 < seg.length; k++) {
+            if ((seg[k] === '!' || seg[k] === '*') && VOWELS.has(seg[k + 1])) {
+              let q = k - 1; while (seg[q] === '>' || seg[q] === '%') q--;                   // ("but we have a WINNER": a contrast's mark stands between)
+              const pr = seg[k] === '!' ? 3 : seg[q] === '+' ? 2 : 1;
+              if (pr >= bestP) { best = k + 1; bestP = pr; }
+            }
+          }
+          if (best >= 0) {
+            seg.splice(best, 0, '^');
+            let p = best - 2; while (seg[p] === '>' || seg[p] === '%') p--;
+            if (seg[p] === '+') seg.splice(p, 1);
           }
         }
-        if (best >= 0) {
-          seg.splice(best, 0, '^');
-          if (seg[best - 2] === '+') seg.splice(best - 2, 1);
+        res.push(...seg.map((p, k) => (p === '*' && seg[k - 1] === '>' ? '!' : p)).filter(p => p !== '>')); seg = [];
+      };
+      // A word said three times running ("back, back, back!") goes short, short, then drawn out (David, 2026-12-29).
+      // Gives where the last one's stressed vowel is and where the ones before it start, last first, or null. The first can end a longer clause ("going back, back, back").
+      const repeated = (a) => {
+        const words = [[]], at = [[]];                           // between commas, and where each sound of them is
+        a.forEach((p, k) => { if (p === '_C') { words.push([]); at.push([]); } else if (!isMark(p) && !isTerm(p)) { words.at(-1).push(p); at.at(-1).push(k); } });
+        const bare = words.map(w => w.join(' ').replace(/^(_ )+|( _)+$/g, ''));
+        for (let i = bare.length - 1; i >= 2; i--) {
+          const w = bare[i];
+          if (!w || w.includes('_') || bare[i - 1] !== w || !(bare[i - 2] === w || bare[i - 2].endsWith(` _ ${w}`))) continue;
+          const last = at[i].find(k => VOWELS.has(a[k]) && (a[k - 1] === '*' || a[k - 1] === '!')); if (last == null) return null;
+          const start = (n) => { const x = at[n].filter(k => a[k] !== '_'); let k = x[x.length - w.split(' ').length]; while (k > 0 && isMark(a[k - 1])) k--; return k; };
+          const quick = []; for (let n = i - 1; n >= 0 && (bare[n] === w || bare[n].endsWith(` _ ${w}`)); n--) quick.push(start(n));
+          return { last, quick };
         }
-        res.push(...seg); seg = [];
+        return null;
       };
       for (const code of phon) { seg.push(code); if (isTerm(code)) flush(); }
       flush();
@@ -5608,23 +5671,24 @@ return out;
         natural: 1, steps: 0, buzz: 0, rmod: 0, rmodHz: 30, crush: 0,
         mic: 0.45, sell: 0, f1: 1.02, bright: 1.02, vs: true,
       },
-      // The Tonight Show's host: a talker, not a reader. A warm light baritone at
-      // conversational pace (slower than a rolled voice, which rushes), the widest
-      // lilt on the desk because he sells every line, and a real fall at the end of
-      // one so the joke lands. Full human variation, some jitter and a little air:
-      // a man at a desk late at night, not a booth. No mic colour at all.
+      // The Tonight Show's host: a talker, not a reader. A deep chest voice (David,
+      // 2026-12-28: "more manly"; he was a light baritone at 114) at conversational
+      // pace (slower than a rolled voice, which rushes), a wide lilt because he sells
+      // every line, and a real fall at the end of one so the joke lands. Pressed, a
+      // trace of growl and hardly any air, with full human variation: a man at a desk
+      // late at night, not a booth. No mic colour at all.
       'john akerson': {
-        sibyl: [['g53', 0.6], ['l4898', 0.4]], sibylPitch: 0.97,
-        f0: 114, fshift: 0.98, speed: 1.52, ring: 0,
-        oq: 0.64,
-        jitter: 0.008, breath: 0.009,
-        lilt: 0.24, decl: 0.2,
-        drive: 0, growl: 0, growl2: 0,
+        sibyl: [['g14', 0.7], ['l4898', 0.3]], sibylPitch: 0.88,
+        f0: 92, fshift: 0.94, speed: 1.52, ring: 0,
+        oq: 0.57,
+        jitter: 0.005, breath: 0.004,
+        lilt: 0.21, decl: 0.23,
+        drive: 0, growl: 0.02, growl2: 0,
         natural: 1, steps: 0, buzz: 0, rmod: 0, rmodHz: 30, crush: 0,
         vs: false,
       },
-      // His announcer: lower and rounder than John (a longer tract), pressed so it
-      // carries, unhurried. Less lilt than John (he announces, he doesn't sell) but a
+      // His announcer: rounder than John (a longer tract) and not as deep, pressed so
+      // it carries, unhurried. Less lilt than John (he announces, he doesn't sell) but a
       // long, sure fall. A close studio mic (`mic`) and nothing synthetic.
       'graham mercer': {
         sibyl: [['g53', 0.6], ['g22', 0.4]], sibylPitch: 0.9,
@@ -5646,7 +5710,7 @@ return out;
       // The accent ('can') does the rest, Rickyisms and the odd "uh" included. No
       // mic: it's a laptop on a priest's WiFi.
       'neil mcmanistan': {
-        sibyl: [['g53', 0.6], ['g28', 0.4]], sibylPitch: 0.95,
+        sibyl: [['g46', 0.6], ['l8629', 0.4]], sibylPitch: 0.94,   // (g28, 40% of him until 2026-12-28, is a woman)
         f0: 112, fshift: 0.98, speed: 1.12, ring: 0,
         oq: 0.72,
         jitter: 0.009, breath: 0.014,
@@ -6185,6 +6249,9 @@ return out;
         if (ctx.tempo && ctx.tempo !== 1) dur *= ctx.tempo;
         // the token's own stray from its rule length (durVaryShape)
         if (ctx.vary && ctx.vary !== 1) dur *= ev(ctx.vary);
+        // the vowel a call lands on is long enough to climb on, however short it is said plainly ("in the net!")
+        if (ctx.held && ctx.hold && !ctx.long) dur = Math.min(HELD_MAX, Math.max(dur, HELD_S * Math.min(1, (ctx.hold - 1) / 1.2)));
+        else if (p.t === 'V' && ctx.stress === 2 && ctx.hold > 1.4 && !ctx.long) dur = Math.max(dur, HIT_S);
       }
       // Klatt's incompressibility (1979): DUR = (INH - MIN) * k + MIN. Shortening rules
       // reach only the part above the minimum, so stacked rules (cluster, unstressed,
@@ -6791,23 +6858,52 @@ return out;
     // announcer has to be clear and resonant (2026-12-25). SIBYL_ON_AIR keeps those men for the mic, so nobody else is cast as one.
     const SIBYL_ON_AIR = /^[gl]\d/;
     const SIBYL_CLEAR = new Set(['g53', 'g14', 'g46', 'g48', 'l4898', 'l4788', 'l8629', 'p297', 'p299', 'p300', 'p301', 'p307', 'p310', 'p312', 'p317', 'p318', 'p333', 'p339']);
+    // How long it sits out after four late lines, a slow timing or a failed load, before it's timed again (2026-12-28: it
+    // was the session, and four stutters in an evening put the whole TV back on ORACLE). Then the last one, over and over.
+    const SIBYL_REST_MS = [30000, 60000, 120000, 300000];
+    const SIBYL_LOADS = 4;                                     // and how many times it's fetched before that's that
     let _sib = null, _sibMake = () => new Worker(new URL('sibyl/worker.js', _SELF_SRC), { type: 'module' });
+    // Its delivery, how long each sound is and where the pitch goes, learned from people (sibyl/tune.js). It runs here and
+    // not in the worker, since speak() has to give a line's length back. Without it a line keeps ORACLE's delivery.
+    let _sibTuneMake = async () => {
+      if (!_SELF_SRC) return null;                             // not in a page: a gate gives its own (setSibylTune)
+      const [{ Tune }, r] = await Promise.all([import(new URL('sibyl/tune.js', _SELF_SRC)), fetch(new URL('sibyl/tune.bin', _SELF_SRC))]);
+      if (!r.ok) throw new Error(`tune.bin: ${r.status}`);
+      return Tune.load(await r.arrayBuffer());
+    };
+    // Nobody in the recordings calls a goal, so a big call gets a wider tune than the network's and keeps the held key
+    // vowel ORACLE gives it (TUNING.learnedHold). TUNING.learnedMax can hand such lines back to ORACLE, and with them
+    // every line of a voice sold harder than that (`sell`), so a presenter doesn't come and go.
     function loadSibyl() {
       if (_sib) return;
-      const sb = _sib = { state: 'loading', lines: new Map(), n: 0, lead: 0.2, late: 0 };
-      const fail = (m) => { sb.state = 'off'; console.warn('[sibyl] off:', m); try { sb.w?.terminate(); } catch { /* never started */ } };
-      try { sb.w = _sibMake(); } catch (e) { return fail(e && e.message); }
-      sb.w.onerror = (e) => fail(e && e.message);
-      sb.w.onmessage = ({ data: m }) => {
+      const sb = _sib = { state: 'loading', lines: new Map(), n: 0, lead: 0.2, late: 0, rests: 0, loads: 0, tune: null, tuned: null, think: 0 };
+      // `think` is how long a line's delivery takes this device (s). It comes out of a line's head start, so it's added to it.
+      sb.tuned = Promise.resolve().then(_sibTuneMake).then((t) => { if (t) sb.think = Math.min(0.1, t.warm()); sb.tune = t; }, (e) => console.warn('[sibyl] no delivery:', e && e.message));
+      // ORACLE has the lines while it rests. The worker stays, so a line under way is finished and coming back is a
+      // timing, not a download; one that failed is started again.
+      sb.rest = (m) => {
+        if (sb.state === 'off') return;
+        sb.state = 'off'; console.warn('[sibyl] off:', m);
+        if (!sb.w && sb.loads >= SIBYL_LOADS) return;
+        setTimeout(() => { if (_sib !== sb) return; if (sb.w) sb.w.postMessage({ type: 'time' }); else start(); }, SIBYL_REST_MS[Math.min(sb.rests++, SIBYL_REST_MS.length - 1)]);
+      };
+      const fail = (m) => { try { sb.w?.terminate(); } catch { /* never started */ } sb.w = null; sb.lines.clear(); if (sb.state === 'off') sb.state = 'loading'; sb.rest(m); };
+      const start = () => {
+        sb.loads++;
+        try { sb.w = _sibMake(); } catch (e) { return fail(e && e.message); }
+        sb.w.onerror = (e) => fail(e && e.message);
+        sb.w.onmessage = hear;
+      };
+      const hear = ({ data: m }) => {
         if (m.type === 'piece') sb.lines.get(m.id)?.(m);
         else if (m.type === 'failed') fail(m.message);
         else if (m.type === 'ready') {
-          if (m.rate < SIBYL_MIN_RATE) return fail(`this device makes ${m.rate.toFixed(1)} s of speech a second`);
+          if (m.rate < SIBYL_MIN_RATE) { if (sb.state === 'off') sb.state = 'loading'; return sb.rest(`this device makes ${m.rate.toFixed(1)} s of speech a second`); }
           // the first piece's time over again, since the game is busy too
-          Object.assign(sb, { state: 'on', plan: m.plan, speakers: m.speakers, rate: m.rate, effort: !!m.effort, lead: Math.max(0.12, Math.min(0.6, 0.06 + m.lead * 2)) });
+          Object.assign(sb, { state: 'on', late: 0, plan: m.plan, speakers: m.speakers, rate: m.rate, effort: !!m.effort, lead: Math.max(0.12, Math.min(0.6, 0.06 + m.lead * 2)) });
         }
       };
-      sb.fail = fail;
+      start();
     }
     // Who a name is, among SIBYL's speakers: one or two of their sex, mixed, off the name alone, so
     // somebody sounds the same every day and on every machine. Their own pitch, near enough.
@@ -6876,13 +6972,15 @@ return out;
     // F1's region opens, a little of it is pushed into a soft clip (strain), and it's louder. `e` is the line's
     // `excite`, 0 to 1; at 0 this is the line as it was. Returns the last node.
     //
-    // `told` is a network with the effort input. It does the rest by itself and comes out short of the top end its speakers
-    // have when they really raise their voices (by 3 to 5 dB, 2026-12-25), so it gets that and nothing else: taking
-    // bass out thins a resonant voice, and strain turns to rasp.
+    // `told` is a network with the effort input. It brings its own top end up as far as people do (333 of them raised:
+    // 5.6 dB at 3 to 5 kHz; a call on air: 6.3), so it gets no tone from here. It had a shelf of 5 dB over 3 kHz until
+    // 2026-12-29, which made calls 5 dB too bright and David heard as tinny, with a digital crunch. It gets SIBYL_LOUD: every
+    // recording it learned from was levelled, so a goal came out half a dB over small talk, where ORACLE's is 5 to 8.
+    const SIBYL_LOUD = 6;                                      // dB at a full call, into the voice's own compressor
     function sibylEffort(c, from, e, told) {
       if (!(e > 0.05)) return from;
       const eq = (type, f, q, db) => { const b = c.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; b.gain.value = db * e; return b; };
-      if (told) { const top = eq('highshelf', 3000, 0.7, 5); from.connect(top); return top; }
+      if (told) { const up = c.createGain(); up.gain.value = 10 ** (SIBYL_LOUD * e / 20); from.connect(up); return up; }
       const low = eq('lowshelf', 240, 0.7, -3), open = eq('peaking', 950, 0.8, 2.5), top = eq('highshelf', 2000, 0.7, 5.5);
       const out = c.createGain(), push = c.createGain(), clip = c.createWaveShaper(), wet = c.createGain();
       out.gain.value = 10 ** (2.5 * e / 20); push.gain.value = 2; clip.curve = driveCurve(0.1); wet.gain.value = 0.16 * e;
@@ -6923,8 +7021,11 @@ return out;
     // Posts a line to SIBYL's worker and plays its pieces from t0. Returns the line's stop.
     function playSibyl(c, who, line, t0, end, dest, mods, whisper = 0) {
       const sb = _sib, id = ++sb.n, playing = new Set();
-      let gone = false;
+      let gone = false, missed = false;
       const done = () => { gone = true; sb.lines.delete(id); };
+      // Late lines are counted against the ones on time: the page stopping for a moment makes one late now and then,
+      // and a device too slow for it is late line after line.
+      const late = () => { if (missed) return; missed = true; if (++sb.late >= 4) sb.rest('too many late lines'); };
       sb.lines.set(id, (p) => {
         if (gone) return;
         const b = c.createBuffer(1, p.audio.length, 24000), n = c.createBufferSource();
@@ -6932,17 +7033,17 @@ return out;
         n.buffer = b; n.connect(dest);
         const at = t0 + p.at / 24000, miss = c.currentTime + 0.005 - at;
         // A piece that comes late starts where the line has got to, so the mouth and captions stay with
-        // it. Lines ask for more time after one, and a device that keeps missing goes back to ORACLE.
-        if (miss > 0) { sb.lead = Math.min(0.8, sb.lead + Math.min(0.2, miss)); if (miss > 0.15 && ++sb.late >= 4) sb.fail('too many late lines'); }
-        if (p.last) done();
+        // it. Lines ask for more time after one, and a device that keeps missing goes back to ORACLE for a while.
+        if (miss > 0) { sb.lead = Math.min(0.8, sb.lead + Math.min(0.2, miss)); if (miss > 0.15) late(); }
+        if (p.last) { if (!missed) sb.late = Math.max(0, sb.late - 1); done(); }
         if (miss >= b.duration) return;
         n.onended = () => playing.delete(n);
         playing.add(n);
         if (miss > 0) n.start(0, miss); else n.start(at);
       });
       sb.w.postMessage({ type: 'line', id, line, mix: who.mix, pitch: who.pitch, register: sb.plan[who.sex].register, mods, whisper, due: Math.max(0, t0 - c.currentTime) * 1000 }, [line.tracks.buffer]);
-      setTimeout(done, Math.max(0, end + 2 - c.currentTime) * 1000);
-      return () => { if (!gone) { sb.w.postMessage({ type: 'cancel', id }); done(); } for (const n of playing) { try { n.stop(); } catch { /* over */ } } };
+      setTimeout(() => { if (!gone) late(); done(); }, Math.max(0, end + 2 - c.currentTime) * 1000);   // (over, and it never all came)
+      return () => { if (!gone) { sb.w?.postMessage({ type: 'cancel', id }); done(); } for (const n of playing) { try { n.stop(); } catch { /* over */ } } };
     }
 
     // An en dash between names reads "versus" only for a voice with `vs` (a booth);
@@ -7030,6 +7131,12 @@ return out;
         // `pitchMax`: how far a mood or effort may lift this voice's register (1 keeps it where it was fitted)
         if (V.pitchMax != null) D.pitch = Math.min(D.pitch, Math.max(1, +V.pitchMax));
       }
+      // How ORACLE makes its own synth sound excited (or sad): a pressed source, a brighter one, louder vowels, an open jaw.
+      // SIBYL was only ever shown the plan of a calm line, whatever the recording did, so to it these are a voice nobody
+      // has, and it dropped the first word of a call, by 16 dB at worst (2026-12-29). It's told by the pitch, the timing and its
+      // effort input. How creaky the end is stays the delivery's: a call has none.
+      D.creakEnd = D.creak;
+      if (SB) Object.assign(D, { bright: 1, oq: 0, loud: 1, f1: 1, breath: 0, creak: 1, jitter: 1 });
       // (SIBYL is planned as if voiced and takes the voice out itself, voice.js `hush`: nobody whispered in its
       // recordings, so tracks with no voicing in them are nothing it knows)
       const hushed = DV ? Math.max(0, Math.min(1, +DV.whisper || 0)) : 0, whisperAmt = SB ? 0 : hushed;
@@ -7088,12 +7195,13 @@ return out;
       _given = opt.fresh ? null : chan.said.map(x => x.w);
       let phon;
       try {
+        _sold = D.e >= 0.35;
         phon = applyAccent(textToPhonemes(text), accent);
         if (_said) for (const w of _said) chan.said.push({ w, at: nowS });
         phon = applyAssimilation(phon);
         if (!isBritish(accent)) phon = applyFlap(phon);
       }
-      finally { _lex = null; _yod = false; _given = null; _said = null; }
+      finally { _lex = null; _yod = false; _given = null; _said = null; _sold = false; }
       if (!phon.length) return;
       if (D.e >= 0.35) phon = soldNucleus(phon);
       // Every line reads at the narrator's own pace; opt.budget is deliberately
@@ -7366,7 +7474,7 @@ return out;
 
       // A queued line starts after the last one on its channel, one line gap on (`gapMs` sets this line's own).
       const after = queued ? chan.lines[chan.lines.length - 1].end + (opt.gapMs != null ? +opt.gapMs : (TUNING.lineGapMs || 0)) / 1000 : 0;
-      const t0 = LAYER ? LAYER.t0 : Math.max(c.currentTime + 0.05 + (SB ? _sib.lead : 0), after); let t = t0;
+      const t0 = LAYER ? LAYER.t0 : Math.max(c.currentTime + 0.05 + (SB ? _sib.lead + _sib.think : 0), after); let t = t0;
       // F4's starting frequency; setF moves it with F3.
       forms[3].frequency.setValueAtTime(3600 * fshift, t0);
       // Formants glide (22 ms default, per-phoneme `tc`: slow transitions ARE
@@ -7712,7 +7820,7 @@ return out;
         let own = false;
         if (plist && V.liquids) { let j = i + 1; while (isMark(phon[j])) j++; own = !!(V.liquids[code + '|' + phon[j]] || (prevCode && V.liquids[prevCode + '|' + code])); }
         if (plist) plist.push({ p: code === 'DT' ? 'DX' : code, at: t - t0, acc: p.t === 'V' && pendingStress ? 1 : 0, own });
-        if (trace) trace.push({ p: code, at: t - t0, ...(p.t === 'V' && pendingNuc ? { nuc: pendingNuc } : null), ...(p.t === 'V' && pendingStress ? { acc: pendingStress } : null) });
+        if (trace) trace.push({ p: code, at: t - t0, ...(p.t === 'V' && pendingNuc ? { nuc: pendingNuc } : null), ...(p.t === 'V' && pendingStress ? { acc: pendingStress } : null), ...(p.t === 'V' && pendingHeld ? { held: 1 } : null), ...(D.e >= 0.35 && quick[i] ? { quick: 1 } : null) });
         const long = pendingLong; pendingLong = 0;
         const nxt = phAt(i+1);
         let nj = i + 1; while (isMark(phon[nj])) nj++;
@@ -8181,7 +8289,7 @@ return out;
         // question ended falling (-1.2 semitones to David's +1.8)
         (rise && qNucT != null) ? qNucT : Math.max(t0, vEnd - 0.18, rise ? lastVowelT + 0.4 * lastVowelDur : t0), (rise && qNucT != null) ? Math.max(0.05, (vEnd - qNucT) / 2) : 0.06);
       // Statement-final creak; not on questions, floored above a growl.
-      const creak = TUNING.creak * D.creak * nat;
+      const creak = TUNING.creak * D.creakEnd * nat;
       if (!asks && creak > 0) {
         // how far the creak drops the pitch: a voice's `creakDrop` scales it (David's statements
         // end 2.2 semitones under his median, the voice's at 3.6 with the whole drop)
@@ -8201,6 +8309,7 @@ return out;
       src.forEach(n => n.stop(end+0.1));
       // Worklet handoff: sample the recorders into tracks.
       let wkNode = null, sibOut = null;
+      const perf = P;                                        // (the block below has a P of its own)
       if (wk) {
         const frames = Math.ceil((end + 0.1 - t0) / WK.frame) + 1, NP = WK_TRACK.length;
         const tracks = new Float32Array(frames * NP);
@@ -8226,7 +8335,24 @@ return out;
         if (SB) {
           // After the presence peak, which was tuned for the formant synth.
           sibOut = c.createGain(); sibOut.gain.value = master.gain.value; sibylEffort(c, sibOut, D.e, _sib.effort).connect(comp);
-          const stop = playSibyl(c, SB, { tracks, frames, frame: WK.frame, trace: trace.slice(), effort: Math.max(-1.5, Math.min(2.5, SIBYL_EFFORT * D.e + (+DV?.effort || 0))) }, t0, end, sibOut, SBmods, hushed);
+          let line = { tracks, frames, frame: WK.frame, trace: trace.slice() };
+          // A person's timing and tune in place of the rules'. It's as long as it was, so `end`, the queue and whatever
+          // holds for the line are still right; the caller's trace gets the new times, so mouths and captions follow.
+          if (_sib.tune && TUNING.learned > 0 && opt.learned !== false && D.e <= TUNING.learnedMax && !(V.sell > TUNING.learnedMax)) {
+            const began = performance.now(), plan = _sib.plan[SB.sex], own = V.lilt / (accent === 'rp' ? RP_TUNE.lilt : 1) / (plan.voice.lilt || 0.235);
+            try {
+              line = _sib.tune.deliver(line, { mix: SB.mix, NP, av: WK_TRACK.indexOf('av'),
+                hz: plan.register * F0 / V.f0,                      // a mood's register, and the line's own drift
+                // People who raise their voices swing it half as wide again, to about 3.6 semitones: 1.6 times the network's.
+                range: Math.max(0.75, Math.min(1.35 + 0.35 * Math.max(0, D.e - 0.15), Math.sqrt(own) * D.range * perf.range)), hold: D.e > 0.15 ? TUNING.learnedHold : 0, build: D.e >= 0.35 ? TUNING.build * D.e : 0,
+                seed: `${opt.seed || ''}|${text}${perf.on ? `|${perf.n}` : ''}` });
+              line.trace.forEach((x, k) => { trace[trace.length - line.trace.length + k].at = x.at; });
+              _sib.think = Math.max(_sib.think * 0.9, Math.min(0.1, (performance.now() - began) / 1000));
+            } catch (e) { console.warn('[sibyl] delivery:', e && e.message); _sib.tune = null; }
+          }
+          line.effort = Math.max(-1.5, Math.min(2.5, SIBYL_EFFORT * D.e + (+DV?.effort || 0)));
+          line.swell = D.e >= 0.35 ? TUNING.swell * D.e : 0; line.punch = D.e >= 0.35 ? TUNING.punch * D.e : 0;
+          const stop = playSibyl(c, SB, line, t0, end, sibOut, SBmods, hushed);
           src.length = 0;
           src.push(lfo, { stop: (when) => { if (when === undefined) stop(); } });
         } else {
@@ -8323,7 +8449,7 @@ return out;
       // The real scheduled length; `delay` is a queued line's wait.
       const res = { duration: end - t0, delay: t0 - c.currentTime + (c.outputLatency || c.baseLatency || 0), channel: chName, backend: SB ? 'sibyl' : wk ? 'worklet' : 'graph', inhales };
       // how much of `delay` is SIBYL's head start: a caller counting from now has to add it
-      if (SB) res.lead = Math.max(0, Math.min(_sib.lead, t0 - c.currentTime));
+      if (SB) res.lead = Math.max(0, Math.min(_sib.lead + _sib.think, t0 - c.currentTime));
       // a performing line: its register against the voice's (semitones), and whether it began a topic
       if (P.on) res.perf = { key: Math.round(1200 * Math.log2(P.key)) / 100, topic: P.topic, n: P.n };
       if (sp) { res.move = (pos, vel) => spatialMove(sp, pos, vel); res.state = () => spatialState(sp); }
@@ -8341,12 +8467,13 @@ return out;
       if (opt.voice && opt.voice.vs) text = readMatchups(text);
       if (accent === 'can') text = canText(text);
       try {
+        _sold = Math.max(-1, Math.min(1, (+opt.excite || 0) * TUNING.excitement)) >= 0.35;
         let ph = applyAssimilation(applyAccent(textToPhonemes(text), accent));
         if (!isBritish(accent)) ph = applyFlap(ph);
-        if (Math.max(-1, Math.min(1, (+opt.excite || 0) * TUNING.excitement)) >= 0.35) ph = soldNucleus(ph);
+        if (_sold) ph = soldNucleus(ph);
         // opt.marks keeps the '+' nucleus marks
         return opt.marks ? ph : ph.filter(p => p !== '+');
-      } finally { _lex = null; _yod = false; }
+      } finally { _lex = null; _yod = false; _sold = false; }
     };
     // TEXT TO PHONEMES, for anyone: the phonemes a line is said with and when each starts, at the pace a voice off
     // `opt.seed` (or the plain one) would say it, as [{ p, at }, ..., { p: 'END', at }], seconds from the line's start:
@@ -8381,7 +8508,8 @@ return out;
       out.push({ p: 'END', at: Math.max(0, end - 0.08 - t0) });
       return out;
     };
-    return { speak, cancel, loadSibyl, warmSibyl, whenVoiceReady, sibylState: () => _sib && { state: _sib.state, rate: _sib.rate, lead: _sib.lead, late: _sib.late }, 
+    return { speak, cancel, loadSibyl, warmSibyl, whenVoiceReady, sibylState: () => _sib && { state: _sib.state, rate: _sib.rate, lead: _sib.lead + _sib.think, late: _sib.late }, 
+      setSibylTune: (make) => { _sibTuneMake = make; }, sibylTuned: () => _sib && _sib.tuned,
       setSibylWorker: (make) => { _sib = null; _sibWait.clear(); _sibWaited.clear(); _sibCast.clear(); _sibMake = make; }, pitchCents, left, readerDuck, tuning: TUNING, phonemesFor, phonemize, expandNumbers, g2p, guessStress, phTable: () => PH, estimate: estimateDuration, voiceFor: voiceFromName, phones: () => Object.keys(PH),
       wk: WK, loadWorklet: loadOracleWorklet, setWorkletUrl: (u) => { _wkUrl = u || ''; },
       setFormantNet: (d) => { _formantNet = d || null; }, setFormantUrl: (u) => { _fnUrl = u || ''; }, formantLogs,
@@ -8448,6 +8576,7 @@ return out;
     whenVoiceReady: (who, ms) => Speech.whenVoiceReady(who, ms),
     warmVoice: () => Speech.warmSibyl(),
     _setSibylWorker: (make) => Speech.setSibylWorker(make),
+    _setSibylTune: (make) => Speech.setSibylTune(make), _sibylTuned: () => Speech.sibylTuned(),
     voiceWorkletTuning: Speech.wk,
     _setVoiceWorkletUrl: (url) => Speech.setWorkletUrl(url),
     _phonemesFor: (text, opt) => Speech.phonemesFor(text, opt),

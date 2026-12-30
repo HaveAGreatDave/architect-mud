@@ -1,5 +1,6 @@
-import { doorwaysOf, stairsOf, wellBoxes } from '../../../../shared/room-layout.js';
+import { doorwaysOf, stairsOf, wellBoxes, wellOf } from '../../../../shared/room-layout.js';
 import { messageSeenAt, roomSealed } from '../../../../shared/self-look.js';
+import { balconyPane } from '../gl/room-sun.js';
 // WHICH ROOMS ARE IN THE WORLD THIS FRAME, AND HOW MUCH OF EACH (docs/proposals/one-world-interiors.md).
 //
 // gl/interiors.js draws rooms in GLASS's own scene. This picks them: a room near the eye gets its whole mesh (lod 0),
@@ -246,7 +247,22 @@ function warmAhead(picks) {
     if (!p.room.meshReady(true)) n++;
   }
 }
-export function interiorsFrame(picks, ox, oy, { inside = false, floorZ = null } = {}) {
+// ⚠ A ROOM BIGGER THAN ITS BUILDING IS NEVER DRAWN ON ITS OWN FROM OUTSIDE. From the street a room is drawn as its flat box
+// and the building's model hides it, which only holds while it's inside the model. Buzzard Field's hangar bay is 26 by 24 m
+// in a building one tile wide, so a plain brown block 15 m long stood in the yard beside it and came and went at `mid`
+// (David, 2026-12-29); the depots' bunkrooms, the marina and the airport's halls stick out as well. Such a room is `shut`: gl/
+// interiors.js draws it through its doorway and its panes only.
+// `foot(gx, gy)`: the building's tiles as { x0, y0, x1, y1 (outer edges, absolute tiles), bay }, or null when the window
+// hasn't got it. A depot's shed (`bay`) keeps the room behind its roller door, which you see in through.
+const POKE = 0.06;   // tiles, about a metre
+export function sticksOut(room, foot) {
+  const b = room.box, sp = room.L?.spec;
+  if (!b || !foot || room.vessel || room.place || sp?.open || sp?.balcony) return false;
+  const f = foot(room.gx, room.gy);
+  if (!f || (f.bay && (sp?.openings || []).some((o) => o.kind === 'front'))) return false;
+  return b[5] > 0 && (b[0] < f.x0 - POKE || b[1] < f.y0 - POKE || b[2] > f.x1 + POKE || b[3] > f.y1 + POKE);
+}
+export function interiorsFrame(picks, ox, oy, { inside = false, floorZ = null, foot = null } = {}) {
   warmAhead(picks);
   // ⚠ SENT AHEAD, AND A BOX WHILE IT GOES UP (gl/interiors.js sync, INTERIOR_LIGHT.upMB, 2026-12-12). A whole room's
   // mesh went to the GPU in one call the frame you came within `near`, up to 10 MB, which waited on the GPU process
@@ -260,21 +276,26 @@ export function interiorsFrame(picks, ox, oy, { inside = false, floorZ = null } 
     // walls are painted with seen through that door (lobby-still.js), once there is one
     // (`rid`: the room itself, whatever its mesh, for gl/interiors.js to keep its last whole copy drawn while a new one goes up)
     // (`at` and `zone`: which room it is, box or whole, and `links` the rooms its openings lead to, for roomsReached)
-    return { key: room.key + (!lod && room.meshTag ? room.meshTag() : '') + (lod ? '#box' : '#mesh'), rid: lod ? null : room.key, at: room.key, zone: room.zone, links: room.links, M, lod, lamp: room.lamp || null, lampLevel: room.lampLevel ?? 1, dayK: room.dayK ?? 1, parts: () => room.parts(lod),
+    return { key: room.key + (!lod && room.meshTag ? room.meshTag() : '') + (lod ? '#box' : '#mesh'), rid: lod ? null : room.key, at: room.key, zone: room.zone, links: room.links, M, lod, lamp: room.lamp || (room.dusk && !lod ? [0, 0, 0] : null), lampLevel: room.lampLevel ?? 1, dayK: room.dayK ?? 1, parts: () => room.parts(lod),
       tile: room.gx + ',' + room.gy, still: room.still ? room.still() : null,
       // its bounds about the window's centre, so the layer can skip a room wholly out of view (gl/interiors.js boxOut)
       box: room.box ? [room.box[0] - ox, room.box[1] - oy, room.box[2] - ox, room.box[3] - oy, room.box[4], room.box[5]] : null,
       // its ceiling in its own frame (metres, 5 cm over), where gl/interiors.js cuts its mesh off (uTop): a rink
       // room's arena seating is built past it and came up through the floor of the room above
+      floorY: room.L?.floor || 0,   // its floor in its own frame, for the pull that beats the street's (gl/interiors.js floorPullOf)
       top: !lod && Number.isFinite(room.L?.h) ? (room.L.floor || 0) + room.L.h + (room.ceilOff ? -0.04 : inside && Number.isFinite(floorZ) && room.box && room.box[5] <= floorZ + BELOW_FLOOR ? -0.1 : 0.05) : null,   // (ceilOff: the Architect over the room, architect-head.js)
       // the picture on its set while one's on (freelook-view.js owTvTick: { canvas, ver }), whole rooms only
       screen: !lod && room.screen ? room.screen : null,
       // its lamps, where they hang, for the layer's per-lamp light (whole rooms only; a box keeps the all-round tint)
       lamps: !lod && room.lampsNow ? room.lampsNow() : null,
+      // and the light baked into it (gl/room-bake.js), in place of the lamps' own
+      bake: !lod && room.bakeNow ? room.bakeNow() : null,
       // and a club's hazers and the room's plan, for the haze in its air (gl/room-haze.js), whole rooms only
       haze: !lod && room.hazeNow ? room.hazeNow() : null,
       // and its windows, the day through each lighting the room as the Stage's panes do (whole rooms only)
       wins: !lod && room.winsNow ? room.winsNow() : null,
+      // and its balcony's glass door, which only the sun itself comes in by (gl/room-sun.js)
+      sunDoor: !lod && room.L ? (room.sunDoor === undefined ? (room.sunDoor = balconyPane(room.L)) : room.sunDoor) : null,
       // and its en-suite's lamp and box, lit apart from the room (whole rooms only)
       annex: !lod && room.annexNow ? room.annexNow() : null,
       // and its shutters or blinds as they stand this frame (freelook-view.js owShutTick), whole rooms only
@@ -283,11 +304,15 @@ export function interiorsFrame(picks, ox, oy, { inside = false, floorZ = null } 
       decals: !lod && room.decals && room.decals.length ? room.decals : null,
       // and a live part of it, a depot's vehicle on its stand (freelook-view.js owHoistTick), whole rooms only
       // (and a locked doorway's leaves, freelook-view.js owLockTick, and a vending machine, owVendTick)
-      extra: !lod && (room.extra || room.lockExtra || room.vendExtra || room.cookExtra || room.beastExtra || room.morphExtra || room.morphScreen || room.arrangeExtra || room.underExtra || room.machineExtra || room.heldExtra || room.chessExtra || room.pokerExtra || room.chemExtra || room.chemGlass || room.slotExtra || room.cachetExtra || room.liftDoorExtra || room.displayExtra || room.gooExtra || room.gooGlass || room.headExtra || room.hlExtra || room.shutterExtra || room.podExtra || room.smokeExtra || room.plumbExtra || room.plumbGlass || room.fridgeExtra || room.warpExtra) ? [room.extra, room.lockExtra, room.vendExtra, room.cookExtra, room.beastExtra, room.morphExtra, room.morphScreen, room.morphGlass, room.arrangeExtra, room.underExtra, room.machineExtra, room.heldExtra, room.chessExtra, room.pokerExtra, room.chemExtra, room.chemGlass, room.slotExtra, room.cachetExtra, room.cachetGlass, room.liftDoorExtra, room.displayExtra, room.gooExtra, room.gooGlass, room.headExtra, room.hlExtra, room.shutterExtra, room.podExtra, room.smokeExtra, room.plumbExtra, room.plumbGlass, room.fridgeExtra, room.warpExtra].filter(Boolean) : null,
+      extra: !lod && (room.extra || room.chessMenExtra || room.lockExtra || room.vendExtra || room.cookExtra || room.beastExtra || room.morphExtra || room.morphScreen || room.arrangeExtra || room.underExtra || room.machineExtra || room.heldExtra || room.chessExtra || room.pokerExtra || room.chemExtra || room.chemGlass || room.slotExtra || room.cachetExtra || room.liftDoorExtra || room.displayExtra || room.gooExtra || room.gooGlass || room.headExtra || room.hlExtra || room.shutterExtra || room.podExtra || room.smokeExtra || room.plumbExtra || room.plumbGlass || room.fridgeExtra || room.warpExtra || room.helmExtra || room.worksExtra) ? [room.extra, room.hoistGlass, room.chessMenExtra, room.lockExtra, room.vendExtra, room.cookExtra, room.beastExtra, room.morphExtra, room.morphScreen, room.morphGlass, room.arrangeExtra, room.underExtra, room.machineExtra, room.heldExtra, room.chessExtra, room.pokerExtra, room.chemExtra, room.chemGlass, room.slotExtra, room.cachetExtra, room.cachetGlass, room.liftDoorExtra, room.displayExtra, room.gooExtra, room.gooGlass, room.headExtra, room.hlExtra, room.shutterExtra, room.podExtra, room.smokeExtra, room.plumbExtra, room.worksExtra, room.plumbGlass, room.fridgeExtra, room.warpExtra, room.helmExtra].filter(Boolean) : null,
+      // whether its boards are bare, their men drawn on it (`chessMenExtra`, gl/room-chess-play.js chessMenProps)
+      menOff: !lod && (room.menOff ??= !!room.L?.placed?.some((p) => p.board?.live)),
       // and the machine turning on its sales screen (freelook-view.js owHoistTick, gl/kiosk-craft.js), whole rooms only
       craftLive: !lod && room.craftLive ? room.craftLive : null,
       // and its furniture as something strong has it (freelook-view.js owWarpTick, gl/warp-glsl.js), whole rooms only
       warp: !lod && room.warpLive ? room.warpLive : null,
+      // and the chairs somebody has drawn out from a table to sit down or get up (freelook-view.js owFigTick, gl/slide-glsl.js)
+      slide: !lod && room.slideLive ? room.slideLive : null,
       // and a vat hall's vats, live (freelook-view.js owVatTick, gl/interiors.js vatPrep), whole rooms only
       // a room with no shell, whole: the field and the floor gl/room-void.js draws for it
       headExtra: !lod && room.headExtra ? room.headExtra : null,   // (gl/interiors.js lifts the void's ceiling occluder while the Architect hangs over the room)
@@ -297,7 +322,7 @@ export function interiorsFrame(picks, ox, oy, { inside = false, floorZ = null } 
       // a room drawn as its box (lod 1, or its mesh not built yet) shows its panes fogged, not the box (panePortals)
       fog: !!lod,
       panes: room.panes && room.panes.length ? room.panes.map((q) => ({ quad: q.quad.map((p) => [p[0] + room.gx - ox, p[1] + room.gy - oy, p[2]]),
-        c: [q.c[0] + room.gx - ox, q.c[1] + room.gy - oy, q.c[2]], n: q.n, curtain: q.curtain })) : null,
+        c: [q.c[0] + room.gx - ox, q.c[1] + room.gy - oy, q.c[2]], n: q.n, curtain: q.curtain, bare: q.bare, open: q.open })) : null,
       // the walls it looks out through, whole (roomOutWalls), for windshield.js apertureBlind
       outWalls: room.outWalls && room.outWalls.length ? room.outWalls.map((q) => q.map((p) => [p[0] + room.gx - ox, p[1] + room.gy - oy, p[2]])) : null,
       // and its doorways, for gl/world.js interiorCut: undefined (never worked out) or null is "can't tell"
@@ -305,13 +330,17 @@ export function interiorsFrame(picks, ox, oy, { inside = false, floorZ = null } 
       doorTo: room.doorTo || null };   // (which room each leads to, for windshield.js apertureFrame)
   };
   let ahead = 0;
-  return picks.filter(({ room, lod: want, mine }) => roomShown(room) && !(inside && mine && (want !== 0 || (room.meshReady && !room.meshReady())))).map(({ room, lod: want, mine, dist }) => {
+  // ⚠ NOR IS A ROOM OPEN TO THE SKY EVER A BOX (spec.open: the roof pads, the yacht's decks). The box has a ceiling, so from
+  // the air a pad a street away was a black lid over its own marking and its lift. The model's roof stands for it instead.
+  const noBox = (room, mine) => (inside && mine) || !!room.L?.spec?.open;
+  return picks.filter(({ room, lod: want, mine }) => roomShown(room) && !(noBox(room, mine) && (want !== 0 || (room.meshReady && !room.meshReady())))).map(({ room, lod: want, mine, dist }) => {
     const lod = want === 0 && room.meshReady && !room.meshReady() ? 1 : want;
-    const e = entryOf(room, lod);
-    if (!lod && !(inside && mine)) e.asBox = () => entryOf(room, 1);
+    const e = entryOf(room, lod), shut = foot && !(inside && mine) && sticksOut(room, foot);
+    if (shut) e.shut = true;
+    if (!lod && !noBox(room, mine)) e.asBox = () => (shut ? { ...entryOf(room, 1), shut } : entryOf(room, 1));
     if (lod && dist <= INTERIOR_TUNE.warm && ahead < INTERIOR_TUNE.warmMax && room.meshReady && room.meshReady(true)) {
       ahead++;
-      e.ahead = { key: room.key + (room.meshTag ? room.meshTag() : '') + '#mesh', parts: () => room.parts(0) };   // what the layer's build reads
+      e.ahead = { key: room.key + (room.meshTag ? room.meshTag() : '') + '#mesh', menOff: (room.menOff ??= !!room.L?.placed?.some((p) => p.board?.live)), parts: () => room.parts(0) };   // what the layer's build reads
     }
     return e;
   });
@@ -383,6 +412,7 @@ function roomWays(spec, L, M) {
     const y = o.wall === 'floor' ? 0 : H, [u0, u1, v0, v1] = [b[0] - WELL_PAD, b[1] + WELL_PAD, b[2] - WELL_PAD, b[3] + WELL_PAD];
     out.push({ to: o.to || null, quad: [at(u0, v0, y), at(u1, v0, y), at(u1, v1, y), at(u0, v1, y)] });
   }
+  for (const wall of ['floor', 'ceiling']) for (const [u0, u1, v0, v1] of wellOf(spec, wall)) { const y = wall === 'floor' ? 0 : H; out.push({ to: spec.well.to || null, quad: [at(u0, v0, y), at(u1, v0, y), at(u1, v1, y), at(u0, v1, y)] }); }
   return out;
 }
 // ── WHICH ROOMS YOU COULD SEE FROM THIS ONE ──
@@ -404,6 +434,14 @@ export function roomsBy(list) {
   const by = new Map(), add = (k, r) => { if (k != null) { const a = by.get(k); if (!a) by.set(k, [r]); else if (!a.includes(r)) a.push(r); } };
   for (const r of list) { add(r.at, r); add(r.zone, r); }
   return by;
+}
+// The frame of a storey's cut (gl/context.js uCutA) that stops `metres` out from a room's front wall (flags.room.cut_front):
+// the front wall's middle about the building's tile, the turn that puts the shader's v along the way the room faces, and
+// how far along it the cut runs. Behind the front wall it takes the tile whole, as a cut without one does.
+export function cutAhead(L, M, metres) {
+  const at = (v) => { const p = L.world(0, v, 0); return [M[0] * p[0] + M[4] * p[1] + M[8] * p[2] + M[12], M[1] * p[0] + M[5] * p[1] + M[9] * p[2] + M[13]]; };
+  const a = at(0), b = at(-1), fx = b[0] - a[0], fy = b[1] - a[1];
+  return { x: a[0], y: a[1], rad: Math.atan2(-fx, fy), half: 4, back: Math.hypot(fx, fy) * metres };
 }
 export function roomPanes(spec, L, M) {
   if (!spec || spec.windowless || spec.rink) return [];
@@ -436,7 +474,8 @@ export function roomPanes(spec, L, M) {
     // a curtain window (kind 'curtain', the Solenne lobby's glass either side of its door) keeps its glass and frames
     // in the portal too, which stand out of the wall's plane (windshield.js CURTAIN_CLIP): with PANE_CLIP they were cut
     // away and the bays either side of the door showed the lobby through an empty hole
-    out.push({ quad, c, n: [nx / l, ny / l], curtain: !!q.curtain || q.kind === 'curtain' });
+    // (`bare`: a hole the model really has, windshield.js BARE_PULL)
+    out.push({ quad, c, n: [nx / l, ny / l], curtain: !!q.curtain || q.kind === 'curtain', bare: q.bare === true, open: q.kind === 'open' });
   }
   return out;
 }

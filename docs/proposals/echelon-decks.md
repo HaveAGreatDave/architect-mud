@@ -88,7 +88,7 @@ She has no street door and doesn't stay put, so her rooms aren't placed off a ti
 
 - **The server** (plugins/roomstage `buildingRoomsNear`) sends every room of a vessel within reach (`flags.vessel` on the facade) with `frame.vessel`: `sx` metres to starboard and `fz` forward of her middle, its `face` off her bow, its `floor` over her main deck, and `deck`, the main deck over the water. Her plan's middle and her deck height are `flags.vessel_plan` on her exterior, written by the fit script. The tile is her tile now, so a sailed ship's rooms go where she went.
 - **The view** (freelook-view.js `owVesselTick`, first thing each frame) reads her cell's `heading` and `sub` and her ride (`seaRideAt`, the call her hull is drawn with) and puts every room on her (room-interiors.js `placeOnVessel`). A room rises and falls with her heave but doesn't tilt: the walk reads a matrix flat, and every room of a deck has to stay at one height or a doorway is a change of storey. Standing in one, you're carried with the floor: the spot under you in the room's frame stays put however she turns.
-- **Her storey is cut out of her** (gl/solids.js `setVesselCut`): the hull and deckhouse are discarded across her whole plan between your storey's floor and ceiling, tilted with her roll and pitch, so her rooms stand in the gap as a building's do in its mass. The building cut (`insideCut`) doesn't run on her tile. The cut is module state and `closeFreelook` clears it, so no other view draws her with a storey missing.
+- **The room you're in is left out of her** (`drawEchelon`'s `rooms`, glass/echelon.js). Her glass and open decks are kept room by room, and the room being drawn leaves its own out, so you still see her rail and her bow past your windows. Until 2026-12-29 her whole storey was cut out in a shader (`setVesselCut`), which left no ship outside the glass. The building cut (`insideCut`) doesn't run on her tile.
 - **One-world takes any of her rooms** however you got there (interiors-near.js `oneWorldTakes`). The way in is the room button (`room world`), which for a vessel puts the view up over her own tile.
 
 `interiors:smoke` holds the placement, the carrying, the cut and the server's frame.
@@ -112,7 +112,7 @@ How you get aboard, by each way in, and what's still text:
 | way in | now | to build |
 |---|---|---|
 | on foot from a pier | built: walk up her ladder in GLASS (below) | the climb's footsteps, and her tile walked as deck by the crew |
-| by helicopter | land on the pad, `parkAt` puts you in the helipad room | stepping out of the seat onto her pad in GLASS on foot, the pad being her helipad room, which one-world already walks |
+| by helicopter | built: land on the pad and you're on foot beside her on the deck in GLASS, with the screen by the deckhouse for service ([systems-helm.md](../systems-helm.md#landing-on-her-deck)) | |
 | by tender | none | a tender garage in her transom (a lower-deck room aft of the engine room) and a launch the helm drops; later |
 | the closet | Cyd's teleporter | unchanged |
 

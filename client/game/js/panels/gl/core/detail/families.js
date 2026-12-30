@@ -21,11 +21,11 @@
 import { GROUND_LAYERS } from '../../../../../../shared/ground-palette.js';
 
 // The layers, in the order they sit in the texture arrays.
-export const DETAIL_FAMILIES = ['brick', 'stone', 'concrete', 'render', 'metal', 'plate', 'timber', 'tile', 'gravel', 'asphalt'];
+export const DETAIL_FAMILIES = ['brick', 'stone', 'concrete', 'render', 'metal', 'plate', 'timber', 'tile', 'gravel', 'asphalt', 'pile', 'weave'];
 
 // How many metres one repeat covers. The shader works in GLASS tiles, so `detailRepeats` turns this into a whole
 // number of repeats a tile: the window moves in whole tiles, and a whole number keeps the grain still as it does.
-export const DETAIL_METRES = { brick: 1.2, stone: 2.2, concrete: 1.8, render: 1.5, metal: 1.0, plate: 1.5, timber: 1.2, tile: 0.9, gravel: 1.0, asphalt: 1.0 };
+export const DETAIL_METRES = { brick: 1.2, stone: 2.2, concrete: 1.8, render: 1.5, metal: 1.0, plate: 1.5, timber: 1.2, tile: 0.9, gravel: 1.0, asphalt: 1.0, pile: 0.36, weave: 0.16 };
 
 // GLASS's material families (windshield.js MAT_BRDF) to a detail family, or null for none. Every MAT_BRDF row needs an
 // entry here, null on purpose where it has none; the gate fails a row that's missing.
@@ -146,6 +146,20 @@ const PAINT = {
     const A = shards(u, v, 46, 191, 0.55, 0.10, 0.36), B = shards(u, v, 82, 192, 0.80, 0.08, 0.32), tar = fbm(u, v, 9, 3, 193) - 0.5;
     const S = A.k > 0 ? A : B, up = S === A ? 0.62 : 0.46;
     return { h: (0.24 + 0.16 * tar) * (1 - S.k) + S.k * (up + 0.26 * S.top), c: (0.70 + 0.30 * tar) * (1 - S.k) + S.k * (0.88 + 0.52 * S.id + 0.16 * (S.top - 0.5)) };
+  } },
+  // cut pile: tufts of twisted yarn about 8 mm across standing side by side, each domed, dark down between them, and each
+  // end burst into fibres. Carpets, rugs and (at a finer scale) velvet; its height is what gl/interiors.js marches into
+  pile: { bump: 2.6, at(u, v) {
+    const w = cells(u, v, 44, 201), fib = vnoise(u, v, 128, 128, 202) - 0.5, dome = 1 - sstep(0.08, 0.72, w.d), split = sstep(0.0, 0.22, w.gap);
+    const h = (0.16 + 0.70 * dome * (0.75 + 0.25 * split)) * (0.80 + 0.32 * w.id) + 0.10 * fib;
+    return { h, c: 0.70 + 0.42 * dome + 0.16 * (w.id - 0.5) + 0.14 * fib };
+  } },
+  // a plain weave: warp over weft over warp, each yarn round, dipping where it goes under, a shade of its own, twisted
+  weave: { bump: 2.8, at(u, v) {
+    const n = 40, x = u * n, y = v * n, i = Math.floor(x), j = Math.floor(y), fx = x - i, fy = y - j, over = (i + j) % 2 === 0;
+    const across = Math.sin(Math.PI * (over ? fx : fy)), along = Math.sin(Math.PI * (over ? fy : fx));
+    const yarn = hash(over ? i : j, over ? 1 : 2, 211) - 0.5, slub = vnoise(u, v, over ? 40 : 6, over ? 6 : 40, 212) - 0.5, tw = vnoise(u, v, 128, 128, 213) - 0.5;
+    return { h: 0.14 + 0.66 * across * (0.55 + 0.45 * along) + 0.10 * slub + 0.06 * tw, c: 0.80 + 0.26 * across * (0.6 + 0.4 * along) + 0.14 * yarn + 0.16 * slub + 0.08 * tw };
   } },
 };
 

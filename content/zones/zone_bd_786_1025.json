@@ -1,0 +1,22 @@
+{
+  "ambient_theme": "wasteland",
+  "description": "The ground has been swept. A black shed lies low ahead of you, with a slot along the front of it and something glinting in the slot.",
+  "exits": {
+    "north": "zone_bd_786_1024",
+    "south": "zone_bd_786_1026"
+  },
+  "flags": {
+    "ambient_pool": "blackdamp_camp",
+    "emp_shadow": true,
+    "lawless": true,
+    "no_spawn": true,
+    "region_id": "region_blackdamp",
+    "terrain": "ash"
+  },
+  "grid_x": 786,
+  "grid_y": 1025,
+  "grid_z": 0,
+  "id": "zone_bd_786_1025",
+  "map_id": "map_world",
+  "parent_zone": null
+}

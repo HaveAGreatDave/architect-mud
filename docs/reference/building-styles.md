@@ -310,6 +310,13 @@ wall, and the 2077 bolted on: dishes, an aerial with its light, cameras on the c
 the roof, a hover bike at the rail and a charging post. It's `noKit`, because the derived kit laid
 its own trim across the bays.
 
+**The Layover** (`reach-layover.js`, rebuilt 2026-12-29) stands beside it and is built to be its opposite: the saloon is
+one tall mass on the street, the motel an L round a court. A three-storey office tower in sun-bleached turquoise board
+carries MOTEL in box letters, with VACANCY under it and the C dead; behind it a grey board row of five cabins under a
+rust-tin roof, every door on an outside walk. In the angle there's a stock tank for a pool, loungers, a gate and strung
+bulbs, and at the corner a pylon with the name on it, once. Its plan is `client/shared/layover-plan.js`, which the arm
+and `scripts/content/layover-rooms.mjs` both read: change it there and run that script.
+
 ⚠ **An outline needs its glow.** Drawn as tube alone, an animal reads as wire and its head is lost
 at sign size; `pen.glow` washing the board inside the outline is what made the coyote read as one
 bright animal, as the mock's does.
@@ -443,6 +450,11 @@ burned, or when**: ash with an explanation attached is a backstory, ash without 
   `script`, never `hanzi`, never a lit hoarding. Most of Deadwater belongs in `UNSIGNED_TRADE`.
 - **Never** a revolving door, an automated shutter or anything that reads as sealed. **And no
   airfield** — the region deliberately has none.
+- **Blackdamp is the one exception** to that rule, and to the brass and the lettering too
+  ([blackdamp.md](../proposals/blackdamp.md)). It's the Null's hideout, so above ground it's lapped black plate with shut
+  doors, no windows and no words, and its pad is hidden in the ash. Cyan there means the cloak and nothing else.
+  Below ground it's the rule again, plate and brass with the covers off, but for one room: the Dark Room is soldered shut in
+  copper, because it only works with nothing getting in.
 
 ⚠ **THEY ARE NOT A SCRAPYARD, which is the mistake this brief exists to prevent.** The Null
 understand machines better than the people who worship them. The finish is plain and *exact* — square
@@ -452,39 +464,49 @@ which is the stated difference from the Thornwarren.
 
 ### 3.3 The Wildblood — the Scarletwastes and the Thornwarren · built
 
-**Grown, not built.** The wall is thorn that closes when you cut it, and it is the deliberate
-anti-Curtain. Hide, bone, canvas, fired clay, mud render, timber lashed rather than framed.
+**Built out of wrecks, and terrifying all the way through** (since 2026-12-29). Buses, tankers, freight
+boxes, aircraft and crushed cars, stacked and lashed, with living thorn grown through them. It used to
+be menace outside the wall and a mended village inside; now the inside is as frightening to look at as
+the outside. The people, their prose and their dialogue didn't change: they're kind, and nobody
+mentions the skulls.
 
-- **Families.** `bale`, `timber`, `stucco` (mud render) and `tile` (fired clay) — nineteen of the
-  twenty-nine `ty_sw_*` keys are currently `plain` and should not be.
-- **Look.** The Borderlands comic manner, built 2026-11-07: few big shapes, two flat tones a
-  surface, and `ty_sw_ink` lashings and hoops doing the line. Mad Max outside, a home inside. Outward
-  faces take scavenged plate at a lean, fat spikes with bone points and evenly spaced skulls; inward
-  faces and yards take dyed cloth (`ty_sw_ochre`, `ty_sw_indigo`, `ty_sw_oxblood`), fires in drums
-  with a bench beside them, shared tables and children's things. Build from the kit at the top of
-  `glass/models/outposts.js` (`swPlate`, `swSpike`, `swSkull`, `swFirePot`, `swHangings`, `swTable`,
-  `swSwing`) rather than drawing a new part; [scarletwastes.md](../proposals/scarletwastes.md#how-it-looks-the-comic-pass-2026-11-07)
-  says which building got what.
+- **The kit.** `client/game/js/panels/glass/scrap-kit.js` builds everything from whole wrecks set in
+  frames, in metres: `bus`, `container`, `car`, `slabs`, `cab`, `tanker`, `fuselage`, `wing`,
+  `engine`, `girder`, `thorn`, `skull`, `skeleton`, `ribs`, `cage`, `hung`, `spikes`, `rag`. The arms are
+  `glass/models/thornwarren.js`. Add a wreck to the kit rather than drawing one in an arm.
+- **Silhouette first.** Each building is one thing you could name from the lane: a locomotive, a
+  gunship, a digger's wheel, a pipe organ behind a skull, a crane hung with cages. A new one needs its
+  own.
+- **Materials.** The `ty_sw_crush`, `ty_sw_box_*`, `ty_sw_hull`, `ty_sw_tank`, `ty_sw_scorch`,
+  `ty_sw_rust` and `ty_sw_iron` families, none of them `plain`.
+- **Bones, cages and masks, and never a body.** The bones are animals' or old. No blood.
+- **One skull and one skeleton, for the town and the column both.** Their shapes and the eight ways a
+  skeleton can lie, sit or hang are `client/shared/bones-form.js`. `skull` takes `jaw: 0` where a lower
+  jaw would hang over a doorway, and an ember for its eyes draws a coal at the back of each socket.
+  A skull hung where people walk clears their heads.
+- **Most cages hung outside have a skeleton in them.** A few are empty on purpose: the lowest on the
+  Cages' crane, and about one in six of those on the wall, the shanties and the wrecks. So are the four
+  inside, which is where players wake up.
+- **Two registry flags the town needs.** `fine: 1` keeps small parts on when the default view (GLASS
+  Lite) thins a building out: without it teeth, coals and skeletons went from a building right beside
+  you. `sm: 1` marks a model that makes its own smoke. Every `sw_*` type also turns down the kit's
+  parapet, collar and drum fins, or a square coping gets laid across a skull's face.
 - **Light.** Fire. There is no electric light in this region and there should be none in the palette.
   The one exception is the column's rigs (plugins/column), which carry salvaged headlamps, caged on
   the bull bar. Nothing built or standing in the region gets one. Every `sw_*` type is on `NO_KIT`
   (`glass/derived-kit.js`), because the kit's gifts are a street lamp, a neon run and lit windows,
   and the interiors' fixtures are the off-grid `oil` and `flame` light types.
 - **Signage.** None. No lettering at all — a trade word implies a trade counter. That holds on the
-  rigs too: the Slake cart's tank carries hood tallies and ash handprints, never a stencil.
-  Rindle's is the worked example: the dyed cloth for sale along its awning is its sign. Writing
+  rigs too: the Slake cart's tank carries hood tallies and ash handprints, never a stencil. Writing
   inside a room (a rota, a tally, the Kept's one sentence) is prose, not signage, and stays.
 
-⚠ **THE TERROR IS ON THE APPROACH AND THE INSIDE IS DOMESTIC, AND THE ARCHITECTURE HAS TO CARRY BOTH
-WITHOUT REMARKING ON IT.** The trophy road is a performance whose tell is that it is *maintained*;
-the gate masks are quilt-lined so they do not chafe on a long shift. So the buildings inside the wall
-must read as **mended, swept, cared for** — a town somebody's grandmother lives in. Anything that
-reads as a horror set is the costume mistake, and no NPC ever argues the point.
+⚠ **THE ARCHITECTURE IS A HORROR AND THE PROSE ISN'T, AND NEITHER REMARKS ON THE OTHER.** A new room or
+line in this town is still about soup, rotas and laundry. No NPC argues that they're not monsters.
 
-⚠ **AND THE WALL IS `building_type` AND NOTHING ELSE** — no `is_building`, no `building_name`. A
-boundary is not a landmark: `bt` is what stops a truck and what the flight sim extrudes, while the
-map's marker namespace keys off `is_building` and derives a code from the name, so 62 named wall
-tiles would be 62 map codes. Terminus is the region that proved it (see §3.4).
+⚠ **THE WALL, A TOWER, A SHANTY AND A WRECK ARE `building_type` WITHOUT `is_building`.** A boundary is
+not a landmark: `bt` is what stops a truck and what the flight sim extrudes, while the map's marker
+namespace keys off `is_building` and derives a code from the name, so 54 lengths of wall and 87
+shanties would be 141 map codes. Terminus is the region that proved it (see §3.4).
 
 ### 3.4 The Exodus — Terminus · BUILT, launch pad included
 

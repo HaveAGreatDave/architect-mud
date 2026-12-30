@@ -63,6 +63,10 @@ const CONTACTS = [{ id: 7, cls: 'prop', reg: 'N7', dx: 1.5, dy: -6, altDiff: 40,
 // the display's own ratio. So the sweep runs there. ⚠ `RENDER_TUNE` and not the view's `tune`,
 // because `glShip` is deliberately not in VIEW_TUNABLE — a seat cannot opt out of it.
 ws.RENDER_TUNE.glShip = 0;
+// ⚠ AND THE MARKS ARE CARDS HERE, for the same reason: the South Gate is solid pieces now
+// (drawSouthGateGL), so with this on the scene has no landmark card. Off, it's the card the renderer
+// still falls back to.
+ws.RENDER_TUNE.marksGPU = 0;
 // Which producer a billboard came from. The whole point of the gate is per-PRODUCER coverage, and
 // after a bake the only thing left saying where a quad came from is its key.
 const producerOf = (k) => (/^goose\|/.test(k) ? 'goose' : /\blm:/.test(k) ? 'landmark' : /\bct:/.test(k) ? 'contact' : /\bmq\|/.test(k) ? 'marquee' : 'scatter');

@@ -21,6 +21,10 @@
     "floors": 17,
     "hangar_interior_zone": "zone_solenne_helipad",
     "is_building": true,
+    "pad_at": {
+      "e": 3.65,
+      "n": 5.4
+    },
     "region_id": "region_coldwater",
     "world_exit_zone": "zone_district_914_909"
   },

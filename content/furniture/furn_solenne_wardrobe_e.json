@@ -10,6 +10,13 @@
     "interactions": [
       "lean"
     ],
+    "look": {
+      "dims": [
+        1.7,
+        0.64,
+        2.3
+      ]
+    },
     "wardrobe": true
   },
   "hp": null,

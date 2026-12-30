@@ -1,0 +1,193 @@
+{
+  "ambient_events": [
+    "The kettle starts to talk and somebody moves it.",
+    "A knife goes through an onion.",
+    "Somebody has been at the slate again. There's chalk dust on the bench."
+  ],
+  "ambient_theme": "indoors",
+  "description": "One long table, an iron range that hasn't gone out since they lit it, and a smell of onions. The cooking rota is on a slate by the door. People have argued with it in chalk.",
+  "exits": {
+    "east": "zone_blackdamp_bunks",
+    "west": "zone_blackdamp_lower"
+  },
+  "flags": {
+    "building_name": "Blackdamp",
+    "emp_shadow": true,
+    "floor": "metal",
+    "is_interior": true,
+    "lawless": true,
+    "no_spawn": true,
+    "region_id": "region_blackdamp",
+    "room": {
+      "balcony": false,
+      "cave": {
+        "deck": {
+          "half": 3.05
+        },
+        "ribAt": [
+          2.6,
+          7.9
+        ],
+        "rough": 0.9,
+        "rows": [
+          [
+            0,
+            3.2,
+            3.1,
+            0
+          ],
+          [
+            3,
+            3.6,
+            3.6,
+            0
+          ],
+          [
+            6.5,
+            3.65,
+            3.7,
+            0
+          ],
+          [
+            9,
+            3.2,
+            3.1,
+            0
+          ]
+        ],
+        "seed": 58
+      },
+      "d": 9,
+      "decor": {
+        "downlights": false,
+        "rug": false,
+        "works": {
+          "boards": [
+            {
+              "h": 1.15,
+              "lines": [
+                "Mon: Lubin",
+                "Tue: Lubin, why",
+                "Wed: not Alban",
+                "Thu: soup",
+                "Fri: see Thu"
+              ],
+              "side": "left",
+              "title": "Cooking",
+              "v": 6.7,
+              "w": 1.5,
+              "y": 1.66
+            }
+          ],
+          "lamps": [
+            {
+              "at": [
+                0,
+                3.3
+              ],
+              "k": 1.15,
+              "kind": "bulb",
+              "y": 2.2
+            },
+            {
+              "at": [
+                0,
+                6
+              ],
+              "k": 1.15,
+              "kind": "bulb",
+              "y": 2.2
+            },
+            {
+              "kind": "oil",
+              "side": "left",
+              "v": 1.8,
+              "y": 1.72
+            },
+            {
+              "kind": "oil",
+              "side": "right",
+              "v": 7,
+              "y": 1.72
+            }
+          ],
+          "lines": [
+            {
+              "every": 1.7,
+              "kind": "knob",
+              "side": "right",
+              "y": 2.75
+            },
+            {
+              "kind": "pipe",
+              "r": 0.05,
+              "side": "left",
+              "y": 2.65
+            }
+          ],
+          "tags": [
+            {
+              "h": 0.12,
+              "side": "left",
+              "text": "Gallery",
+              "v": 4.5,
+              "y": 2.5
+            },
+            {
+              "h": 0.12,
+              "side": "right",
+              "text": "Bunks",
+              "v": 4.5,
+              "y": 2.5
+            }
+          ]
+        }
+      },
+      "door_w": {
+        "east": 1.3,
+        "west": 1.5
+      },
+      "doors": {
+        "east": 0,
+        "west": 0
+      },
+      "face": 0,
+      "finish": "fine",
+      "h": 4,
+      "mood": {
+        "air": 0.09,
+        "bounce": 1.1,
+        "fill": 1.8,
+        "gain": 2
+      },
+      "studio": false,
+      "tone": {
+        "ceiling": "#4a4648",
+        "floor": "#dfe5ee",
+        "metal": "#b08d45",
+        "trim": "#5a5f66",
+        "wall": "#dde5f2"
+      },
+      "w": 8,
+      "windowless": true
+    },
+    "senses": {
+      "smell": [
+        "onions",
+        7
+      ],
+      "sound": [
+        "a kettle, thinking about it",
+        5
+      ]
+    },
+    "world_exit_zone": "zone_bd_786_1029"
+  },
+  "grid_x": 1,
+  "grid_y": 2,
+  "grid_z": -1,
+  "id": "zone_blackdamp_mess",
+  "map_id": "map_int_blackdamp",
+  "name": "The Mess",
+  "parent_zone": "zone_bd_786_1029"
+}

@@ -22,15 +22,16 @@ export function liteFaces(faces, cell) {
   const cut = [];
   for (const f of faces) {
     if (f.uv) { cut.push([f, null]); continue; }
-    const c = [];
-    for (const v of f.p) { const i = at(v); if (!c.includes(i)) c.push(i); }
+    const c = [], from = [];
+    for (let k = 0; k < f.p.length; k++) { const i = at(f.p[k]); if (!c.includes(i)) { c.push(i); from.push(k); } }
     if (c.length < 3) continue;
     // a thin tube flattens to the same face twice over
     const k = [...c].sort((a, b) => a - b).join(',');
     if (seen.has(k)) continue;
-    seen.add(k); cut.push([f, c]);
+    seen.add(k); cut.push([f, c, from]);
   }
   const mid = sum.map((s) => [s[0] / s[3], s[1] / s[3], s[2] / s[3]]);   // the middle of what's in the cell, not of the cell
-  for (const [f, c] of cut) out.push(c ? { ...f, p: c.map((i) => mid[i]) } : f);
+  // (a smooth part's normal and shade at each corner go with the corners that are left)
+  for (const [f, c, from] of cut) out.push(c ? { ...f, p: c.map((i) => mid[i]), ...(f.vn ? { vn: from.map((k) => f.vn[k]), vsh: from.map((k) => f.vsh[k]) } : null) } : f);
   return out;
 }

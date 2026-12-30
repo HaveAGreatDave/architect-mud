@@ -155,6 +155,12 @@
       ],
       "ground": "marble",
       "h": 3.3,
+      "mood": {
+        "air": 0.2,
+        "bounce": 1.2,
+        "fill": 1.25,
+        "gain": 1.6
+      },
       "panes": [
         {
           "a": -4.8,

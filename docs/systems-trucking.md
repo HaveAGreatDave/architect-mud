@@ -17,7 +17,7 @@ and a city that resolves out of the haze at the end of it.
 | --- | --- |
 | Corridor geometry + cell synthesis, the sibling limbs, the signs | [plugins/trucking/corridor.js](../plugins/trucking/corridor.js) |
 | **The week's whole road network, for everybody who is not driving it** | [plugins/trucking/roadnet.js](../plugins/trucking/roadnet.js) |
-| The highway sign, drawn | `drawRoadSign` in [windshield.js](../client/game/js/panels/windshield.js) · `sgn` in [plugins/flight/state.js](../plugins/flight/state.js) |
+| The highway sign, drawn | its solid pieces in [glass/road-signs.js](../client/game/js/panels/glass/road-signs.js), its face by `drawRoadSign` and both put in the scene by `drawSignGL` in [windshield.js](../client/game/js/panels/windshield.js) · `sgn` in [plugins/flight/state.js](../plugins/flight/state.js) |
 | Rig state, the clamp, node crossings, the cab push | [plugins/trucking/state.js](../plugins/trucking/state.js) |
 | Verbs (`drive`, `hitch`, `unhitch`, `stash`, `pickup`, `galley`, `lock`/`unlock` (routers — see the doors section), `revs`, `boot`, `cruise`, `coast`, `brake`, `jake`, `park`, `fix`, `route`, `cb`, `haul`, `market`, `yard`, `fuel`, `truckpump`, `trucksync`, `truckevent`) | [plugins/trucking/index.js](../plugins/trucking/index.js) |
 | `rig` and everything behind the counter — repair, parts, spares, `rig strip`, tune, kit, paint, trim, fittings, wash, pump, signwriter | [plugins/trucking/bench.js](../plugins/trucking/bench.js) |
@@ -355,7 +355,7 @@ one would be a board that lies.
 | **a sign is one TILE, snapped at build time** | the wreck and the roadside sheds match on a tolerance band because they are a whole tile wide anyway. A post matched on a band comes out as three or four identical boards in a row, which reads as a mistake rather than as a sign |
 | **⚠ the junction board looks 210 tiles PAST the fork** | a board stands 16 tiles short of the junction, so an ordinary 80-tile look lands barely 60 tiles into a bend of radius 110 — the limbs have separated by about ten degrees, which rounds to the same arrow, and the board points every limb straight on. ⚠ **All four of those numbers now scale with the road** (`route.bendK`), because 210 tiles past a fork on a 99-tile road aims the arrow past the destination it is naming, and `SIGN_APART` at 40 collapses every board on the route into one |
 | **the arrow is drawn, not typed** | a glyph would depend on a monospace font having ↗ in it at a legible weight. It is a polygon in the board's own surface coordinates, so it leans and foreshortens with the panel exactly as the lettering does |
-| **a sign is a `mark`, not a `building_type`** | a panel on two legs has no mass worth extruding and nothing to occlude behind — and a building would enter the collision sweep, where a board on the verge becomes a thing that stops a truck |
+| **a sign is a `mark`, not a `building_type`** | a building would enter the collision sweep, where a board on the verge becomes a thing that stops a truck |
 | **⚠ the legs are hand-built, not `draw3DBoxAt`** | that primitive is the **building** primitive: it takes a wall palette and textures every face with that palette's wall, which for `ty_gate_dk` is a grid of lit windows — so each post came out as a slim skyscraper with rows of offices in it, at the one distance you actually read a sign from. A post is a length of tube: flat shade, one bright edge, nothing else. They are also much thinner (0.075 → 0.024 of the footprint); the old pair were as wide as the lettering was tall, which reads as a gantry rather than as a sign on two poles |
 | **the board is a SCREEN, and deliberately still almost the old board** | same green, same layout, same white-on-green reading, because a sign's job is to be recognisable as a sign at three hundred metres and a panel that abandoned the highway palette to prove it was a display would be a worse sign that happened to be a better gadget. What changes is that the face **emits**: a dark bezel, a panel darkest where it is unlit, glyphs through `bakeSignText`'s *lit* branch (`solid: false` — a colour halo, dark edge, blown-out core) instead of its painted one, and a pixel grid ruled in the panel's own `(u, v)` space so it foreshortens with the face. ⚠ A screen-space hatch would slide across the sign as you drove past, which is the one thing that would give it away — and the grid is skipped once the board is small, where the lines land under a pixel apart and become a haze over the lettering |
 | **the distance is a SEVEN-SEGMENT readout** | the one change that makes the board read as a machine rather than as a lit sign. A number in a font is a number somebody painted; a number made of seven bars is a number something is *counting*, and it is the most recognisable piece of digital furniture there is. ⚠ **The dark segments are drawn too** — leaving them out is what makes a fake seven-segment look like a stencil, because on a real display every bar is physically there, and the unlit ones are most of why a `1` reads as a digit rather than as a stray stroke. Right-aligned and unpadded: a leading zero on a mileage is a clock, and the point is to borrow a machine's *typeface*, not to pretend the board is one |
@@ -363,7 +363,7 @@ one would be a board that lies.
 | **a solar panel on top, three lamps under the face** | a lit sign in a place with no grid has to say where the power comes from or it is a magic board, and the one implies the other: the reason the lamps come on after dark is sitting on the roof where you can see it. The panel is **tilted back** off the top edge — the tilt is the whole read, since a rectangle lying in the board's own plane is indistinguishable from more board. The lamp **housings** are drawn day and night (an unlit fitting is still a thing bolted to the sign — the same argument the streetlights make about not popping in and out as the sun goes down); the wash is additive, so three overlapping cones build one lit board rather than three bright patches |
 | **⚠ a board has TWO faces, authored server-side** | a real motorway board is blank steel on the back because the other carriageway has boards of its own. This road is one lane each way and one post, so a driver running home was passing a board they could not read — and the renderer, mapping one set of lettering onto a quad seen from behind, drew it **mirrored**. `signsFor` authors `back` as well as `rows`: the same places at the same distances (a distance along the road does not care which way you face) with **the arrows re-measured against the reversed heading**, which is the only part of a row that is about the driver rather than about the road. The renderer picks the face off which side of the panel the camera is on and negates the panel's across-axis so the text runs left-to-right for whoever is looking. Mirroring alone would give a legible board pointing every destination the wrong way |
 
-**Exit numbers and kilometre posts** *(2026-11-23)*. A junction board carries `ex`, the exit's number, which is the kilometre the exit leaves at counted from the gate, the way a real highway numbers exits by milepost; the cab draws it on a tab on the board's top edge and the log says it. Between the boards a small green post stands every `MARKER_KM` (5) on the same verge, showing the kilometre and the route number (`markersOf` in corridor.js). A post is a `road_sign` with `kind: 'post'`, so it travels as `sgn` with no new field, and `drawKmPost` paints it: reflective paint, not a screen. A post that would land beside a board, a junction or a plaza is left out.
+**Exit numbers and kilometre posts** *(2026-11-23)*. A junction board carries `ex`, the exit's number, which is the kilometre the exit leaves at counted from the gate, the way a real highway numbers exits by milepost; the cab draws it on a tab on the board's top edge and the log says it. Between the boards a small green post stands every `MARKER_KM` (5) on the same verge, showing the kilometre and the route number (`markersOf` in corridor.js). A post is a `road_sign` with `kind: 'post'`, so it travels as `sgn` with no new field, and `drawKmPost` paints its plates: reflective paint, not a screen. Boards and posts stand in the scene as solid pieces, so people and trucks pass in front of them ([glass-notes](reference/glass-notes.md#the-highways-signs)). A post that would land beside a board, a junction or a plaza is left out.
 
 The rows travel to the client as `sgn` on the surface cell, exactly the way a forecourt's prices
 travel as `brd`: **nothing in the renderer works out a distance.** And the same rows reach the
@@ -792,6 +792,13 @@ first trailer-load, and trading beats contracts once you can afford to fill one.
 mid-run. Same discipline as the freight board and as `zone-filth`'s stateless cadence: a market
 that ticks is a market that needs persistence, a scheduler, and a story about what happens while
 nobody is logged in.
+
+**The one thing laid over that is trouble on the road.** `market.pressure` multiplies what a good costs at
+one region's depots while something is holding the road it comes down, and `freight.hazard` multiplies
+what a haul down that road pays. The Wildblood column answers both ([its README](../plugins/column/README.md)).
+The exchange marks a dear good `short`, a dangerous run says `danger money`, and `freight.note` puts the
+reason on both boards. The price is fixed when you buy, sell or take the job, and all of it is capped at
+`PRESSURE_MAX` (1.26): past 1.27 a good could be bought and sold back in the same town at a profit.
 
 | Good | kg | Runs | Full load costs | Clears |
 | --- | --- | --- | --- | --- |
@@ -2844,9 +2851,13 @@ The old deck and lane inside the wall are gravel now, with the scars described i
 > the next one. `flags.weigh_station.pound` names a lot, and **with none named the old behaviour is
 > exactly what happens**, so every station that never authored one is unchanged.
 
-**Long Stay** is that lot: 920,918, where the fence *Thumb On The Scale* stood until this build
+**The Coldwater Basin Impound Lot** is that lot: 920,918, where the fence *Thumb On The Scale* stood until this build
 moved it to Rag Row. It is an ordinary building with an ordinary `truck_depot` yard, so buying the
 rig back is a walk up the Gate Road rather than a line of prose about a low-loader.
+
+A truck left on a street is towed there too, after an hour with its owner nowhere near
+([towing](../plugins/towing/README.md)). It's the same `impound_fee`, so `drive` at the lot and `yard recall`
+charge it, and `impound` lists it.
 
 **And the plazas got the gate's treatment.** The office on a highway plaza was `building_type:
 'garage'` — a borrowed silhouette — and is `weigh_station` now, so a station in the waste and the
@@ -3012,7 +3023,7 @@ police blue, with a glass watch cupola and a beacon on the hood. Every height is
   searched, and the run ends; `drive` again to roll on.
 - The lock searches and the scale weighs, and neither knows about the other: "weight, not
   contraband" still holds at the deck outside.
-- Long Stay (920,918) stayed on the Gate Road when the gate moved west, so its gate opens onto
+- The Coldwater Basin Impound Lot (920,918) stayed on the Gate Road when the gate moved west, so its gate opens onto
   ordinary road now. Mounting doesn't arm the lock; only entering it does, from whichever end.
 
 ## The inspection plaza — the scale house as a place
@@ -3152,7 +3163,9 @@ stopping; `drive` starts it again.
 
 ### What it looks like
 
-`drawPlazaPart` in `windshield.js`, on the `plaza` mark. Four pieces, and **everything that moves
+`drawPlazaGL` in `windshield.js`, on the `plaza` mark, from the solid pieces in
+[glass/weigh-station.js](../client/game/js/panels/glass/weigh-station.js) (`drawPlazaPart` is the
+canvas's drawing, for a frame with no GL). Four pieces, and **everything that moves
 is light**: the gantry's chasing chevrons, the ramp studs converging on the plates, the scan
 travelling down a curtain of light under the arch, the pulse on the deck.
 
@@ -3168,9 +3181,9 @@ running at the driver rather than away from them read as a warning rather than a
 standing field never goes to zero under it. Same rule the drug FX are held to, for a light this
 large in the middle of the windscreen.
 
-⚠ **`nearF` is generous (4).** A baked billboard has ONE depth, and you drive UNDER two of the four
-pieces — so past the threshold it bakes like any landmark and inside it falls back to the canvas.
-The same argument the depot shed's 5 is made of.
+⚠ **They're in the depth buffer** (2026-12-30), so a truck ahead of you is in front of the gantry it
+hasn't reached. The gantry's board reads the right way round from both directions. How it's built is in
+[glass-notes.md](reference/glass-notes.md#the-south-gate-the-inspection-plaza-and-the-no-fly-block).
 
 ⚠ **The office carries no mark.** `massTile` is `!!c.bt && !MASS_EXCEPT.has(c.mark) && …`, so a tile
 with both a building type and a mark is drawn as the mark and never extrudes — right for a depot

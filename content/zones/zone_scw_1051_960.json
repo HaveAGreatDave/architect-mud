@@ -2,7 +2,6 @@
   "ambient_theme": "wasteland",
   "description": "A shallow pan where the rain collects, grown over with low thicket. The scrub is densest along the drainage channels.",
   "exits": {
-    "east": "zone_scw_1052_960",
     "north": "zone_scw_1051_959",
     "south": "zone_scw_1051_961",
     "west": "zone_scw_1050_960"

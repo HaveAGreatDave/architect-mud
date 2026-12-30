@@ -1,6 +1,6 @@
 # Hover bikes: a class beside the hover cars
 
-**Status: phases 1 to 3 built and phase 4 started (2026-12-04): the Brakk Hedgehog's model, the class, its type row, its flight and road rows, its seat (the bike under you, your arms on the grips, a HUD pod), lean, the rider seen from outside, and its listing at Higher Purchase; its own voice and the dash lettering are design. The second bike, the Corvane Swift, is wired in the same way (2026-12-12, [The Swift](#the-swift)): its model, rows, seat and HUD are built, and its triangle count, its own voice and its rider from outside are still to check. The third, the Castellan Courser, is built whole, voice included (2026-12-22, [The Courser](#the-courser)). Getting on and off in 3D, leaning on the keys and your own figure from the saddle are built (2026-12-18, [On and off it](#on-and-off-it)). The reference it was traced from is `tools/mesh-gen/out/hedgehog` (a rugged cruiser in olive armour plate); it's a tool input only and never ships.**
+**Status: phases 1 to 3 built and phase 4 started (2026-12-04): the Brakk Hedgehog's model, the class, its type row, its flight and road rows, its seat (the bike under you, your arms on the grips, a HUD pod), lean, the rider seen from outside, and its listing at Higher Purchase; the dash lettering is design. All three have recorded engines in the seat (2026-12-29, [Engine sound](#engine-sound)). The second bike, the Corvane Swift, is wired in the same way (2026-12-12, [The Swift](#the-swift)): its model, rows, seat and HUD are built, and its triangle count and its rider from outside are still to check. The third, the Castellan Courser, is built whole, voice included (2026-12-22, [The Courser](#the-courser)). Getting on and off in 3D, leaning on the keys and your own figure from the saddle are built (2026-12-18, [On and off it](#on-and-off-it)). The reference it was traced from is `tools/mesh-gen/out/hedgehog` (a rugged cruiser in olive armour plate); it's a tool input only and never ships.**
 
 A hover bike is a one-rider machine, smaller and cheaper than a hover car and more exposed. It
 borrows most of what the hover cars already have ([hover-cars.md](hover-cars.md)) and adds what an
@@ -103,7 +103,7 @@ open saddle needs.
   drawn bank only. The sim never sees it, and other players see your bike level, since the lean
   isn't sent.
 - Higher Purchase sells it: its tile's `dealer_stock` is `hover_car, hover_bike`.
-- Not yet: liveries (it flies in its factory olive), its own voice and the dash lettering (phase 4).
+- Not yet: liveries (it flies in its factory olive) and the dash lettering (phase 4).
 
 ## Speed in the air
 
@@ -122,6 +122,19 @@ Raised on 2026-12-24: the bikes are the fastest hover craft in the air, and BOOS
   `flight-model.js`). It used to stop dead at the limit in one frame. The hover cars get this too.
 - The Courser's speed dial runs to 600 kt (`interior-courser.js`), with the red from its `vne`.
 - The road rows are as they were.
+
+## Coming down
+
+Since 2026-12-28 a bike drops about twice as fast as a hover car with the lever down (`BIKE_LIFT` in
+`flight-model.js`, spread into each bike's air row).
+
+- With the lever on the floor it sinks at about 4,200 ft/min, where a car does 2,100. The extra comes in with
+  how low the lever is (`drop`), so just under the hover it's as fine as it was.
+- The settle still lands it. It starts to slow at about 65 ft, as a car does, but from twice the speed
+  (`settlePerFt`), and it meets the cushion at under 250 ft/min. From 200 ft with F held it takes about six seconds, where it took ten.
+- With the engine off it falls as it did.
+- It has no rotor, so it has no rotor warnings and no vortex ring, as the cars haven't
+  ([road-vtol.md](road-vtol.md#how-the-four-work-as-built)).
 
 ## On and off it
 
@@ -146,6 +159,9 @@ Built 2026-12-18, after David rode the Swift.
   changes). Within reach of one you may take, yours or unlocked, F says Get on (a car: Get in) and sends
   `embark <id>` (freelook-view.js `craftNear`). Planes parked in the open aren't drawn on foot, and no
   cockpit counts a parked bike as traffic.
+- **One kept at a building isn't in the street.** A dealership or a tower can be a field on its own tile, and a
+  craft filed there was drawn at the tile's middle, on the showroom floor. It has no place in the street unless
+  somebody got off it more than 6 m from the pad and the middle of the tile (`streetSpot`, access.js).
 - **You on it, from the saddle.** The seat draws your own figure cut at the neck (rod-rig.js, `own-fp`):
   your fists on the grips ahead, your arms over the tank when you look down. It hadn't drawn since it was
   written: a fist on a grip needs a direction through it, and with no bat rig.js `boneFrames` threw every
@@ -200,7 +216,7 @@ pad under the belly. 2.7 m long. Its light line is Corvane's violet, the Merlin'
   ([plugins/skyriders](../../plugins/skyriders/README.md)) and the first time the Swift's rider pose is seen
   from outside on somebody else.
 - Not yet: cutting it down from 4,608 faces near (the Hedgehog has fewer), the street traffic lanes and the
-  general sky lanes, a showroom bay, its own voice.
+  general sky lanes, a showroom bay, its own voice from outside.
 
 ## The Courser
 
@@ -225,13 +241,40 @@ The third bike is the **Castellan Courser** (id `courser`), from the coachbuilde
   window between them. The keys are cream caps on a walnut plate over the bar clamp, lettered in Castellan's
   deco roman. It uses `bikeSeatProfile` with two options any bike can use: `gauges`, a bike's own
   instruments in place of the pod's readings, and a `skin` given as a table.
-- **Four paints**, Castellan's own: Racing (as delivered), Claret, Ivory and Midnight.
+- **Four paints**, Castellan's own: Racing (as delivered), Claret, Ivory and Midnight. Since 2026-12-29 Racing is
+  green chrome (`hull`, `mat` 0.5) and the other three are lacquer. The slot is `plated`, so a repaint in the
+  booth goes over the chrome and wears whatever finish the owner picks.
+- **The wings, the tank and the saddle are `smooth` lofts** (`skinOf`): lit and painted a corner at a time, so
+  their facets don't show. The pipes and the turned parts are `smooth` too, so the chrome reflects as round
+  bars. See [glass-notes.md](../reference/glass-notes.md), "Vehicle exteriors".
+- **In a room** (a showroom's floor, a depot's stand), `vehicle-floor.js` gives metal the room's polish (49) or its
+  chrome (45), and a showroom says where its reflections are taken from (`probeAt`, `room-display.js`). A room only
+  makes them for chrome in its own mesh, so until 2026-12-29 a showroom had none and the chrome looked like enamel.
 - **Its voice is its own** (`FE_VOICE.courser` and its pass going over in `engine-audio.js`): a slow, uneven
   V-twin with some crackle from the fishtails, and the repulsors a quiet hum behind it. It has its
   own start and shutdown too. Rendered offline it sits between the Hedgehog and the Regent in level; nobody
   has listened to it yet.
 - Not yet: a sky or street lane that flies it (`SKY_SPEED` and the lane bake already know it), and a
   showroom bay.
+
+## Engine sound
+
+**Built 2026-12-29.** Each bike's engine in the seat is a recorded motorcycle, all CC0 from Freesound: the Swift a Suzuki Hayabusa,
+the Hedgehog a BMW F800GS, the Courser a Harley Sportster. The lifters under it are still the fan synth, turned down.
+
+- **The recordings.** `scripts/audio/engine-loops.mjs` takes a stretch of a recording, follows its revs, plays it back at a
+  speed that undoes them and loops it on whole engine cycles, so a pull through the gears becomes five steady notes. The
+  `engine` sources in `build-field-recordings.mjs` say which stretches.
+- **The throttle.** `client/game/js/panels/bike-engine.js` plays every loop at once, all pitched to the same note, and fades
+  between the two nearest the revs. Opening the grip makes it louder and brighter as well as higher. It's driven every
+  frame, on the road by the pedal and in the air by the lever and how far forward you push.
+- **The gears.** Moving, the revs climb with the speed and drop at each change; standing, the grip revs the engine freely.
+  Shutting it at high revs pops the exhaust. The gears are only heard: the flight model has none.
+- **BOOST.** The nitrous hits, hisses while it flows and vents when you let go; the afterburner lights and roars as hard as
+  the drawn flame (`M.flame`), so it dies down as the heat climbs. The Hedgehog has no drawn flame and gets a quieter one.
+- **Tuning.** `BIKE_ENGINE` holds each bike's rev range, how fast it revs, its level, pops, nitrous and flame.
+  `node scripts/audio/bike-engine-smoke.mjs --wav <dir>` checks it all and writes a ride of each to listen to.
+- A bike heard from the street or another seat still has its old synth pass.
 
 ## Phases
 

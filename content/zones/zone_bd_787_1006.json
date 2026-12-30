@@ -1,0 +1,22 @@
+{
+  "ambient_theme": "wasteland",
+  "description": "Open ash on every side. Deadband is a grey line to the north, and to the south there is only the mountain.",
+  "exits": {
+    "north": "zone_bd_787_1005",
+    "south": "zone_bd_787_1007"
+  },
+  "flags": {
+    "ambient_pool": "blackdamp_trail",
+    "emp_shadow": true,
+    "lawless": true,
+    "no_spawn": true,
+    "region_id": "region_blackdamp",
+    "terrain": "ash"
+  },
+  "grid_x": 787,
+  "grid_y": 1006,
+  "grid_z": 0,
+  "id": "zone_bd_787_1006",
+  "map_id": "map_world",
+  "parent_zone": null
+}

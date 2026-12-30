@@ -5,14 +5,17 @@ const _zonesExpanded = new Set();
 
 // District table, fetched once from the server (server/engine/districts.js is
 // the single source of truth). _districtMeta: key -> {name,color}; _districtPrefix:
-// id-prefix -> key. Cached module-wide; the list re-renders once it arrives.
+// id-prefix -> key; _districtRegion: region_id -> key. Cached module-wide; the list
+// re-renders once it arrives.
 let _districtMeta = null;
 let _districtPrefix = null;
+let _districtRegion = null;
 async function ensureDistrictData() {
   if (_districtMeta) return;
   const d = await API('/districts').catch(() => null);
   _districtMeta = d?.districts || {};
   _districtPrefix = d?.prefix || {};
+  _districtRegion = d?.region || {};
 }
 
 // Region table (spatial regions — flags.region_id), fetched once to name the Zones
@@ -34,14 +37,14 @@ async function ensureRegionData() {
 let _zonesRegionFilter = null;
 function setZonesRegion(id) { _zonesRegionFilter = id || null; renderZonesTable(allRecords); }
 // Client-side mirror of server districtFor(): explicit flags.district override,
-// then the id-prefix table, then a lethal-zone fallback to 'hazard', else the
-// urban default. Uses the zone's already-computed `danger` field.
+// then the id-prefix table, then a lethal-zone fallback to 'hazard', then its region's
+// default, else the urban one. Uses the zone's already-computed `danger` field.
 function districtKeyFor(z) {
   const override = z.flags?.district;
   if (override && _districtMeta[override]) return override;
   const p = (z.id || '').match(/^zone_([a-z0-9]+)/)?.[1] || '';
   if (_districtPrefix[p]) return _districtPrefix[p];
-  return z.danger === 'lethal' ? 'hazard' : 'residential';
+  return z.danger === 'lethal' ? 'hazard' : (_districtRegion[z.flags?.region_id] || 'residential');
 }
 
 // Zones list: a district-first accordion. Tier 1 = the canonical neighborhood a

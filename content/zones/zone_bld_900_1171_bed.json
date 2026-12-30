@@ -1,7 +1,7 @@
 {
   "ambient_events": [],
   "ambient_theme": "indoors",
-  "description": "The keeper's room, tucked behind the office so Amos hears every door. A narrow bed, a footlocker, and a gun-belt looped over the post, oiled and within reach. The window looks out on scrub going blue in the dusk.",
+  "description": "The keeper's room, behind the office so Amos hears every door. A narrow bed, a footlocker, and a gun-belt looped over the bedpost, oiled and within reach. The window looks at the side of the Coyote's Rest, which tells him most of what he needs to know about the evening.",
   "exits": {
     "south": "zone_bld_900_1171_lobby"
   },
@@ -10,6 +10,47 @@
     "is_building": true,
     "is_interior": true,
     "lawless": true,
+    "room": {
+      "balcony": false,
+      "d": 4.9,
+      "decor": {
+        "walls": {
+          "hex": "#6a4c32",
+          "kind": "walnut",
+          "rail": 0.95,
+          "trim": "#2e2216",
+          "y1": 1.05
+        }
+      },
+      "face": 180,
+      "ground": "boards",
+      "h": 3.2,
+      "panes": [
+        {
+          "a": 1.91,
+          "b": 2.99,
+          "kind": "sash",
+          "wall": "right",
+          "y0": 1.39,
+          "y1": 2.79
+        },
+        {
+          "a": -1.04,
+          "b": -0.03,
+          "kind": "sash",
+          "wall": "back",
+          "y0": 1.46,
+          "y1": 2.79
+        }
+      ],
+      "studio": false,
+      "tone": {
+        "ceiling": "#6e6250",
+        "trim": "#4a3624",
+        "wall": "#9a8c74"
+      },
+      "w": 4.9
+    },
     "world_exit_zone": "zone_the_reach_873_1954"
   },
   "grid_x": 0,

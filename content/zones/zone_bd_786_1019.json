@@ -1,0 +1,22 @@
+{
+  "ambient_theme": "wasteland",
+  "description": "Ash over rock. The mountain takes up the whole of the south-west, and you can smell it.",
+  "exits": {
+    "east": "zone_bd_787_1019",
+    "north": "zone_bd_786_1018"
+  },
+  "flags": {
+    "ambient_pool": "blackdamp_trail",
+    "emp_shadow": true,
+    "lawless": true,
+    "no_spawn": true,
+    "region_id": "region_blackdamp",
+    "terrain": "ash"
+  },
+  "grid_x": 786,
+  "grid_y": 1019,
+  "grid_z": 0,
+  "id": "zone_bd_786_1019",
+  "map_id": "map_world",
+  "parent_zone": null
+}

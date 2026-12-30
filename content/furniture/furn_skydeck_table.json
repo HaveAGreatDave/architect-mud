@@ -1,5 +1,5 @@
 {
-  "description": "A low table of white stone between the loungers, with a sweating glass ring on it that the staff haven't reached yet.",
+  "description": "A low table of white stone between the sofa and the fire, with a ring on it from somebody's glass.",
   "flags": {
     "aliases": "table",
     "look": {
@@ -8,8 +8,8 @@
     },
     "spot": {
       "at": [
-        1.79,
-        6.75
+        -4.6,
+        2.83
       ],
       "turn": 0
     }
@@ -23,5 +23,5 @@
   "object_type": "furniture",
   "power_draw_kw": null,
   "price": 0,
-  "zone_id": "zone_solenne_skydeck"
+  "zone_id": "zone_solenne_helipad"
 }

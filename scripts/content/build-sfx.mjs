@@ -20,7 +20,7 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { canonicalJson } from './lib.mjs';
-import { cue, click, crack, tick, thump, knock, sub, ring, fmRing, buzz, servo, zap, whoosh, tail, rumble, rattle, blip, glitch, chime, air, crackle, hum, RATIOS } from '../audio/sfx-lib.mjs';
+import { cue, click, crack, tick, thump, knock, sub, ring, fmRing, buzz, servo, zap, whoosh, tail, rumble, rattle, blip, glitch, chime, air, crackle, hum, voiced, RATIOS } from '../audio/sfx-lib.mjs';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const CHECK = process.argv.includes('--check');
@@ -141,20 +141,23 @@ const SFX = [
     crack({ at: 0.2, freq: 700, q: 2, decay: 0.05, level: 0.15 }),
   ] }),
   cue({ id: 'sfx_combat_reload', category: 'combat', duration: 0.05, layers: [
-    // magazine out, magazine in, the slide racked and slammed home
-    click({ freq: 2200, q: 2, decay: 0.01, level: 0.35 }), knock({ freq: 380, decay: 0.03, level: 0.2 }),
-    click({ at: 0.18, freq: 1800, q: 2, decay: 0.012, level: 0.4 }), knock({ at: 0.18, freq: 300, decay: 0.04, level: 0.3 }),
+    // magazine out, magazine in, the slide racked and slammed home with a short ring of steel
+    // (the slam sets the peak, so the magazine is what makes the cue louder; the knock under the
+    // slam lands 3 ms after it, or the two peak together and the whole cue is turned down for it)
+    click({ freq: 2200, q: 2, decay: 0.01, level: 0.77 }), knock({ freq: 380, decay: 0.05, level: 0.44 }),
+    click({ at: 0.18, freq: 1800, q: 2, decay: 0.012, level: 0.88 }), knock({ at: 0.18, freq: 300, decay: 0.06, level: 0.66 }),
     whoosh({ at: 0.32, from: 1500, to: 3500, dur: 0.05, q: 3, level: 0.12, colour: 'white' }),
-    ring({ at: 0.36, base: 1900, ratios: RATIOS.bar, decay: 0.12, level: 0.25, hardness: 0.95, strike: 0.5 }),
-    knock({ at: 0.36, freq: 260, decay: 0.05, level: 0.35 }),
+    ring({ at: 0.36, base: 1900, ratios: RATIOS.bar, decay: 0.3, level: 0.25, hardness: 0.95, strike: 0.2 }),
+    knock({ at: 0.363, freq: 260, decay: 0.05, level: 0.35 }),
   ] }),
 
   // TV
   cue({ id: 'sfx_tv_relay_click', category: 'tv', duration: 0.01, layers: [
-    // the contact, its bounce 7 ms later, and a tiny ring off the relay's spring
+    // the contact, its bounce 7 ms later, and a tiny ring off the relay's spring (the body and the
+    // ring a millisecond behind the contact, so the three don't peak on the same sample)
     click({ freq: 3500, q: 1.6, decay: 0.004, level: 0.4 }), click({ at: 0.007, freq: 4200, q: 2, decay: 0.003, level: 0.2 }),
-    knock({ freq: 520, decay: 0.02, level: 0.2 }),
-    ring({ base: 4100, ratios: [1, 2.32], decay: 0.03, level: 0.08, hardness: 1, strike: 0 }),
+    knock({ at: 0.001, freq: 520, decay: 0.03, level: 0.2 }),
+    ring({ at: 0.001, base: 4100, ratios: [1, 2.32], decay: 0.08, level: 0.08, hardness: 1, strike: 0 }),
   ] }),
   cue({ id: 'sfx_tv_power_on', category: 'tv', duration: 0.25, layers: [
     // a CRT: the relay, the degauss thunk and hum, the tube's whine coming up, static settling
@@ -243,7 +246,7 @@ const SFX = [
 // cutoff and the level (sfx-lib `air`), texture from gated noise (`crackle`), and events from
 // sparkles (one-shots the engine fires over the bed at random). Every bed has something that
 // plays on a laptop: no bed is only sub-bass.
-const sparkle = (layers, { every = [3, 8], gain = 1, duration = 0.2, jitter = 0.12, prob = 1 } = {}) => ({ everyMin: every[0], everyMax: every[1], gain, duration, jitter, prob, layers: layers.flat(Infinity).map((l) => ({ waveform: l.modes ? 'sine' : l.noiseMix >= 1 ? 'noise' : 'sine', ...l })) });
+const sparkle = (layers, { every = [3, 8], gain = 1, duration = 0.2, jitter = 0.12, prob = 1 } = {}) => ({ everyMin: every[0], everyMax: every[1], gain, duration, jitter, prob, layers: voiced(layers) });
 const BEDS = [
   cue({ id: 'amb_rain', category: 'environment', loop: true, priority: 1, layers: [
     air({ colour: 'pink', type: 'highpass', freq: 1400, q: 0.5, level: 0.3, move: 500, sway: 0.15, rate: 0.2 }),

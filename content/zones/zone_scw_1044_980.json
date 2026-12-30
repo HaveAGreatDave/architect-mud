@@ -1,13 +1,13 @@
 {
+  "ambient_events": [],
   "ambient_theme": "wasteland",
-  "description": "Water butts and a hand pump, and a rota nailed to the post beside it with everybody's name on it and a great many ticks.",
-  "exits": {
-    "north": "zone_scw_1044_979",
-    "south": "zone_scw_1044_981",
-    "west": "zone_scw_1043_980"
-  },
+  "description": "Crushed cars stacked ten deep with a room dug out of the middle. A skull hangs over the way in, and a pair of very small boots stands under it.",
+  "exits": {},
   "flags": {
-    "ambient_pool": "scarletwastes_tank_row",
+    "building_name": "Scrap Shanty",
+    "building_type": "ruins",
+    "entrance": "north",
+    "floors": 2,
     "no_spawn": true,
     "radiation": 12,
     "region_id": "region_scarletwastes",
@@ -18,6 +18,6 @@
   "grid_z": 0,
   "id": "zone_scw_1044_980",
   "map_id": "map_world",
-  "name": "The Green",
+  "name": "Scrap Shanty",
   "parent_zone": null
 }

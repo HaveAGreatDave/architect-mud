@@ -12018,6 +12018,9 @@ html[data-density="compact"] .corner-grip, html.tv-popped .corner-grip { display
 	margin: 0;
 }
 .tv-credits-inner .credits-blank { height: 0.9em; }
+/* over the 3-D picture (tv-stage.js), sized to it */
+.tv-stage-card .tv-credits-inner { padding: 0; font-family: var(--font-mono, monospace); font-size: min(max(0.75rem, 3.6cqh), 3.3cqw); }
+.tv-stage-card .tv-credits-inner .credits-line { font-size: 1em; white-space: pre; }
 /* Footer ticker */
 #tv-footer {
 	flex-shrink: 0;
@@ -13338,7 +13341,11 @@ html[data-density="compact"] .corner-grip, html.tv-popped .corner-grip { display
 .tv-stage > canvas { transition: transform 0.45s cubic-bezier(.16, .9, .3, 1); }
 .tv-stage-split > .tv-stage-caption { right: 57% !important; }
 /* the set in a box over a full-screen replay (tv-stage.js box): above the replay's card, clear of its lower third */
-.tv-stage.tv-stage-box { inset: auto 4% calc(var(--tv-foot-h, 72px) + 18%) auto !important; width: 26%; height: 26%; z-index: 56 !important; border: 2px solid #f4f4f4; box-shadow: 0 6px 22px rgba(0, 0, 0, 0.6); }
+.tv-stage.tv-stage-box { inset: auto 4% calc(var(--tv-foot-h, 72px) + 18%) auto !important; width: 30%; height: 30%; z-index: 56 !important; border: 2px solid #f4f4f4; box-shadow: 0 6px 22px rgba(0, 0, 0, 0.6); }
+/* who's in the box, on a strip along its foot */
+.tv-stage-tag { position: absolute; z-index: 6; left: 0; right: 0; bottom: 0; padding: 0.28rem 0.5rem; background: #f4f4f4; color: #0d0f14; font: 800 0.66rem/1 'K7 Shoulders', 'Arial Narrow', sans-serif; letter-spacing: 0.08em; text-transform: uppercase; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* a show's rail (tv.js _showRail) runs under the captions */
+.tv-stage-railed > .tv-stage-caption { bottom: calc(1.6rem + 2%) !important; }
 .tv-stage-box > .tv-stage-caption { display: none; }
 /* the box takes the scorebug's corner for as long as the replay's up */
 :has(> .tv-stage-box) > [data-tv="scorebug"] { visibility: hidden; }

@@ -976,10 +976,22 @@ export function ribbon(b, pts, eye, w0, w1, c0, c1) {
 }
 
 // ── the arena's furniture ────────────────────────────────────────────────────
+// The puck, turned the way it's flying (rink/puck.js): `tilt` off flat about the level axis at
+// `ax`, and `rot` round itself. Its painted bar shows it turning, and spun fast it's a blur, a
+// lighter ring, since a bar turning ten times a second strobes against the frame rate.
 export function buildPuck(b, pk) {
-  const n0 = b.n;
-  disc(b, [pk.x, pk.y, pk.z + 0.06], [0, 0, 1], 0.21, rgb('#0b0c0f'), 14, 0.11);
-  disc(b, [pk.x, pk.y, pk.z + 0.118], [0, 0, 1], 0.17, rgb('#2c2f36'), 14, 0.005);
+  const n0 = b.n, tl = pk.tilt || 0, ax = pk.ax || 0, st = Math.sin(tl), n = [Math.sin(ax) * st, -Math.cos(ax) * st, Math.cos(tl)];
+  // (on its edge it stands on its rim, not half in the ice)
+  const c = [pk.x, pk.y, pk.z + 0.06 + 0.15 * Math.abs(st)], up = (k) => V.add(c, V.mul(n, k));
+  disc(b, c, n, 0.21, rgb('#0b0c0f'), 14, 0.11);
+  const [e1, e2] = perp(n), r = pk.rot || 0, u = V.add(V.mul(e1, Math.cos(r)), V.mul(e2, Math.sin(r))), w = V.add(V.mul(e1, -Math.sin(r)), V.mul(e2, Math.cos(r)));
+  const blur = Math.min(1, Math.abs(pk.spin || 0) / 40), g = (0.62 - 0.34 * blur), face = rgb('#2c2f36');
+  for (const s of st ? [1, -1] : [1]) {
+    disc(b, up(0.058 * s), n, 0.17, face, 14, 0.005);
+    if (blur > 0.6) disc(b, up(0.063 * s), n, 0.11, [0.27, 0.285, 0.31, 1], 10, 0.004);
+    const at = (x, y) => V.add(up(0.067 * s), V.add(V.mul(u, x), V.mul(w, y * s)));
+    quad(b, at(-0.12, -0.035), at(0.12, -0.035), at(0.12, 0.035), at(-0.12, 0.035), [g, g * 1.02, g * 1.06, 1], null, V.mul(n, s));
+  }
   noInk(b, n0);
 }
 export function buildDebris(b, d, K) {
@@ -1264,8 +1276,9 @@ export function buildZamboni(b, bt, z, t, cup = false, rig = null, final = null)
 }
 
 // A net: red posts and crossbar, white base frame, and the mesh in the transparent batch
-// (textured with the net pattern, so it reads as mesh rather than sheet).
-export function buildNet(b, bt, gx, dir, midY, half, depth, height, bulge) {
+// (textured with the net pattern, so it reads as mesh rather than sheet). `dent` is where a puck
+// last hit the twine (sim.js `netDent`): the mesh is thrown out round it, and swings back.
+export function buildNet(b, bt, gx, dir, midY, half, depth, height, bulge, dent = null, t = 0) {
   const red = rgb('#d42e28'), white = rgb('#f2f4f6');
   const a = [gx, midY - half, 0], c = [gx, midY + half, 0];
   tube(b, a, [gx, midY - half, height], 0.12, 0.12, red, 8);
@@ -1277,9 +1290,30 @@ export function buildNet(b, bt, gx, dir, midY, half, depth, height, bulge) {
   for (let i = 1; i < 5; i++) tube(b, hi[i], hi[i + 1], 0.04, 0.04, white, 5);
   if (!bt) return;
   const m = [1, 1, 1, 0.55];
+  // one panel of twine: flat, or in small squares where it's been hit
+  const live = dent && dent.k > 0.03, age = live ? Math.max(0, t - (dent.t || 0)) : 0;
+  const push = live ? 1.25 * dent.k * dent.s * Math.min(1, 0.35 + age / 0.05) * (0.55 + 0.45 * Math.cos(age * 13)) : 0;
+  const panel = (p0, p1, p2, p3, uw, vh) => {
+    const mid = V.mul(V.add(V.add(p0, p1), V.add(p2, p3)), 0.25), hit = live ? [dent.x + gx - (dent.gx ?? gx), midY + dent.y, dent.z] : null;
+    if (!live || V.len(V.sub(hit, mid)) > 5.5) { quad(bt, p0, p1, p2, p3, m, [0, 0, uw, vh]); return; }
+    // (outward: away from the middle of the net)
+    let n = V.norm(V.cross(V.sub(p1, p0), V.sub(p3, p0)));
+    if (V.dot(n, V.sub(mid, [gx + dir * 1.2, midY, height * 0.4])) < 0) n = V.mul(n, -1);
+    const NU = 7, NV = 5, g = [];
+    for (let j = 0; j <= NV; j++) for (let i = 0; i <= NU; i++) {
+      const p = V.lerp(V.lerp(p0, p1, i / NU), V.lerp(p3, p2, i / NU), j / NV), d = V.sub(p, hit), q = d[0] * d[0] + d[1] * d[1] + d[2] * d[2];
+      // laced to the frame at its edges, so those stay put
+      const pin = Math.min(1, 3 * Math.min(i / NU, 1 - i / NU) + 0.25) * Math.min(1, 4 * Math.min(j / NV, 1 - j / NV));
+      g.push(V.add(p, V.mul(n, push * pin * Math.exp(-q / 2.6))));
+    }
+    for (let j = 0; j < NV; j++) for (let i = 0; i < NU; i++) {
+      const a0 = j * (NU + 1) + i, c0 = a0 + NU + 1;
+      quad(bt, g[a0], g[a0 + 1], g[c0 + 1], g[c0], m, [uw * i / NU, vh * (1 - (j + 1) / NV), uw * (i + 1) / NU, vh * (1 - j / NV)]);
+    }
+  };
   for (let i = 0; i < 5; i++) {
     const w = Math.hypot(lo[i + 1][0] - lo[i][0], lo[i + 1][1] - lo[i][1]);
-    quad(bt, lo[i], lo[i + 1], hi[i + 1], hi[i], m, [0, 0, w * 2, height * 2]);
+    panel(lo[i], lo[i + 1], hi[i + 1], hi[i], w * 2, height * 2);
   }
-  quad(bt, hi[1], hi[2], hi[3], hi[4], m, [0, 0, 4, 6]);
+  panel(hi[1], hi[2], hi[3], hi[4], 4, 6);
 }

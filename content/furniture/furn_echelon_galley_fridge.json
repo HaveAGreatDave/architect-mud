@@ -1,0 +1,41 @@
+{
+  "description": "A steel double fridge with a latch on each door. The shelves have labels: OWNER, GUESTS, CREW. The crew shelf is the full one.",
+  "flags": {
+    "aliases": [
+      "fridge",
+      "refrigerator",
+      "labels"
+    ],
+    "appliance_grade": "commercial",
+    "container": 100000,
+    "interactions": [
+      "open"
+    ],
+    "look": {
+      "arche": "cold",
+      "dims": [
+        1.3,
+        0.72,
+        2
+      ],
+      "form": "double",
+      "tone": "metal",
+      "wear": 0.04
+    },
+    "preserves": "refrigerated",
+    "spot": {
+      "along": 0.87,
+      "wall": "left"
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_echelon_galley_fridge",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "the galley fridge",
+  "object_type": "container",
+  "power_draw_kw": 0.2,
+  "price": null,
+  "zone_id": "zone_echelon_galley"
+}

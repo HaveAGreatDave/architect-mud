@@ -732,7 +732,7 @@ check('fake-page exports aPage', typeof aPage === 'function');
   const realNow = performance.now; let t = 1000; performance.now = () => t;
   const still = new Function('BW', 'view', 'FIGTOK', 'RP', 'BWS', 'let bwReady = true, bwBusy = false, bwSeq = -1, seq = 0, warmTook = 1, cam = {}, G = { RENDER_TUNE: { footStillMs: 120 } };'
     + src.match(/^const EYE_STILL = .*$/m)[0] + '\n' + cut('function eyeStill(') + '\n' + cut('function askBuild()') + '\n' + now
-    + '\nreturn { frame(fc) { view.freeCam = fc; seq++; askBuild(); }, hand() { bwBusy = false; askBuild(); }, timer: () => EYE_STILL.timer };')(BW2, { mapCenter: { x: 5, y: 5 } }, new Set(), {}, BWS);
+    + '\nreturn { lifts(l) { view.padLifts = l; }, frame(fc) { view.freeCam = fc; seq++; askBuild(); }, hand() { bwBusy = false; askBuild(); }, timer: () => EYE_STILL.timer };')(BW2, { mapCenter: { x: 5, y: 5 } }, new Set(), {}, BWS);
   const eye = { x: 1, y: 2, z: 0.5, yaw: 90, pitch: 0 };
   still.frame(eye); t += 50; still.hand(); t += 16; still.frame({ ...eye });
   check('a still eye waits footStillMs for its next build', asks.length === 1 && BWS.held > 0, asks.join());
@@ -740,6 +740,11 @@ check('fake-page exports aPage', typeof aPage === 'function');
   check('and is built once it has waited', asks.length === 2, asks.join());
   t += 50; still.hand(); t += 16; still.frame({ ...eye, yaw: 91 });
   check('a turning eye is built at once', asks.length === 3, asks.join());
+  // a roof pad's lift is in the build, so while one moves nobody's eye holds it back (glass/pad-lifts.js)
+  still.lifts([{ t0: Date.now(), ms: 14000 }]); t += 50; still.hand(); t += 16; still.frame({ ...eye, yaw: 91 });
+  check('nor is one held while a pad\'s lift is moving', asks.length === 4, asks.join());
+  still.lifts([{ t0: Date.now() - 15000, ms: 14000 }]); t += 50; still.hand(); t += 16; still.frame({ ...eye, yaw: 91 });
+  check('and once it has stopped the wait is back', asks.length === 4, asks.join());
   clearTimeout(still.timer());
   performance.now = realNow;
 }

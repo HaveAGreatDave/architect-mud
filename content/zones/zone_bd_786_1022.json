@@ -1,0 +1,22 @@
+{
+  "ambient_theme": "wasteland",
+  "description": "There's a gap in the bank here, worn by feet. On the far side the prints spread out and go off in four directions.",
+  "exits": {
+    "east": "zone_bd_787_1022",
+    "south": "zone_bd_786_1023"
+  },
+  "flags": {
+    "ambient_pool": "blackdamp_trail",
+    "emp_shadow": true,
+    "lawless": true,
+    "no_spawn": true,
+    "region_id": "region_blackdamp",
+    "terrain": "ash"
+  },
+  "grid_x": 786,
+  "grid_y": 1022,
+  "grid_z": 0,
+  "id": "zone_bd_786_1022",
+  "map_id": "map_world",
+  "parent_zone": null
+}

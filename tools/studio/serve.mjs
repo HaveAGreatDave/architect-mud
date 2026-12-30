@@ -902,10 +902,20 @@ function prefixIndex() {
   return idx;
 }
 
-// → { id, source } — 'authored' (flags.district), 'prefix' (legacy id rung), or
-// null/'none'. The source is half the point: it says whether a tile is where it is
-// because somebody put it there, or because its id happens to start with 'slag'.
-function districtOfZone(zone, prefixes) {
+// region id → the district that's its default (`regions` on the district row).
+function regionIndex() {
+  const idx = new Map();
+  for (const d of tree.districts.values()) {
+    for (const r of Array.isArray(d.regions) ? d.regions : []) idx.set(r, d.id);
+  }
+  return idx;
+}
+
+// → { id, source } — 'authored' (flags.district), 'prefix' (legacy id rung),
+// 'region' (its region's default), or null/'none'. The source is half the point: it says
+// whether a tile is where it is because somebody put it there, or because its id happens
+// to start with 'slag'.
+function districtOfZone(zone, prefixes, regions) {
   const authored = zone?.flags?.district;
   if (authored && tree.districts.has(authored)) return { id: authored, source: 'authored' };
   // An authored key naming no district is a defect, not an assignment — surfaced
@@ -914,19 +924,21 @@ function districtOfZone(zone, prefixes) {
   const p = (zone?.id || '').match(/^zone_([a-z0-9]+)/)?.[1] || '';
   const byPrefix = prefixes.get(p);
   if (byPrefix) return { id: byPrefix, source: 'prefix' };
+  const byRegion = regions.get(zone?.flags?.region_id);
+  if (byRegion) return { id: byRegion, source: 'region' };
   return { id: null, source: 'none' };
 }
 
 function districtsView() {
-  const prefixes = prefixIndex();
+  const prefixes = prefixIndex(), regions = regionIndex();
   const counts = new Map();
   let unassigned = 0;
   const unknown = new Map();
   for (const z of tree.zones.values()) {
-    const d = districtOfZone(z, prefixes);
+    const d = districtOfZone(z, prefixes, regions);
     if (d.source === 'none') { unassigned++; continue; }
     if (d.source === 'unknown') { unknown.set(d.id, (unknown.get(d.id) || 0) + 1); continue; }
-    const c = counts.get(d.id) || { authored: 0, prefix: 0 };
+    const c = counts.get(d.id) || { authored: 0, prefix: 0, region: 0 };
     c[d.source]++;
     counts.set(d.id, c);
   }
@@ -934,9 +946,10 @@ function districtsView() {
     .sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0) || String(a.id).localeCompare(String(b.id)))
     .map(d => ({
       ...d,
-      tiles: (counts.get(d.id)?.authored || 0) + (counts.get(d.id)?.prefix || 0),
+      tiles: (counts.get(d.id)?.authored || 0) + (counts.get(d.id)?.prefix || 0) + (counts.get(d.id)?.region || 0),
       authoredTiles: counts.get(d.id)?.authored || 0,
       prefixTiles: counts.get(d.id)?.prefix || 0,
+      regionTiles: counts.get(d.id)?.region || 0,
       // The engine's last rung before hazard. Worth stating on the one district
       // that silently absorbs every tile nobody classified.
       isFallback: d.id === FALLBACK_DISTRICT,
@@ -1091,6 +1104,12 @@ function validateDistrict(row) {
       if ((other.prefixes || []).includes(p)) errors.push(`prefix "${p}" is already claimed by ${other.id}`);
     }
   }
+  for (const r of Array.isArray(row.regions) ? row.regions : []) {
+    if (!tree.regions.has(r)) errors.push(`region "${r}" is not a region`);
+    for (const other of tree.districts.values()) {
+      if (other.id !== row.id && (other.regions || []).includes(r)) errors.push(`region "${r}" already has ${other.id} as its default`);
+    }
+  }
   return errors;
 }
 
@@ -1103,6 +1122,7 @@ async function saveDistrict(row) {
   // The two list columns are NOT NULL arrays in the schema, so an absent one is a
   // missing value rather than an omitted override — normalized, not dropped.
   for (const k of ['signature', 'prefixes']) clean[k] = Array.isArray(row[k]) ? row[k] : [];
+  if (!clean.regions?.length) delete clean.regions;   // absent by default (registry omitWhenNull)
   await writeRow('districts', row.id, clean);
   tree.districts.set(row.id, clean);
   return { ok: true };
@@ -1333,7 +1353,7 @@ const server = createServer(async (req, res) => {
       const counts = new Map();
       for (const z of tree.zones.values()) counts.set(z.map_id, (counts.get(z.map_id) || 0) + 1);
       const mapNames = new Map(maps.map(m => [m.id, m.name]));
-      const prefixes = prefixIndex();
+      const prefixes = prefixIndex(), regions = regionIndex();
       const zones = mapId
         ? [...tree.zones.values()].filter(z => z.map_id === mapId).map(z => ({
             // No `marker`: the canvas letters a tile from `spec.label` and nothing
@@ -1346,7 +1366,7 @@ const server = createServer(async (req, res) => {
             // Which district this tile reads as, and WHY — the district view tints
             // from this, and the tile inspector states it. Shipped with the tile
             // rather than fetched per district so switching views is instant.
-            district: districtOfZone(z, prefixes),
+            district: districtOfZone(z, prefixes, regions),
             // Which REGION this tile belongs to — `flags.region_id`, the taxonomy's
             // SSOT for it (docs/reference/land-taxonomy.md), shipped raw rather than
             // resolved to a name because the client already has the region list and

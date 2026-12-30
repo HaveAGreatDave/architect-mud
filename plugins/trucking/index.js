@@ -14,7 +14,7 @@ import { TRAILER_BODIES, bodiesFor, bodyOf, bodySuffix, bodyPrice } from './trai
 import { TRINKETS, TRINKET_IDS, CAB_SLOTS, installedTrinkets, trinketPrice } from '../../client/shared/cab-trinkets.js';
 import { sendToPlayer, sendToZone, teachVerb } from '../../server/engine/messaging.js';
 import { on } from '../../server/engine/events.js';
-import { gatherHook } from '../../server/engine/plugins.js';
+import { gatherHook, gatherHookSync } from '../../server/engine/plugins.js';
 import { registerMoveGate } from '../../server/engine/movement-gates.js';
 import { setPosture } from '../../server/engine/posture.js';
 import { query } from '../../server/models/db.js';
@@ -28,7 +28,7 @@ import { COMMODITIES, CATEGORIES, REGIONS, characterOf, quotesFor, askPrice, bid
 import { TYPES, HITCH_MPH } from '../../client/game/js/panels/flight-model.js';
 import { fleetOf, trucksAt, getTruck, buyTruck, sellTruck, persistTruck, resaleValue, truckType, TRUCK_TYPES,
   setCondition, saveTruckData, setFuel, recoverTruckTo, trucksOnTile, trucksOnStreets, setTruckLocked } from './fleet.js';
-import { isOpenTile, leaveSeat, boardCheck, stepAcross, stoodAt, noteTaken, noteParked, noteGone, registerVehicleLock, registerVehicleExit, setParkedLock } from '../../server/engine/vehicle-access.js';
+import { isOpenTile, leaveSeat, boardCheck, stepAcross, stoodAt, noteTaken, noteParked, noteGone, registerVehicleLock, registerVehicleTow, registerVehicleExit, setParkedLock } from '../../server/engine/vehicle-access.js';
 import { planRunOn, landStops, runOn, runOnLoss } from '../../server/engine/vehicle-runon.js';
 import { takeFall } from '../../server/engine/fall.js';
 import { landing } from '../../client/shared/skydive.js';
@@ -535,6 +535,30 @@ const LOADS = [
   { name: 'scrap alloy, baled', kg: 3200, pay: 640 },
   { name: 'medical consumables', kg: 600, pay: 300 },
 ];
+// ── What a blocked road does to a price ──
+// `market.pressure` is gathered for a good in a region, and `freight.hazard` for a run between two:
+// each answer is a multiplier. Nothing here knows what's on the road (plugins/column is).
+// ⚠ On the quote only. `midPrice` stays a pure function of the day. Both sides of the counter move
+// together, and a pressure is under 1.27, so a good bought before a road closes and sold in the same
+// town after it still loses money.
+const PRESSURE_MAX = 1.26;
+const mulOf = (list) => list.reduce((m, n) => (n > 0 ? m * n : m), 1);
+const pressureOn = (key, region) => Math.min(PRESSURE_MAX, mulOf(gatherHookSync('market.pressure', region, key)));
+const askNow = (key, region, day) => Math.max(1, Math.round(askPrice(key, region, day) * pressureOn(key, region)));
+const bidNow = (key, region, day) => Math.max(1, Math.round(bidPrice(key, region, day) * pressureOn(key, region)));
+const quotesNow = (region, day) => quotesFor(region, day).map((q) => {
+  const k = pressureOn(q.key, region);
+  return k === 1 ? q : { ...q, ask: askNow(q.key, region, day), bid: bidNow(q.key, region, day), short: +k.toFixed(2) };
+}).sort((a, b) => b.bid - a.bid);
+const hazardOn = (from, to) => (from && to && from !== to ? Math.min(1.5, mulOf(gatherHookSync('freight.hazard', from, to))) : 1);
+// The board as it's paid right now: the seeded board, with the danger money on a run down a held road.
+function boardNow(zoneId) {
+  const from = getZone(zoneId)?.flags?.region_id;
+  return boardFor(zoneId).map((b) => {
+    const k = b.crosses ? hazardOn(from, getZone(b.to)?.flags?.region_id) : 1;
+    return k === 1 ? b : { ...b, pay: Math.round(b.pay * k), danger: Math.round(b.pay * k) - b.pay };
+  });
+}
 function boardFor(zoneId) {
   // Seeded on (depot, game-day) — stateless, so a restart can't reroll somebody's board mid-run.
   const day = Math.floor(Date.now() / 86400000);
@@ -646,12 +670,12 @@ async function setDeckCargo(player, deck, cargo, tab = 'freight') {
 async function cmdHaul(args, raw, player) {
   const here = getZone(player.current_zone);
   if (!depotAt(here)) return say('No freight office here. The yards keep the boards.');
-  const board = boardFor(here.id);
+  const board = boardNow(here.id);
   if (!board.length) return say('The board is empty. Nowhere to run to from here.');
   const pick = args[0] ? parseInt(args[0], 10) : NaN;
   if (Number.isNaN(pick)) {
     const lines = board.map(b =>
-      `  <b>${b.i + 1}.</b> ${b.name}: <b>${b.kg} kg</b> to <b>${b.toName}</b>${b.crosses ? ' <span class="text-amber">(across the waste)</span>' : b.local ? ` <span class="text-dim">(in town, ${b.where})</span>` : ''} · <span class="item-grant">${b.pay}₵</span>`);
+      `  <b>${b.i + 1}.</b> ${b.name}: <b>${b.kg} kg</b> to <b>${b.toName}</b>${b.crosses ? ' <span class="text-amber">(across the waste)</span>' : b.local ? ` <span class="text-dim">(in town, ${b.where})</span>` : ''} · <span class="item-grant">${b.pay}₵</span>${b.danger ? ` <span class="text-red">(${b.danger}₵ of that is danger money: the column's on that road)</span>` : ''}`);
     return { type: 'emote', message: `<b>${here.name}: freight board</b>\n${lines.join('\n')}\n<span class="text-dim">haul &lt;number&gt; to take one.</span>` };
   }
   const job = board[pick - 1];
@@ -896,7 +920,7 @@ async function depotPanel(player, hereIn, depotIn, tab = 'fleet', forceText = fa
   const deckKg = panelTrailer?.ratedKg || rig?.type?.kg || DEFAULT_TRAILER_KG;
   // A depot that keeps diesel keeps it on the apron.
   const pumpHere = pumpAt({ leg: 'city', zoneId: yard.id }) || pumpAt({ leg: 'city', zoneId: bay.id });
-  const quotes = quotesFor(region, day);
+  const quotes = quotesNow(region, day);
   await rememberMarket(player, region, day, quotes);
   const seen = await recallMarkets(player);
   const otherEntry = Object.entries(seen).find(([r]) => r !== region);
@@ -1072,7 +1096,9 @@ async function depotPanel(player, hereIn, depotIn, tab = 'fleet', forceText = fa
     // with customColourway from client/shared/cab-trim.js, the one copy of it.
     finishMul: Object.fromEntries(FINISHES.map(f => [f.id, +(paintCost({ price: 100000 }, f) / paintCost({ price: 100000 }, { finish: 'gloss' })).toFixed(3)])),
     fuelHere: pumpHere,
-    board: boardFor(here.id),
+    board: boardNow(here.id),
+    // Why a board or a price is up, in a line, when something's holding a road out of here.
+    roadNote: gatherHookSync('freight.note', region)[0] || null,
     quotes: quotes.map((q) => {
       const oq = other?.q?.[q.key];
       return { ...q, thereBid: oq?.bid ?? null, thereAge: oq ? day - (other.day || day) : null,
@@ -1511,7 +1537,7 @@ async function marketBuy(player, rig, here, region, good, qtyArg) {
   if (!key) return say(`Nobody here trades "${good}".`);
   const c = COMMODITIES[key];
   const day = marketDay();
-  const unit = askPrice(key, region, day);
+  const unit = askNow(key, region, day);
   // Two ceilings, the tighter wins: what the trailer holds and what you can pay for.
   const byMoney = Math.floor((player.credits || 0) / unit);
   // The deck's capacity is the resolved trailer's rating, not the truck's mass and not the mounted rig.
@@ -1538,7 +1564,7 @@ async function marketSell(player, rig, here, region) {
   if (!deck.cargo) return say('Nothing on the deck.');
   if (deck.cargo.kind !== 'goods') return say(`That load is contracted to ${deck.cargo.toName}: it isn't yours to sell.`);
   const day = marketDay();
-  const unit = bidPrice(deck.cargo.key, region, day);
+  const unit = bidNow(deck.cargo.key, region, day);
   const take = deck.cargo.qty * unit;
   const spent = deck.cargo.qty * deck.cargo.unitPaid;
   const profit = take - spent;
@@ -1651,6 +1677,15 @@ const PARK_STOPPED_MPH = 0.6;
 const RETREAT_ARM = 2;
 export async function forcedPark(player) { return parkRig(player, true); }
 async function cmdPark(args, raw, player) { return parkRig(player, false); }
+// Pulled out of the cab by somebody else (plugins/column). It's parked where it stands, on park's own
+// machinery, and its load is handed back so whoever did it can take that too.
+export async function dragFromCab(player) {
+  const rig = rigOf(player);
+  if (!rig) return null;
+  const load = { trailerId: rig.trailer?.id || null, stash: rig.trailer?.stash || null, cargo: rig.cargo || null, truckId: rig.truckId || null };
+  await parkRig(player, true, 'dragged');
+  return load;
+}
 // `jumped`: they went out of the door with it still rolling, on the highway, where there's no street to roll on along.
 async function parkRig(player, forced, jumped = false) {
   const rig = rigOf(player);
@@ -1695,13 +1730,15 @@ async function parkRig(player, forced, jumped = false) {
   // ⚠ The room is transient, so write `void_home` here (the one moment we know both the truck and
   // the depot it left), or recoverTrucksFrom has nowhere real to drag it.
   const roadside = !abandoned && rig.leg !== 'city' && !!rig.instanceId;
+  // ⚠ The room it stopped in, not the one it joined the road in, or mountOnCrossing never finds it.
+  if (roadside) rig.zoneId = player.current_zone;
   if (roadside && rig.truckId) {
     const home = rig.fromDepot || crossingInfo(rig.instanceId)?.originZone || null;
     if (home) await query(
       `UPDATE trucks SET custom_data = jsonb_set(COALESCE(custom_data,'{}'::jsonb), '{void_home}', to_jsonb($1::text), true)
         WHERE id = $2`, [home, rig.truckId]).catch(() => {});
     sendToPlayer(player.id, { type: 'emote', message:
-      `<span class="text-amber">${jumped ? 'The truck rolls on a way without you and stops on the shoulder.' : 'You set the brakes, kill the lights and drop down onto the hardpan. The engine ticks as it cools.'}</span>\n`
+      `<span class="text-amber">${jumped === 'dragged' ? 'The truck stands where it stopped with its lights on and the door hanging open.' : jumped ? 'The truck rolls on a way without you and stops on the shoulder.' : 'You set the brakes, kill the lights and drop down onto the hardpan. The engine ticks as it cools.'}</span>\n`
       + `<span class="text-dim">She will be here when you get back. <b>drive</b> to climb up again, but if you walk out of the waste without her, somebody will have to come and fetch her.</span>` });
   }
   // And you lock it, every park including a forced one. Persisted in the flush below.
@@ -2492,6 +2529,29 @@ on('zone.entered', async ({ actor, zone: zoneId, from }) => {
 
 // Trucks left on street tiles, into the parked index once at boot; the latch from outside.
 registerVehicleLock('truck', setTruckLocked);
+// And off to the pound from one (plugins/towing). A towed truck is an impounded one: `impound_fee` on the row, which
+// `drive` at the lot and `yard recall` already charge. A box on the pin goes with it.
+registerVehicleTow('truck', {
+  kept: (zoneId) => !!depotFrom(zoneId),
+  busy: (id) => [...rigs.values()].some((r) => r.truckId === id),
+  tow: async (v, lotId, bill) => {
+    const t = await getTruck(v.id, v.ownerId);
+    if (!t || t.depot_zone !== v.zoneId) return null;
+    const fee = bill(t.type.price);
+    const { rowCount } = await query('UPDATE trucks SET depot_zone = $1, impound_fee = COALESCE(impound_fee, 0) + $2 WHERE id = $3 AND depot_zone = $4',
+      [lotId, fee, v.id, v.zoneId]);
+    return rowCount ? { fee } : null;
+  },
+  held: async (playerId, lotId) => (await trucksAt(playerId, lotId)).filter((t) => t.impound_fee > 0)
+    .map((t) => ({ id: t.id, name: t.name || t.type.name, fee: t.impound_fee, collect: true })),
+  places: async () => getAllZones().filter((z) => depotAt(z) && !z.flags.impound_pound)
+    .map((z) => ({ id: z.id, name: depotAt(z).name || z.name, zone: getZone(depotAt(z).yard) || z })),
+  deliver: (player, id, lotId, placeId) => recoverTruckTo(id, player.id, lotId, placeId),
+  collect: async (player, id, lotId) => {
+    const { rowCount } = await query('UPDATE trucks SET impound_fee = NULL WHERE id = $1 AND owner_id = $2 AND depot_zone = $3 AND impound_fee > 0', [id, player.id, lotId]);
+    return rowCount ? `It's in the rows with the keys in it. <span class="action-link" data-action="cmd" data-cmd="drive ${id}">drive</span> takes it out.` : null;
+  },
+});
 setTimeout(async () => {
   for (const t of await trucksOnStreets()) {
     noteParked(t.depot_zone, { kind: 'truck', id: t.id, name: t.name || t.type.name, ownerId: t.owner_id,
@@ -3048,6 +3108,6 @@ setTimeout(async () => {
 // Idle-gated by schedule.
 schedule('5s', () => tickHijackers());
 
-export const _test = { boardFor, allDepots, mountSpot, depotFrom, bunkFrom, hitchZones, allDocks, dockAt, depotAt, depotZonesOf, describeDepot, LOADS, RECKLESS_MPH, hydrateFromTruck, recoverTrucksFrom };
+export const _test = { boardFor, boardNow, quotesNow, pressureOn, hazardOn, allDepots, mountSpot, depotFrom, bunkFrom, hitchZones, allDocks, dockAt, depotAt, depotZonesOf, describeDepot, LOADS, RECKLESS_MPH, hydrateFromTruck, recoverTrucksFrom };
 
 console.log('[trucking] Plugin loaded.');

@@ -1,0 +1,30 @@
+{
+  "description": "A wooden chair. The arms are worn pale where people have held on to them.",
+  "flags": {
+    "aliases": [
+      "chair"
+    ],
+    "interactions": [
+      "examine",
+      "sit"
+    ],
+    "look": {
+      "arche": "seat",
+      "form": "pegchair"
+    },
+    "spot": {
+      "at": [
+        1.05,
+        1.55
+      ],
+      "turn": -135
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_blackdamp_dark_chair2",
+  "name": "a chair",
+  "object_type": "fixture",
+  "price": 0,
+  "zone_id": "zone_blackdamp_dark"
+}

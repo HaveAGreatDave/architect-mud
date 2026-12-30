@@ -4,6 +4,6 @@
   "generator_id": "gen_zone_echelon_engine_jbox",
   "id": "zone_echelon_landing",
   "max_capacity_kw": 1000,
-  "name": "Echelon — Stair Landing",
+  "name": "Echelon: Stair Landing",
   "source_type": "building_generator"
 }

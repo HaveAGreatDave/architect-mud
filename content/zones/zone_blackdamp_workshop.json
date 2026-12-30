@@ -1,0 +1,191 @@
+{
+  "ambient_theme": "indoors",
+  "description": "Benches down both sides, and on all of them something that used to be somebody else's, with the lid off. Jammers are built here one at a time, and no two are alike, so that nobody can learn to beat all of them. The finished ones are in the cage at the north end, behind a counter.",
+  "exits": {
+    "west": "zone_blackdamp_upper"
+  },
+  "flags": {
+    "ambient_pool": "blackdamp_below",
+    "building_name": "Blackdamp",
+    "emp_shadow": true,
+    "floor": "metal",
+    "is_interior": true,
+    "lawless": true,
+    "no_spawn": true,
+    "region_id": "region_blackdamp",
+    "room": {
+      "balcony": false,
+      "cave": {
+        "deck": {
+          "half": 3.5
+        },
+        "ribAt": [
+          3.15,
+          9.9
+        ],
+        "rough": 0.95,
+        "rows": [
+          [
+            0,
+            3.7,
+            3.4,
+            0
+          ],
+          [
+            3,
+            4.1,
+            4,
+            0
+          ],
+          [
+            7.5,
+            4.25,
+            4.3,
+            0
+          ],
+          [
+            11,
+            3.6,
+            3.4,
+            0
+          ]
+        ],
+        "seed": 512
+      },
+      "d": 11,
+      "decor": {
+        "downlights": false,
+        "rug": false,
+        "works": {
+          "lamps": [
+            {
+              "at": [
+                -1,
+                1.75
+              ],
+              "k": 1.1,
+              "kind": "bulb",
+              "y": 2.35
+            },
+            {
+              "at": [
+                -0.1,
+                5.5
+              ],
+              "k": 1.2,
+              "kind": "bulb",
+              "y": 2.2
+            },
+            {
+              "at": [
+                -0.1,
+                7.2
+              ],
+              "k": 1.2,
+              "kind": "bulb",
+              "y": 2.2
+            },
+            {
+              "at": [
+                -0.9,
+                9.8
+              ],
+              "k": 1.1,
+              "kind": "bulb",
+              "y": 2.4
+            },
+            {
+              "kind": "oil",
+              "side": "left",
+              "v": 3.9,
+              "y": 1.72
+            },
+            {
+              "kind": "oil",
+              "side": "right",
+              "v": 8.4,
+              "y": 1.72
+            }
+          ],
+          "lines": [
+            {
+              "every": 1.35,
+              "kind": "cable",
+              "n": 7,
+              "side": "right",
+              "y": 3
+            },
+            {
+              "every": 1.7,
+              "kind": "knob",
+              "side": "left",
+              "v0": 6.4,
+              "y": 2.9
+            }
+          ],
+          "tags": [
+            {
+              "h": 0.12,
+              "side": "left",
+              "text": "Gallery",
+              "v": 5.5,
+              "y": 2.5
+            }
+          ],
+          "tools": [
+            {
+              "h": 0.92,
+              "side": "left",
+              "v": 7.7,
+              "w": 1.75,
+              "y": 1.6
+            }
+          ]
+        }
+      },
+      "door_w": {
+        "west": 1.4
+      },
+      "doors": {
+        "west": 0
+      },
+      "face": 0,
+      "finish": "fine",
+      "h": 4.6,
+      "mood": {
+        "air": 0.09,
+        "bounce": 1.1,
+        "fill": 1.8,
+        "gain": 2
+      },
+      "studio": false,
+      "tone": {
+        "ceiling": "#4a4648",
+        "floor": "#dfe5ee",
+        "metal": "#b08d45",
+        "trim": "#5a5f66",
+        "wall": "#dde5f2"
+      },
+      "w": 9,
+      "windowless": true
+    },
+    "senses": {
+      "smell": [
+        "flux and burnt dust",
+        6
+      ],
+      "sound": [
+        "a jammer that sets your teeth off",
+        6
+      ]
+    },
+    "world_exit_zone": "zone_bd_786_1029"
+  },
+  "grid_x": 1,
+  "grid_y": 1,
+  "grid_z": -1,
+  "id": "zone_blackdamp_workshop",
+  "map_id": "map_int_blackdamp",
+  "name": "The Workshop",
+  "parent_zone": "zone_bd_786_1029"
+}

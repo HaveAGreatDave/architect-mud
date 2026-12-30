@@ -1,0 +1,23 @@
+{
+  "ambient_theme": "wasteland",
+  "description": "The north-west corner of the camp. The posts stand out in the ash on two sides of you, each with its lamp.",
+  "exits": {
+    "east": "zone_bd_785_1027",
+    "south": "zone_bd_784_1028"
+  },
+  "flags": {
+    "ambient_pool": "blackdamp_camp",
+    "emp_shadow": true,
+    "lawless": true,
+    "no_spawn": true,
+    "region_id": "region_blackdamp",
+    "terrain": "ash"
+  },
+  "grid_x": 784,
+  "grid_y": 1027,
+  "grid_z": 0,
+  "id": "zone_bd_784_1027",
+  "map_id": "map_world",
+  "name": "Blackdamp, North-West Corner",
+  "parent_zone": null
+}

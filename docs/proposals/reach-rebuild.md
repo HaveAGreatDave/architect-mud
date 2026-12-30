@@ -5,7 +5,8 @@
 > (building-styles.md §2.8), with its rooms fitted to it: the Stash under the bar, the Saloon Floor,
 > the Gallery, and a landing and two rooms on each of the top two floors, stairs between them all
 > (`scripts/content/coyotes-rest-rooms.mjs`). Marla Kest, Doc Teller and Del Roan live upstairs now, and
-> their Layover cabins are numbered and empty. The day bartender, the shifts, and everything else here, are design. It plans a new GLASS model and a full set of
+> their Layover cabins are numbered and empty. The Layover's new model and rooms are built too, on the one tile it had
+> (see [its section](#the-layover-motel-8731954)), and its rooms can't be rented yet. The day bartender, the shifts, and everything else here, are design. It plans a new GLASS model and a full set of
 > walkable rooms for every building in the Reach, two new businesses in place of two old ones, the
 > people who run them round the clock and live over the shop, and the street between them.
 
@@ -29,7 +30,7 @@ His answers and additions, the same day:
 - **Long hours.** The bar and the garage are open 24 hours, everything else 18. Two people split
   each business's hours.
 - **Nobody talks about their schedule.** Not in dialogue, not in banter, not when they're off.
-- **The motel takes a second tile.**
+- **The motel takes a second tile.** (It didn't need it: built on one, 2026-12-30.)
 - **It's 2077 in the game.** The Coyote's Rest was established in 2065.
 
 The Reach today is nine buildings on a dirt street at the far end of the Coldwater Road. Each has a
@@ -316,31 +317,26 @@ clone facility does for a small building.
   - *The back passage* (new): a door off the gallery marked private, and four small rooms off it:
     Marla's, the day bartender's, Doc's and Del's. A shared washroom.
 
-### The Layover (motel, 873,1954 and 873,1953)
+### The Layover (motel, 873,1954)
 
-Amos Dune's motel and the raws counter. Now for Amos, Windy Marsh and players.
+*Built 2026-12-30, on one tile.* Amos Dune's motel and the raws counter. David asked for it in the game, to stand beside
+the Coyote's Rest and be worth looking at. The second tile this plan gave it isn't needed: the building is an L, and the
+angle is a court.
 
-- **From the street.** A two-storey timber motel in an L over both tiles: the office on Main Street,
-  the rooms running back along the second tile. Every room's door opens onto a walkway, on the ground
-  and on an upper gallery reached by a timber stair up the outside. Corrugated roof, an air
-  conditioner in every window, a water tank on legs at the back. A dish on the office roof.
-- **Neon.** MOTEL in orange box letters on the roof, and a VACANCY sign under it still missing its
-  C. A magenta tube round each room's window, and a cyan number over each door; a room that's taken
-  shows its number lit.
-- **Rooms.**
-  - *Front Office* (lobby): Amos's counter, which stays the raws counter (`flags.raws_counter`), a
-    key board, a fan, a holo screen with a room key turning on it.
-  - *Amos's Room* (upstairs over the office).
-  - *The Walkway* and *the Upper Gallery*: the covered walks along the rooms. Two rooms today because
-    it was two tiles of corridor; it becomes one per floor.
-  - *Eight rooms*, four down and four up: Windy's and seven to rent. Each about 3.5 by 5, a bed, a
-    chair, an air conditioner rattling in the window, a washroom behind a door. The old named cabins
-    (Cass's, Marla's and the rest) become numbered rooms.
-- **The second tile.** 873,1953 is "The Town Flats", open scrub. Run `scripts/content/sitecheck.mjs`
-  on it before anything else: an open tile is usually somebody's way through. The building spreads
-  over both tiles as in [multi-tile-buildings.md](multi-tile-buildings.md), whose general system is
-  still design, so the motel either waits for it or is done the Solenne's way, each tile drawing its
-  own half.
+- **From the street.** A three-storey office tower in sun-bleached turquoise board on Main Street, and behind it a
+  two-storey row of cabins in grey board under a rust-tin roof. Every cabin's door is on a covered walk, the upper one
+  reached by a timber stair up the front of it. In the angle: a stock tank for a pool, loungers, a gate, bulbs strung
+  overhead.
+- **Neon.** MOTEL in box letters on the tower and VACANCY under it still missing its C, a pylon at the corner with the
+  name on it and an arrow over the top, a cyan number over each door.
+- **Rooms**, walked in GLASS and fitted to the model by `scripts/content/layover-rooms.mjs`:
+  - *Front Office*: Amos's desk, which stays the raws counter, a wall of keys, a payphone, and a hatch down to the cellar.
+  - *Amos's Room*, behind the office on the ground floor.
+  - *The walk* and *the gallery* over it, open along the front onto the court.
+  - *Five cabins*, 1 and 2 down and 3 to 5 up: a bed, a chair or a bench, and a window onto the walk. They kept the zone
+    ids they had when they were Cass's, Marla's, Bram's, Doc's and Del's.
+- **On the map.** Its own footprint, `bldg_motel`, set by `flags.map_icon`: the L and the pool.
+- **Still to do.** Renting one, and the tower's upper two floors, which are the model only.
 
 ### The Dynamo (power, 871,1954)
 
@@ -584,7 +580,7 @@ two people, their schedules, their rooms upstairs and their residences.
 | 3 | The Dynamo (with its lamps) and the Dry Goods | The same, for each |
 | 4 | Trigger Happy and Mike's: types, icons, people and stock; the Assay and the Quiet Trade stored | The same, and both counters sell at every open hour |
 | 5 | The Long Soak, Buzzard Field, the Last Load | The same, for each |
-| 6 | The Layover on two tiles; its rooms to let | Sitecheck passes; every room walked; a player can `rent` one |
+| 6 | The Layover (model and rooms built, on one tile); its rooms to let | Sitecheck passes; every room walked; a player can `rent` one |
 | 7 | The street: boardwalks, galleries, poles, lights, parked vehicles, the tap | Main Street read from the Field Road crossing at noon and at 22:00, against the region concept |
 | 8 | Dust in motion: the dust devils and roof grit | Seen moving in the browser; costs nothing measurable on `__benchRoute` |
 | later | Mike's services vehicles in its bay | A hover car brought in gets the maintenance bay |

@@ -1,18 +1,17 @@
 {
+  "ambient_events": [],
   "ambient_theme": "wasteland",
-  "description": "Red rock to every horizon, pitted pale by the rain. The sky is enormous and there's nothing in it but wind.",
-  "exits": {
-    "east": "zone_scw_1059_964",
-    "north": "zone_scw_1058_963",
-    "south": "zone_scw_1058_965",
-    "west": "zone_scw_1057_964"
-  },
+  "description": "Ribs as high as a house, standing in a row in the red ground with a skull at the end of them. Nobody killed it and nobody built it. Somebody does sweep it.",
+  "exits": {},
   "flags": {
-    "ambient_pool": "scarletwastes_hardpan",
+    "building_name": "Bone Hall",
+    "building_type": "ruins",
+    "entrance": "west",
+    "floors": 3,
     "lawless": true,
+    "no_spawn": true,
     "radiation": 19,
     "region_id": "region_scarletwastes",
-    "scavenging_table_id": "scav_irradiated_salvage",
     "terrain": "redrock"
   },
   "grid_x": 1058,
@@ -20,5 +19,6 @@
   "grid_z": 0,
   "id": "zone_scw_1058_964",
   "map_id": "map_world",
+  "name": "Bone Hall",
   "parent_zone": null
 }

@@ -1,0 +1,36 @@
+{
+  "description": "A folded blanket and a bare tick mattress. Somebody has written \"warm side\" on the wall over it, with an arrow.",
+  "flags": {
+    "aliases": [
+      "bed",
+      "bunk",
+      "blanket",
+      "spare bed",
+      "spare"
+    ],
+    "interactions": [
+      "examine",
+      "sit",
+      "lie"
+    ],
+    "look": {
+      "arche": "bed",
+      "form": "ironbed"
+    },
+    "spare_bed": true,
+    "spot": {
+      "at": [
+        1.85,
+        11.3
+      ],
+      "turn": -90
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_blackdamp_bed11",
+  "name": "a spare bed",
+  "object_type": "fixture",
+  "price": 0,
+  "zone_id": "zone_blackdamp_bunks"
+}

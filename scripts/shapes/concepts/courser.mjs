@@ -78,7 +78,7 @@ function body(P, { shoulder = 0.45, exp = [0.8, 0.95, 0.5] } = {}) {
 // The stations, closer together at both ends, where the curves turn hardest.
 const xsOf = (B, n) => Array.from({ length: n + 1 }, (_, i) => lerp(B.x0, B.x1, 0.5 - 0.5 * Math.cos(i / n * Math.PI)));
 const skinOf = (name, B, n, sides, extra) => ({
-  kind: 'loft', name, sides, section: 'super', role: 'body', exp: B.exp,
+  kind: 'loft', name, sides, section: 'super', role: 'body', exp: B.exp, smooth: 1,
   stations: xsOf(B, n).map((x) => { const s = B.at(x); return { f: R(x / U), rg: R(s.rg / U), rvT: R(s.rvT / U), rvB: R(s.rvB / U), cz: R(s.cz / U + H0) }; }),
   shade: { base: 0.6, amp: 0.38 }, capFore: { kind: 'flat', sh: 0.7 }, capAft: { kind: 'flat', sh: 0.5 }, ...extra,
 });
@@ -95,7 +95,8 @@ function band(B, xs, lo, hi, extra, o = 0.004, rows = 1) {
 }
 const both = (B, xs, lo, hi, extra, o, rows) => { const f = (v) => (typeof v === 'function' ? (x) => 180 - v(x) : 180 - v); return [...band(B, xs, lo, hi, extra, o, rows), ...band(B, xs, f(hi), f(lo), extra, o, rows)]; };
 const span = (a, b, n) => Array.from({ length: n + 1 }, (_, i) => lerp(a, b, i / n));
-const pipe = (name, pts, r, paint = 'chrome', extra = {}) => tube(name, pts.map(M), r / U, { role: 'nacelle', paint, sh: 0.85, sides: 8, ...extra });
+// Every pipe is lit as a round bar (`smooth`), or its chrome mirrors the world a flat strip at a time.
+const pipe = (name, pts, r, paint = 'chrome', extra = {}) => tube(name, pts.map(M), r / U, { role: 'nacelle', paint, sh: 0.85, sides: 8, ...((extra.sides ?? 8) >= 5 ? { smooth: 1 } : {}), ...extra });
 const fine = (name, pts, r, paint = 'chrome', extra = {}) => pipe(name, pts, r, paint, { sides: 6, ...FINE, ...extra });
 // A smooth pipe through a few bends.
 function bend(P, n = 5) {
@@ -117,7 +118,7 @@ function turned(name, c, axis, rings, paint, n = 16, extra = {}) {
     const out = axis === 'x' ? [slope / l, Math.cos(a) / l, Math.sin(a) / l] : [Math.cos(a) / l, slope / l, Math.sin(a) / l];
     F.push(faceOut([P(k, rings[i]), P(k + 1, rings[i]), P(k + 1, rings[i + 1]), P(k, rings[i + 1])], out, { paint, sh: lit(out) }));
   }
-  return poly(name, F, extra);
+  return poly(name, F, { smooth: 1, ...extra });
 }
 // Castellan's shield on the bike's side, the right way round on both.
 const sideBadge = ([x, g, y], sz, s) => emblem('castellan', [0, 0, 0], 1, { field: 'badge', mark: 'trim' }).map((fc, i) => faceOut(fc.p.map(([, a, b]) => M([x - s * a * sz, s * (g + i * 0.0004), y + b * sz])), [0, s, 0], { paint: fc.paint, sh: 0.95 }));
@@ -210,7 +211,7 @@ const pipes = SIDES.flatMap((s) => {
   const { g, y } = PIPE;
   return [
     pipe('exhaust', bend([[0.27, s * 0.06, 0.56], [0.37, s * 0.12, 0.52], [0.4, s * 0.175, 0.38], [0.35, s * 0.21, 0.235], [0.2, s * g, y], [-0.1, s * g, y], [-0.8, s * g, y + 0.004]], 3), 0.026, 'chrome', { sides: 8 }),
-    { kind: 'group', name: 'fishtail (' + sideName(s) + ')', xf: { t: [0, R(s * g / U), 0] }, parts: [{ kind: 'loft', name: 'fishtail', sides: 14, section: 'ellipse', role: 'nacelle', paint: 'chrome',
+    { kind: 'group', name: 'fishtail (' + sideName(s) + ')', xf: { t: [0, R(s * g / U), 0] }, parts: [{ kind: 'loft', name: 'fishtail', smooth: 1, sides: 14, section: 'ellipse', role: 'nacelle', paint: 'chrome',
       stations: [[-0.74, 0.027, 0.027], [-0.8, 0.042, 0.042], [-0.98, 0.043, 0.045], [-1.08, 0.03, 0.05], [-1.24, 0.013, 0.078]].map(([x, rg, rv]) => ({ f: R(x / U), rg: R(rg / U), rv: R(rv / U), rvT: R(rv / U), rvB: R(rv / U), cz: R((y + 0.008) / U + H0) })),
       capFore: { kind: 'flat', sh: 0.6 }, capAft: { kind: 'flat', sh: 0.12, paint: 'dark' } }] },
   ];
@@ -271,6 +272,7 @@ const coarse = [
 
 // The arms' numbers (hoverbike-lib.mjs riderArms) off the grips' middle.
 const gm = M(GRIP.in.map((v, i) => (v + GRIP.out[i]) / 2)), BARS = { f: gm[0] + 0.056, back: 0.05, half: gm[1] / 1.06, h: gm[2] - 0.011 - 0.04, rise: 0.04 };
+const LACQUER = { mat: 'pearl', tex: 'flake' };
 finishBike({
   id: 'courser',
   kind: 'mesh',
@@ -288,13 +290,13 @@ finishBike({
     ],
     finish: 'satin',
     schemes: {
-      racing: {},
-      claret: { hull: { rgb: [112, 18, 34] }, trim: { rgb: [236, 226, 204] }, seat: { rgb: [58, 32, 24] } },
-      ivory: { hull: { rgb: [232, 224, 204] }, trim: { rgb: [22, 62, 44] }, seat: { rgb: [26, 60, 44] } },
-      midnight: { hull: { rgb: [18, 26, 58] }, trim: { rgb: [198, 204, 214] }, seat: { rgb: [150, 116, 78] } },
+      racing: {},   // the paints below: green chrome. The other three are lacquer, each with its livery's own coat
+      claret: { hull: { rgb: [112, 18, 34], ...LACQUER }, trim: { rgb: [236, 226, 204] }, seat: { rgb: [58, 32, 24] } },
+      ivory: { hull: { rgb: [232, 224, 204], ...LACQUER }, trim: { rgb: [22, 62, 44] }, seat: { rgb: [26, 60, 44] } },
+      midnight: { hull: { rgb: [18, 26, 58], ...LACQUER }, trim: { rgb: [198, 204, 214] }, seat: { rgb: [150, 116, 78] } },
     },
     paints: {
-      hull: { rgb: [22, 62, 44], livery: 'base', mat: 'pearl', tex: 'flake' },
+      hull: { rgb: [22, 62, 44], livery: 'base', mat: 0.5, plated: 1, tex: 'paint' },
       trim: { rgb: [236, 226, 204], livery: 'trim', tex: 'paint' },
       badge: { rgb: [18, 48, 36], livery: 'fixed', mat: 'gloss' },
       chrome: { rgb: [214, 218, 224], livery: 'fixed', mat: 'chrome' },

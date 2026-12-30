@@ -1,5 +1,5 @@
 {
-  "description": "A weatherproofed flatscreen recessed into the poolside cabana wall in a brushed-chrome bezel, its flat glass angled away from the glare off the water. It pulls a crisp signal over the bay wind.",
+  "description": "A weatherproofed flatscreen on the back of the lift house, over the bar, angled away from the glare off the water. It pulls a crisp signal over the bay wind.",
   "flags": {
     "broadcast_device_type": "tv",
     "broadcast_receiver": true,
@@ -7,8 +7,9 @@
       "watch"
     ],
     "spot": {
-      "along": 11.2,
-      "wall": "right"
+      "along": 0,
+      "wall": "front",
+      "y": 2.1
     },
     "tv": true,
     "tv_dial_freq": 7,

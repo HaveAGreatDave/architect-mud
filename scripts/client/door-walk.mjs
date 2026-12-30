@@ -51,6 +51,7 @@ const FL = await import('../../client/game/js/panels/freelook-view.js');
 const RL = await import('../../client/shared/room-layout.js');
 const BG = await import('../../client/shared/building-graph.js');
 const { streetDoorKind, streetDoorLook } = await import('../../client/shared/street-door.js');
+const { CLOAKS, campCell } = await import('../../client/shared/cloak.js');
 W.RENDER_TUNE.gl = 0; W.RENDER_TUNE.glFloor = 0;
 await FL.loadWindshield();
 
@@ -85,6 +86,8 @@ function interiorOf(D) {
   return { tile: { x: D.row.gx, y: D.row.gy }, rooms: [{ zone: entry, spec, pieces, frame: { entry: e.at, front: R.face, side: BEAR[D.row.edge], floor: R.floor, face: R.face, door: BG.streetDoorAt(bld.plan, entry), ...(along ? { along } : {}) } }] };
 }
 const RAD = 18, bare = { kind: 'air' };
+// a camp under a cloak is on no map, the baked one included: its tiles are off the cloak's own table
+for (const c of CLOAKS) for (const t of c.tiles) world.cells[t[0] + ',' + t[1]] ||= campCell(t);
 const windowAt = (gx, gy) => Array.from({ length: 2 * RAD + 1 }, (_, j) => Array.from({ length: 2 * RAD + 1 }, (_, i) => world.cells[(gx + i - RAD) + ',' + (gy + j - RAD)] || bare));
 const doorsNear = (gx, gy) => doors.filter((d) => Math.abs(d.row.gx - gx) <= RAD && Math.abs(d.row.gy - gy) <= RAD).map((d) => ({ ...d.row }));
 

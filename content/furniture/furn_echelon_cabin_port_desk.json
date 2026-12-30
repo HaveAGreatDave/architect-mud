@@ -1,0 +1,39 @@
+{
+  "description": "A small oak desk with a card of the ship's phone numbers taped to it. The number for the owner has been scratched out.",
+  "flags": {
+    "aliases": [
+      "desk",
+      "card",
+      "phone numbers"
+    ],
+    "interactions": [
+      "examine",
+      "lean"
+    ],
+    "look": {
+      "arche": "surface",
+      "dims": [
+        1.2,
+        0.5,
+        0.76
+      ],
+      "form": "desk",
+      "wear": 0.04,
+      "wood": "#a5835c"
+    },
+    "spot": {
+      "along": 1.35,
+      "wall": "front"
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_echelon_cabin_port_desk",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "the cabin desk",
+  "object_type": "furniture",
+  "power_draw_kw": null,
+  "price": null,
+  "zone_id": "zone_echelon_cabin_port"
+}

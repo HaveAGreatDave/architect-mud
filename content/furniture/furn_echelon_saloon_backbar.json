@@ -1,0 +1,38 @@
+{
+  "description": "Lit glass shelves with a rail along the front of each so the bottles stay put in a sea. Most of the labels are older than the Collapse.",
+  "flags": {
+    "aliases": [
+      "back bar",
+      "bottles",
+      "shelves"
+    ],
+    "interactions": [
+      "examine"
+    ],
+    "look": {
+      "arche": "surface",
+      "dims": [
+        2.7,
+        0.44,
+        2.4
+      ],
+      "form": "barwall",
+      "wear": 0.04,
+      "wood": "#2b1b13"
+    },
+    "spot": {
+      "along": -2.15,
+      "wall": "back"
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_echelon_saloon_backbar",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "the back bar",
+  "object_type": "furniture",
+  "power_draw_kw": null,
+  "price": null,
+  "zone_id": "zone_echelon_saloon"
+}

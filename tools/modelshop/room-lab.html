@@ -103,6 +103,9 @@ async function open(_, via = null) {
   const BOARD = /^[pnbrqkPNBRQK.]{64}$/.test(q.get('board') || '') ? q.get('board') : 'rnbqkbnrpppppppp' + '.'.repeat(32) + 'PPPPPPPPRNBQKBNR';
   for (const p of pieces) if ((d.rows || []).find((f) => f.id === p.id)?.flags?.game_table_id && p.form === 'games') p.board = { board: BOARD, turn: 'w', last: null, practice: true };
   for (const p of pieces) if (window.__labPieceState?.[p.id]) Object.assign(p, window.__labPieceState[p.id]);
+  // GLASS draws the room off these, as the server sends them: off the bare rows a table had no game on it. Copies, or a
+  // move on the board changes both and nothing's built again
+  for (const r of b.rooms) if (r.zone === id) r.pieces = pieces.map((p) => ({ ...p }));
   const neighbours = (d.building?.building.neighbours || []).map((n) => ({ zone: n.zone, name: n.name, spec: n.spec }));
   await street(b, hour);
   const msg = { type: 'room_view', zone: id, here: id, name: d.zone.name, world: true, spec, ...(d.building ? { building: { ...d.building.building, neighbours } } : {}), ...(d.lift ? { lift: d.lift } : {}),

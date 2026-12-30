@@ -93,6 +93,44 @@ void main() {
   outColor = s * 0.25;
 }`;
 
+// THE EYE CATCHING UP (RENDER_TUNE.glEyeAdapt, docs/proposals/eye-adaptation.md). Step out of a cellar at noon and the
+// street is too bright for a moment; step back in and the cellar is too dark.
+// ⚠ IT NEVER CHANGES A SETTLED PICTURE. The game's light was graded by eye with a fixed exposure, so this isn't one worked
+// out from the picture: it's how far the picture is from what the eye was last used to, and that goes to nothing. Within
+// `slack` it's exactly 1, so a still frame is the frame it always was, to the bit.
+// `k` how much of the change is seen, `slack` the change (in natural logs) nobody notices, `up` and `down` how fast the eye
+// gets used to brighter and to darker, a second, `quick` how fast the meter itself follows (a strobe or a flash goes by
+// under it, or each flash would be made brighter still), `lo` and `hi` the exposure's ends.
+export const EYE_TUNE = { k: 0.42, slack: 0.15, up: 1.5, down: 0.9, quick: 6, lo: 0.62, hi: 1.55, gap: 4 };
+const eyeStat = { frames: 0, fresh: 0, asked: 0, dt: 0 };   // what the meter has done, for the bench
+globalThis.__eyeTune = (o = {}) => ({ ...Object.assign(EYE_TUNE, o), stats: { ...eyeStat } });   // await __glassWorker.call('__eyeTune', { k: 0 })
+// One texel: x what the picture's light is now, y what the eye is used to, both the mean of its log over 256 points, the
+// middle counting most. The sky may not be in this buffer (it's under the canvas), so what it doesn't cover counts as `uSky`.
+const METER_FRAG = `#version 300 es
+precision highp float;
+uniform sampler2D uSrc, uWas;
+uniform float uFresh, uLinear, uSky;
+uniform vec3 uStep;   // how far the meter goes this frame, and the eye toward brighter and toward darker
+out vec4 outColor;
+${LINEAR_GLSL}
+void main() {
+  float sum = 0.0, all = 0.0;
+  for (int y = 0; y < 16; y++) for (int x = 0; x < 16; x++) {
+    vec2 uv = (vec2(x, y) + 0.5) / 16.0, d = uv * 2.0 - 1.0;
+    vec4 s = textureLod(uSrc, uv, 0.0);
+    float a = clamp(s.a, 0.0, 1.0);
+    vec3 c = max(s.rgb, 0.0);
+    if (uLinear > 0.5) c = glassSrgb(c / max(a, 1e-3)) * a;
+    float w = 1.0 - 0.6 * min(dot(d, d), 1.0);
+    sum += w * log(clamp(dot(c, vec3(0.2126, 0.7152, 0.0722)) + (1.0 - a) * uSky, 0.012, 1.5)); all += w;
+  }
+  float seen = sum / all;
+  vec2 was = texelFetch(uWas, ivec2(0), 0).xy;
+  if (uFresh > 0.5) { outColor = vec4(seen, seen, 0.0, 1.0); return; }
+  float now = mix(was.x, seen, uStep.x);
+  outColor = vec4(now, mix(was.y, now, now > was.y ? uStep.y : uStep.z), 0.0, 1.0);
+}`;
+
 const COMPOSITE_FRAG = `#version 300 es
 precision highp float;
 in vec2 vUV;
@@ -102,6 +140,8 @@ uniform sampler2D uBloom1;
 uniform float uBloom;
 uniform float uTonemap;
 uniform float uExposure;
+uniform sampler2D uEye;    // METER_FRAG's texel
+uniform vec4 uEyeK;        // EYE_TUNE's k (0: off), slack, lo and hi
 // How much colour the darks lose at night (RENDER_TUNE.glNightSat times night). 0 is a no-op.
 uniform float uNightSat;
 // 1 when the scene is linear light (RENDER_TUNE.glLinear), which goes back to display values here.
@@ -146,7 +186,13 @@ void main() {
   // Un-premultiply against the NEW coverage, grade, and put it back. Tonemapping a premultiplied
   // value is wrong — the curve is not linear, so T(c·a) is not T(c)·a — and at low coverage that
   // error is the whole pixel.
-  vec3 c = (s.rgb + bloom) / a * uExposure;
+  float seen = uExposure;
+  if (uEyeK.x > 0.0) {
+    vec2 e = texelFetch(uEye, ivec2(0), 0).xy;
+    float off = e.x - e.y;
+    seen *= clamp(exp(uEyeK.x * sign(off) * max(abs(off) - uEyeK.y, 0.0)), uEyeK.z, uEyeK.w);
+  }
+  vec3 c = (s.rgb + bloom) / a * seen;
   // ⚠ A LERP, NOT A SWITCH, AND AT 0 IT IS EXACTLY THE CLAMP AN 8-BIT BUFFER ALREADY DID. The curve
   // touches every pixel in the city, including palettes and three occlusion terms tuned by eye
   // against a linear output; this is what lets the headroom and the bloom ship without also
@@ -253,6 +299,30 @@ export function createHDRLayer(gl) {
   if (!bright || !blur || !down || !comp) return null;
   // Optional: a device that will not link it simply composites without FXAA.
   const fxaa = link(gl, FXAA_FRAG);
+  // The eye's meter, built the first time a frame asks for it: two texels, each worked out from the other.
+  let eye = null;   // { prog, loc, t: [a, b], i, at }, or false where it won't build
+  function meter(o, linear) {
+    if (eye === null) {
+      const prog = link(gl, METER_FRAG), t = prog ? [target(gl, 1, 1, gl.RGBA16F), target(gl, 1, 1, gl.RGBA16F)] : [];
+      eye = prog && t[0] && t[1] ? { prog, t, i: 0, at: -1e9, loc: Object.fromEntries(['uSrc', 'uWas', 'uFresh', 'uLinear', 'uSky', 'uStep'].map((k) => [k, gl.getUniformLocation(prog, k)])) } : false;
+    }
+    eyeStat.asked++;
+    if (!eye) return null;
+    const now = performance.now(), dt = (now - eye.at) / 1000, was = eye.t[eye.i], to = eye.t[1 - eye.i], q = (r) => 1 - Math.exp(-Math.min(dt, 0.25) * r);
+    use(eye.prog, to.fbo, 1, 1);
+    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, was.tex); gl.uniform1i(eye.loc.uWas, 1);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, resolved.tex); gl.uniform1i(eye.loc.uSrc, 0);
+    // `gap` seconds without a frame is a hidden tab or another view, and it opens on that already used to it. ⚠ Never as
+    // little as one: switching the lamps or going through a door can hold the frame up that long, and starting afresh
+    // there took the whole thing away (measured 1.3 to 1.5 s in the Room Lab, 2026-12-29).
+    const fresh = dt > EYE_TUNE.gap;
+    gl.uniform1f(eye.loc.uFresh, fresh ? 1 : 0); gl.uniform1f(eye.loc.uLinear, linear > 0 ? 1 : 0); gl.uniform1f(eye.loc.uSky, o.sky ?? 0.5);
+    gl.uniform3f(eye.loc.uStep, q(EYE_TUNE.quick), q(EYE_TUNE.up), q(EYE_TUNE.down));
+    fullscreen();
+    eyeStat.frames++; eyeStat.dt = +dt.toFixed(3); if (fresh) eyeStat.fresh++;
+    eye.at = now; eye.i = 1 - eye.i;
+    return to.tex;
+  }
 
   const u = {
     brightSrc: gl.getUniformLocation(bright, 'uSrc'),
@@ -265,7 +335,7 @@ export function createHDRLayer(gl) {
     compB0: gl.getUniformLocation(comp, 'uBloom0'), compB1: gl.getUniformLocation(comp, 'uBloom1'),
     compBloom: gl.getUniformLocation(comp, 'uBloom'),
     compTone: gl.getUniformLocation(comp, 'uTonemap'),
-    compExp: gl.getUniformLocation(comp, 'uExposure'),
+    compExp: gl.getUniformLocation(comp, 'uExposure'), compEye: gl.getUniformLocation(comp, 'uEye'), compEyeK: gl.getUniformLocation(comp, 'uEyeK'),
     compLin: gl.getUniformLocation(comp, 'uLinear'),
     compNightSat: gl.getUniformLocation(comp, 'uNightSat'),
     compBlue: blueNoiseLocs(gl, comp),
@@ -608,6 +678,8 @@ export function createHDRLayer(gl) {
     const bloomOn = opts.bloom > 0;
     gl.activeTexture(gl.TEXTURE0);
     if (bloomOn) gatherBloom(opts);
+    // 3a. what the eye makes of it (`opts.eye` { sky }), before the lens, which would blur nothing it cares about
+    const eyeTex = opts.eye && EYE_TUNE.k > 0 ? meter(opts.eye, opts.linear) : null;
     // 3b. the lens, off the resolved colour and the depth, read by the grade in the scene's place (the bloom stays sharp)
     let sceneTex = resolved.tex;
     if (dofDepth) { try { sceneTex = opts.dof.apply(resolved.tex, dofDepth, W, H) || resolved.tex; } catch (err) { console.warn('[glass] the lens failed:', err && err.message); } }
@@ -630,6 +702,8 @@ export function createHDRLayer(gl) {
     gl.uniform1f(u.compBloom, bloomOn ? opts.bloom : 0);
     gl.uniform1f(u.compTone, opts.tonemap > 0 ? opts.tonemap : 0);
     gl.uniform1f(u.compExp, opts.exposure > 0 ? opts.exposure : 1);
+    gl.uniform4f(u.compEyeK, eyeTex ? EYE_TUNE.k * opts.eye.k : 0, EYE_TUNE.slack, EYE_TUNE.lo, EYE_TUNE.hi);
+    gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, eyeTex); gl.uniform1i(u.compEye, 3);
     gl.uniform1f(u.compLin, opts.linear > 0 ? 1 : 0);
     gl.uniform1f(u.compNightSat, opts.nightSat > 0 ? opts.nightSat : 0);
     // the dither stays still: nothing after the composite averages frames

@@ -1,0 +1,22 @@
+{
+  "ambient_theme": "wasteland",
+  "description": "Grey ash, ankle deep. The prints keep to the firmer ground in the middle, and whoever makes them steps in the same places each time.",
+  "exits": {
+    "north": "zone_bd_786_1002",
+    "south": "zone_bd_786_1004"
+  },
+  "flags": {
+    "ambient_pool": "blackdamp_trail",
+    "emp_shadow": true,
+    "lawless": true,
+    "no_spawn": true,
+    "region_id": "region_blackdamp",
+    "terrain": "ash"
+  },
+  "grid_x": 786,
+  "grid_y": 1003,
+  "grid_z": 0,
+  "id": "zone_bd_786_1003",
+  "map_id": "map_world",
+  "parent_zone": null
+}

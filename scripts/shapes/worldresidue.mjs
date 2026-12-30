@@ -149,20 +149,25 @@ function tally(view = VIEW) {
   }).filter(Boolean);
 }
 
+// ⚠ EVERY FRAME COMPARED IS THE SAME INSTANT. The controls below count what's handed over, and lamps blink: taken a second
+// apart, two of the Echelon's lamps coming on hid three people going (2026-12-29).
+const T0 = T;
 const residue = tally();
-const full = sizes, fullSinks = sinks;
+const fullSinks = sinks;
 // THE CONTROL, ON THE GL PATH. Each subject is taken out of the scene in turn and the frame the GL
 // hook is handed has to change: if it doesn't, the scene never contained that subject.
 const without = (w) => {
   const v = { ...VIEW, map: buildMap(new Set([w])) };
-  if (w === 'drawStreetActors') delete v.actors;
+  if (w === 'drawStreetActors') v.actors = [];   // an empty street: no list at all means "no news", and everybody stays
   if (w === 'drawRoadside') delete v.roadside;
-  sizes = null; tally(v); return sizes;
+  sizes = null; T = T0; tally(v); return sizes;
 };
 const SUBJECTS = ['drawTrafficSignals', 'drawStreetLamps', 'drawStreetActors', 'drawRoadside', 'yacht', 'freighter'];
+// Against the same scene rebuilt with nothing out of it: a rebuilt map alone changes how the ground is batched.
+const whole = without('');
 const control = SUBJECTS.map((w) => {
   const less = without(w);
-  const moved = less && full ? Object.keys({ ...full, ...less }).filter((k) => (full[k] || 0) !== (less[k] || 0)) : [];
+  const moved = less && whole ? Object.keys({ ...whole, ...less }).filter((k) => (whole[k] || 0) !== (less[k] || 0)) : [];
   return { subject: w, moved };
 });
 

@@ -27,9 +27,10 @@
 import { schedule } from './scheduler.js';
 import { fallRates, stepGround, freshGround, frozenness } from '../../client/shared/ground-accum.js';
 import { moonPhaseOf } from '../../client/shared/moon.js';
+import { ASH_WORD } from '../../client/shared/fallout.js';
 import { setOutdoorTemp } from '../../client/shared/summer-wear.js';
 import { setTimeScale, getTimeScale } from './gametime.js';
-import { logActivity } from '../models/db.js';
+import { logActivity, query as dbQuery } from '../models/db.js';
 import { packedRows } from '../models/boot-pack.js';
 import { emit } from './events.js';
 import { world, addExitOverride, removeExitOverride, insertFurniture, updateFurnitureWhere, getZoneFurniture, getFurnitureById, propsOf, reloadZone } from './world.js';
@@ -1000,6 +1001,9 @@ function cabinOutsideC(zoneId) {
   return getZoneTemperature(zoneId) + (world.zones.get(zoneId)?.flags?.temp_offset || 0);
 }
 
+// Whether somebody's shut in a vehicle, and so out of the air outside it: one with a cabin of its own, or any seat.
+export const inCabin = (player) => !!(player?.aircraftId || player?._inCab || player?._ridingRig || cabinOf(player?.id));
+
 function cabinOf(playerId) {
   if (!playerId) return null;
   for (const c of listCabins()) {
@@ -1068,9 +1072,10 @@ function _pluralizeLastWord(name) {
 function _fmtLightNames(names) {
   if (!names.length) return { text: 'the lights', isSingular: false };
   const counts = new Map();
-  for (const n of names) counts.set(n, (counts.get(n) ?? 0) + 1);
+  // (a fitting can be named "the oil lamps": its own article goes, and one row can be several lamps)
+  for (const q of names) { const n = String(q).replace(/^(?:the|an?)\s+/i, ''); counts.set(n, (counts.get(n) ?? 0) + 1); }
   const parts = [...counts.entries()].map(([n, c]) => `the ${c > 1 ? _pluralizeLastWord(n) : n}`);
-  const isSingular = counts.size === 1 && [...counts.values()][0] === 1;
+  const isSingular = counts.size === 1 && [...counts.values()][0] === 1 && !/[^s]s$/i.test([...counts.keys()][0]);
   const text = parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`;
   return { text, isSingular };
 }
@@ -1908,7 +1913,9 @@ async function simulatePowerNetwork(query, { weatherType, reason = 'unknown', si
 
     // City feed is down when the JB is offline, or it had demand but the plant
     // gave it nothing. Fall back to plugged-in generator power if there is any.
-    const cityDown = !jbSt || jbSt.status === 'offline' || (jbTotalDemand > 0 && cityAlloc <= 0);
+    // (`offgrid`: there is no city feed, so it's down whatever it wants. Going by demand, a ship with every lamp switched
+    // off read as powered with no generator running, and the first lamp switched on blacked her out.)
+    const cityDown = !jbSt || jbSt.status === 'offline' || ((jbTotalDemand > 0 || !!gen.flags?.offgrid) && cityAlloc <= 0);
     const onBackup = cityDown && backupKw > 0;
     const allocation = cityDown ? backupKw : cityAlloc;
 
@@ -2017,7 +2024,10 @@ export function getZoneVisibility(zoneId) {
   // people sleep: the dream rendered as "It is completely dark here" over its own
   // exits for most of the hours it can happen in. The live flag is the same value
   // the query reads, so consulting it is a superset rather than a second source.
-  if (state.alwaysLitZones?.has(zoneId) || world.zones.get(zoneId)?.flags?.always_lit) {
+  //
+  // `needs_power` beside it: lit, as long as the room has mains. A ship with both her generators down is dark aboard.
+  const own = world.zones.get(zoneId)?.flags;
+  if ((state.alwaysLitZones?.has(zoneId) || own?.always_lit) && !(own?.needs_power && getZonePowerStatus(zoneId) === 'offline')) {
     return {
       visibility: 0.85, category: 'bright',
       ambientLight: 0.85, artificialLight: 0.85, windowLight: 0,
@@ -2613,7 +2623,7 @@ export function getZonePrecip(zoneId) {
 // falling here, it is the cloud overhead, which on a wet day is grey. A dry day's word (clear,
 // fog, haze, ash, cloudy, overcast) is the same on every tile.
 export function getZoneWeatherType(zoneId) {
-  return weatherWordFor(getZonePrecip(zoneId), skyFieldAt(zoneId));
+  return getZoneAsh(zoneId) >= ASH_WORD ? 'ash' : weatherWordFor(getZonePrecip(zoneId), skyFieldAt(zoneId));
 }
 // The same two questions for a world grid position rather than a zone, for things that move
 // between tiles (a truck, an aircraft) and are placed by coordinates.
@@ -2621,9 +2631,37 @@ export function getPrecipAtGrid(gx, gy) {
   return localPrecip(sampleField ? sampleField(gx, gy) : null);
 }
 export function getWeatherTypeAtGrid(gx, gy) {
+  if (getAshAtGrid(gx, gy) >= ASH_WORD) return 'ash';
   const f = sampleField ? sampleField(gx, gy) : null;
   return weatherWordFor(localPrecip(f), f);
 }
+// ── Ash falling on one place ──
+//
+// A plugin registers fn(gx, gy) -> 0..1, how thick ash is falling on a world tile right now (plugins/volcano has the only
+// one). Past ASH_WORD the tile's weather is 'ash' whatever else is going on over it, rain included, so the room's line, the
+// HUD, the ambience, the views and a truck's dirt all follow. A day whose own word is ash is a different thing, and is
+// everywhere. Called several times a tick, so a source must be arithmetic: no query, no walk.
+const ashSources = [];
+export function registerAshSource(fn) { if (typeof fn === 'function') ashSources.push(fn); }
+export function getAshAtGrid(gx, gy) {
+  let k = 0;
+  for (const fn of ashSources) k = Math.max(k, fn(gx, gy) || 0);
+  return k;
+}
+// Nothing falls indoors, as getZonePrecip has it.
+export function getZoneAsh(zoneId) {
+  const wz = world.zones.get(zoneId);
+  if (!ashSources.length || (wz && isIndoorZone(wz))) return 0;
+  const t = skyTileOf(zoneId);
+  return t ? getAshAtGrid(t.gx, t.gy) : 0;
+}
+// The day's wind as the renderers have it: `dir` the compass bearing it blows TOWARD (0 = -y north, 90 = +x east). The
+// gust and a storm cell's lift are getWindKphAtGrid's. Null with no weather plugin.
+export function getDayWind() {
+  const w = getWeatherFieldSnapshot().wind;
+  return w ? { dir: (Math.atan2(Math.cos(w.angle), -Math.sin(w.angle)) * 180 / Math.PI + 360) % 360, kph: w.kph || 0 } : null;
+}
+
 function weatherWordFor({ precipType, precipRate }, f) {
   const day = state.weatherType;
   if (precipRate > 0) {
@@ -2642,9 +2680,9 @@ function weatherWordFor({ precipType, precipRate }, f) {
 // answers "is it raining on me" (the tablet's place card and wallpaper).
 export function getZoneWeather(zoneId) {
   const { precipType, precipRate } = getZonePrecip(zoneId);
-  const current = precipRate > 0 ? precipType : getZoneWeatherType(zoneId);
+  const word = getZoneWeatherType(zoneId), current = precipRate > 0 && word !== 'ash' ? precipType : word;
   let intensity = '';
-  if (precipRate > 0) {
+  if (current === precipType) {
     const r = Math.min(1, Math.max(0.1, Math.round(precipRate * 10) / 10));
     intensity = (precipType === 'snow' ? SNOW_INTENSITY_LABELS : RAIN_INTENSITY_LABELS).get(r) ?? '';
   }
@@ -4342,6 +4380,28 @@ export async function resyncAllLightingStates() {
   return { fixed: byZone.size };
 }
 
+// Change a generator's own row: `status`, `fuel_remaining`, or `flags` (merged in; `drop` names keys to take off). Call
+// recomputePower() after it.
+// ⚠ THE ROW HAS TWO COPIES, the table's and the one the sim runs on (generatorRows), and only a reload brings them
+// together. An UPDATE by itself changed nothing till the next restart, and the sim then wrote its own old flags back over
+// it. A reload (markPowerTopologyDirty) reads every power zone in the world, so this changes both and reads nothing.
+export async function patchGenerator(ids, { status = null, fuel_remaining = null, flags = null, drop = [] } = {}) {
+  const list = [].concat(ids);
+  await (deps.query || dbQuery)(
+    `UPDATE generators SET status = COALESCE($2, status), fuel_remaining = COALESCE($3::real, fuel_remaining),
+       flags = (COALESCE(flags, '{}'::jsonb) || $4::jsonb) - $5::text[] WHERE id = ANY($1)`,
+    [list, status, fuel_remaining, JSON.stringify(flags || {}), drop]);
+  for (const id of list) {
+    const row = generatorRows.get(id); if (!row) continue;
+    if (status != null) row.status = status;
+    if (fuel_remaining != null) row.fuel_remaining = fuel_remaining;
+    if (flags || drop.length) { const f = { ...(row.flags || {}), ...flags }; for (const k of drop) delete f[k]; row.flags = f; }
+  }
+}
+
+// Regress only: the power sim isn't running there, so a suite puts a row in by hand and reads it back
+export const _powerTest = { seed: (row) => generatorRows.set(row.id, row), row: (id) => generatorRows.get(id), drop: (id) => generatorRows.delete(id) };
+
 // Re-runs the power simulation immediately (instead of waiting for the next
 // 24h tick) — used after install/remove so the dev panel's power map and
 // any live "look at generator" reflect the change right away.
@@ -4588,6 +4648,9 @@ export function getZonePowerStatus(zoneId) {
   const z = state.zones.get(zoneId);
   return z ? z.powerStatus : 'unpowered';
 }
+
+// What a zone is drawing, kW, as the power sim last had it
+export const getZonePowerLoad = (zoneId) => Number(state.zones.get(zoneId)?.loadKw) || 0;
 
 // Whether a zone has power, for the plugins that gate a machine on it (cameras, ATMs,
 // the bounty board). Unlike getZonePowerStatus, a zone with no power row counts as

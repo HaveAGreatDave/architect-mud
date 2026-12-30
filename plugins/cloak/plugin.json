@@ -1,0 +1,9 @@
+{
+  "name": "cloak",
+  "version": "1.0.0",
+  "description": "A cloak over a camp: Blackdamp, the Null's hideout at the foot of Mount Cinder. Leaves its region off every map, list and directory, hides what stands inside the ring of posts from anybody outside it, and says what you see of it in words. An eruption tears it open for about eight seconds, off the mountain's own clock. RAM only, no queries.",
+  "commands": [],
+  "hooks": ["zone.describeRoom"],
+  "ticks": ["1s"],
+  "extensionPoints": ["content/map/wildlands.json landforms[].camp"]
+}

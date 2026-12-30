@@ -1,0 +1,153 @@
+{
+  "ambient_events": [
+    "Somebody turns over in their sleep and says a number.",
+    "A bed creaks and nobody owns up.",
+    "The still drips."
+  ],
+  "ambient_theme": "indoors",
+  "description": "Twelve iron beds, six a side, welded up here out of pipe. Eight of them belong to people, and you could guess a lot about who. The other four have a folded blanket each and nothing underneath.",
+  "exits": {
+    "west": "zone_blackdamp_mess"
+  },
+  "flags": {
+    "building_name": "Blackdamp",
+    "emp_shadow": true,
+    "floor": "metal",
+    "is_interior": true,
+    "lawless": true,
+    "no_spawn": true,
+    "region_id": "region_blackdamp",
+    "room": {
+      "balcony": false,
+      "cave": {
+        "deck": {
+          "half": 2.95
+        },
+        "ribAt": [],
+        "rough": 0.85,
+        "rows": [
+          [
+            0,
+            2.9,
+            2.9,
+            0
+          ],
+          [
+            4,
+            3.2,
+            3.4,
+            0
+          ],
+          [
+            9,
+            3.2,
+            3.45,
+            0
+          ],
+          [
+            13,
+            2.9,
+            2.9,
+            0
+          ]
+        ],
+        "seed": 229
+      },
+      "d": 13,
+      "decor": {
+        "downlights": false,
+        "rug": false,
+        "works": {
+          "lamps": [
+            {
+              "at": [
+                0,
+                2.6
+              ],
+              "kind": "bulb",
+              "y": 2.3
+            },
+            {
+              "at": [
+                0,
+                10.6
+              ],
+              "kind": "bulb",
+              "y": 2.3
+            },
+            {
+              "kind": "oil",
+              "side": "left",
+              "v": 5.35,
+              "y": 1.8
+            },
+            {
+              "kind": "oil",
+              "side": "right",
+              "v": 8.2,
+              "y": 1.8
+            }
+          ],
+          "lines": [
+            {
+              "kind": "pipe",
+              "r": 0.05,
+              "side": "left",
+              "y": 2.5
+            },
+            {
+              "every": 1.7,
+              "kind": "knob",
+              "side": "right",
+              "y": 2.6
+            }
+          ],
+          "tags": []
+        }
+      },
+      "door_w": {
+        "west": 1.3
+      },
+      "doors": {
+        "west": 0
+      },
+      "face": 0,
+      "finish": "fine",
+      "h": 3.8,
+      "mood": {
+        "air": 0.08,
+        "bounce": 1.1,
+        "fill": 1.6,
+        "gain": 1.8
+      },
+      "studio": false,
+      "tone": {
+        "ceiling": "#4a4648",
+        "floor": "#dfe5ee",
+        "metal": "#b08d45",
+        "trim": "#5a5f66",
+        "wall": "#dde5f2"
+      },
+      "w": 7,
+      "windowless": true
+    },
+    "senses": {
+      "smell": [
+        "twelve blankets and one bottle of something home-made",
+        6
+      ],
+      "sound": [
+        "pipes ticking under the beds",
+        5
+      ]
+    },
+    "world_exit_zone": "zone_bd_786_1029"
+  },
+  "grid_x": 2,
+  "grid_y": 2,
+  "grid_z": -1,
+  "id": "zone_blackdamp_bunks",
+  "map_id": "map_int_blackdamp",
+  "name": "The Bunks",
+  "parent_zone": "zone_bd_786_1029"
+}

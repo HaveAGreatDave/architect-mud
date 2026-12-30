@@ -1,0 +1,32 @@
+{
+  "description": "A tractor seat on a pipe, set at the right height for the slot. Somebody has added a cushion and somebody else has taken it away again.",
+  "flags": {
+    "aliases": [
+      "stool",
+      "seat",
+      "tractor seat"
+    ],
+    "interactions": [
+      "examine",
+      "sit"
+    ],
+    "look": {
+      "arche": "seat",
+      "form": "tractorseat"
+    },
+    "spot": {
+      "at": [
+        1,
+        4.35
+      ],
+      "turn": 180
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_blackdamp_look_stool",
+  "name": "a stool",
+  "object_type": "fixture",
+  "price": 0,
+  "zone_id": "zone_blackdamp_lookout"
+}

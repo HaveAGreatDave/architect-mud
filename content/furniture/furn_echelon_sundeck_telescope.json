@@ -4,6 +4,17 @@
     "interactions": [
       "lean"
     ],
+    "look": {
+      "arche": "small",
+      "form": "telescope"
+    },
+    "spot": {
+      "at": [
+        -1.3,
+        0.75
+      ],
+      "turn": 0
+    },
     "telescope": {
       "label": "TELESCOPE",
       "leash": 0.055,

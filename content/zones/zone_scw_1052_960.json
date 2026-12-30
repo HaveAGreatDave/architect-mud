@@ -1,18 +1,17 @@
 {
+  "ambient_events": [],
   "ambient_theme": "wasteland",
-  "description": "Wiry brush stands chest-high here. A narrow run goes through it at knee height, trodden bare and used often.",
-  "exits": {
-    "east": "zone_scw_1053_960",
-    "north": "zone_scw_1052_959",
-    "south": "zone_scw_1052_961",
-    "west": "zone_scw_1051_960"
-  },
+  "description": "A lorry that went into the sand nose first, trailer and all, and got no further. The cab is full to the windscreen. Somebody has had the wheels, the wiring and the seats.",
+  "exits": {},
   "flags": {
-    "ambient_pool": "scarletwastes_the_grey_thicket",
+    "building_name": "Buried Lorry",
+    "building_type": "ruins",
+    "entrance": "east",
+    "floors": 2,
     "lawless": true,
+    "no_spawn": true,
     "radiation": 11,
     "region_id": "region_scarletwastes",
-    "scavenging_table_id": "scav_irradiated_salvage",
     "terrain": "scrub"
   },
   "grid_x": 1052,
@@ -20,5 +19,6 @@
   "grid_z": 0,
   "id": "zone_scw_1052_960",
   "map_id": "map_world",
+  "name": "Buried Lorry",
   "parent_zone": null
 }

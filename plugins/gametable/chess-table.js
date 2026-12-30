@@ -15,8 +15,8 @@
 //     (`config.stake` is the name this shipped under and is still read.)
 
 import { query } from '../../server/models/db.js';
-import { sendToPlayer } from '../../server/engine/messaging.js';
-import { world } from '../../server/engine/world.js';
+import { sendToPlayer, teachVerb } from '../../server/engine/messaging.js';
+import { world, getLivePlayer } from '../../server/engine/world.js';
 import { syncLiveCredits } from './table-base.js';
 import { emit } from '../../server/engine/events.js';
 import { TableBase } from './table-base.js';
@@ -26,6 +26,8 @@ import { narrateBoard, narrateMove, narrateResult, isChessTextMode } from './tex
 import { chessBotId, isChessBotId, chooseBotMove, quickEval, CHESS_PERSONAS } from './bot-chess.js';
 
 const START_DELAY_MS = 4_000;   // beat between the second player sitting and the first move
+const REMATCH_DELAY_MS = 1_500; // and between both saying yes to a rematch and the first move
+const BOT_REMATCH_MS = 1_500;   // how long an opponent the server runs takes to say yes to one
 const DEFAULT_MOVE_SECS = 120;  // chess is a thinking game; the felt's 30s would be cruel
 const DEFAULT_MIN_BET = 100;    // what a board asks of each side when it says nothing
 
@@ -42,6 +44,10 @@ export class ChessTable extends TableBase {
     // Live draw offer: { byPlayerId, toPlayerId } | null
     this._drawOffer = null;
 
+    // After a game: who has asked for another (player ids), and whether the final position has had its time (_finish).
+    this._again = new Set();
+    this._shown = false;
+
     this._startTimer = null;
     this._botMoveTimer = null;
 
@@ -55,6 +61,8 @@ export class ChessTable extends TableBase {
       // nobody to move for it. Abandon rather than stall (same call as poker).
       if (restored.seats.some(s => isChessBotId(s.playerId))) this.phase = 'WaitingForPlayers';
       else this.game = restored;
+    } else if (this.phase === 'GameComplete' || this.phase === 'Ready') {
+      this.phase = 'WaitingForPlayers';   // restarted between games: the next starts once they're both back (onPlayerReconnect)
     }
     if (this.game) this._startTurnTimer();
   }
@@ -79,6 +87,12 @@ export class ChessTable extends TableBase {
   }
 
   get stake() { return this.minBet; }
+
+  onPlayerReconnect(playerId) {
+    super.onPlayerReconnect(playerId);
+    if (!this.game && this.phase === 'WaitingForPlayers' && this.seatedCount() === 2
+      && this.seats.every(s => s && (s.isBot || s.playerId === playerId || getLivePlayer(s.playerId)))) this._checkAutoStart();
+  }
 
   // ── AI opponent ────────────────────────────────────────────────────────────
   //
@@ -140,6 +154,22 @@ export class ChessTable extends TableBase {
     return { ok: true, seatIdx };
   }
 
+  // Up from the chair, or back in it (index.js, posture.changed). With no game on, getting up gives the seat to whoever
+  // wants it next: held, somebody stood across the room kept a stranger out of it. In a game the seat and the clock stay
+  // theirs, sitting back down carries on, and if they're still up when it's over the seat goes then (_finish).
+  setAway(playerId, away) {
+    const seat = this.seats.find(s => s && s.playerId === playerId);
+    if (!seat || seat.isBot || !!seat.away === !!away) return;
+    seat.away = !!away;
+    if (away && this.phase !== 'InProgress') this._giveUpSeat(playerId);
+  }
+
+  _giveUpSeat(playerId) {
+    this.leaveTable(playerId)
+      .then(() => { if (this.phase !== 'Closed' && !this.game) this._checkAutoStart(); })
+      .catch(e => console.error('[gametable] chess up:', e.message));
+  }
+
   // ── Selection (the two-step click) ─────────────────────────────────────────
 
   selectionFor(playerId) {
@@ -174,17 +204,21 @@ export class ChessTable extends TableBase {
 
   // ── Game flow ──────────────────────────────────────────────────────────────
 
-  _checkAutoStart() {
+  _checkAutoStart(delay = START_DELAY_MS) {
     clearTimeout(this._startTimer);
     if (this.phase === 'InProgress') return;
+    // the last game's off the board, for a rematch or for whoever's sat down since
+    if (this.phase === 'GameComplete') { this.game = null; this.bubbles = {}; this._again.clear(); }
     if (this.seatedCount() < 2) {
       this.phase = 'WaitingForPlayers';
       this.pushPaneAll();
+      this._boardChanged();
       return;
     }
     this.phase = 'Ready';
     this.pushPaneAll();
-    this._startTimer = setTimeout(() => this.startGame(), START_DELAY_MS);
+    this._boardChanged(); // the room shows who's waiting on whom
+    this._startTimer = setTimeout(() => this.startGame(), delay);
   }
 
   // Every game is played for the minimum bet, not just the first one. A seat is
@@ -363,7 +397,8 @@ export class ChessTable extends TableBase {
     return res;
   }
 
-  // Settle the game: call the result, pay the stake, then reset for a rematch.
+  // Settle the game: call the result and pay the stake. The final position stays up until both players have asked for
+  // another (askRematch) or one of them has gone.
   _finish() {
     this._clearTurnTimer();
     clearTimeout(this._botMoveTimer);
@@ -381,16 +416,66 @@ export class ChessTable extends TableBase {
 
     this._settleStake().catch(e => console.error('[gametable] chess settle:', e.message));
 
-    // Colours alternate on the rematch, and the board resets after a beat so the
-    // final position stays up long enough to look at.
+    // Colours alternate on the rematch.
     this._swapColors = !this._swapColors;
+    this._again.clear();
+    this._shown = false;
     clearTimeout(this._startTimer);
     this._startTimer = setTimeout(() => {
-      this.game = null;
-      this.bubbles = {};
-      this._boardChanged();
-      this._checkAutoStart();
+      this._shown = true;
+      // still up from their chair when the game's been over a while: the seat goes
+      for (const s of this.seats.filter(s => s?.away)) this._giveUpSeat(s.playerId);
+      if (this.phase === 'GameComplete' && this.seatedCount() < 2) this._checkAutoStart();
     }, (this.config.rematchDelaySecs || 12) * 1000);
+    for (const s of this.seats) {
+      if (s && !s.isBot && !s.away && this.canRematch(s.playerId)) sendToPlayer(s.playerId, { type: 'output', message: `${teachVerb('rematch')} to play ${this._opposite(s.playerId).handle} again${this.stake ? `, for another ₵ ${this.stake.toLocaleString()}` : ''}, or ${teachVerb('leave')} the board.` });
+    }
+  }
+
+  // ── A rematch ──────────────────────────────────────────────────────────────
+
+  // Whoever's sat across from a player, in their chair
+  _opposite(playerId) { return this.seats.find(s => s && s.playerId !== playerId && !s.away) || null; }
+
+  canRematch(playerId) {
+    return this.phase === 'GameComplete' && !!this.game?.isOver() && this.seatedIndex(playerId) >= 0 && !!this._opposite(playerId);
+  }
+
+  // One of them wants another. It starts when both do, the colours swapped and the stake put up again. An opponent the
+  // server runs always says yes, win or lose. `told`: they've already answered out loud (chess-practice.js askRegular).
+  askRematch(playerId, { told = false } = {}) {
+    if (this.phase === 'InProgress') return { ok: false, error: "This game isn't over yet." };
+    if (this.seatedIndex(playerId) < 0) return { ok: false, error: "You aren't sat at the board." };
+    if (!this.canRematch(playerId)) return { ok: false, error: this.game ? "There's nobody sat opposite to play." : 'There\'s no game to play again.' };
+    const other = this._opposite(playerId), seat = this.seats[this.seatedIndex(playerId)];
+    if (this._again.has(playerId)) return { ok: false, error: `You've asked. It's up to ${other.handle}.` };
+    if (!seat.isBot && this.stake > (getLivePlayer(playerId)?.credits || 0)) return { ok: false, error: `It's ₵ ${this.stake.toLocaleString()} a side, and you haven't got it.` };
+    this._again.add(playerId);
+    if (this._again.has(other.playerId)) {
+      if (!other.isBot) sendToPlayer(other.playerId, { type: 'output', message: `${seat.handle} ${seat.isBot ? 'starts setting the men out again' : 'is up for it'}. The colours swap.` });
+      this._checkAutoStart(REMATCH_DELAY_MS);
+      return { ok: true, on: true, other: other.handle };
+    }
+    if (other.isBot) this._botTakesRematch(other, told);
+    else sendToPlayer(other.playerId, { type: 'output', message: `${seat.handle} wants a rematch. ${teachVerb('rematch')} to play, or ${teachVerb('leave')} the board.` });
+    this.pushPaneAll();
+    this._boardChanged();
+    return { ok: true, on: false, other: other.handle };
+  }
+
+  _botTakesRematch(bot, told) {
+    const game = this.game;
+    setTimeout(() => {
+      if (this.game !== game || !this.canRematch(bot.playerId) || !this._again.size) return;
+      if (!told) emit('chess.rematch', { table: this, playerId: bot.playerId, result: game.result, seats: game.seats });
+      this.askRematch(bot.playerId);
+    }, BOT_REMATCH_MS).unref?.();
+  }
+
+  // For the strip and the pane: whether there's anybody to play again, who's asked, and what it costs
+  rematchState() {
+    if (this.phase !== 'GameComplete') return null;
+    return { can: this.seats.filter(s => s && !s.away).length === 2, asked: [...this._again], stake: this.stake };
   }
 
   // Pay out the escrowed wager. A win takes both stakes; a draw returns them.
@@ -451,6 +536,7 @@ export class ChessTable extends TableBase {
     const seat = this.seats[idx];
 
     if (this.game && this.phase === 'InProgress' && this.game.seatByPlayer(playerId)) {
+      seat.away = true;   // so nobody's offered a rematch with them
       const opponent = this.game.seats.find(s => s.playerId !== playerId);
       this.game.result = {
         over: true,
@@ -483,6 +569,11 @@ export class ChessTable extends TableBase {
     }
 
     this._checkGameViable();
+    // gone after a game: nobody's rematch now, and once the final position has had its time the board is set out again
+    if (this.phase === 'GameComplete') {
+      this._again.clear();
+      if (this._shown) this._checkAutoStart(); else this._boardChanged();
+    }
     // Nobody left but the machine. An AI opponent waiting alone at a board is a
     // seat nobody else can take, so it gets up and goes back to its evening.
     if (!seat.isBot && !this.seats.some(s => s && !s.isBot)) await this._standDownBots();

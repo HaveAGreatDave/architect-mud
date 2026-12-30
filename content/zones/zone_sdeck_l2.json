@@ -30,7 +30,9 @@
         "trim": "#22262b",
         "accent": "#28c4e4"
       },
-      "doors": {},
+      "doors": {
+        "in": 5.35
+      },
       "decor": {
         "rug": false,
         "downlights": false,

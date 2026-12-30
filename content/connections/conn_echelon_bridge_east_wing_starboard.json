@@ -1,0 +1,9 @@
+{
+  "a": "zone_echelon_bridge",
+  "b": "zone_echelon_wing_starboard",
+  "blocked": false,
+  "dir": "east",
+  "id": "conn_echelon_bridge_east_wing_starboard",
+  "lockable": true,
+  "one_way": false
+}

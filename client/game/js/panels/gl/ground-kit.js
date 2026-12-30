@@ -86,7 +86,7 @@ export function groundKitMask(map, n, wcx, wcy, parkVariant, tileSeed, raised, e
   for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
     const c = map[y] && map[y][x], o = (y * n + x) * 2, paved = !!(c && c.road && !(earth && earth(c)));
     if (paved && !c.bt) out[o + 1] = 3;
-    if (!c || c.bt || paved || c.mark || c.aa || c.cur || c.wv || c.kind === 'air' || (!raised && (c.cf || c.hi))) continue;
+    if (!c || c.bt || c.cv || paved || c.mark || c.aa || c.cur || c.wv || c.kind === 'air' || (!raised && (c.cf || c.hi))) continue;
     out[o] = KEEP.all;
     if (c.biome !== 'park') continue;
     const seed = tileSeed(wcx + x - R, wcy + y - R), v = parkVariant(seed, c.pf);

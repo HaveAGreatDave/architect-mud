@@ -1,0 +1,9 @@
+{
+  "a": "zone_solenne_skydeck_e",
+  "b": "zone_solenne_skydeck",
+  "blocked": false,
+  "dir": "south",
+  "id": "conn_solenne_skydeck_e_south_p7r2",
+  "lockable": false,
+  "one_way": false
+}

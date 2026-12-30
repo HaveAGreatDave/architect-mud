@@ -427,6 +427,7 @@ export function lintContentTree(baseDir, { tree: preRead = null } = {}) {
         ['npc_glitch', 'the Glitch crew go by handles'],
         ['npc_glitch_hex', 'the Glitch crew go by handles'],
         ['npc_glitch_null', 'the Glitch crew go by handles'],
+        ['npc_thorn_bitters', 'the Thornwarren\'s twelve go by names they earned (docs/proposals/thornwarren-twelve.md)'],
         ['npc_thorn_chorus', 'a Wildblood office; she speaks as the Chorus'],
       ]);
       for (const f of npcFiles) {

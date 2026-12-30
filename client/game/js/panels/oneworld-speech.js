@@ -5,15 +5,15 @@
 //   `npc:place`     their sex, and where their head is on the room's plan, the frame oneworld-sound.js poses the ear in
 //   `npc:voice`     the line's handle, kept on them while they walk (`tick`)
 // Nothing here decides anything; who's where is oneworld-people.js placePeople, as the Stage's placeOf.
-// It also puts each person's name over their head, as the Stage's .rs-tag does (hidden by the same `rs-no-tags`, the
-// Stage's N), and not through a wall: a name is HTML over the picture, so the room's depth can't hide it (roomSees).
+// It also puts each person's name over their head when Settings → Name Tags is on (off by default), and not through
+// a wall: a name is HTML over the picture, so the room's depth can't hide it (roomSees).
 
 import { loadCss, escapeHtml as esc } from '../../../shared/dom.js';
 import { placePeople } from './oneworld-people.js';
 import { token as personToken } from '../../../shared/person-token.js';
 import { m2t } from '../../../shared/world-scale.js';
 import { placeBubble, bubbleStyle } from '../../../shared/speech-place.js';
-import { speechBubblesOn } from '../../../shared/settings.js';
+import { speechBubblesOn, nameTagsOn } from '../../../shared/settings.js';
 import { subtitleLine } from './npc-bubbles.js';
 import { mouthTrack, textTrack, mouthAt } from '../../../shared/lip-sync.js';   // the mouth moving to the voice, as the Stage's
 import { roomSees } from '../../../shared/room-layout.js';
@@ -22,12 +22,6 @@ const CSS = await loadCss(new URL('./oneworld-speech.css', import.meta.url));
 const HEAD_Z = { stand: 1.6, sit: 1.15, lie: 0.45 }, VOICE_AT = { ref: 1.5, rolloff: 0.6 };
 const OVER_M = 2.0, OVER_SIT_M = 1.55;   // where the line's tail points, above the head
 const TAG_M = 1.95, TAG_SIT_M = 1.45, TAG_PX = 22;   // where a name sits over the head, and how far a line goes up past it
-// the Stage's switch for names, read again a second at most after it changes
-let tagsAt = -1e9, tagsOff = false;
-const noTags = (now) => {
-  if (now - tagsAt > 1000) { tagsAt = now; try { tagsOff = localStorage.getItem('rs-no-tags') === '1'; } catch { tagsOff = false; } }
-  return tagsOff;
-};
 
 // `get()` is the view's state for the room you're walking ({ inside, root, ... }) or null; `project(x, y, z)` puts an
 // absolute GLASS point on the root's box in px, or null behind the eye; `eared()` whether the room's ear is posed.
@@ -108,7 +102,7 @@ export function createOneWorldSpeech({ get, project, eared, selfAt = () => null,
       s.root.appendChild(layer); html = '';
     }
     const w = s.root.clientWidth, h = s.root.clientHeight, seen = new Set(), out = [];
-    const tags = !noTags(now) && !s.owMorph?.plain, eye = tags ? eyePlan() : null;   // (no names over a screen you're leant in at)
+    const tags = nameTagsOn() && !s.owMorph?.plain, eye = tags ? eyePlan() : null;   // (no names over a screen you're leant in at)
     const plan = tags && eye ? new Map(placePeople(I.room.L, I.people, I.you).map((q) => [q.p.id, q.at])) : null;
     for (const p of I.people || []) {
       if (p.id === I.you) continue;

@@ -1088,7 +1088,8 @@ export const DOWNTOWN_ARMS = {
     // ⚠ The doors are 2.7 m, a door a person walks through (glass/doorway-measure.js wants 1.9 m or the street door
     // falls back to the mass). Held under the neighbours' sign band they were 1.44 m, so the plate rides above it.
     const doorZ = Math.min(baseZ * 0.6, 2.7 / TILE_M), headZ = doorZ + 0.45 / TILE_M;   // the head of the doors, and the lintel over them
-    draw3DBoxAt(ctx, cam, dx, dy, podW, 0, baseZ, pal, seed + 4, night, alpha, true);            // the glazed podium
+    // (its top is 10 cm under the first white slab's, which lies over it: at one height the ledge flickered brown and white)
+    draw3DBoxAt(ctx, cam, dx, dy, podW, 0, baseZ - T(0.1), pal, seed + 4, night, alpha, true);   // the glazed podium
     // Two jambs and a lintel (a single box would wall the doorway). ⚠ Jambs, lintel and doors share one
     // plane, or the podium wall hides the doors. ⚠ That plane stands off min(podW, 0.44), the wall
     // `segFit` actually leaves.
@@ -1192,8 +1193,9 @@ export const DOWNTOWN_ARMS = {
     // a slab under each storey that turns and shifts with its band, white or concrete grey in turn (grey, not charcoal: from inside a flat a charcoal soffit and edge read as black bands over and under the glass, 2026-12-07), a glass rail round its
     // edge and its soffit under it. Over the crown, the roof deck lies square: the Lantern, the sky deck and the pad.
     const B = SP.BOX, ROOF = T(SP.ROOF_M);
+    // ⚠ No top on the box: the roof slab's is at the same height and covers it, and the two flickered brown and white.
     { const [gx2, gy2] = F(T((B.x0 + B.x1) / 2), -T((B.n0 + B.n1) / 2));
-      draw3DBoxAt(ctx, cam, gx2, gy2, T((B.x1 - B.x0) / 2), baseZ, ROOF, pal, seed + 1, night, alpha, true, eY, T((B.n1 - B.n0) / 2)); }
+      draw3DBoxAt(ctx, cam, gx2, gy2, T((B.x1 - B.x0) / 2), baseZ, ROOF, pal, seed + 1, night, alpha, false, eY, T((B.n1 - B.n0) / 2)); }
     const SH = T(SP.SLAB.half), ST = T(SP.SLAB.t), RAIL = T(SP.SLAB.rail);
     const railFill = night ? 'rgba(150,170,190,0.22)' : 'rgba(176,200,216,0.32)';
     const slab = (s, z, k) => {
@@ -1237,24 +1239,48 @@ export const DOWNTOWN_ARMS = {
       if (!b.walked) for (const [a, c] of [[[b.x0, out], [b.x1, out]], [[b.x0, inn], [b.x0, out]], [[b.x1, inn], [b.x1, out]]])
         emitFlat(ctx, cam, [P(a[0], a[1], z + RAIL), P(c[0], c[1], z + RAIL), P(c[0], c[1], z), P(a[0], a[1], z)], deckRail, alpha);
     }
-    // The cyan corner (SP.ACCENT): two fins framing the box's south-west corner up the top of the tower and over the
-    // roof deck's rail, so it reads from Marrow Street as Richmond Row's red does.
+    // The cyan corner (SP.ACCENT): two fins framing the box's south-west corner up the top of the tower to the roof
+    // deck, so it reads from Marrow Street as Richmond Row's red does.
     { const A = SP.ACCENT, z0 = T(SP.floorM(A.from)), z1 = ROOF + T(A.over), cy = 'ty_solenne_cyan';
       { const [wx, wy] = F(T(B.x0 - A.t / 2), -T(B.n0 + A.w / 2)); draw3DBoxAt(ctx, cam, wx, wy, T(A.t / 2), z0, z1, cy, seed + 60, night, alpha, true, eY, T(A.w / 2)); }
       { const [sx2, sy2] = F(T(B.x0 + A.w / 2), -T(B.n0 - A.t / 2)); draw3DBoxAt(ctx, cam, sx2, sy2, T(A.w / 2), z0, z1, cy, seed + 61, night, alpha, true, eY, T(A.t / 2)); }
       if (night) { const [gx3, gy3] = F(T(B.x0), -T(B.n0)); glowPool(ctx, cam, gx3, gy3, (z0 + z1) / 2, A.rgb.join(','), 10, alpha * 0.35); } }
     slab({ x: SP.BOX_MID[0], n: SP.BOX_MID[1], yaw: 0, tone: 'white' }, ROOF, 99);
-    // The Lantern: the glass pavilion the crown's stair comes up into (zone_solenne_hall_40), bronze-capped.
-    { const L = SP.LANTERN, [lx, ly] = F(T((L.x0 + L.x1) / 2), -T((L.n0 + L.n1) / 2)), hw = T((L.x1 - L.x0) / 2), hd = T((L.n1 - L.n0) / 2), lz = ROOF + T(3.6);
-      draw3DBoxAt(ctx, cam, lx, ly, hw, ROOF, lz, pal, seed + 20, night, alpha, true, eY, hd);
-      draw3DBoxAt(ctx, cam, lx, ly, hw + 0.006, lz, lz + T(0.35), bronze, seed + 21, night, alpha, true, eY, hd + 0.006);
-      mast(ctx, cam, lx, ly, lz + T(0.35), lz + T(9), alpha, now, seed);
-      if (night) glowPool(ctx, cam, lx, ly, ROOF + T(2), gold, 12, alpha * 0.45); }
-    // The pad (zone_solenne_helipad): a lift for the sky garage (plugins/flight hangars.js), at rest the deck; while a
-    // `pad_lift` ride runs it sinks into the crown storey inside glass that rises round it first.
+    // THE ROOF (docs/proposals/solenne-roof.md), the same deck you walk on foot: the stone upstand under the slab's
+    // glass rail, the lift's house with its porch, and the pieces big enough to see from the air.
+    // ⚠ Nothing here stands higher than the rooms (3 m): on foot this storey of the model is cut away to 3.15 m over
+    // the deck (freelook-view.js insideCut), and a mast on the house was left floating.
+    { const D = SP.DECK, H = SP.HOUSE, W = 0.14, ink = 'ty_solenne_slab_d', white = 'ty_solenne_slab_w';
+      // a box [x0, x1, n0, n1] in metres on the deck, from z0 to z1 metres over it
+      const on = (x0, x1, n0, n1, z0, z1, p, k, lid = true) => { const [bx, by] = F(T((x0 + x1) / 2), -T((n0 + n1) / 2));
+        draw3DBoxAt(ctx, cam, bx, by, T((x1 - x0) / 2), ROOF + T(z0), ROOF + T(z1), p, seed + k, night, alpha, lid, eY, T((n1 - n0) / 2)); };
+      const piece = (q, z0, z1, p, k) => on(q.at[0] - q.w / 2, q.at[0] + q.w / 2, q.at[1] - q.d / 2, q.at[1] + q.d / 2, z0, z1, p, k);
+      const flat = (x0, x1, n0, n1, z, fill) => { const P = (x, n) => { const [wx, wy] = F(T(x), -T(n)); return [wx, wy, ROOF + T(z)]; };
+        emitFlat(ctx, cam, [P(x0, n1), P(x1, n1), P(x1, n0), P(x0, n0)], fill, alpha); };
+      on(D.x0 - W, D.x1 + W, D.n1, D.n1 + W, 0, D.upstand, ink, 80); on(D.x0 - W, D.x1 + W, D.n0 - W, D.n0, 0, D.upstand, ink, 81);
+      on(D.x0 - W, D.x0, D.n0, D.n1, 0, D.upstand, ink, 82); on(D.x1, D.x1 + W, D.n0, D.n1, 0, D.upstand, ink, 83);
+      // (its lid is laid on by hand: a box with a roof this size is given a parapet and downpipes by the mesh pass, and a
+      // parapet stands over the cut, an empty frame in the sky above the lift)
+      on(H.x0, H.x1, H.n0, H.n1, 0, H.h, ink, 20, false);
+      on(H.x0 - 0.05, H.x1 + 0.05, H.n0 - 0.05, H.n1 + 0.05, H.h, H.h + 0.08, bronze, 21, false);
+      flat(H.x0 - 0.05, H.x1 + 0.05, H.n0 - 0.05, H.n1 + 0.05, H.h + 0.08, night ? 'rgb(96,80,52)' : 'rgb(150,122,76)');
+      on(H.x0 + 0.02, H.x1 - 0.02, H.n1, H.n1 + H.porch, 2.47, 2.56, bronze, 22);
+      { const L = (x, z) => { const [wx, wy] = F(T(x), -T(H.n1 + 0.02)); return [wx, wy, ROOF + T(z)]; };   // the lift's doors, under the porch
+        emitFlat(ctx, cam, [L(-0.65, 2.05), L(0.65, 2.05), L(0.65, 0), L(-0.65, 0)], night ? 'rgb(214,176,92)' : 'rgb(178,142,70)', alpha, { lift: DETAIL_LIFT }); }
+      const R = SP.ROOF_PIECES, q = R.pool, e = 0.18;
+      piece(q, 0, q.h, white, 84);
+      flat(q.at[0] - q.w / 2 + e, q.at[0] + q.w / 2 - e, q.at[1] - q.d / 2 + e, q.at[1] + q.d / 2 - e, q.h + 0.01, night ? 'rgb(96,214,232)' : 'rgb(70,170,196)');
+      piece(R.awning, R.awning.h - 0.14, R.awning.h, white, 85);
+      for (const [sx, sn] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const x = R.awning.at[0] + sx * (R.awning.w / 2 - 0.06), n = R.awning.at[1] + sn * (R.awning.d / 2 - 0.06);
+        on(x - 0.04, x + 0.04, n - 0.04, n + 0.04, 0, R.awning.h - 0.14, bronze, 86); }
+      piece(R.bar, 0, R.bar.h, bronze, 87); piece(R.sofa, 0, R.sofa.h, white, 88); piece(R.fire, 0, R.fire.h, ink, 89);
+      if (night) { const G = (at, z, rgb, r, a) => { const [wx, wy] = F(T(at[0]), -T(at[1])); glowPool(ctx, cam, wx, wy, ROOF + T(z), rgb, r, alpha * a); };
+        G([0, H.n1 + 0.7], 2.3, gold, 9, 0.5); G(q.at, 0.7, '96,214,232', 11, 0.45); G(R.fire.at, 0.7, '255,150,70', 7, 0.5); } }
+    // The pad (zone_solenne_helipad): a lift for the sky garage (plugins/flight hangars.js), drawn here at
+    // rest. While it moves glass/pad-lifts.js opens the roof under her, inside glass that rises round it first.
     // ⚠ Never anything else inside the touchdown circle.
     { const [px, py] = F(T(SP.PAD[0]), -T(SP.PAD[1]));
-      liftPadHere(ctx, cam, px, py, ROOF + 0.002, { r: T(SP.PAD_R), half: T(SP.PAD_R) * 0.88, depth: T(2.9), glow: gold, paint: warm, guard: T(1) }, night, alpha, now, seed, eY); }
+      liftPadHere(ctx, cam, px, py, ROOF + 0.002, { r: T(SP.PAD_R), glow: gold, paint: warm }, night, alpha, now, seed, eY); }
     if (night) {
       glowPool(ctx, cam, dx, dy, baseZ, warm, 22, alpha * 0.3);                     // warm lobby wash
       glowPool(ctx, cam, dx, dy, (baseZ + ROOF) * 0.5, gold, 13, alpha * 0.2);       // the tower's middle

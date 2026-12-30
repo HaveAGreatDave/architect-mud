@@ -2,12 +2,13 @@
 // model, thinned (vehicle-lite.js), in its own paint. It's made once a look and handed to GLASS, which turns it
 // (gl/kiosk-craft.js); nothing here runs per frame.
 //
-// - A colour is worked out a face at a time by the painter's own `faceBaseRgb`, so a livery reads here as it does on the
-//   floor. A painted canopy is plain dark glass and a jazz splatter is one colour a face: it's a picture a metre wide.
+// - A colour is worked out a face at a time (a corner at a time on a smooth part) by the painter's own `faceBaseRgb`,
+//   so a livery reads here as it does on the floor. A painted canopy is plain dark glass and a jazz splatter is one colour a face: it's a picture a metre wide.
 // - The shape is kept apart from the paint: trying a colour on costs the colours, not the model.
 import { standFaces, liveryPalette, faceBaseRgb, groundPitchFor, pushParkedRotorFaces, jazzTex, jazzUV, JAZZ_ROLE } from './aircraft3d-lazy.js';
 import { liteFaces } from './vehicle-lite.js';
 import { CRAFT_STRIDE, CRAFT_KIND, CRAFT_UNDER } from './gl/kiosk-craft.js';
+import { metalKOf } from '../../../shared/vehicle-materials.js';
 
 // how many triangles a picture this size is worth, and how finely one over it is thinned, as a part of its reach: the first
 // of these that fits. Thin no more than it takes: a stripe laid on a skin sinks into it and comes through in patches
@@ -57,14 +58,14 @@ function shapeOf(look) {
     for (let i = 0; i < p.length; i++) { const c = p[i], d = p[(i + 1) % p.length]; nx += (c[1] - d[1]) * (c[2] + d[2]); ny += (c[2] - d[2]) * (c[0] + d[0]); nz += (c[0] - d[0]) * (c[1] + d[1]); }
     const l = Math.hypot(nx, ny, nz);
     if (p.length < 3 || !(l > 1e-9)) continue;
-    poly.push({ f, p, nor: [nx / l, ny / l, nz / l] }); n += (p.length - 2) * 3;
+    poly.push({ f, p, nor: [nx / l, ny / l, nz / l], vn: f.vn ? f.vn.map(stood) : null }); n += (p.length - 2) * 3;
   }
   const data = new Float32Array(Math.max(1, n) * CRAFT_STRIDE), runs = [];
   let at = 0, R = 0.1, zoom = MAX_ZOOM;
   const cosE = Math.cos(ELEV), sinE = Math.sin(ELEV);
-  for (const { f, p, nor } of poly) {
+  for (const { f, p, nor, vn } of poly) {
     runs.push([f, at, (p.length - 2) * 3]);
-    for (let i = 1; i < p.length - 1; i++) for (const v of [p[0], p[i], p[i + 1]]) { data.set(v, at * CRAFT_STRIDE); data.set(nor, at * CRAFT_STRIDE + 3); at++; }
+    for (let i = 1; i < p.length - 1; i++) for (const j of [0, i, i + 1]) { data.set(p[j], at * CRAFT_STRIDE); data.set(vn ? vn[j] : nor, at * CRAFT_STRIDE + 3); at++; }
     for (const v of p) {
       const q = Math.min(2.9, Math.hypot(v[0], v[1]));
       R = Math.max(R, Math.hypot(q, v[2]));
@@ -111,10 +112,15 @@ export function craftMesh(look) {
   for (const [f, at, n] of s.runs) {
     let c = f.rv || faceBaseRgb(f, pal) || [120, 120, 120];
     if (jazz && JAZZ_ROLE.has(f.role)) { const j = jazz(f); c = [c[0] * j[0] / 255, c[1] * j[1] / 255, c[2] * j[2] / 255]; }
-    const kind = f.rv ? CRAFT_KIND.metal : kindOf(f), k = kind === CRAFT_KIND.light ? 1 : (f.sh ?? 1) * (pal.fmul || 1);
+    const kind = f.rv || (f.vn && metalKOf(f, pal) > 0) ? CRAFT_KIND.metal : kindOf(f), k = kind === CRAFT_KIND.light ? 1 : (f.sh ?? 1) * (pal.fmul || 1);
     const mark = kind + (kind !== CRAFT_KIND.light && UNDER.has(f.paint?.name) ? CRAFT_UNDER : 0);
-    const R = cap(c[0] * k), G = cap(c[1] * k), B = cap(c[2] * k);
-    for (let i = at; i < at + n; i++) { const o = i * step + 24; b[o] = R; b[o + 1] = G; b[o + 2] = B; b[o + 3] = mark; }
+    // a smooth part's paint and shade are each corner's own, in the order shapeOf laid the corners
+    const cc = f.vn && kind !== CRAFT_KIND.light && !(jazz && JAZZ_ROLE.has(f.role)) ? f.vn.map((_, i) => faceBaseRgb(f, pal, i).map((v) => cap(v * f.vsh[i] * (pal.fmul || 1)))) : null;
+    const one = [cap(c[0] * k), cap(c[1] * k), cap(c[2] * k)];
+    for (let i = at; i < at + n; i++) {
+      const o = i * step + 24, t = i - at, q = cc ? cc[t % 3 ? (t / 3 | 0) + t % 3 : 0] : one;
+      b[o] = q[0]; b[o + 1] = q[1]; b[o + 2] = q[2]; b[o + 3] = mark;
+    }
   }
   const f = CRAFT_BOX.h * LENS * s.zoom;
   return { batch: { data, n: s.n }, R: s.R, k: [f / (CRAFT_BOX.w / 2), f / (CRAFT_BOX.h / 2), -LOW] };

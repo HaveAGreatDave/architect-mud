@@ -17,9 +17,10 @@
     },
     "opens_dark": true,
     "spot": {
-      "along": 2.42,
+      "along": 2.48,
       "wall": "back"
     },
+    "spot_staff": true,
     "teleport_target": "zone_echelon_suite_boudoir",
     "teleporter": true
   },

@@ -3,7 +3,6 @@
   "description": "The rock is red and the rings in it are white, shallow pans where the rain sat and burned. The wind drags grit across all of it.",
   "exits": {
     "east": "zone_scw_1041_957",
-    "north": "zone_scw_1040_956",
     "south": "zone_scw_1040_958",
     "west": "zone_scw_1039_957"
   },

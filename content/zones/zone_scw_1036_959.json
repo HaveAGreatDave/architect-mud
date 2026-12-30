@@ -3,7 +3,6 @@
   "description": "A dry bed of fine pale sand and cracked mud, the flattest ground in the region and the emptiest. In the middle of it, absolutely alone, stands one dead tree with everything sanded off it but the trunk.",
   "exits": {
     "east": "zone_scw_1037_959",
-    "north": "zone_scw_1036_958",
     "south": "zone_scw_1036_960",
     "west": "zone_scw_1035_959"
   },

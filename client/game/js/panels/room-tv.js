@@ -31,6 +31,10 @@ const PAGE_W = 800, PAGE_H = 450, TEX_W = 1024, TEX_H = 576;
 // how often the picture is repainted, and the Gameday's picture kept for it. A page that takes long to
 // paint waits PAINT_SHARE times what it took, so it never has more than a quarter of the frame time.
 const PAINT_MS = 33, GRAB_MS = 33, PAINT_SHARE = 4;
+// The show on its set is drawn as often as the page is painted, not at the room's frame rate: a picture between two
+// paints was a whole scene drawn for nobody. A grab is allowed GRAB_SLACK early, or a frame landing a hair short of its
+// time would leave every other picture out.
+const STAGE_FPS = 30, GRAB_SLACK = 5;
 // A set that looks small (`size`, its width over its distance) is painted less often: at SMALL_SIZE or
 // under, SMALL_SLOW times as seldom. A grab is only taken within WANT_MS of the room asking for a paint.
 const SMALL_SIZE = 0.35, SMALL_SLOW = 3, WANT_MS = 250;
@@ -180,14 +184,14 @@ export function createWallTv(host, { onChange, gl = null }) {
   // ⚠ A GRAB IS A COPY OFF THE GPU, so it's taken only while a paint wants one: the room asked for a paint
   // lately (the set's in view) and no faster than the paints come. Grabbing every 33 ms with the set behind
   // you cost the room frames for a picture nobody saw.
-  const wanted = (now, at) => now - askedAt < WANT_MS && now - at >= Math.max(GRAB_MS, paintGap);
+  const wanted = (now, at) => now - askedAt < WANT_MS && now - at >= Math.max(GRAB_MS, paintGap) - GRAB_SLACK;
   // (declared before the painter's first call; createTvView runs below)
   let view = null;
-  view = createTvView(el, { key: 'wall', chassis: 'wall', onLine, gameday: { preserve: !gl, gl, onFrame() {
+  view = createTvView(el, { key: 'wall', chassis: 'wall', onLine, gameday: { preserve: !gl, gl, onFrame(from = gameday) {   // (a highlight show's replay is on its card: tv.js _replayViewFor)
     const now = performance.now();
     if (parkTex()) return;   // on GLASS's context: nothing to grab
-    if (wanted(now, grabAt)) { grabAt = now; painter.grab(gameday); }
-  } }, stage: { always: true, gl, onFrame(stageHost) {
+    if (wanted(now, grabAt)) { grabAt = now; painter.grab(from); }
+  } }, stage: { always: true, gl, fps: STAGE_FPS, onFrame(stageHost) {
     const now = performance.now();
     if (parkTex()) return;   // the set on GLASS's context: nothing to grab
     if (wanted(now, stageAt)) { stageAt = now; painter.grab(stageHost); }
@@ -228,6 +232,7 @@ export function createWallTv(host, { onChange, gl = null }) {
   return {
     info,
     canvas,
+    opaque: !gl,   // no clear part in the picture (the painter's `alpha`), so it can be copied as it stands
     get on() { return view.isOpen(); },
     open: surface.open,
     view,

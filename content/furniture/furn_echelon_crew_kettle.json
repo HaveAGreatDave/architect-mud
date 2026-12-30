@@ -1,0 +1,33 @@
+{
+  "description": "A dented steel kettle in a bracket, with a jar of instant beside it.",
+  "flags": {
+    "aliases": [
+      "kettle",
+      "jar",
+      "instant"
+    ],
+    "brew_tier": "kettle",
+    "interactions": [
+      "examine"
+    ],
+    "look": {
+      "arche": "top",
+      "form": "kettle",
+      "wear": 0.04
+    },
+    "spot": {
+      "on": "furn_echelon_crew_counter",
+      "x": -0.2
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_echelon_crew_kettle",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "the crew kettle",
+  "object_type": "appliance",
+  "power_draw_kw": null,
+  "price": null,
+  "zone_id": "zone_echelon_crew"
+}

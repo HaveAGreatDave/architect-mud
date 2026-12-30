@@ -2,7 +2,7 @@
 
 **Status: A1 built, and on since 2026-10-19 except on phones (see [A1 on](#a1-on-2026-10-19)); B
 built and still being judged (see [B as built](#b-as-built-2026-10-18)); A2 built (see
-[A2 as built](#a2-as-built-2026-10-18)). `glTaa` and `LIGHT_TUNE.sign` are 0.** Two pieces of work for GLASS 2, each behind a `RENDER_TUNE` switch
+[A2 as built](#a2-as-built-2026-10-18)) and on since 2026-12-29 at two metres. `glTaa` is 0.** Two pieces of work for GLASS 2, each behind a `RENDER_TUNE` switch
 whose 0 is today's picture: a clustered light list that lifts the per-frame light cap, then a new
 short-reach light from each sign onto its own wall (`glCluster`); and temporal anti-aliasing
 (`glTaa`). Both stay on WebGL2. Neither needs WebGPU: the light list goes in data textures, and TAA
@@ -274,7 +274,9 @@ wall's undimmed colour, so a sign can tint the bricks it hangs on and never ligh
 daylight. `signR` must stay at most `liftR`, or the light is cut at a cell edge (`gl:cluster` checks).
 
 On the Modelshop street, which has few signs, strengths 2 to 4 move 0.3% to 0.6% of a night frame.
-The strength is still to be judged on a sign-heavy street, against the two conditions above.
+Judged on a sign-heavy street on 2026-12-29: a reach of 0.35 is about 20 m and turned whole buildings pink. It's on now at
+`signR` 0.045, about two metres, with neon tubes in the list and highlights by material: see
+[Lamps and signs as highlights](../reference/glass-notes.md#lamps-and-signs-as-highlights).
 
 ## Checks
 

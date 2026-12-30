@@ -9,6 +9,8 @@
 //   - a decoded normal leans the wrong way against its height, or is flat everywhere (the bump did nothing)
 //   - a MAT_BRDF row in windshield.js has no entry in GLASS_DETAIL (null is an entry), or an entry names no family
 //   - the same for a room's painted materials: a ROOM_TEXTURES key with no ROOM_DETAIL entry (gl/room-mesh.js)
+//   - a soft room material (ROOM_SOFT) is no known kind, has no layer, or is laid by the metre at a size nothing woven is
+//     (docs/proposals/soft-materials.md)
 //   - a cockpit layer (cabin-families.js) breaks the first three, or a cockpit material names no layer or no kind
 //   - a room material with joints paints no relief (gl/room-relief.js), one without paints some, or laying it changes a
 //     draw of the picture; or a baked joint doesn't lean down into itself from both sides, evenly
@@ -20,7 +22,7 @@ import { CABIN_FAMILIES, CABIN_MATS, CABIN_KINDS, paintCabin } from '../../clien
 import { TEX_KINDS, TEX_PLAIN } from '../../client/shared/interior-kit.js';
 import { DETAIL_GLSL } from '../../client/game/js/panels/gl/core/glsl/detail.js';
 import { STREET_GLSL } from '../../client/game/js/panels/gl/core/glsl/street.js';
-import { ROOM_TEXTURES, ROOM_DETAIL, paintRoomTexture, roomReliefFor } from '../../client/game/js/panels/gl/room-mesh.js';
+import { ROOM_TEXTURES, ROOM_DETAIL, ROOM_SOFT, roomDetailOf, paintRoomTexture, roomReliefFor } from '../../client/game/js/panels/gl/room-mesh.js';
 import { createRelief } from '../../client/game/js/panels/gl/room-relief.js';
 
 let fails = 0;
@@ -111,9 +113,17 @@ for (const k of keys) {
   if (!(k in ROOM_DETAIL)) fail('ROOM_TEXTURES key "' + k + '" has no ROOM_DETAIL entry (null for none)');
   else if (ROOM_DETAIL[k] && !DETAIL_FAMILIES.includes(ROOM_DETAIL[k])) fail('ROOM_DETAIL "' + k + '" names no family: ' + ROOM_DETAIL[k]);
 }
+for (const [k, kind] of Object.entries(ROOM_SOFT)) {
+  if (![1, 2, 3, 4, 5].includes(kind)) fail('ROOM_SOFT "' + k + '" is kind ' + kind + ', which the room shader has no arm for');
+  const d = roomDetailOf(k), fam = DETAIL_FAMILIES[d?.layer];
+  if (fam !== 'pile' && fam !== 'weave') fail('ROOM_SOFT "' + k + '" is laid with ' + fam + ', not the pile or the weave');
+  if (d?.soft !== kind) fail('ROOM_SOFT "' + k + '" comes back from roomDetailOf as kind ' + d?.soft);
+  // a floor's repeat is per metre: a tile of tufts or yarns between 5 cm and half a metre across
+  if ([2, 4, 5].includes(kind) && !(d?.rep >= 2 && d.rep <= 20)) fail('ROOM_SOFT "' + k + '" repeats ' + d?.rep + ' times a metre');
+}
 for (const k of Object.keys(ROOM_DETAIL)) if (!(k in ROOM_TEXTURES)) fail('ROOM_DETAIL "' + k + '" is no ROOM_TEXTURES key');
 // THE ROOMS' RELIEF. The materials whose layout has depth; every other one is flush, polished, cloth or has no layout.
-const JOINTED = ['roomBoards', 'roomOak', 'roomTeak', 'roomTile', 'roomSubway', 'roomBrick', 'roomPanel', 'roomPlant', 'roomPlantCeiling', 'roomTufted', 'roomCoffer'];
+const JOINTED = ['roomBoards', 'roomOak', 'roomTeak', 'roomTile', 'roomSubway', 'roomBrick', 'roomPanel', 'roomPlant', 'roomPlantCeiling', 'roomTufted', 'roomCoffer', 'roomChequer', 'roomBasalt', 'roomRopy', 'roomHandPlate'];
 // a canvas that keeps a hash of every call and colour, so two paintings can be told apart without any pixels
 const tape = () => {
   let h = 2166136261;

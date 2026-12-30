@@ -1,14 +1,13 @@
 {
+  "ambient_events": [],
   "ambient_theme": "wasteland",
-  "description": "Where the town's water goes when it has been used: open channels running to a reed bed, the reeds looking better than anything else growing for sixty miles.",
-  "exits": {
-    "east": "zone_scw_1052_979",
-    "north": "zone_scw_1051_978",
-    "south": "zone_scw_1051_980",
-    "west": "zone_scw_1050_979"
-  },
+  "description": "Drainpipes big enough to stand in, two down and one across the top, with hide over the ends. A string of small bones knocks in the wind.",
+  "exits": {},
   "flags": {
-    "ambient_pool": "scarletwastes_tank_row",
+    "building_name": "Scrap Shanty",
+    "building_type": "ruins",
+    "entrance": "north",
+    "floors": 2,
     "no_spawn": true,
     "radiation": 12,
     "region_id": "region_scarletwastes",
@@ -19,6 +18,6 @@
   "grid_z": 0,
   "id": "zone_scw_1051_979",
   "map_id": "map_world",
-  "name": "The Sink",
+  "name": "Scrap Shanty",
   "parent_zone": null
 }

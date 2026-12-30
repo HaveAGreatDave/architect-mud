@@ -3,7 +3,6 @@
   "description": "A bank of catchment tanks on stone footings, lidded and numbered, with the run of guttering coming off six roofs into the top of them.",
   "exits": {
     "east": "zone_scw_1051_983",
-    "north": "zone_scw_1050_982",
     "west": "zone_scw_1049_983"
   },
   "flags": {

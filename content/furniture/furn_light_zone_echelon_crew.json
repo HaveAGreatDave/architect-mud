@@ -1,0 +1,18 @@
+{
+  "description": "Two cage lights along the ceiling, on a switch by the door.",
+  "flags": {
+    "interactions": [
+      "switch"
+    ]
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_light_zone_echelon_crew",
+  "light_type": "overhead",
+  "lumen_output": 700,
+  "name": "the mess strip lights",
+  "object_type": "light",
+  "power_draw_kw": 8,
+  "price": 0,
+  "zone_id": "zone_echelon_crew"
+}

@@ -9,9 +9,11 @@ const MAT = 11;   // a vertex's material, in ballpark-mesh.js's layout
 
 // where the probe stands and the box it's projected on, or null with no chrome (45) and no polish (49) in the room.
 // gl/room-renderer.js measureProbe's sums: polish puts it in the middle of the trophy, chrome towards the room's middle.
-export function measureProbe(batches) {
+// `ends`: two opposite corners of the room, for batches that don't reach its walls.
+export function measureProbe(batches, ends = []) {
   const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9], cs = [0, 0, 0], ps = [0, 0, 0];
   let nc = 0, np = 0;
+  for (const e of ends) for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], e[k]); hi[k] = Math.max(hi[k], e[k]); }
   for (const b of batches) {
     const d = b.data;
     for (let i = 0; i < b.n; i++) {

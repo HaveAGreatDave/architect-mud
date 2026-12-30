@@ -27,8 +27,10 @@ import { isNpcScheduledNow } from '../../server/engine/broadcast-bridge.js';
 import { gatherHookSync } from '../../server/engine/plugins.js';
 import { getEnvironmentState } from '../../server/engine/environment.js';
 import { getRelation, relationAtLeast, adjustRelation } from '../../server/engine/relations.js';
+import { isToilet, isShower } from '../bodily/index.js';
 import { ChessGame, START_FEN, PIECE_NAMES, parseFen, typeOf, colorOf, toAlgebraic, inCheck, isAttacked, onBoard } from './games/chess.js';
 import { decideBotMove, chessBotId, isChessBotId, quickEval } from './bot-chess.js';
+import { facing } from '../../client/shared/room-layout.js';
 
 const MOVE_MS = [9_000, 22_000];     // how long the regular looks at the board between moves
 const NEXT_GAME_MS = 45_000;         // the finished position stays up this long
@@ -37,6 +39,7 @@ const MAX_PLIES = 160;               // a practice game that hasn't ended by the
 const PRACTICE_PERSONA = { depth: 2, blunder: 0.08 };
 
 const INVITED_MS = 10 * 60_000;       // how long a yes stands: they're home and at the board until then
+const FETCH_MS = 5_000;              // between tries at getting them to the board
 
 const rand = ([a, b]) => a + Math.floor(Math.random() * (b - a));
 
@@ -91,32 +94,86 @@ export function tableOfRegular(tables, npcId) {
   return null;
 }
 
-// Somebody asked the regular for a game (the dialogue action CHESS_CHALLENGE in index.js). An asked game skips the
-// "do I know you" gate. Returns { ok, line }, `line` being what they say back.
-export async function challengeRegular(table, player) {
+// ── getting them to the board ─────────────────────────────────────────────────────────────────
+//
+// A yes used to rest on their own routine walking them over, and that doesn't move somebody who is sitting down,
+// paused, about to turn in, or inside the start-up stagger (up to 4 minutes after a boot, gameLoop.js). They said
+// yes and never came. So a game gets them up, and once you're in the chair the table walks them over itself.
+
+// Up from whatever they're doing at home. False while it isn't theirs to leave: a fight, a panic, a drug, a hold, or
+// a trip to the bathroom, which they finish first (ambient-life holds them there with `waitUntil`).
+function getUp(npc) {
+  const ai = npc._ai;
+  if (!ai || ai.alarm || ai.dosedOut || npc._combatTargetId || npc._heldBy) return false;
+  if (ai.waitUntil > Date.now() && getZoneFurniture(npc.zone_id).some((f) => isToilet(f) || isShower(f))) return false;
+  if (getPosture(npc) !== 'standing') setPosture(npc, 'standing');
+  ai.waitUntil = null;
+  ai.bedtimeAt = null;
+  npc._bootHoldUntil = 0;
+  return true;
+}
+
+// Would they play whoever's in this seat? Asked and said yes, or known well enough to sit down uninvited.
+function willPlay(table, P, npc, playerId, now) {
+  if ((P.sore?.get(playerId) || 0) > now) return false;
+  const pl = getLivePlayer(playerId);
+  return !!pl && ((P.invited?.get(playerId) || 0) > now || relationAtLeast(getRelation(pl, npc.id), practiceOf(table).tier || 'known'));
+}
+
+// Somebody they'd play is in the chair and they're in another room of their home: over they come, a room a second
+// (summonBot), whatever their own routine is up to.
+function fetchRegular(table, now = Date.now()) {
+  const P = table._practice, npc = regularHome(table);
+  if (!P || !npc || npc.zone_id === table.zoneId || table.game || table.openSeats() === 0 || now < (P.nextFetch || 0)) return;
+  if (table.seatedIndex(chessBotId(npc.id)) >= 0 || table._incomingBots.some((w) => w.npc.id === npc.id)) return;
+  if (!table.seats.some((s) => s && !s.isBot && willPlay(table, P, npc, s.playerId, now))) return;
+  P.nextFetch = now + FETCH_MS;
+  if (!getUp(npc)) return;
+  P.fetched = true;
+  table.summonBot(npc)
+    .then((r) => { if (!r.ok) console.warn(`[gametable] ${npc.id} can't get to ${table.id}: ${r.error}`); })
+    .catch((e) => console.error('[gametable] fetch regular:', e.message));
+}
+
+// Somebody asked the regular for a game, in the dialogue tree (CHESS_CHALLENGE in index.js) or in their own words
+// (chess-talk.js). An asked game skips the "do I know you" gate. Sync: returns { ok, line, seat }, `line` being what
+// they say back and `seat` the rest of it (you into the chair, them on their way), to be called and awaited.
+export function askRegular(table, player) {
   const p = practiceOf(table);
   const npc = regularHome(table);
   if (!npc) return { ok: false, line: null };
+  // asked across the board they've just played on: that's the rematch
+  if (table.seatedIndex(chessBotId(npc.id)) >= 0 && table.canRematch(player.id)) {
+    return { ok: true, line: againLine(npc, table.game.result, table.game.seats), seat: async () => { table.askRematch(player.id, { told: true }); } };
+  }
   if (table.game && !table.game.isOver()) return { ok: false, line: line(npc, 'busy', "There's a game on. Wait your turn.") };
   // just beaten by you: not again, not yet
   if ((table._practice?.sore?.get(player.id) || 0) > Date.now()) return { ok: false, line: line(npc, 'sore', "No. I don't want to play you right now.") };
   const P = table._practice ||= { game: null, nextMove: 0, nextLore: Date.now() + rand(LORE_MS), refused: new Set(), sitting: false };
   (P.invited ||= new Map()).set(player.id, Date.now() + INVITED_MS);
   P.refused.delete(player.id);
-  // in the room: sat down in the chair opposite theirs at once
-  if (player.current_zone === table.zoneId && table.seatedIndex(player.id) < 0) {
-    const chair = getZoneFurniture(table.zoneId).find((f) => f.flags?.game_table_id === table.id && f.flags?.seat_idx != null && f.id !== p.chair);
-    if (chair) {
-      const r = await table.joinTable(player, Number(chair.flags.seat_idx));
-      if (r?.ok) setPosture(player, 'sitting', { sittingOn: chair.name });
-    }
-  }
-  // not in the room with the board: they go to it, and so must you
-  if (table.seatedIndex(chessBotId(npc.id)) < 0 && npc.zone_id !== table.zoneId && table.seatedIndex(player.id) >= 0) {
-    await table.summonBot(npc).catch(() => null);
-  }
   const away = player.current_zone !== table.zoneId;
-  return { ok: true, line: line(npc, away ? 'challengedAway' : 'challenged', away ? "Board's in the other room. Go and sit down." : "Sit down, then. You can have white.") };
+  // not in the room with the board: they get up for it now, and `npc.homeroom` (index.js) sends them there
+  if (npc.zone_id !== table.zoneId) getUp(npc);
+  const seat = async () => {
+    // in the room: sat down in the chair opposite theirs at once
+    if (player.current_zone === table.zoneId && table.seatedIndex(player.id) < 0) {
+      const chair = getZoneFurniture(table.zoneId).find((f) => f.flags?.game_table_id === table.id && f.flags?.seat_idx != null && f.id !== p.chair);
+      if (chair) {
+        const r = await table.joinTable(player, Number(chair.flags.seat_idx));
+        if (r?.ok) setPosture(player, 'sitting', { sittingOn: chair.name });
+      }
+    }
+    P.nextFetch = 0;
+    fetchRegular(table);
+  };
+  return { ok: true, seat, line: line(npc, away ? 'challengedAway' : 'challenged', away ? "Board's in the other room. Go and sit down." : "Sit down, then. You can have white.") };
+}
+
+export async function challengeRegular(table, player) {
+  const { ok, line: said, seat } = askRegular(table, player);
+  await seat?.();
+  return { ok, line: said };
 }
 
 // ── the board for the Room Stage ──────────────────────────────────────────────────────────────
@@ -135,17 +192,35 @@ export function boardString(pos) {
 
 const START_BOARD = boardString(parseFen(START_FEN));
 
+// The table's chairs: { [seat index]: furniture id }. The client names the chair you sit in by its id (oneworld-card.js
+// sitCmd), since two chairs at a table can share a name, and by name everybody was sent to the first.
+const chairRows = (table) => getZoneFurniture(table.zoneId).filter((f) => f.flags?.game_table_id === table.id && f.flags?.seat_idx != null);
+export const chairsOf = (table) => Object.fromEntries(chairRows(table).map((f) => [f.flags.seat_idx, f.id]));
+
+// Whether seat `i`'s chair is on the far side of the table from its front, where White sits on a set that isn't turned.
+// Null when either has no spot of its own on the floor.
+function seatAtBack(table, i) {
+  const top = getZoneFurniture(table.zoneId).find((f) => f.flags?.game_table_id === table.id && f.flags?.seat_idx == null)?.flags?.spot;
+  const chair = chairRows(table).find((f) => Number(f.flags.seat_idx) === Number(i))?.flags?.spot;
+  if (!Array.isArray(top?.at) || !Array.isArray(chair?.at)) return null;
+  const [fu, fv] = facing(top.turn || 0);
+  return (chair.at[0] - top.at[0]) * fu + (chair.at[1] - top.at[1]) * fv < 0;
+}
+
 export function boardOf(table) {
-  const g = table.game || table._practice?.game || null;
-  if (!g) return { board: START_BOARD, turn: 'w', last: null, practice: false };
+  const g = table.game || table._practice?.game || null, chairs = chairsOf(table);
+  // `waiting`: who's sat at a table with no regular and no game yet, and `ready` once the second is down (the strip says so)
+  const sat = practiceOf(table) ? [] : table.seats.filter((s) => s && !s.isBot).map((s) => s.playerId);
+  if (!g) return { board: START_BOARD, turn: 'w', last: null, practice: false, chairs, ...(sat.length ? { waiting: sat, ready: table.phase === 'Ready' } : {}) };
   const last = g.lastMove();
   const real = !!table.game, me = practiceOf(table)?.npc || null;
   // the person behind a seat the server runs, or null: whose hand moves that man
   const npcOf = (c) => { if (!real) return me; const id = g.seats.find((s) => s.color === c)?.playerId; return isChessBotId(id) ? id.slice('chessbot:'.length) : null; };
   const until = real ? table._turnTimer?.until : null, res = g.result;
   const name = (c) => g.seats.find((s) => s.color === c)?.handle || '';
-  // the set faces whoever's White. The regular's chair is the far one, so it's turned round when White sits there;
-  // settled once a game, or it'd spin when somebody gets up
+  // the set faces whoever's White, so it's turned round when White has the chair at the table's back; settled once a
+  // game, or it'd spin when somebody gets up. A table whose chairs have no spots goes by its regular's, the far one
+  if (real && g.turned == null) g.turned = seatAtBack(table, g.seats.find((s) => s.color === 'w')?.seatIdx);
   if (real && g.turned == null) {
     const w = g.seats.find((s) => s.color === 'w')?.playerId, far = practiceOf(table);
     const chair = far?.chair && getZoneFurniture(table.zoneId).find((f) => f.id === far.chair)?.name;
@@ -157,7 +232,8 @@ export function boardOf(table) {
     board: boardString(g.position), turn: g.turn, white: side('w'), black: side('b'), over: g.isOver(),
     last: last && last.from != null ? [toAlgebraic(last.from), toAlgebraic(last.to)] : null,
     practice: !real, turned: real && g.turned,
-    mover: last ? npcOf(last.color) : null,                  // who made the last move, if the server runs them
+    // who made the last move, so everybody else sees their hand make it (an NPC's id, or a player's)
+    mover: last ? npcOf(last.color) || side(last.color) : null, chairs,
     npcs: [...new Set([npcOf('w'), npcOf('b')].filter(Boolean))],
     taken: (({ w, b }) => ({ w: w.join(''), b: b.join('') }))(g.taken()),
     check: !res && g.inCheck(),
@@ -168,6 +244,7 @@ export function boardOf(table) {
       legal: g.legalMap(), names: { w: name('w'), b: name('b') },
       left: until ? Math.max(0, Math.round((until - Date.now()) / 1000)) : null,
       offer: table._drawOffer?.byPlayerId || null, result: res ? { winner: res.winnerColor || null, line: g.resultLine() } : null,
+      again: table.rematchState?.() || null,
     } : {}),
   };
 }
@@ -204,6 +281,7 @@ function line(npc, key, fallback, fill = null) {
   }
   return said && fill ? said.replace(/\{(\w+)\}/g, (m, k) => fill[k] ?? m) : said;
 }
+export { line as regularLine };
 
 // ── how they take a result ────────────────────────────────────────────────────────────────────
 // Beaten at their own board, the regular is angry for a while and likes you less (`practice.sore`, warmth lost, 12
@@ -231,6 +309,18 @@ on('chess.finished', ({ table, result, seats }) => {
     (P.sore ||= new Map()).set(pl.id, Date.now() + SORE_MS);
   }
   say(table, npc, line(npc, `lost${how}`, null) || line(npc, 'lost', "Fine. Fine. That's fine."));
+});
+
+// Asked for another game with the last one still on the board: they always say yes, and more so when they've just lost.
+// Getting up is what leaves them sore.
+const AGAIN = { lost: ['againLost', "Yes. Again. I wasn't ready."], won: ['againWon', 'Again? All right.'], drawn: ['againDrawn', 'Good. Somebody should win.'] };
+function againLine(npc, result, seats) {
+  const me = seats.find((s) => s.playerId === chessBotId(npc.id));
+  return line(npc, ...AGAIN[!result?.winnerColor ? 'drawn' : result.winnerColor === me?.color ? 'won' : 'lost']);
+}
+on('chess.rematch', ({ table, playerId, result, seats }) => {
+  const p = practiceOf(table), npc = p && world.npcs.get(p.npc);
+  if (npc && playerId === chessBotId(npc.id)) say(table, npc, againLine(npc, result, seats));
 });
 
 on('chess.drawAnswered', ({ table, playerId, accepted }) => {
@@ -365,6 +455,7 @@ export function practiceTick(table, now = Date.now()) {
   if (!npc) {
     // they've gone (to work, to bed): the game they left stays on the board
     if (P.sitting) { const n = world.npcs.get(p.npc); if (n) standUp(table, n); P.sitting = false; }
+    fetchRegular(table, now);   // ...unless they're only in the next room and somebody's waiting on them
     return;
   }
 
@@ -381,9 +472,7 @@ export function practiceTick(table, now = Date.now()) {
         say(table, npc, line(npc, 'sore', "No. I don't want to play you right now."));
         continue;
       }
-      const pl = getLivePlayer(s.playerId);
-      const asked = (P.invited?.get(s.playerId) || 0) > now;
-      if (pl && (asked || relationAtLeast(getRelation(pl, npc.id), p.tier || 'known'))) {
+      if (willPlay(table, P, npc, s.playerId, now)) {
         P.invited?.delete(s.playerId);
         P.game = null;
         say(table, npc, line(npc, 'accept', 'Go on, then. Let me set them up again.'));
@@ -401,6 +490,13 @@ export function practiceTick(table, now = Date.now()) {
   if (theyPlay) {
     sitDown(table, npc);
     P.sitting = true;
+    for (const s of humans) P.invited?.delete(s.playerId);   // the yes is kept
+    if (P.fetched) {
+      P.fetched = false;
+      P.game = null;
+      say(table, npc, line(npc, 'accept', 'Go on, then. Let me set them up again.'));
+      changed(table);
+    }
     // counted as having just spoken, so ambient-life's small talk ("Can I help you?") leaves them to the game
     if (npc._ai) npc._ai.lastSay = now;
     waitingOn(table, npc, P, now);

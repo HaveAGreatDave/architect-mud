@@ -33,7 +33,7 @@ import { buildRoom, withShells } from '../../client/game/js/panels/gl/room-mesh.
 import { STRIDE } from '../../client/game/js/panels/gl/ballpark-mesh.js';
 import { trophyCup } from '../../client/game/js/panels/gl/room-stadium.js';
 import { buildingGraph, buildingLayout, roomOpenings, placeFrom, ROOM_GAP } from '../../client/shared/building-graph.js';
-import { coverOf, roomLayout, roomSpecOf, placeSpot, archetypeOf, dimsOf, formOf, ARCHETYPES, FORMS, withAnnex, annexFrame, roomFree, roomStep, inAnnex, onBalcony, layRows, pieceBoxes, rowDrawn, roomPath, roomNearFree, pathLength, withDoorways, doorwaysOf, openingCrossed, openingInside, decorSolids, screenView, mayFaceScreen, pieceHangs } from '../../client/shared/room-layout.js';
+import { coverOf, roomLayout, roomSpecOf, placeSpot, archetypeOf, dimsOf, formOf, ARCHETYPES, FORMS, withAnnex, annexFrame, roomFree, roomStep, inAnnex, onBalcony, layRows, pieceBoxes, rowDrawn, roomPath, roomNearFree, pathLength, withDoorways, doorwaysOf, openingCrossed, openingInside, decorSolids, screenView, mayFaceScreen, pieceHangs, seatAtTable, TUCK } from '../../client/shared/room-layout.js';
 import { CLUB_STAGES } from '../../client/shared/club-stage.js';
 
 const FIXTURE = new URL('./booth-layout.fixture.json', import.meta.url);
@@ -62,10 +62,14 @@ const fail = (m) => fails.push(m);
 // ── 2. every form in a stub flat ───────────────────────────────────────────────────────────────
 {
   const REF = { seat: 6000, bench: 15000, sofa: 25000, bed: 60000, screen: 12000, cold: 50000, hob: 25000, surface: 40000, small: 5000, prop: 18000 };
+  // a ship's console is as wide as her bridge, and that's the only room it goes in
+  const BRIDGE = roomSpecOf({ room: { w: 6.2, d: 9.2, h: 3, glass: ['front', 'left', 'right'], finish: 'fine' } }, false);
+  // and Blackdamp's engine, its wall of receivers and the Wraith only go in a hall cut out of rock
+  const HALL = roomSpecOf({ room: { w: 16, d: 16, h: 8.5, finish: 'fine' } }, false), HUGE = new Set(['steamengine', 'receivers', 'wraith']);
   // each form in the room it would meet: a plain flat, and a fine one with glass and an en-suite
-  for (const spec of [roomSpecOf({ room: [5, 6, 2.6] }, true), withAnnex(roomSpecOf({ room: { w: 8, d: 9, h: 3, glass: ['front', 'left'], finish: 'fine' } }, true), 'bath', 'bath')])
+  for (const flat of [roomSpecOf({ room: [5, 6, 2.6] }, true), withAnnex(roomSpecOf({ room: { w: 8, d: 9, h: 3, glass: ['front', 'left'], finish: 'fine' } }, true), 'bath', 'bath')])
   for (const [arche, forms] of Object.entries(FORMS)) for (const form of forms) {
-    const flags = { look: { arche, form }, ...(form === 'crt' ? { tv_skin: 'crt' } : {}) };
+    const spec = form === 'shiphelm' ? BRIDGE : HUGE.has(form) ? HALL : flat, flags = { look: { arche, form }, ...(form === 'crt' ? { tv_skin: 'crt' } : {}) };
     if (formOf(arche, flags, REF[arche] || 0) !== form) { fail(`${arche}/${form}: flags.look.form isn't honoured`); continue; }
     const dims = dimsOf(arche, REF[arche] || 0, flags), spot = placeSpot(spec, [], arche, dims, { crt: form === 'crt', form });
     if (!spot) { fail(`${arche}/${form}: no spot in an empty flat`); continue; }
@@ -242,8 +246,10 @@ const flatLayouts = [];
       // and a stage's steps run up against the stage they climb to
       const joins = (x, y) => [['catwalk', y], ['stagesteps', y], ['catwalk', x], ['stagesteps', x]].some(([f, o], k) => (k < 2 ? x : y).form === f && CLUB_STAGES.includes(o.form));
       // what each takes up, which for a corner desk is its two runs and not the square they hold
-      const hits = (A, B) => A.some((a) => B.some((q) => a[0] < q[1] - 0.01 && a[1] > q[0] + 0.01 && a[2] < q[3] - 0.01 && a[3] > q[2] + 0.01));
-      for (let j = i + 1; j < floor.length; j++) { if (ring(p) || ring(floor[j]) || joins(p, floor[j])) continue; if (hits(pieceBoxes(p), pieceBoxes(floor[j]))) fail(`${z.id}: ${p.id} stands in ${floor[j].id}`); }
+      const hits = (A, B, tuck = 0.01) => A.some((a) => B.some((q) => Math.min(a[1], q[1]) - Math.max(a[0], q[0]) > 0.01 && Math.min(a[3], q[3]) - Math.max(a[2], q[2]) > 0.01 && Math.min(Math.min(a[1], q[1]) - Math.max(a[0], q[0]), Math.min(a[3], q[3]) - Math.max(a[2], q[2])) > tuck));
+      // (a seat may stand a little way under the table it's pulled up to, as placeSpot lets it)
+      const tuck = (x, y) => (seatAtTable(x.arche, x.form, y.arche, y.form) ? TUCK + 0.01 : 0.01);
+      for (let j = i + 1; j < floor.length; j++) { if (ring(p) || ring(floor[j]) || joins(p, floor[j])) continue; if (hits(pieceBoxes(p), pieceBoxes(floor[j]), tuck(p, floor[j]))) fail(`${z.id}: ${p.id} stands in ${floor[j].id}`); }
     });
     // what hangs on a wall at a height of its own may be over a floor piece (a team photo over the filing cabinets), and clears its top
     for (const p of L.placed) {

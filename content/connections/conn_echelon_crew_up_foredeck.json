@@ -1,0 +1,9 @@
+{
+  "a": "zone_echelon_crew",
+  "b": "zone_echelon_foredeck",
+  "blocked": false,
+  "dir": "up",
+  "id": "conn_echelon_crew_up_foredeck",
+  "lockable": false,
+  "one_way": false
+}

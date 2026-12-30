@@ -6,6 +6,7 @@
 
 import { randomUUID } from 'crypto';
 import { fuelName } from '../../client/shared/fuels.js';
+import { isHoverCraft, isHoverBike } from '../../client/shared/hover-bikes.js';
 import { query } from '../../server/models/db.js';
 import { adjustCredits } from '../../server/engine/economy.js';
 import { skillCheck, effectiveSkill, awardSkillUse } from '../../server/engine/skills.js';
@@ -13,14 +14,18 @@ import { liveAircraft, persist, out, effStats, fieldFor as fieldOf,
   SEAT_KG, isConfigurable, loadoutBudget, effLoadout, sendToPlayer, skyState, inHangarInterior,
   FLIGHT_PACE, tuneRange, installedKits, KITS, perfAxes, kitAxes, KIT_AXES, parkAt, nearestAirfield, craftIsVtol, getZone,
   PARTS, PART_SLOTS, slotsFor, installedParts, partDefs, partEnvelope,
-  detach, getLivePlayer, resetSurfaces, acquirableTypes, airfieldOf, fieldName, hangarTileFor, helipadTileFor, standTileFor, REFUEL_PRICE_PER_UNIT } from './state.js';
+  detach, getLivePlayer, isOpenPad, openPads, padSpot, padHeading, standContact, resetSurfaces, acquirableTypes, airfieldOf, fieldName, hangarTileFor, helipadTileFor, standTileFor, REFUEL_PRICE_PER_UNIT } from './state.js';
 import { normalizeLivery, sanitizeLivery, parsePartsArg, signatureScore, describeExterior,
   paintCost, isPaintable, readSchemes, schemeOf, liveryFromSet, classDefault, lineName, lineVariant, onLine,
   PATTERNS, FINISHES, UPHOLSTERY, DECALS, TRIMS, CABIN_TRIMS, PLATE_DEFAULT, PLATE_CHARS, PLATE_MAX } from './livery.js';
+import { PAD_LIFT, padRadius } from '../../client/shared/pad-lift.js';
 import { unlockedLiveries, unlockKeysFor, liveriesFor, aircraftLiveryModel } from '../../client/shared/livery-sets.js';
-import { getFlagsIn } from '../../server/engine/flags.js';
+import { getFlagsIn, getFlagById } from '../../server/engine/flags.js';
+import { getReputation } from '../../server/engine/ideologies.js';
+import { veiled } from '../../server/engine/veil.js';
 import { fieldStocks } from './acquisition.js';
 import { indexAircraft, unindexAircraft } from './access.js';
+import { IN_POUND } from '../../server/engine/vehicle-access.js';
 import { world, getZoneFurniture, addPlayerToZone, removePlayerFromZone, getMinimapData, getAllLivePlayers, getZonePlayers } from '../../server/engine/world.js';
 import { giveItemById } from '../../server/engine/inventory.js';
 import { sendToZone } from '../../server/engine/messaging.js';
@@ -31,7 +36,7 @@ import { prefersTextMinigamesOrDefault, textMinigamesSync } from '../../server/e
 import { emit, on } from '../../server/engine/events.js';
 import { getZonePrecip } from '../../server/engine/environment.js';
 import { takeFreshVehicle } from '../../server/engine/fresh-vehicle.js';
-import { bayKindOf, noteStandHand, relistStandHand, registerStandKind, raiseStand, standTaken, standRepainted, standAt, standKindDef } from '../../server/engine/vehicle-stand.js';
+import { bayKindOf, noteStandHand, relistStandHand, registerStandKind, raiseStand, lowerStand, standTaken, standRepainted, standAt, standKindDef } from '../../server/engine/vehicle-stand.js';
 import { escapeHtml } from '../../server/engine/html.js';
 // `tune` also belongs to broadcast (tune a channel); flight wins it and hands
 // back when you're not tuning an aircraft. `repair` shadows the engine gear-repair
@@ -367,7 +372,11 @@ function displayNameOf(field) {
 export async function ontoHangarFloor(player, ms = 60) {
   const zone = getZone(player.current_zone);
   if (!hasDisplay(zone) || textMinigamesSync(player)) { await pushHangarBay(player); return; }
-  setTimeout(() => { const p = getLivePlayer(player.id); if (p && p.current_zone === zone.id && !p.aircraftId) emit('roomstage.open', { player: p, world: true }); }, ms).unref?.();
+  besideHer(player, zone, ms);
+}
+// the 3-D view of this room round them, beside the aircraft on its stand where it's an open pad
+function besideHer(player, zone, ms) {
+  setTimeout(() => { const p = getLivePlayer(player.id); if (p && p.current_zone === zone.id && !p.aircraftId) emit('roomstage.open', { player: p, world: true, beside: isOpenPad(zone) }); }, ms).unref?.();
 }
 
 export async function pushHangarBay(player, selectId, opts = {}) {
@@ -611,6 +620,9 @@ async function applyLook(player, ac, look, label) {
 async function cmdHangarAct(args, raw, player, broadcast) {
   const op = (args[0] || '').toLowerCase(), id = args[1];
   const field = fieldOf(player);
+  // a visitor's own aircraft, on the private roof they came down on: the bench isn't theirs, the way out is
+  const leaving = !field && op === 'launch' && id && boardIntoHangar ? await boardIntoHangar(player, id, broadcast) : null;
+  if (leaving) return leaving;
   if (!field) return { type: 'emote', message: 'Hangars are at the airfields.' };
   // SERVICE and LAUNCH: board her to work on her or to fly. On the hangar floor where the field has
   // a GLASS hangar, on her pad where it has not. Service opens the bench on the cockpit with the
@@ -1219,12 +1231,13 @@ async function cmdLoadout(args, raw, player) {
 export const saleValue = (priceBuy, damage) => Math.max(1, Math.round((priceBuy || 0) * 0.5 * (1 - (damage || 0) * 0.5)));
 export async function sellAircraft(player, aircraftId) {
   const { rows } = await query(
-    `SELECT a.id, a.owner_id, a.rental, a.is_wreck, a.damage, a.airborne, t.price_buy, t.name tname
+    `SELECT a.id, a.owner_id, a.rental, a.is_wreck, a.damage, a.airborne, a.custom_data, t.price_buy, t.name tname
      FROM aircraft a JOIN aircraft_types t ON t.id=a.type_id WHERE a.id=$1`, [aircraftId]);
   const ac = rows[0];
   if (!ac) return { type: 'error', message: 'No such aircraft.' };
   if (ac.owner_id !== player.id || ac.rental) return { type: 'error', message: 'You can only sell an aircraft you own outright.' };
   if (ac.is_wreck) return { type: 'error', message: 'Nothing to sell. Salvage a wreck instead.' };
+  if (ac.custom_data?.towed) return { type: 'error', message: IN_POUND };
   // A "live" (currently loaded) aircraft's in-memory row is the source of truth
   // for airborne/damage — the DB column only gets flushed by persist() on its own
   // schedule, so checking it directly can see a stale airborne=1 for a plane
@@ -1410,8 +1423,9 @@ async function cmdFlushAirborne(args, raw, player) {
 // only (`residents_only`), so the slot comes with the flat. `flags.sky_garage` is the slot count.
 // It is a hangar row of the player's own at the field, rent 0 and never due, so `hangar pull`, the
 // hangar bay and boarding all treat a parked craft exactly as they treat a rented bay's.
-// Only what fits the lift goes: the small VTOL classes.
-const GARAGE_FITS = new Set(['ultralight', 'heli']);
+// Only what fits the lift goes: the two small aircraft classes, and every hover car and hover bike.
+export const fitsGarage = (cls) => cls === 'ultralight' || cls === 'heli' || isHoverCraft(cls);
+const GARAGE_TAKES = 'light helicopters, ultralights, hover cars and hover bikes';
 function garageHere(player) {
   for (const fu of getZoneFurniture(player.current_zone)) {
     const n = fu.flags && fu.flags.sky_garage;
@@ -1425,19 +1439,41 @@ function garageHere(player) {
 export function garageRow(zoneId, r) {
   const f = getZoneFurniture(zoneId).find((fu) => fu.flags?.sky_garage)?.flags;
   if (!f) return {};
-  const id = String(r.id);
-  if (!r.hangar_id) return GARAGE_FITS.has(r.tclass) ? { move: { label: 'PARK BELOW', cmd: `garage ${f.public ? 'park' : 'store'} ${id}` } } : {};
+  // in a car park she's down there on a ticket, and only the garage's own verb gives the slot back
+  const id = String(r.id), pub = f.public ? { ticket: true } : {};
+  if (!r.hangar_id) return { ...pub, ...(fitsGarage(r.tclass) ? { move: { label: 'PARK BELOW', cmd: `garage ${f.public ? 'park' : 'store'} ${id}` } } : {}) };
   const slot = cdOf(r).garage_slot;
-  return { below: true, where: f.public ? `In the carousel${slot ? `, slot ${slot}` : ''}` : 'In the garage under the pad', move: { label: 'BRING HER UP', cmd: `garage pull ${id}` } };
+  return { ...pub, ...(f.public ? { hold: `She's parked in the carousel. <b>garage pull</b> brings her up.` } : {}), below: true, where: f.public ? `In the carousel${slot ? `, slot ${slot}` : ''}` : 'In the garage under the pad', move: { label: 'BRING HER UP', cmd: `garage pull ${id}` } };
 }
-// Everyone's GLASS plays the pad going down (or coming up) on the pad's tile, inside its guard glass
-// (world-feed.js padLiftAt). The sky garage has no ride overlay, so this is the whole picture.
-const GARAGE_LIFT_MS = 9000;
-function padLiftAll(field, dir) {
-  const x = Number(field?.grid_x), y = Number(field?.grid_y);
-  if (!Number.isFinite(x) || !Number.isFinite(y) || field.grid_x == null) return;
-  const push = { type: 'pad_lift', x, y, dir, ms: GARAGE_LIFT_MS };
-  for (const pl of getAllLivePlayers()) sendToPlayer(pl.id, push);
+// A ROOF PAD'S LIFT IS MOVING, for everybody who might be looking at it (docs/proposals/pad-lifts.md): the roof opens under
+// `craft` ({ id, name, look }), takes her down and shuts, or the other way about. Which way she faces and how wide it opens
+// go with it, so every seat draws the pad its own room does.
+function padLiftAll(field, dir, craft = null, ms = PAD_LIFT.MS) {
+  const at = padSpot(field), x = Number(field?.grid_x), y = Number(field?.grid_y);
+  if (!at || !Number.isFinite(x) || !Number.isFinite(y)) return;
+  const pad = openPads().find((p) => p.field.id === field.id);
+  const { id = null, cls, armed, livery } = craft ? standContact(craft) : {};
+  // (somebody outside a cloak isn't told what the ground under it is doing: server/engine/veil.js)
+  const blind = (pl) => { const z = getZone(pl.current_zone); return z?.map_id === 'map_world' && z.grid_x != null && veiled(at.x, at.y, z.grid_x, z.grid_y); };
+  const push = { type: 'pad_lift', x, y, px: at.x, py: at.y, zone: pad?.room.id || field.flags?.hangar_interior_zone || null, dir, ms,
+    r: pad ? pad.r : padRadius(null), hdg: padHeading(field, pad?.room), id, look: cls ? { cls, armed, livery } : null,
+    paint: pad?.room.flags.room.decor?.pad?.hex || null };
+  for (const pl of getAllLivePlayers()) if (!blind(pl)) sendToPlayer(pl.id, push);
+}
+// One called up onto an open pad or sent away again, by `callup` as by the garage under it, is the same lift
+on('room.vehiclesChanged', ({ zoneId, moving, ms }) => {
+  if (!moving) return;
+  const pad = openPads().find((p) => p.room.id === zoneId), S = pad && standAt(zoneId);
+  if (S?.kind === 'aircraft') padLiftAll(pad.field, moving, S, ms);
+});
+// A car park's roof taking `craft` ({ id, name, look }) down, or bringing her up for `ownerId`: she goes off or onto the
+// stand on the deck, which tells the street (above). With another aircraft stood there, or no deck to walk, there's only
+// the street to tell, and nothing opens under somebody else's.
+function padMove(field, dir, craft, ownerId, ms = PAD_LIFT.MS) {
+  const room = openPads().find((p) => p.field.id === field.id)?.room, S = room && standAt(room.id);
+  if (dir === 'up' && room) raiseStand(room.id, ownerId, { kind: 'aircraft', ...craft }, { ms });
+  else if (S?.id === craft.id) lowerStand(room.id, { ms });
+  else if (!S) padLiftAll(field, dir, craft, ms);
 }
 // `garage`, and a display in the room reads the list again after a move, or it goes on saying where she was
 async function cmdGarage(args, raw, player) {
@@ -1445,9 +1481,25 @@ async function cmdGarage(args, raw, player) {
   if (out && args[0]) await relistStandHand(player).catch(() => {});
   return out;
 }
+// Whose switches these are, where they aren't everybody's (`flags.needs` on the terminal): { org, min } is standing with an
+// order, and `flag` a player flag that will do in its place. Blackdamp's box answers the Null, or whoever's done their six.
+export async function switchesAnswer(playerId, needs) {
+  if (!needs) return true;
+  if (needs.flag && await getFlagById(playerId, needs.flag)) return true;
+  return !!needs.org && await getReputation(playerId, needs.org) >= (needs.min || 0);
+}
+// A terminal's own words for what the lift does (`flags.garage_say`), where a klaxon and guard glass aren't what happens
+const SAY = {
+  store: 'You tap STORE. A klaxon goes and glass panels rise round the pad. The roof opens under "{name}", the platform takes her down into it, and the roof closes over her.',
+  pull: 'A klaxon goes and glass panels rise round the pad. The roof opens, the platform comes up with "{name}" on it, and the roof closes under her. She\'s ready to fly.',
+  reach: 'The terminal is on a post by the pad, out of reach from the seat. <b>disembark</b> first.',
+  title: 'SKY GARAGE', terms: 'Free to residents.', no: 'It does nothing.',
+};
+const sayOf = (flags, key, name = '') => String(flags.garage_say?.[key] ?? SAY[key]).replace('{name}', () => clean(name));
 async function garageVerb(args, raw, player) {
   const term = garageHere(player);
   if (!term) return undefined;
+  if (!await switchesAnswer(player.id, term.flags.needs)) return { type: 'emote', message: sayOf(term.flags, 'no') };
   // A public garage (`flags.public`) is the Stacked Deck: a carousel under the pad, a ticket for
   // every craft, and terminals on every level and in the lobby, which name their field outright
   // because fieldFor only knows the ramp and the pad.
@@ -1459,17 +1511,17 @@ async function garageVerb(args, raw, player) {
   const { rows: bays } = await query('SELECT id, owner_id FROM hangars WHERE field_zone=$1', [field.id]);
   const mine = bays.find((b) => b.owner_id === player.id);
   const { rows: inside } = bays.length
-    ? await query('SELECT a.id, a.name, a.hangar_id FROM aircraft a WHERE a.hangar_id = ANY($1)', [bays.map((b) => b.id)])
+    ? await query('SELECT a.id, a.name, a.hangar_id, a.custom_data, t.class, t.hardpoints FROM aircraft a JOIN aircraft_types t ON t.id=a.type_id WHERE a.hangar_id = ANY($1)', [bays.map((b) => b.id)])
     : { rows: [] };
   const ours = mine ? inside.filter((a) => a.hangar_id === mine.id) : [];
   const link = (c, t) => `<span class="action-link" data-action="cmd" data-cmd="${c}">${t}</span>`;
   if (sub === 'store') {
     // The lift won't take her with you in her: climb out on the pad first.
-    if (player.aircraftId) return { type: 'emote', message: 'The terminal is on a post by the pad, out of reach from the seat. <b>disembark</b> first.' };
-    const { rows } = await query('SELECT a.id, a.name, t.class FROM aircraft a JOIN aircraft_types t ON t.id=a.type_id WHERE a.parked_zone_id=$1 AND a.owner_id=$2 AND a.is_wreck=0 AND a.hangar_id IS NULL', [field.id, player.id]);
+    if (player.aircraftId) return { type: 'emote', message: sayOf(term.flags, 'reach') };
+    const { rows } = await query('SELECT a.id, a.name, a.custom_data, t.class, t.hardpoints FROM aircraft a JOIN aircraft_types t ON t.id=a.type_id WHERE a.parked_zone_id=$1 AND a.owner_id=$2 AND a.is_wreck=0 AND a.hangar_id IS NULL', [field.id, player.id]);
     const pick = want ? rows.find((r) => r.id.includes(want) || (r.name || '').toLowerCase().includes(want)) : rows[0];
     if (!pick) return { type: 'emote', message: 'Nothing of yours is on the pad to put away.' };
-    if (!GARAGE_FITS.has(pick.class)) return { type: 'emote', message: `The screen measures "${clean(pick.name)}" and says no: too big for the lift.` };
+    if (!fitsGarage(pick.class)) return { type: 'emote', message: `The screen measures "${clean(pick.name)}" and says no: too big for the lift. It takes ${GARAGE_TAKES}.` };
     if (inside.length >= term.slots) return { type: 'emote', message: `All ${term.slots} slots under the pad are taken.` };
     let bay = mine && mine.id;
     if (!bay) {
@@ -1479,8 +1531,10 @@ async function garageVerb(args, raw, player) {
     const { rows: put } = await query('UPDATE aircraft SET hangar_id=$1 WHERE id=$2 AND hangar_id IS NULL RETURNING id', [bay, pick.id]);
     if (!put[0]) return { type: 'emote', message: 'The lift won\'t take her right now.' };
     unindexAircraft(pick.id);
-    padLiftAll(field, 'down');
-    return { type: 'emote', message: `You tap STORE. Glass panels rise round the pad, a klaxon, then the whole pad sinks into the roof with "${clean(pick.name)}" on it. A minute later it rises again, empty.` };
+    // on an open pad she's standing on the deck you're on: down she goes, and the stand tells the street (above)
+    if (standAt(player.current_zone)?.id === pick.id) lowerStand(player.current_zone);
+    else padLiftAll(field, 'down', { id: pick.id, name: pick.name, look: lookOf(pick) });
+    return { type: 'emote', message: sayOf(term.flags, 'store', pick.name) };
   }
   if (sub === 'pull') {
     const pick = want ? ours.find((r) => r.id.includes(want) || (r.name || '').toLowerCase().includes(want)) : ours[0];
@@ -1489,11 +1543,16 @@ async function garageVerb(args, raw, player) {
     if (busy[0]) return { type: 'emote', message: 'The pad has to be clear before the lift will bring anything up.' };
     const { rows: rolled } = await query('UPDATE aircraft SET hangar_id=NULL, parked_zone_id=$1 WHERE id=$2 RETURNING id, name, owner_id, rental, parked_zone_id, hangar_id, is_wreck, airborne, custom_data', [field.id, pick.id]);
     if (rolled[0]) indexAircraft(rolled[0]);
-    padLiftAll(field, 'up');
-    return { type: 'emote', message: `The guard glass comes up, the pad drops away and comes back up with "${clean(pick.name)}" on it, ready to fly.` };
+    let up = null;
+    if (isOpenPad(getZone(player.current_zone))) {
+      up = (await standKindDef('aircraft').list(player, getZone(player.current_zone)).catch(() => [])).find((v) => v.id === pick.id);
+      if (up) raiseStand(player.current_zone, player.id, { kind: 'aircraft', ...up });
+    }
+    if (!up) padLiftAll(field, 'up', { id: pick.id, name: pick.name, look: lookOf(pick) });
+    return { type: 'emote', message: sayOf(term.flags, 'pull', pick.name) };
   }
   const list = ours.length ? ours.map((a) => `· "${clean(a.name)}" ${link('garage pull ' + a.id.slice(0, 8), 'bring up')}`).join('\n') : '· (nothing of yours)';
-  return { type: 'output', message: `<span class="text-cyan">SKY GARAGE</span>: ${inside.length}/${term.slots} slots in use. Free to residents; small VTOLs only.\n${list}\n${link('garage store', 'store what\'s on the pad')}` };
+  return { type: 'output', message: `<span class="text-cyan">${sayOf(term.flags, 'title')}</span>: ${inside.length}/${term.slots} slots in use. ${sayOf(term.flags, 'terms')} It takes ${GARAGE_TAKES}.\n${list}\n${link('garage store', 'store what\'s on the pad')}` };
 }
 
 // ── The Stacked Deck: free public VTOL parking with a carousel ──────────────────────────────────
@@ -1502,7 +1561,7 @@ async function garageVerb(args, raw, player) {
 // takes the ticket back and brings the craft up to the pad. The garage row is the same rent-0
 // hangar row the sky garage uses, so boarding, `hangar pull` and the bay treat it alike; the slot
 // rides on the craft's custom_data.garage_slot.
-const SLOTS_PER_LEVEL = 3;
+export const SLOTS_PER_LEVEL = 3;
 // how long the carousel ride plays (panels/carousel-ride.js plays the same clock), and how long the cradle
 // takes to draw the craft into its slot once you're stood in the bay (the `sdeck` stand's move)
 let RIDE_MS = 11000;
@@ -1529,7 +1588,7 @@ function moveTo(player, zoneId, others) {
 }
 
 // What the ride and the cradle draw: the card's own look descriptor (the `aircraft` stand's).
-function lookOf(row) {
+export function lookOf(row) {
   return { cls: row.class, armed: row.class === 'heli' && (row.hardpoints || 0) > 0,
     livery: normalizeLivery(cdOf(row), aircraftLiveryModel(row.class, row.hardpoints)) };
 }
@@ -1537,16 +1596,13 @@ function lookOf(row) {
 // Play the ride on this player's screen, and when it's over put them in `zoneId` (if they're still where they
 // started and still online). `after` runs once they're there. The move is sent as a move, so the Room Stage
 // opens on the new room the way it does for a step.
-function rideThen(player, msg, zoneId, narration, others, after) {
+// `field` and `craft` ({ id, name, look, ownerId }) are for everybody else: whose roof it is and what's going into it.
+function rideThen(player, field, craft, msg, zoneId, narration, others, after) {
   const startZone = player.current_zone;
   riding.set(player.id, Date.now() + RIDE_MS);
   sendToPlayer(player.id, { type: 'carousel_ride', ms: RIDE_MS, slotsPerLevel: SLOTS_PER_LEVEL, ...msg });
-  // everyone's street view: the pad on the roof goes down and comes back up on the same clock
-  // (client/game/js/panels/world-feed.js padLiftAt, the `liftPad` adornment)
-  if (Number.isFinite(msg.padX)) {
-    const push = { type: 'pad_lift', x: msg.padX, y: msg.padY, dir: msg.dir, ms: RIDE_MS };
-    for (const id of getAllLivePlayers().map((pl) => pl.id)) sendToPlayer(id, push);
-  }
+  // for everyone on the roof or in sight of it: it opens and takes her down, or brings her up, on the ride's own clock
+  if (field) { const { ownerId, ...it } = craft; padMove(field, msg.dir, it, ownerId, RIDE_MS); }
   setTimeout(async () => {
     riding.delete(player.id);
     const live = getLivePlayer(player.id);
@@ -1624,7 +1680,7 @@ async function publicGarage(args, player, term) {
     const { rows } = await query('SELECT a.id, a.name, a.custom_data, t.class, t.hardpoints FROM aircraft a JOIN aircraft_types t ON t.id=a.type_id WHERE a.parked_zone_id=$1 AND a.owner_id=$2 AND a.is_wreck=0 AND a.hangar_id IS NULL AND a.airborne=0', [field.id, player.id]);
     const pick = want ? rows.find((r) => r.id.includes(want) || (r.name || '').toLowerCase().includes(want)) : rows[0];
     if (!pick) return { type: 'emote', message: 'Nothing of yours is on the pad to park.' };
-    if (!GARAGE_FITS.has(pick.class)) return { type: 'emote', message: `The pad weighs "${clean(pick.name)}" and the screen says TOO LARGE. Only small VTOLs go in the carousel.` };
+    if (!fitsGarage(pick.class)) return { type: 'emote', message: `The pad weighs "${clean(pick.name)}" and the screen says TOO LARGE. The carousel takes ${GARAGE_TAKES}.` };
     const taken = new Set(inside.map((a) => cdOf(a).garage_slot).filter((n) => n));
     let slot = 0;
     for (let n = 1; n <= cap; n++) if (!taken.has(n)) { slot = n; break; }
@@ -1640,17 +1696,17 @@ async function publicGarage(args, player, term) {
     unindexAircraft(pick.id);
     const level = slotLevel(f, slot);
     await giveItemById(player.id, f.ticket, 1, { stack: false, customData: { aircraft_id: pick.id, aircraft: pick.name, slot, level } });
-    const name = clean(pick.name);
+    const name = clean(pick.name), bike = isHoverBike(pick.class);
     const look = lookOf(pick);
     const bayZone = slotZoneOf(f, slot);
-    const arrive = `The carousel stops at level ${level}. You climb out onto the walkway as the cradle draws "${name}" into <b>slot ${slot}</b> and locks round the skids.\n`
+    const arrive = `The carousel stops at level ${level}. You ${bike ? 'get off' : 'climb out'} onto the walkway as the cradle draws "${name}" into <b>slot ${slot}</b> and locks her down.\n`
       + `<span class="item-grant">The terminal by the slot prints a ticket: <b>Stacked Deck parking ticket</b>, slot ${slot}, level ${level}. Parking is free.</span> The lift is back the way you came.`;
     if (!bayZone || !getZone(bayZone)) return { type: 'emote', message: arrive };
-    rideThen(player,
-      { padX: field.grid_x, padY: field.grid_y, dir: 'down', look, slot, level, roofLevel: f.roof_level || (Math.max(...levels) + 1), levels, occupied: occupiedBut(slot), name },
-      bayZone, arrive, `The pad sinks into the roof with ${player.handle} and "${name}" on it.`,
+    rideThen(player, field, { id: pick.id, name: pick.name, look, ownerId: player.id },
+      { dir: 'down', look, slot, level, roofLevel: f.roof_level || (Math.max(...levels) + 1), levels, occupied: occupiedBut(slot), name },
+      bayZone, arrive, `The roof opens and the platform goes down into it with ${player.handle} and "${name}" on it.`,
       (live) => raiseStand(bayZone, live.id, { kind: 'sdeck', id: pick.id, name, look }));
-    return { type: 'emote', message: `You tap PARK and climb back into "${name}". A horn sounds, the light ring goes amber, and the pad starts to sink into the roof.` };
+    return { type: 'emote', message: `You tap PARK and ${bike ? 'get back on' : 'climb back into'} "${name}". A horn sounds, the light ring goes amber, and the roof opens under you.` };
   }
 
   if (sub === 'pull' || sub === 'retrieve' || sub === 'collect') {
@@ -1670,18 +1726,21 @@ async function publicGarage(args, player, term) {
     indexAircraft(rolled[0]);
     standTaken(pick.id, 'sdeck');
     if (tk) await query('DELETE FROM player_inventory WHERE id=$1', [tk.t.id]);
-    const name = clean(pick.name);
+    const name = clean(pick.name), bike = isHoverBike(pick.class);
     const fed = tk ? 'You feed the ticket into the slot and it doesn\'t come back.' : 'You have no ticket, so you type in the registration. The screen thinks about it and lets you off, since parking is free.';
     const bayZone = slot ? slotZoneOf(f, slot) : null;
     const pad = field.flags?.hangar_interior_zone;
     if (bayZone && bayZone === player.current_zone && pad && getZone(pad)) {
       // stood at the slot: climb in and ride up in her, as you rode down
-      rideThen(player,
-        { padX: field.grid_x, padY: field.grid_y, dir: 'up', look: lookOf(pick), slot, level: slotLevel(f, slot), roofLevel: f.roof_level || (Math.max(...levels) + 1), levels, occupied: occupiedBut(slot), name },
-        pad, `The pad rises out of the roof into daylight and the light ring goes green. You climb out of "${name}" onto the pad, ready to fly.`,
-        `The cradle draws "${name}" back into the drum with ${player.handle} aboard.`);
-      return { type: 'emote', message: `${fed} You climb into "${name}". The cradle lets go and the carousel starts to turn.` };
+      rideThen(player, field, { id: pick.id, name: pick.name, look: lookOf(pick), ownerId: pick.owner_id },
+        { dir: 'up', look: lookOf(pick), slot, level: slotLevel(f, slot), roofLevel: f.roof_level || (Math.max(...levels) + 1), levels, occupied: occupiedBut(slot), name },
+        pad, `The pad rises out of the roof into daylight and the light ring goes green. You ${bike ? 'get off' : 'climb out of'} "${name}" onto the pad, and she's ready to fly.`,
+        `The cradle draws "${name}" back into the drum with ${player.handle} aboard.`,
+        // out of her onto the deck, so you're stood beside her, as when you land
+        (live, dest) => { if (isOpenPad(dest) && !textMinigamesSync(live)) besideHer(live, dest, 60); });
+      return { type: 'emote', message: `${fed} You ${bike ? 'get on' : 'climb into'} "${name}". The cradle lets go and the carousel starts to turn.` };
     }
+    padMove(field, 'up', { id: pick.id, name: pick.name, look: lookOf(pick) }, pick.owner_id);
     return { type: 'emote', message: `${fed} Somewhere above you the carousel groans and turns. The screen says "${name}" is ON THE PAD. ${onPad ? 'The pad rises out of the roof with her on it.' : 'Take the lift to <b>R</b>.'}` };
   }
 
@@ -1691,7 +1750,7 @@ async function publicGarage(args, player, term) {
     : '· (nothing of yours)';
   return {
     type: 'output',
-    message: `<span class="text-cyan">STACKED DECK</span>: ${inside.length}/${cap} slots in use. Parking is free. Small VTOLs only.\n${list}`
+    message: `<span class="text-cyan">STACKED DECK</span>: ${inside.length}/${cap} slots in use. Parking is free. It takes ${GARAGE_TAKES}.\n${list}`
       + (tk.length ? `\nYou hold ${tk.length === 1 ? 'a ticket' : tk.length + ' tickets'}.` : '')
       + (onPad ? `\n${link('garage park', 'park what\'s on the pad')}` : ''),
   };

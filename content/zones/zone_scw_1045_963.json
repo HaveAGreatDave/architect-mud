@@ -4,7 +4,6 @@
   "exits": {
     "east": "zone_scw_1046_963",
     "north": "zone_scw_1045_962",
-    "south": "zone_scw_1045_964",
     "west": "zone_scw_1044_963"
   },
   "flags": {

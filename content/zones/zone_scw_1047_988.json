@@ -3,7 +3,6 @@
   "description": "Something has crossed this red ground many times: feet, dogs, all going two ways. South, a dark line runs along the horizon.",
   "exits": {
     "east": "zone_scw_1048_988",
-    "north": "zone_scw_1047_987",
     "south": "zone_scw_1047_989",
     "west": "zone_scw_1046_988"
   },

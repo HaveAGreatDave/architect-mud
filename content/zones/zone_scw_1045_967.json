@@ -3,7 +3,6 @@
   "description": "Open red country, trampled along two directions. Far south there's a dark band on the horizon.",
   "exits": {
     "east": "zone_scw_1046_967",
-    "north": "zone_scw_1045_966",
     "west": "zone_scw_1044_967"
   },
   "flags": {

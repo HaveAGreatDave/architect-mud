@@ -1,23 +1,24 @@
 {
-  "description": "A canvas awning on four bronze posts over the south end of the deck, cream and cyan in stripes, its scalloped edge snapping in the wind. Under it the noise of the city drops away.",
+  "description": "A canvas awning on four bronze posts at the east end of the terrace, cream and cyan in stripes, its scalloped edge snapping in the wind. Under it the noise of the city drops away.",
   "flags": {
     "aliases": "awning,canopy,shade",
     "look": {
       "arche": "prop",
       "dims": [
         4.6,
-        3.6,
+        3,
         2.6
       ],
       "form": "awning"
     },
     "spot": {
       "at": [
-        0,
-        11.2
+        4.9,
+        2.61
       ],
       "turn": 0
-    }
+    },
+    "spot_staff": true
   },
   "hp": null,
   "hp_max": null,

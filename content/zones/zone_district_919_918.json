@@ -2,13 +2,13 @@
   "ambient_events": [],
   "ambient_theme": "city",
   "color": "#7d7f84",
-  "description": "Two hundred feet of palisade with a sliding gate in it, and behind the gate the tops of trailers standing in rows close enough that none of them could be got out without moving four others. The sign on the gate is municipal green and says COLDWATER VEHICLE POUND · RELEASE BY APPOINTMENT, and somebody has added LONG STAY underneath it in paint, years ago, well enough that it has been left alone.",
+  "description": "A palisade yard with razor wire along the top and a sliding gate, and behind it a steel frame about five storeys high with other people's vehicles hanging in it. It's a car park on a loop of chain. It goes down into the ground as well as up. Every so often it groans round a place or two and somebody's car stops level with the yard. The sign over the gate is municipal green and says COLDWATER BASIN IMPOUND LOT. Next to it there's a hut with a lit hatch, a bell and a card of the fees.",
   "exits": {
     "east": "zone_gatepound_lot",
     "west": "zone_district_918_918"
   },
   "flags": {
-    "building_name": "Long Stay",
+    "building_name": "Coldwater Basin Impound Lot",
     "building_type": "vehicle_pound",
     "district": "ashway",
     "entrance": "west",
@@ -24,6 +24,6 @@
   "id": "zone_district_919_918",
   "map_id": "map_world",
   "marker": "PN",
-  "name": "Long Stay",
+  "name": "Coldwater Basin Impound Lot",
   "parent_zone": null
 }

@@ -1,0 +1,41 @@
+{
+  "category": "film",
+  "config": {
+    "layers": [
+      {
+        "adsr": {
+          "a": 0.0005,
+          "curve": "exp",
+          "d": 0.02,
+          "r": 0.015,
+          "s": 0
+        },
+        "gain": 0.3,
+        "waveform": "triangle"
+      },
+      {
+        "adsr": {
+          "a": 0.0005,
+          "curve": "exp",
+          "d": 0.012,
+          "r": 0.01,
+          "s": 0
+        },
+        "filter": {
+          "freq": 3400,
+          "q": 2.5,
+          "type": "bandpass"
+        },
+        "gain": 0.5,
+        "noiseMix": 1,
+        "noiseSeed": 113,
+        "waveform": "triangle"
+      }
+    ]
+  },
+  "enabled": 1,
+  "id": "aud_inst_hl_tick",
+  "name": "Hard Landing: Clock",
+  "sample_id": null,
+  "waveform": "triangle"
+}

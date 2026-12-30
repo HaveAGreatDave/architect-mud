@@ -151,7 +151,8 @@ gated by `scripts/merlin-modes.mjs`.
   lever down (F) and it lands itself. The fans keep turning and brake the sink over the last 65 ft or so
   (`settleSink` in flight-model.js: 120 ft/min at the ground plus 30 for every foot above it), and at
   ride height the road row takes over, still rolling if it was moving. The same press of F then brakes
-  it to a stop without backing it up. From 200 ft it takes about ten seconds.
+  it to a stop without backing it up. From 200 ft it takes about ten seconds, and about six on a bike
+  ([hover-bikes.md](hover-bikes.md#coming-down)).
   - It works up to three quarters of the craft's top speed without BOOST (`SETTLE_VNE`): about 160 to
     180 kt in a car and 217 to 262 on a bike. Above that it isn't slowed, and it crashes if it hits. A toast
     warns three seconds before. There's no settle with the engine off either.
@@ -161,6 +162,11 @@ gated by `scripts/merlin-modes.mjs`.
   - It has to have been 8 ft up first, so lifting off never drops it onto the road, and holding R near
     the ground climbs.
   - HOVER's own descent shuts the lever as well. It used to leave it up, and the car drove itself off.
+- **No rotor** (2026-12-28, every hover car and bike): `rotor: false` on the air row. They fly on the heli model, so
+  they used to sound its low rotor RPM and settling with power horn, and one that dropped fast and then pulled up
+  was caught in a vortex ring and went on sinking at full lever. All of that is a helicopter's now. The dash's STALL
+  lamp lights when the fans have stopped in the air (`fansStalled`), which is the lever let down too fast to settle, or
+  pulled up with the engine off.
 - **Road mode** is flight at 1.6 ft, so `onGround` stays false and the server's reconcile, odometer
   and landing rules apply unchanged. Every surface is the same to it. Wind and turbulence leave it
   alone. A building is a glance, not a crash: it's turned off the wall and slowed, and over 30 kt it

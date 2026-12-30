@@ -540,6 +540,8 @@
     glass: (o) => (o.puck ? ['hk-puck-glass', 0.9] : ['hk-glass', 1]),
     shatter: 'hk-glass',
     block: 'hk-puck-body', chest: 'hk-chest-save', pad: 'hk-pad-save', glove: 'hk-glove-save',
+    // (off his mask: the cage rings, a small clear note beside a post's)
+    mask: ['hk-post', 0.5],
     post: 'hk-post', net: 'hk-net', wide: null,
     drop: 'hk-faceoff-drop',
     whistle: (o) => [o.long ? 'hk-whistle' : 'hk-whistle-short', 1],

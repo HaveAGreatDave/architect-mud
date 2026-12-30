@@ -3,14 +3,19 @@
 // furniture"). Held to:
 //
 //   - the geometry: stood facing a bar at arm's length gives both or one palm on its top, at its height, over it and in
-//     front of them; sat at a table, both forearms on it; sat in an armchair, a hand on each arm, the side's own hand;
+//     front of them; sat at a table, both forearms on it; sat in an armchair, the middle of each armrest, for that side's
+//     own arm, and none when they face across it (how an arm goes on one is arm-rest.mjs); sat at a chessboard, the strip
+//     of table in front of the men and no hand anywhere else (board-rest.mjs);
 //     back to a wall, a lean, stood LEAN.wall off it, but not in a doorway; turned away from the bar, or too far from
 //     it, nothing; a sitter's coffee table, nothing;
 //   - the same body in the same room gives the same answer, and TOUCH.on 0 gives none;
 //   - the free clips: an idle that leaves the hands free is free, a man's Wide twin is its clip, one that holds or
 //     scratches isn't;
 //   - the hand goes on: finishArms puts the palm over the point (within 5 cm across, its middle 0 to 3.5 cm above),
-//     face down, the fingers within 10° of the way asked, on both sides, and a hand holding something is left alone.
+//     face down, the fingers within 10° of the way asked, on both sides, and a hand holding something is left alone;
+//   - somebody sat down leans in to what they reach for (room-people.js leanToReach): from every seated clip a chessman on
+//     any square of the near half is within 10 cm of the pinch and half of them within 3 (the worst is the corner across
+//     the body, 9.3 when this was written), a goal at hand leans nobody, and half a reach is half a lean.
 //
 //   node scripts/shapes/room-touch.mjs
 //
@@ -19,6 +24,8 @@ import { touchOf, touchFree, touchWeight, TOUCH } from '../../client/game/js/pan
 import { LEAN, actorSkinAt } from '../../client/game/js/panels/actor3d.js';
 import { finishArms } from '../../client/game/js/panels/gl/figure-reach.js';
 import { FIGURE_BONE as BN } from '../../client/game/js/panels/figure.js';
+import { leanToReach } from '../../client/game/js/panels/gl/room-people.js';
+import { pinchOf } from '../../client/game/js/panels/gl/figure-hands.js';
 
 const fail = [];
 // a room laid out in metres, as room-layout.js's world() has it: u across, v in, the front wall at v 0
@@ -65,11 +72,26 @@ const facingBar = { id: 'p1', at: [0, 2.3], pose: 'stand' };   // the bar's near
 {
   const chair = { id: 'a', arche: 'seat', form: 'armchair', u: 2, v: 2, w: 0.82, d: 0.84, h: 0.92, turn: 180 };
   const t = touchOf(room([chair]), { id: 'p3', at: [2, 2], pose: 'sit', seat: { piece: 'a', kind: 'chair' } }, 'sit', [0, 1], [-1, 0]);
-  if (t?.kind !== 'arm' || !t.hands.L || !t.hands.R) fail.push(`armchair: gave ${t?.kind} with ${Object.keys(t?.hands || {})}`);
+  if (t?.kind !== 'arm' || !t.arms.L || !t.arms.R) fail.push(`armchair: gave ${t?.kind} with ${Object.keys(t?.arms || {})}`);
   else {
-    if (!near(t.hands.L.p[1], 0.6) || !near(t.hands.R.p[1], 0.6)) fail.push('armchair: a hand not at the arm\'s height');
+    if (Object.keys(t.hands).length) fail.push('armchair: a palm laid on an armrest by itself, which leaves the elbow behind them');
+    if (!near(t.arms.L.o[1], 0.6) || !near(t.arms.R.o[1], 0.6)) fail.push('armchair: an armrest not at its height');
     // their left (+x of the body) is -u here, which world() puts at +x
-    if (!(t.hands.L.p[0] > t.hands.R.p[0])) fail.push('armchair: the left hand on the right arm');
+    if (!(t.arms.L.o[0] > t.arms.R.o[0])) fail.push('armchair: the left arm given the right armrest');
+    if (!near(Math.abs(t.arms.L.o[0] - t.arms.R.o[0]), 0.82 - 0.14, 0.03)) fail.push('armchair: the armrests aren\'t as far apart as the chair draws them');
+  }
+  if (touchOf(room([chair]), { id: 'p3', at: [2, 2], pose: 'sit', seat: { piece: 'a', kind: 'chair' } }, 'sit', [1, 0], [0, 1])?.kind === 'arm') fail.push('armchair: sat across it, and given its armrests');
+}
+// 3b. an armchair pulled up to a chessboard: the rail in front of the men, and not the chair's arms
+{
+  const tbl = { id: 't', arche: 'table', form: 'games', u: 0, v: 3, w: 0.84, d: 0.84, h: 0.64, turn: 0 }, half = 0.84 * 0.33;
+  const chair = { id: 'a', arche: 'seat', form: 'armchair', u: 0, v: 2.22, w: 0.74, d: 0.72, h: 0.88, turn: 180 };
+  const t = touchOf(room([tbl, chair]), { id: 'p5', at: [0, 2.23], pose: 'sit', seat: { piece: 'a', kind: 'sofa' } }, 'sitTable', [0, 1], [-1, 0]);
+  if (t?.kind !== 'board' || !t.rest || Object.keys(t.hands).length) fail.push(`board: sat at it in an armchair gave ${t?.kind} with ${Object.keys(t?.hands || {})}`);
+  else {
+    const v = -t.rest.o[2];
+    if (!near(t.rest.o[1], 0.64) || !near(v, 3 - 0.42, 0.01)) fail.push(`board: the near edge at v ${v.toFixed(3)} and ${t.rest.o[1].toFixed(2)} m up, not the table's`);
+    if (!(t.rest.depth > 0.08 && v + t.rest.depth <= 3 - half + 0.001)) fail.push(`board: ${t.rest.depth.toFixed(3)} m of rail, which reaches the men or is none`);
   }
 }
 // 4. a wall at their back
@@ -108,6 +130,25 @@ const facingBar = { id: 'p1', at: [0, 2.3], pose: 'stand' };   // the bar's near
   // a hand holding something keeps it
   const held = finishArms(P, { clip: 'idle', holds: { R: 'bottle' }, touch: want }), free = finishArms(P, { clip: 'idle', holds: { R: 'bottle' } });
   if (held.S[BN.handR].some((v, i) => Math.abs(v - free.S[BN.handR][i]) > 1e-6)) fail.push('hand: a hand holding a bottle was put on the bar');
+}
+// 7. leaning in to a reach: the salon's board, 0.77 m from the seat to its middle
+{
+  const at = (m, p) => [0, 1, 2].map((r) => m[r] * p[0] + m[4 + r] * p[1] + m[8 + r] * p[2] + m[12 + r]), sq = 0.84 * 0.66 / 8;
+  const offs = [];
+  for (const clip of ['sitRest', 'sitAnkles', 'sitTuck', 'sitLean', 'sitClasp', 'sitFold']) for (let rank = 0; rank < 4; rank++) for (let file = 0; file < 8; file++) {
+    const goal = [(3.5 - file) * sq, 0.7, 0.77 - (3.5 - rank) * sq], S = Array.from(actorSkinAt(clip, 0.3));
+    leanToReach(S, { side: 'R', goal, k: 1 });
+    const r = finishArms(S, { clip, reach: { side: 'R', goal, k: 1 } }), P = at(r.S[BN.handR], pinchOf(-1, 'pinch', 1));
+    const off = Math.hypot(...P.map((v, i) => v - goal[i]));
+    offs.push(off);
+    if (off > 0.1) fail.push(`lean: ${clip}, the pinch ${(off * 100).toFixed(1)} cm off ${'abcdefgh'[file]}${rank + 1}`);
+  }
+  offs.sort((a, b) => a - b);
+  if (offs[offs.length >> 1] > 0.03) fail.push(`lean: half the near squares over ${(offs[offs.length >> 1] * 100).toFixed(1)} cm off`);
+  const S = () => Array.from(actorSkinAt('sitRest', 0.3)), far = [-0.1, 0.7, 0.8];
+  if (leanToReach(S(), { side: 'R', goal: [-0.2, 0.7, 0.3], k: 1 }) !== 0) fail.push('lean: leant in for something already at hand');
+  const one = leanToReach(S(), { side: 'R', goal: far, k: 1 }), half = leanToReach(S(), { side: 'R', goal: far, k: 0.5 });
+  if (!(one > 0.2) || !near(half, one / 2)) fail.push(`lean: half a reach leant ${half.toFixed(3)} of ${one.toFixed(3)}`);
 }
 
 if (fail.length) { console.error(`room-touch: ${fail.length} failed\n  ` + [...new Set(fail)].slice(0, 30).join('\n  ')); process.exit(1); }

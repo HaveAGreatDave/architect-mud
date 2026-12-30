@@ -413,6 +413,13 @@ function compileBsm(text) {
     'MARK ', 'MOOD ', 'ANIM ', 'SCENE ', 'PROP ', 'STRIKE ', 'SCREEN ',
   ];
 
+  // A FILM'S ACTION LINES: "RUN Mags stairs", "SHOOT Roth at Mags x3 MISS", "BLAST lift big". They're read by
+  // client/shared/stage-action.js parseAction, so the line is kept as it's written and only its first word is known
+  // here (scripts/shapes/stage-action.mjs holds the two lists together). Only in a film, where every other line of
+  // prose is narration, and a line that ends like a sentence still is.
+  const FILM_ACTION = /^(?:PLACE|OFF|WALK|RUN|SNEAK|LIMP|HURRY|BACK|CRAWL|TURN|LOOK|STUNT|FIGHT|SHOOT|AIM|GIVE|TAKE|WEAR|BLOOD|BLAST|GLASS|SPARKS|DEBRIS|PAPERS|DUST|FIRE|SMOKE|OPEN|SHUT|DRIVE|LIGHT|SLOWMO|SHAKE|SFX|BED|CUT|FOCUS|DUTCH|ANGLE|GFX|WALL|BEAT|SET)\s+[\w-]/;
+  const isFilmAction = (l) => isFilm && FILM_ACTION.test(l) && (/^(?:GFX|WALL)\s/.test(l) || !/[.!?]["')]*$/.test(l) || /\d\.\d*$/.test(l));
+
   // MARK / MOOD / ANIM name somebody by a speaker label, an alias or an npc id, then one word:
   // "MOOD Captain Nguyen angry". The person is everything before the last word.
   function stagedNpc(who) {
@@ -429,7 +436,7 @@ function compileBsm(text) {
 
   function isDirectiveLine(ln) {
     if (!ln) return false;
-    return DIRECTIVE_PREFIXES.some(p => ln.startsWith(p)) || SPEAKER_RE.test(ln) || BARE_DURATION_RE.test(ln);
+    return DIRECTIVE_PREFIXES.some(p => ln.startsWith(p)) || isFilmAction(ln) || SPEAKER_RE.test(ln) || BARE_DURATION_RE.test(ln);
   }
 
   // `prose: true` makes a missing terminator recoverable. A presentation block
@@ -968,6 +975,8 @@ function compileBsm(text) {
       if (song || displayText) makeNode({ type: 'music', song, text: displayText });
       continue;
     }
+
+    if (isFilmAction(ln)) { makeNode({ type: 'staging', action: ln }); i++; continue; }
 
     // ── SCENE / PROP / STRIKE → dressing the stage (client/shared/stage-dress.js) ──
     // SCENE <environment> [time] [weather]   what the volume's cyc shows; strikes the props not kept

@@ -1,0 +1,22 @@
+{
+  "ambient_theme": "wasteland",
+  "description": "The trail turns south again, toward the mountain. The ash is darker on this side, and warm to the hand.",
+  "exits": {
+    "east": "zone_bd_786_1011",
+    "south": "zone_bd_785_1012"
+  },
+  "flags": {
+    "ambient_pool": "blackdamp_trail",
+    "emp_shadow": true,
+    "lawless": true,
+    "no_spawn": true,
+    "region_id": "region_blackdamp",
+    "terrain": "ash"
+  },
+  "grid_x": 785,
+  "grid_y": 1011,
+  "grid_z": 0,
+  "id": "zone_bd_785_1011",
+  "map_id": "map_world",
+  "parent_zone": null
+}

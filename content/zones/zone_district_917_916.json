@@ -12,6 +12,7 @@
     "building_name": "Jolene's",
     "building_type": "honkytonk",
     "district": "ashway",
+    "door_style": "timber",
     "entrance": "north",
     "facade": true,
     "is_building": true,

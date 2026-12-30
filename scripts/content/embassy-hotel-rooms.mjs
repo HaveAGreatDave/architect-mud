@@ -71,6 +71,11 @@ const FIXED = {
   furn_apt12_piano: { wall: 'front', along: -2.6 },
   furn_apt12_bed: { wall: 'back', along: 1.4 },
   furn_apt12_wardrobe: { wall: 'left', along: 2.3 },
+  // seats that face each other or go round their table, as the room's text has them (the search put 3B's sofas 10 cm apart)
+  furn_apt4_sofa: { wall: 'front', along: -1.9 }, furniture_apt4_table: { at: [-1.9, 1.55], turn: 0 }, furniture_apt4_armchair: { at: [-0.4, 1.55], turn: -90 },
+  furn_apt5_table: { at: [0, 3.3], turn: 90 }, furn_apt5_armchair: { at: [-0.2, 1.9], turn: 180 },
+  furn_apt6_sofa_1: { at: [-0.6, 1.3], turn: 180 }, furn_apt6_sofa_2: { at: [-0.6, 3.9], turn: 0 }, furn_apt6_table: { at: [-0.6, 2.6], turn: 0 },
+  furn_apt10_sofa: { wall: 'left', along: 3.3 }, furn_apt10_table: { at: [0, 3.3], turn: 90 }, furn_apt10_armchair: { at: [-0.2, 1.85], turn: 180 },
 };
 
 // the kitchen and the dining set

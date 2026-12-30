@@ -3482,7 +3482,8 @@ html[data-density="compact"] #tablet-os-overlay .tos-mf:disabled { opacity:.35; 
    blank. An aspect-ratio scales it with the tablet's width; the min-height keeps
    DEADBALL's Gameday sub-screen (ballpark + line score + pitch tracker) legible
    on a narrow tablet. Roughly the wall set's 760x520 proportion. */
-#tablet-os-overlay .tos-tv-screen { position:relative; width:100%; aspect-ratio:3/2;
+/* (The bars are outside the picture here, so nothing laid on it leaves room for them.) */
+#tablet-os-overlay .tos-tv-screen { --tv-head-h:0px; --tv-foot-h:0px; position:relative; width:100%; aspect-ratio:3/2;
   min-height:230px; overflow:hidden; background:var(--tv-bg); }
 /* Full screen takes the whole set (tv.js, the corner of the picture), so the control row (3D,
    Gameday, the guide, the channels, and the way back out on a tablet with no Esc key) stays under

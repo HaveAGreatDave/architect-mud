@@ -1,0 +1,41 @@
+{
+  "description": "A steel service lift with its hatch at worktop height. It runs up to the dining room. OPEN it to load it, and SEND it when you have.",
+  "flags": {
+    "aliases": [
+      "lift",
+      "dumbwaiter",
+      "hatch",
+      "service lift"
+    ],
+    "container": 30000,
+    "hoist_to": "furn_echelon_dining_lift",
+    "interactions": [
+      "open"
+    ],
+    "look": {
+      "arche": "store",
+      "dims": [
+        0.8,
+        0.5,
+        2.2
+      ],
+      "form": "dumbwaiter",
+      "label": "Dining",
+      "wear": 0.04
+    },
+    "spot": {
+      "along": 1,
+      "wall": "back"
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_echelon_galley_lift",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "the galley lift",
+  "object_type": "container",
+  "power_draw_kw": null,
+  "price": null,
+  "zone_id": "zone_echelon_galley"
+}

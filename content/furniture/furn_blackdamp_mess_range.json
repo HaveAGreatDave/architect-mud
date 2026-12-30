@@ -1,0 +1,36 @@
+{
+  "description": "Black iron, fed off the plant's steam and never out. There's a pan of onions on it, and a kettle about the size of a bucket.",
+  "flags": {
+    "aliases": [
+      "range",
+      "stove",
+      "kettle",
+      "onions",
+      "pan"
+    ],
+    "cooking": {
+      "station": "stove"
+    },
+    "interactions": [
+      "examine"
+    ],
+    "look": {
+      "arche": "hob",
+      "form": "ironrange"
+    },
+    "spot": {
+      "at": [
+        0.3,
+        0.75
+      ],
+      "turn": 180
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_blackdamp_mess_range",
+  "name": "the range",
+  "object_type": "fixture",
+  "price": 0,
+  "zone_id": "zone_blackdamp_mess"
+}

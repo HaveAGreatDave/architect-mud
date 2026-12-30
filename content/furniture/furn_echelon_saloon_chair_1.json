@@ -1,0 +1,37 @@
+{
+  "description": "A round-backed club chair in tan leather, broken in properly.",
+  "flags": {
+    "aliases": [
+      "club chair",
+      "chair",
+      "armchair"
+    ],
+    "interactions": [
+      "sit"
+    ],
+    "look": {
+      "arche": "seat",
+      "dress": "club",
+      "fabric": "#8a5530",
+      "form": "armchair",
+      "wear": 0.04
+    },
+    "spot": {
+      "at": [
+        -1.55,
+        1.25
+      ],
+      "turn": 150
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_echelon_saloon_chair_1",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "a club chair",
+  "object_type": "furniture",
+  "power_draw_kw": null,
+  "price": null,
+  "zone_id": "zone_echelon_saloon"
+}

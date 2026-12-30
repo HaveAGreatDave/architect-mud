@@ -2,7 +2,6 @@
   "ambient_theme": "wasteland",
   "description": "A narrow way between houses, barely two abreast, with washing strung over it and a drain channel cut down the middle of the packed ground. A cat owns the sunny end.",
   "exits": {
-    "east": "zone_scw_1040_975",
     "north": "zone_scw_1039_974",
     "south": "zone_scw_1039_976"
   },

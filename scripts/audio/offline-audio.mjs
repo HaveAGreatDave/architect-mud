@@ -126,7 +126,7 @@ class Gain extends Node {
 
 class Source extends Node {
   constructor(ctx, kind) { super(ctx, kind); this.startT = null; this.stopT = Infinity; this.onended = null; }
-  start(t = 0, offset = 0) { this.startT = Math.max(0, t); this.offset = offset || 0; }
+  start(t = 0, offset = 0, dur = Infinity) { this.startT = Math.max(0, t); this.offset = offset || 0; this.dur = dur ?? Infinity; }
   stop(t = 0) { this.stopT = Math.min(this.stopT, t); }
   live(t) { return this.startT != null && t >= this.startT && t < this.stopT; }
 }
@@ -178,7 +178,11 @@ class BufferSource extends Source {
     const d = this.buffer.getChannelData(0), n = d.length;
     if (this.pos == null) this.pos = (this.offset || 0) * this.buffer.sampleRate;
     let p = this.pos;
-    if (this.loop) p = ((p % n) + n) % n;
+    if (!this.loop && p >= (this.offset + this.dur) * this.buffer.sampleRate) return 0;
+    // loopStart and loopEnd as the spec has them: unset (or empty), the whole buffer goes round
+    const sr = this.buffer.sampleRate, a = (this.loopStart || 0) * sr, z = Math.min(n, (this.loopEnd || 0) * sr);
+    if (this.loop && z > a) { if (p >= z) p = a + ((p - a) % (z - a)); }
+    else if (this.loop) p = ((p % n) + n) % n;
     else if (p >= n - 1) return 0;
     const k = Math.floor(p), f = p - k, v = d[k] * (1 - f) + d[(k + 1) % n] * f;
     this.pos = p + rate * this.buffer.sampleRate / this.ctx.sampleRate;

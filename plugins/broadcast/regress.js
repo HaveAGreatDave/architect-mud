@@ -15,6 +15,7 @@ const tabletTunersClear = (id) => _test.tabletTuners.delete(id);
 import { getCrimeStars, getCrimeWitness } from '../../server/engine/crimes.js';
 import { _audienceTest } from './audience.js';
 import { deskSegment, deskOverlay, deskStaffed, castOnAir, liveShows, withLive, stageSet, roomSet, guestPerson, personaSex, sceneSetFor } from './sequences.js';
+import filmRegress from './film-regress.js';
 import { factsAt, momentBeat } from './sports/facts.js';
 import { sampleGame } from './sports/sample-game.js';
 import { TANGENT_POOLS, WRANGLE_POOLS, canTangent, tangentRuns, wrangleLines, buildTangent, tangentHoldMs } from './tangents.js';
@@ -761,7 +762,7 @@ export default async function regress({ check, run, getPlayer }) {
       const defOf = (sp) => JSON.parse(JSON.parse(readFileSync(new URL(`../../content/media_graphics/${sp === 'hockey' ? 'mag_sin_bin' : 'mag_dead_reckoning'}.json`, import.meta.url), 'utf8')).content);
       const hs = _test.assembleHighlightShows(both, [games[0]], games[0], fake, defOf);
       const lines = Object.values(hs?.nodes || {}).filter((nd) => nd.type === 'say').map((nd) => nd.data);
-      check('shows: both leagues get their own show, one after the other', hs?._shows?.length === 2 && hs._shows.map((x) => x.name).sort().join('|') === 'Dead Reckoning|The Sin Bin', JSON.stringify(hs?._shows));
+      check('shows: both leagues get their own show, turn about, for four editions', hs?._shows?.length === 8 && hs._shows.every((x, i) => x.name === hs._shows[i % 2].name) && hs._shows.slice(0, 2).map((x) => x.name).sort().join('|') === 'Dead Reckoning|The Sin Bin', JSON.stringify(hs?._shows));
       check('shows: the finished game is read with its card', lines.some((nd) => nd.graphic?.page === 'final' && nd.scorebug?.status === 'FINAL'));
       check("shows: every line is somebody's and nothing is left unfilled", lines.length > 10 && lines.every((nd) => nd.speaker && nd.text.startsWith(`${nd.speaker} says, "`) && !/\{\w+\}/.test(nd.text)), lines.find((nd) => /\{\w+\}/.test(nd.text))?.text || '');
       check('shows: the loop is the sum of its lines', hs._loopMs === lines.reduce((t, nd) => t + nd.holdMs, 0));
@@ -771,13 +772,36 @@ export default async function regress({ check, run, getPlayer }) {
         const { sampleGame } = await import('./sports/sample-game.js');
         const rows = { baseball: script, hockey: hk }, played = {};
         const real = (sc, s) => (played[`${sc.sport}|${s}`] ||= sampleGame(rows[sc.sport === 'hockey' ? 'hockey' : 'baseball'], s % 50 + 1).game);
-        const full = _test.assembleHighlightShows(both, [games[0]], games[0], real, defOf);
+        const full = _test.assembleHighlightShows(both, [games[0]], games[0], real, defOf, () => ({ seed: 1, play: () => null }));
         const said = Object.values(full?.nodes || {}).filter((nd) => nd.type === 'say').map((nd) => nd.data);
         const panels = said.filter((nd) => nd.graphic?.page === 'panel').map((nd) => nd.graphic);
         check('shows: a finished game is talked over with its own graphic', panels.length > 0 && panels.every((g) => g.gfx?.length && g.data && Object.keys(g.data).length), said.map((nd) => nd.graphic?.page || '-').join(' '));
         check('shows: nothing is left unfilled with the facts in', said.every((nd) => !/\{[\w.]+\}|undefined|NaN/.test(nd.text)), said.find((nd) => /\{[\w.]+\}|undefined|NaN/.test(nd.text))?.text || '');
         check('shows: the lines carry how they are said', said.filter((nd) => nd.excite > 0).length > said.length * 0.8, `${said.filter((nd) => nd.excite > 0).length} of ${said.length}`);
         check('shows: each show knows its own hosts, and its guests by name', full._shows.every((s) => s.hosts.length === 2 && s.guests.every((g) => g.name)), JSON.stringify(full._shows.map((s) => [s.hosts, s.guests])));
+      }
+      // THE REPLAYS ARE THE BROADCAST'S OWN. A real finished game of each league: every play the shows run back is a
+      // payload its broadcast sent, sent ahead of its page, and the running order never shows the same thing twice
+      // running or the same play twice in the loop.
+      {
+        const slots = ['hockey', 'baseball'].map((sport) => games.find((x) => _test.slateSportAt(day, x - d0s) === sport)).filter((s) => s != null);
+        const aired = new Map(), num = (v) => JSON.stringify(v);
+        for (const s of slots) {
+          const sport = _test.slateSportAt(day, s - d0s), sc = both.find((x) => (x.sport === 'hockey') === (sport === 'hockey'));
+          aired.set(sport, Object.values(_test.assembleSportsGraph(sc, sport, s, null).nodes).map((nd) => nd.data?.gameday).filter(Boolean));
+        }
+        const tape = _test.assembleHighlightShows(both, slots, slots[slots.length - 1], undefined, defOf);
+        const reel = Object.values(tape?.nodes || {}).filter((nd) => nd.type === 'say').map((nd) => nd.data), at = reel.map((nd, i) => (nd.graphic?.page === 'replay' ? i : -1)).filter((i) => i >= 0);
+        const went = (gd) => (aired.get(gd.sport === 'hockey' ? 'hockey' : 'baseball') || []).some((a) => Object.keys(gd).every((k) => k === 'replay' || (k === 'cues' ? gd.cues.every((c) => (a.cues || []).some((x) => num(x) === num(c))) : num(gd[k]) === num(a[k]))));
+        // (a long ballgame skips at-bats to finish in its slot, and a play from those never went out)
+        const skipped = (gd) => gd.sport !== 'hockey' && !(aired.get('baseball') || []).some((a) => a.inning === gd.inning && a.half === gd.half && a.batter === gd.batter && num(a.pitches) === num(gd.pitches));
+        const plays = at.map((i) => reel[i].graphic.replay), sent = plays.filter((p) => p.gd && went(p.gd)), odd = plays.find((p) => !p.gd || (!sent.includes(p) && !skipped(p.gd)));
+        check('shows: every replay is a play its broadcast sent', slots.length === 2 && sent.length >= 8 && !odd, `${sent.length} of ${plays.length} replays of ${slots.length} games; ${odd ? `${odd.label} ${odd.player} ${odd.when}` : ''}`);
+        check('shows: no two replays running are of the same thing', plays.every((p, i) => !i || p.look !== plays[i - 1].look), plays.map((p) => p.look).join(' '));
+        check('shows: no play is run back twice in the loop', new Set(plays.map((p) => num(p.gd))).size === plays.length, plays.map((p) => `${p.look}:${p.player}:${p.when}`).join(' '));
+        check('shows: a fight or two a show is plenty', tape._shows.every((x) => { let ms = 0; return reel.filter((nd) => { const from = ms; ms += nd.holdMs; return from >= x.from && from < x.to && nd.graphic?.page === 'replay' && nd.graphic.replay.look === 'fight'; }).length <= 2; }));
+        check('shows: a play is sent ahead of its page, so it is ready when it is called for', at.every((i) => reel.slice(0, i).some((nd) => nd.graphic?.cue && num(nd.graphic.cue) === num(reel[i].graphic.replay.gd))));
+        check('shows: every page says what is on now and next', reel.filter((nd) => nd.graphic).every((nd) => nd.graphic.rail?.now && Array.isArray(nd.graphic.rail.scores)));
       }
       check('shows: a sport with no show falls back to the plain desk', _test.assembleHighlightShows(both, [games[0]], games[0], fake, () => null) === null);
       const { seasonStorylines, storylineFor, tidy } = await import('./sports/highlight-show.js');
@@ -1786,6 +1810,8 @@ export default async function regress({ check, run, getPlayer }) {
     const districts = T2.districtPool();
     const orders = T2.orderPool();
     check('gameshow: the basin subject has districts to ask about', districts.length >= 3, String(districts.length));
+    check('gameshow: "which part of town" never offers a whole region as an answer',
+      !districts.some(d => ['deadband', 'reach', 'scarletwastes', 'terminus'].includes(d.id)), districts.map(d => d.id).join(', '));
     check('gameshow: every district question has authored copy behind it',
       districts.every(d => d.name && String(d.blurb).trim()), 'a district reached the pool with no blurb');
     check("gameshow: only NPC orders are quotable — a player corp isn't general knowledge",
@@ -6005,6 +6031,8 @@ export default async function regress({ check, run, getPlayer }) {
       refreshVenueRoofs(Date.now(), false);
     }
   }
+
+  await filmRegress({ check });
 
   // ── The desk (sequences.js): a show's 3-D segments, from object literals ─────────────────────
   {

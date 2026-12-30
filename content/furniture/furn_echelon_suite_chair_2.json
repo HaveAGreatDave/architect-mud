@@ -1,0 +1,38 @@
+{
+  "description": "A low chair in grey wool by the starboard window. A shirt is hung over the back.",
+  "flags": {
+    "aliases": [
+      "window chair",
+      "chair",
+      "armchair",
+      "shirt"
+    ],
+    "interactions": [
+      "sit"
+    ],
+    "look": {
+      "arche": "seat",
+      "dress": "club",
+      "fabric": "#7c7468",
+      "form": "armchair",
+      "wear": 0.04
+    },
+    "spot": {
+      "at": [
+        2.75,
+        6.75
+      ],
+      "turn": 0
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_echelon_suite_chair_2",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "a window chair",
+  "object_type": "furniture",
+  "power_draw_kw": null,
+  "price": null,
+  "zone_id": "zone_echelon_suite"
+}

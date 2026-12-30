@@ -3,7 +3,6 @@
   "description": "A yard stacked with sorted salvage. Sorted is the word that matters. Plate here, rail there, wire coiled by gauge, and a tally slate on the post at the end of each row.",
   "exits": {
     "east": "zone_scw_1052_969",
-    "south": "zone_scw_1051_970",
     "west": "zone_scw_1050_969"
   },
   "flags": {

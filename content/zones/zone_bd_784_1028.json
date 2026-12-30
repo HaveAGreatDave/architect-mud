@@ -1,0 +1,24 @@
+{
+  "ambient_theme": "wasteland",
+  "description": "Open ground on the west side of the camp, with Mount Cinder filling the sky behind it. On the nights it goes off people stand here to watch, and their heels have worn a line in the ash.",
+  "exits": {
+    "east": "zone_bd_785_1028",
+    "north": "zone_bd_784_1027",
+    "south": "zone_bd_784_1029"
+  },
+  "flags": {
+    "ambient_pool": "blackdamp_camp",
+    "emp_shadow": true,
+    "lawless": true,
+    "no_spawn": true,
+    "region_id": "region_blackdamp",
+    "terrain": "ash"
+  },
+  "grid_x": 784,
+  "grid_y": 1028,
+  "grid_z": 0,
+  "id": "zone_bd_784_1028",
+  "map_id": "map_world",
+  "name": "Blackdamp, West Side",
+  "parent_zone": null
+}

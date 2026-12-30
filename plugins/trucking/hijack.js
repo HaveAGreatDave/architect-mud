@@ -159,10 +159,10 @@ export async function playerHijack(player, nameHint) {
   if (margin <= 0) {
     sendToZone(player.current_zone, { type: 'zone_event',
       message: `<b>${player.handle}</b> wrenches at the cab door and it holds.`, refresh: false }, player.id);
-    return { type: 'success', message: "You get a hand to the door and it doesn't give. They know you're out here now." };
+    return { type: 'output', message: "You get a hand to the door and it doesn't give. They know you're out here now." };
   }
   dragOut(victim, null, { attackerName: `<b>${player.handle}</b>` });
-  return { type: 'success', message: `You get the door open and haul ${victim.handle} out onto the road.` };
+  return { type: 'output', message: `You get the door open and haul ${victim.handle} out onto the road.` };
 }
 
 // Regress reach-in: the two dice this file rolls, so a suite can test the CONSEQUENCE without

@@ -1,0 +1,22 @@
+{
+  "ambient_theme": "wasteland",
+  "description": "Old lava, cracked into slabs that rock when you stand on them. A steel cable is pinned along one side at hand height, and somebody keeps it greased.",
+  "exits": {
+    "north": "zone_bd_785_1012",
+    "south": "zone_bd_785_1014"
+  },
+  "flags": {
+    "ambient_pool": "blackdamp_trail",
+    "emp_shadow": true,
+    "lawless": true,
+    "no_spawn": true,
+    "region_id": "region_blackdamp",
+    "terrain": "basalt"
+  },
+  "grid_x": 785,
+  "grid_y": 1013,
+  "grid_z": 0,
+  "id": "zone_bd_785_1013",
+  "map_id": "map_world",
+  "parent_zone": null
+}

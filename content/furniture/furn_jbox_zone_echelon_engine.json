@@ -2,7 +2,21 @@
   "description": "A grey steel junction cabinet of breakers and humming busbars, bolted to the engine-room bulkhead and feeding the vessel. A small sealed hacking port sits below the latch.",
   "flags": {
     "destructible": true,
-    "generator_id": "gen_zone_echelon_engine_jbox"
+    "generator_id": "gen_zone_echelon_engine_jbox",
+    "look": {
+      "arche": "prop",
+      "dims": [
+        0.95,
+        0.4,
+        1.7
+      ],
+      "form": "switchgear",
+      "label": "JUNCTION BOX"
+    },
+    "spot": {
+      "along": 9.4,
+      "wall": "right"
+    }
   },
   "hp": 1200,
   "hp_max": 1200,

@@ -21,6 +21,7 @@ export const TOUCH = { on: 1 };
 const FREE = {
   bar: /^(idle|idleShift|idleLook|idleLookUp|idleSigh|idleRock|idleSway|listen)$/,
   table: /^(sit|sitRest|sitAnkles|sitTuck|sitLean)$/,
+  board: /^(sit|sitRest|sitAnkles|sitTuck|sitLean|sitMo\.(look|roll|nod|sigh)\..*)$/,
   arm: /^(sit|sitRest|sitBack|sitAnkles|sitCross|sitCrossR|sitTuck|sitStare)$/,
 };
 export const touchFree = (kind, clip) => !!clip && !!FREE[kind]?.test(String(clip).replace(/Wide$/, ''));
@@ -34,8 +35,11 @@ export const TOUCH_LEAN = { table: 0.3, bar: 0.1, arm: 0, wall: 0 };
 const BAR_TOP = [0.85, 1.25], BAR_NEAR = [0.08, 0.45];
 // Sat at: a top this far above the floor and within this of the seat's spot
 const SIT_TOP = [0.62, 1.2], SIT_NEAR = 0.6;
+// A chessboard's half side, as a share of the table's own (gl/room-chess.js boardFrame): what's left is the rail
+const BOARD_HALF = 0.33;
 // An armrest: its width and the height of its top (metres), by the form (gl/room-fittings.js armchair, gl/room-hotel.js
 // wingback and chesterfield, gl/room-mesh.js sofa). `h` means the piece's own height (a chesterfield's arms are its back's).
+const ARM_FAR = 0.55;   // from their middle, past which it's somebody else's
 const ARMS = { armchair: [0.14, 0.6], wingback: [0.14, 0.67], sofa: [0.2, 0.64], chesterfield: [0.25, 'h'] };
 // A wall behind them, this far from their feet (metres), their back square to it within WALL_COS
 const WALL_NEAR = [0.18, 0.6], WALL_COS = Math.cos(28 * Math.PI / 180);
@@ -56,9 +60,9 @@ const inPiece = (F, bu, bv) => { const du = bu - F.u, dv = bv - F.v; return [F.s
 const fromPiece = (F, x, z) => [F.u + F.su * x + F.fu * z, F.v + F.sv * x + F.fv * z];
 
 // What `body` (at [u, v], facing `fwd` with `left` on its left, units [u, v] in the layout) is in contact with, given the idle list `kind`
-// gl/room-people.js would give them. Gives null, or { kind: 'bar'|'table'|'arm'|'wall', hands: { L?, R? }, back }:
+// gl/room-people.js would give them. Gives null, or { kind: 'bar'|'table'|'board'|'arm'|'wall', hands: { L?, R? }, back }:
 // each hand { p (world point the middle of the palm goes on), e (on a top, the nearest it may come in to the edge, if
-// p is out of their reach), f (world way the fingers point) }, and for the wall
+// p is out of their reach), f (world way the fingers point) }, at a chessboard `rest`, its rail, and in a chair with arms `arms`, both for gl/figure-rest.js, in place of any hands; and for the wall
 // `back`, how far (layout units) to stand them further from it than they are (negative: nearer).
 export function touchOf(L, body, kind, fwd, left) {
   if (!TOUCH.on || !L?.placed || !L.world || !body?.at || !fwd || !left) return null;
@@ -107,24 +111,32 @@ export function touchOf(L, body, kind, fwd, left) {
     return null;
   }
   if (!sat) return null;
-  // 3. sat in a chair with arms, or at a sofa's end: the hand that side on the armrest
+  // 3. sat at a table or a bar, its top in front of them: the forearms on it, before the arms of the chair they're in
+  const top = kind === 'sitTable' || kind === 'sitBoard' ? topAhead(L, body, fwd, left, k, base, W, dirW) : null;
+  if (top) return top;
+  // 4. sat in a chair with arms, or at a sofa's end: that arm on the armrest, if it's near enough to be (`arms`, each
+  // the middle of its top beside them, half its width and how far in front of them it goes, in layout units: which arm,
+  // how and whether at all is gl/figure-rest.js onArm's)
   const seatP = body.seat.piece != null ? L.placed.find((q) => q.id === body.seat.piece) : null;
   const arm = seatP && ARMS[seatP.form];
   if (arm && (kind === 'sit' || kind === 'sitHome' || kind === 'sitTable')) {
     const F = frameOf(seatP), [x] = inPiece(F, bu, bv), aw = arm[0] * k, top = arm[1] === 'h' ? seatP.h - 0.03 * k : arm[1] * k;
-    const hands = {};
+    const arms = {}, z = inPiece(F, bu, bv)[1];
     for (const s of [-1, 1]) {
       const ax = s * (F.hw - aw / 2);
-      if (Math.abs(ax - x) > 0.42 * k) continue;
-      // which of their hands it is: the arm's side of them
-      const [au, av] = fromPiece(F, ax, 0), side = (au - bu) * left[0] + (av - bv) * left[1] > 0 ? 'L' : 'R';
-      // along the arm a little in front of the hip, the fingers forward off its front
-      const [pu, pv] = fromPiece(F, ax, inPiece(F, bu, bv)[1] + 0.13 * k);
-      hands[side] = { p: W(pu, pv, top + (seatP.rise || 0) + base), f: dirW(F.fu, F.fv) };
+      if (Math.abs(ax - x) > ARM_FAR * k) continue;
+      // which of their arms it is: the armrest's side of them
+      const [au, av] = fromPiece(F, ax, z), side = (au - bu) * left[0] + (av - bv) * left[1] > 0 ? 'L' : 'R';
+      arms[side] = { o: W(au, av, top + (seatP.rise || 0) + base), half: aw / 2, front: F.hd - z };
     }
-    if (hands.L || hands.R) return { kind: 'arm', hands };
+    // (sat turned across the seat, neither's beside them)
+    if ((arms.L || arms.R) && fwd[0] * F.fu + fwd[1] * F.fv > 0.8) return { kind: 'arm', hands: {}, arms, x: dirW(left[0], left[1]), z: dirW(F.fu, F.fv) };
   }
-  // 4. sat at a table or a bar, its top in front of them: the forearms on it
+  return topAhead(L, body, fwd, left, k, base, W, dirW);
+}
+// The table or bar somebody's sat at, and their hands on its top: or null
+function topAhead(L, body, fwd, left, k, base, W, dirW) {
+  const [bu, bv] = body.at;
   let best = null;
   for (const p of L.placed) {
     if (!(p.arche === 'table' && p.form !== 'coffee') && p.arche !== 'surface') continue;
@@ -136,9 +148,15 @@ export function touchOf(L, body, kind, fwd, left) {
     if (dist > SIT_NEAR) continue;
     const ahead = dist < 0.02 ? 1 : (du * fwd[0] + dv * fwd[1]) / (dist * k);
     if (ahead < 0.8) continue;
-    if (!best || dist < best.dist) best = { dist, top };
+    if (!best || dist < best.dist) best = { dist, top, p };
   }
   if (!best) return null;
+  // a board's set out on it: they rest on its rail, short of the men, one way and then another. `o` is the edge in front of
+  // their middle, `x` along it to their left, `z` in over it, `depth` how far in the men start (layout units)
+  if (best.p.form === 'games') {
+    const z = best.dist * k;
+    return { kind: 'board', hands: {}, rest: { o: W(bu + fwd[0] * z, bv + fwd[1] * z, best.top * k + base), x: dirW(left[0], left[1]), z: dirW(fwd[0], fwd[1]), depth: Math.min(best.p.w, best.p.d) * (0.5 - BOARD_HALF) } };
+  }
   // the hands a forearm's length past the edge, close together, the fingers in toward each other: the elbows come
   // down on the edge
   const hz = (best.dist + 0.24) * k, ez = (best.dist + 0.05) * k, hands = {};

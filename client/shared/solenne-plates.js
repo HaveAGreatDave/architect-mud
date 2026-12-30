@@ -13,18 +13,32 @@ export const floorM = (n) => (n - 1) * STOREY;
 
 export const PODIUM = { floors: 3, half: 7.6 };          // floors 1 to 3: the lobby, the gym and Bishop's Blend
 export const FIRST_PLATE = 4, LAST_PLATE = 31;          // the storeys on plates
-export const CROWN_FLOOR = 32;                           // the lift's top stop, under the roof deck
+export const CROWN_FLOOR = 32;                           // the crown storey, under the roof deck: the sky garage, no rooms
 export const BOX = { x0: -6.5, x1: 6.5, n0: -5.43, n1: 8.57 };
 export const BOX_MID = [(BOX.x0 + BOX.x1) / 2, (BOX.n0 + BOX.n1) / 2];
 export const SLAB = { half: 7.8, t: 0.32, rail: 1.05 };
-// the crown storey (floor 32, the lift's top landing) is a plate like the rest; the roof deck is over it, square, at
-// the top of the landing's flight (zone_solenne_hall_45 is 2.91 m high)
+// the crown storey is a plate like the rest; the roof deck is over it, square, and the lift opens on it
 export const CROWN = BOX;
 export const ROOF_M = (32 - 1) * 3.6 + 2.91;
-// on the roof deck, where the fit put them (scripts/content/solenne-plates-fit.mjs prints the plan): the Lantern the
-// stair comes up into, and the middle of the pad, east of it, with the touchdown circle's radius
-export const LANTERN = { x0: -2.3, x1: 2.3, n0: 1.57, n1: 6.17 };
-export const PAD = [4.99, 1.89], PAD_R = 2.2;
+// THE ROOF (docs/proposals/solenne-roof.md): one deck, at the pad's own level, that you walk right round. The lift comes
+// up in the middle of it in its own small house and opens north onto the pad and the lounge; the terrace over Marrow
+// Street is on the south, and a walk down each side of the house joins the two.
+//   DECK   the floor inside the parapet, whose 0.14 m wall runs out to the slab's edge
+//   HOUSE  the lift's house, walls and all, `h` high, with its porch reaching north over the doors
+//   PAD    the middle of the touchdown circle, and its radius
+// The rooms, their furniture and the airfield's `flags.pad_at` are written from these by scripts/content/solenne-roof.mjs.
+export const DECK = { x0: -7.66, x1: 7.66, n0: -6.09, n1: 9.23, upstand: 0.42, rail: 1.1 };
+export const HOUSE = { x0: -1.38, x1: 1.38, n0: -1.89, n1: 0.87, h: 3, porch: 1.3 };
+export const PAD = [3.65, 5.4], PAD_R = 3.1;
+// the pieces big enough to see from the air, each its middle [x, n] and its size along x and n, metres: the model draws
+// them as plain masses and the rooms put the real ones in the same places
+export const ROOF_PIECES = {
+  pool: { at: [-3.9, -5.05], w: 6, d: 1.8, h: 0.5 },
+  awning: { at: [4.9, -4.5], w: 4.6, d: 3, h: 2.6 },
+  bar: { at: [0, -2.35], w: 2.4, d: 0.7, h: 1.1 },
+  sofa: { at: [-4.6, 5.35], w: 2.2, d: 0.95, h: 0.75 },
+  fire: { at: [-4.6, 7.55], w: 2.4, d: 0.6, h: 0.45 },
+};
 
 // one row a band of four storeys, from floor 4 up: its turn in degrees (clockwise from above), its shift [x, n] in
 // metres, and whether its slab is white or dark
@@ -91,5 +105,6 @@ export const BALCONIES = [
 ].map((b) => (WALKED.includes(b.floor) ? { ...b, walked: true } : b));
 
 // THE CYAN CORNER, as One Richmond Row has its red one near the top: two fins framing the glass box's south-west corner
-// (the one Marrow Street sees) from floor `from` to over the roof deck. `w` is how far along each face the frame reaches. It stands off the glass, so it hides no window.
-export const ACCENT = { from: 22, w: 5.2, t: 0.45, over: 1.2, rgb: [38, 196, 226] };
+// (the one Marrow Street sees) from floor `from` to the roof deck's underside. `w` is how far along each face the frame reaches. It stands off the glass, so it hides no window.
+// ⚠ IT STOPS UNDER THE DECK. It ran 1.2 m over it, and that corner is the terrace people walk on (2026-12-28).
+export const ACCENT = { from: 22, w: 5.2, t: 0.45, over: -SLAB.t, rgb: [38, 196, 226] };

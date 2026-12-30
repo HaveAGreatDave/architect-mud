@@ -1,0 +1,29 @@
+{
+  "description": "Pigeonholes up the wall behind the desk, a numbered key in each and a letter or two in some. Five of the numbers are cabins. Amos has never said what the others open.",
+  "flags": {
+    "aliases": "pigeonholes,keys,key board,letters",
+    "look": {
+      "arche": "prop",
+      "dims": [
+        1.8,
+        0.3,
+        2.1
+      ],
+      "form": "pigeonholes"
+    },
+    "spot": {
+      "along": 5.15,
+      "wall": "right"
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_layover_keys",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "the key wall",
+  "object_type": "furniture",
+  "power_draw_kw": null,
+  "price": 0,
+  "zone_id": "zone_bld_900_1171_lobby"
+}

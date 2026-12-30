@@ -1,0 +1,207 @@
+{
+  "ambient_events": [
+    "The governor's two brass balls swing out a little and settle.",
+    "Steam spits from a gland. Somebody has hung a tin under it.",
+    "The belt slaps as the joint in it goes over the pulley."
+  ],
+  "ambient_theme": "indoors",
+  "description": "One engine, built here out of three others, turns a dynamo on a leather belt. Everything in Blackdamp runs off it: the lamps, the pens and the seven posts up top. The valves are along the east wall. The lever at the end of them is as long as your arm and painted red.",
+  "exits": {
+    "north": "zone_blackdamp_hangar",
+    "south": "zone_blackdamp_lava"
+  },
+  "flags": {
+    "building_name": "Blackdamp",
+    "emp_shadow": true,
+    "floor": "metal",
+    "is_interior": true,
+    "lawless": true,
+    "no_spawn": true,
+    "region_id": "region_blackdamp",
+    "room": {
+      "balcony": false,
+      "cave": {
+        "deck": {
+          "half": 3.95
+        },
+        "ribAt": [
+          1.3,
+          10.6
+        ],
+        "rough": 1,
+        "rows": [
+          [
+            0,
+            3.9,
+            4.3,
+            0
+          ],
+          [
+            3,
+            4.6,
+            5.4,
+            0
+          ],
+          [
+            7,
+            4.75,
+            5.7,
+            0
+          ],
+          [
+            12,
+            4,
+            4.4,
+            0
+          ]
+        ],
+        "seed": 640
+      },
+      "d": 12,
+      "decor": {
+        "downlights": false,
+        "rug": false,
+        "works": {
+          "boards": [
+            {
+              "h": 0.95,
+              "lines": [
+                "Mon",
+                "Mon",
+                "Mon again"
+              ],
+              "side": "left",
+              "title": "Oil",
+              "v": 9.4,
+              "w": 1.2,
+              "y": 1.65
+            }
+          ],
+          "lamps": [
+            {
+              "at": [
+                1.6,
+                2.2
+              ],
+              "k": 1.28,
+              "kind": "bulb",
+              "y": 2.9
+            },
+            {
+              "at": [
+                2.2,
+                7.4
+              ],
+              "k": 1.39,
+              "kind": "bulb",
+              "y": 3
+            },
+            {
+              "at": [
+                -1.6,
+                9.9
+              ],
+              "k": 1.28,
+              "kind": "bulb",
+              "y": 2.8
+            },
+            {
+              "k": 1.16,
+              "kind": "oil",
+              "side": "right",
+              "v": 1.6,
+              "y": 1.72
+            },
+            {
+              "k": 1.16,
+              "kind": "oil",
+              "side": "right",
+              "v": 10.9,
+              "y": 1.72
+            }
+          ],
+          "lines": [
+            {
+              "bare": [
+                [
+                  4.6,
+                  6.6
+                ]
+              ],
+              "gauges": [
+                [
+                  5,
+                  0.7
+                ]
+              ],
+              "kind": "pipe",
+              "r": 0.11,
+              "side": "left",
+              "y": 2.9
+            },
+            {
+              "kind": "pipe",
+              "r": 0.075,
+              "side": "left",
+              "y": 3.35
+            },
+            {
+              "every": 1.35,
+              "kind": "cable",
+              "n": 9,
+              "side": "right",
+              "y": 3.5
+            }
+          ]
+        }
+      },
+      "door_w": {
+        "north": 1.5,
+        "south": 1.5
+      },
+      "doors": {
+        "north": 1.9,
+        "south": -1.6
+      },
+      "face": 0,
+      "finish": "fine",
+      "h": 6,
+      "mood": {
+        "air": 0.1,
+        "bounce": 1.1,
+        "fill": 1.9,
+        "gain": 2.1
+      },
+      "studio": false,
+      "tone": {
+        "ceiling": "#4a4648",
+        "floor": "#dfe5ee",
+        "metal": "#b08d45",
+        "trim": "#5a5f66",
+        "wall": "#dde5f2"
+      },
+      "w": 10,
+      "windowless": true
+    },
+    "senses": {
+      "smell": [
+        "hot oil and wet iron",
+        7
+      ],
+      "sound": [
+        "the engine, two strokes to a turn and never late",
+        8,
+        true
+      ]
+    },
+    "works": "plant",
+    "world_exit_zone": "zone_bd_786_1029"
+  },
+  "grid_x": -1,
+  "grid_y": 3,
+  "grid_z": -1,
+  "id": "zone_blackdamp_steam",
+  "map_id": "map_int_blackdamp",
+  "name": "The Steam Plant",
+  "parent_zone": "zone_bd_786_1029"
+}

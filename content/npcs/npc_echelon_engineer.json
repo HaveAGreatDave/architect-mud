@@ -1,0 +1,533 @@
+{
+  "banter": [],
+  "behaviour_graph": {
+    "_start": "start",
+    "nodes": {
+      "check_work": {
+        "action_type": "CHECK_VENDOR_WORK",
+        "endShift": "go_home",
+        "goToWork": "go_to_work",
+        "haveLife": "go_home",
+        "offWork": "off_home_check",
+        "type": "action"
+      },
+      "go_home": {
+        "action_type": "GO_HOME",
+        "next": "check_work",
+        "type": "action"
+      },
+      "go_to_work": {
+        "action_type": "GO_TO_WORK",
+        "next": "work_wait",
+        "type": "action"
+      },
+      "home_idle": {
+        "action_type": "AT_HOME_LIFE",
+        "next": "check_work",
+        "type": "action"
+      },
+      "off_home_check": {
+        "condition_type": "AT_HOME",
+        "ifFalse": "go_home",
+        "ifTrue": "home_idle",
+        "type": "condition"
+      },
+      "player_check": {
+        "condition_type": "PLAYER_IN_ZONE",
+        "ifFalse": "check_work",
+        "ifTrue": "work_say",
+        "type": "condition"
+      },
+      "start": {
+        "next": "check_work",
+        "type": "start"
+      },
+      "work_say": {
+        "action_type": "VENDOR_CHITCHAT",
+        "next": "check_work",
+        "type": "action"
+      },
+      "work_wait": {
+        "next": "player_check",
+        "seconds": 60,
+        "type": "wait"
+      }
+    }
+  },
+  "chitchat": [
+    "\"Number two sounds a bit rough today.\"",
+    "\"Has anybody had my 13 mil spanner?\"",
+    "\"That's running nice and cool.\"",
+    "wipes his hands on a rag that makes them worse.",
+    "taps a gauge with one finger and waits.",
+    "\"It gets to 35 degrees down here in summer.\""
+  ],
+  "description": "A long, stooped man of about forty with a fair beard and a pair of ear defenders pushed up off his ears. His black coveralls are rolled to the elbow, with a rag in one pocket and a torch in the other. There's grease on both arms. He talks a bit too loud, even when the engines are off.",
+  "dialogue_tree": {
+    "ask_1": {
+      "options": [
+        {
+          "label": "Something else.",
+          "next": "root"
+        },
+        {
+          "label": "Thanks.",
+          "next": "bye"
+        }
+      ],
+      "text": "\"You need a generator going first. Then press start for each engine on the board there, or just type it: engine start both. Twenty seconds and they're ready.\""
+    },
+    "ask_2": {
+      "options": [
+        {
+          "label": "Something else.",
+          "next": "root"
+        },
+        {
+          "label": "Thanks.",
+          "next": "bye"
+        }
+      ],
+      "text": "\"She goes on with the other one, only slower. If they both go we drop the anchor. If it's tripped you have to reset it before it'll start.\""
+    },
+    "ask_3": {
+      "options": [
+        {
+          "label": "Something else.",
+          "next": "root"
+        },
+        {
+          "label": "Thanks.",
+          "next": "bye"
+        }
+      ],
+      "text": "\"That big black thing in the middle makes the steam. The turbines run off that, and so do the two generators.\" He shrugs. \"It was here before I was. It's never stopped yet.\""
+    },
+    "ask_4": {
+      "options": [
+        {
+          "label": "Something else.",
+          "next": "root"
+        },
+        {
+          "label": "Thanks.",
+          "next": "bye"
+        }
+      ],
+      "text": "\"Yeah, I do. It's warm, nobody bothers me, and Linh sends food down.\""
+    },
+    "bye": {
+      "options": [],
+      "text": "\"Okay, bye! Hold on to the rail.\""
+    },
+    "root": {
+      "options": [
+        {
+          "label": "How do you start the engines?",
+          "next": "ask_1"
+        },
+        {
+          "label": "What happens if one stops?",
+          "next": "ask_2"
+        },
+        {
+          "label": "What does it all run on?",
+          "next": "ask_3"
+        },
+        {
+          "label": "Do you like it down here?",
+          "next": "ask_4"
+        },
+        {
+          "label": "I'll let you get on.",
+          "next": "bye"
+        }
+      ],
+      "text": "\"Hi again. Mind your head.\"",
+      "text_by_relation": {
+        "familiar": "\"Hey! Come in, come in. It's all behaving today.\"",
+        "first": "\"Hi! Oskar.\" He holds out a hand, looks at it, and gives you his elbow instead. \"Sorry about the noise. You get used to it.\"",
+        "known": "\"Hi again. Mind your head.\""
+      }
+    }
+  },
+  "faction": null,
+  "flags": {
+    "bunk": "furn_echelon_crew_bunk_1",
+    "clothing_layers": [
+      "a green wool jumper with a hole in the elbow",
+      "a grey T-shirt",
+      "brown cord trousers and thick socks"
+    ],
+    "no_outing": true,
+    "parley": {
+      "circle": [
+        "npc_echelon_captain",
+        "npc_echelon_steward",
+        "npc_echelon_chef",
+        "npc_echelon_deckhand",
+        "npc_charter_echelon"
+      ],
+      "deflect": [
+        "Sorry, what?",
+        "Don't know, sorry. I'm mostly down here."
+      ],
+      "knows": {
+        "npc_echelon_captain": "boss",
+        "npc_echelon_chef": "friend",
+        "npc_echelon_deckhand": "friend",
+        "npc_echelon_steward": "friend"
+      },
+      "react": {
+        "apologise": [
+          "Don't worry about it."
+        ],
+        "ask_about:crew": [
+          "They're all right. Wim borrows my tools."
+        ],
+        "ask_about:engines": [
+          "Two mains and two generators. Start a generator first, then the mains."
+        ],
+        "ask_about:food": [
+          "Linh does a really good soup."
+        ],
+        "ask_about:noise": [
+          "What? *lifts one ear defender.* Oh. Yeah, it's loud."
+        ],
+        "ask_about:owner": [
+          "Cyd comes down sometimes and asks how it all works. He listens, too."
+        ],
+        "ask_about:plant": [
+          "It makes steam. Don't touch it, it's hot."
+        ],
+        "ask_about:ship": [
+          "She's well built. You can get at everything."
+        ],
+        "ask_about:steering": [
+          "I don't do steering. That's Beatriz."
+        ],
+        "ask_about:visitors": [
+          "You're not really supposed to be down here. It's fine, just don't press the red ones."
+        ],
+        "ask_about:weather": [
+          "Couldn't tell you. I haven't got a window."
+        ],
+        "ask_feeling": [
+          "Good! Bit deaf."
+        ],
+        "ask_job": [
+          "I'm the engineer. If it spins, it's mine."
+        ],
+        "ask_name": [
+          "Oskar. Oskar Lund."
+        ],
+        "ask_news": [
+          "Nothing's broken. That's news, down here."
+        ],
+        "ask_origin": [
+          "Up north. Fishing boats, to start with."
+        ],
+        "farewell": [
+          "Bye!",
+          "See you later."
+        ],
+        "flirt": [
+          "*goes red.* I'm covered in grease."
+        ],
+        "greet": {
+          "familiar": [
+            "Hey, good to see you!"
+          ],
+          "hostile": [
+            "I'm busy."
+          ],
+          "stranger": [
+            "Hi!",
+            "Hello! Watch your step."
+          ]
+        },
+        "insult": [
+          "What? I can't hear you."
+        ],
+        "joke": [
+          "*laughs, too loud.*"
+        ],
+        "praise": [
+          "Ah, thanks!"
+        ],
+        "thank": [
+          "No problem."
+        ],
+        "threaten": [
+          "Hey. Come on. No."
+        ]
+      },
+      "topics": {
+        "crew": [
+          "crew",
+          "you all",
+          "captain",
+          "steward",
+          "chef",
+          "engineer",
+          "deckhand"
+        ],
+        "drink": [
+          "drink",
+          "drinks",
+          "bar",
+          "wine",
+          "beer"
+        ],
+        "engines": [
+          "engine",
+          "engines",
+          "engine room",
+          "generator",
+          "turbine",
+          "power"
+        ],
+        "food": [
+          "food",
+          "lunch",
+          "dinner",
+          "supper",
+          "eat",
+          "hungry",
+          "galley"
+        ],
+        "noise": [
+          "noise",
+          "loud",
+          "ears"
+        ],
+        "owner": [
+          "cyd",
+          "owner",
+          "boss"
+        ],
+        "plant": [
+          "plant",
+          "steam",
+          "core",
+          "black thing",
+          "fuel"
+        ],
+        "ship": [
+          "echelon",
+          "ship",
+          "boat",
+          "yacht"
+        ],
+        "steering": [
+          "steer",
+          "helm",
+          "wheel",
+          "drive",
+          "bridge",
+          "con"
+        ],
+        "visitors": [
+          "visit",
+          "visitor",
+          "visitors",
+          "open house",
+          "look round",
+          "tour"
+        ],
+        "weather": [
+          "weather",
+          "storm",
+          "sea",
+          "waves",
+          "rain"
+        ]
+      }
+    },
+    "ship_crew": {
+      "does": "engines",
+      "rounds": [
+        {
+          "from": 10,
+          "to": 11,
+          "zone": "zone_echelon_plates"
+        },
+        {
+          "from": 13,
+          "to": 14,
+          "zone": "zone_echelon_crew"
+        },
+        {
+          "from": 15,
+          "to": 16,
+          "zone": "zone_echelon_engine"
+        },
+        {
+          "from": 17,
+          "to": 18,
+          "zone": "zone_echelon_plates"
+        }
+      ],
+      "spots": {
+        "zone_echelon_control": [
+          {
+            "at": "furn_echelon_control_board",
+            "clip": "machineLook",
+            "doing": "watching the gauges on the board"
+          },
+          {
+            "clip": "sitRead",
+            "doing": "reading back through the engine log",
+            "sit": "furn_echelon_control_chair"
+          },
+          {
+            "at": "furn_echelon_control_locker",
+            "clip": "rummage",
+            "doing": "looking for a spanner in the tool locker"
+          },
+          {
+            "along": 0.55,
+            "at": "furn_echelon_control_board",
+            "clip": "machine",
+            "doing": "tightening something under the board"
+          }
+        ],
+        "zone_echelon_crew": [
+          {
+            "clip": "sitEat",
+            "doing": "having lunch",
+            "sit": "furn_echelon_crew_chair_2"
+          }
+        ],
+        "zone_echelon_engine": [
+          {
+            "clip": "machineLook",
+            "doing": "reading the meters on the junction box",
+            "face": [
+              1,
+              0.4
+            ],
+            "xy": [
+              3.7,
+              8.4
+            ]
+          },
+          {
+            "clip": "idleLook",
+            "doing": "looking up at the plant",
+            "face": [
+              -1,
+              0
+            ],
+            "xy": [
+              3.9,
+              4.6
+            ]
+          }
+        ],
+        "zone_echelon_plates": [
+          {
+            "clip": "machine",
+            "doing": "working on the port engine",
+            "face": [
+              1,
+              0
+            ],
+            "xy": [
+              1.35,
+              5
+            ]
+          },
+          {
+            "at": "furn_echelon_plates_gen_one",
+            "clip": "machineLook",
+            "doing": "listening to number one generator"
+          },
+          {
+            "at": "furn_echelon_plates_pumps_bilge",
+            "clip": "machine",
+            "doing": "cleaning a filter at the bilge pumps"
+          },
+          {
+            "clip": "machineLook",
+            "doing": "checking the starboard engine for leaks",
+            "face": [
+              -1,
+              0
+            ],
+            "xy": [
+              -1.35,
+              5.4
+            ]
+          }
+        ]
+      }
+    },
+    "trade": "mechanic",
+    "work_layers": [
+      "black coveralls rolled to the elbow, ECHELON on the chest in white",
+      "a black T-shirt",
+      "steel-toed boots"
+    ]
+  },
+  "home_activities": [],
+  "home_zone": "zone_echelon_crew",
+  "hp": 24,
+  "hp_max": 24,
+  "id": "npc_echelon_engineer",
+  "name": "Oskar Lund",
+  "npc_type": "npc",
+  "sex": "male",
+  "studio_zone_id": null,
+  "vendor_inventory": [],
+  "vendor_restock_rate": 1,
+  "vendor_schedule": {
+    "fri": [
+      {
+        "from": 8,
+        "to": 20
+      }
+    ],
+    "mon": [
+      {
+        "from": 8,
+        "to": 20
+      }
+    ],
+    "sat": [
+      {
+        "from": 8,
+        "to": 20
+      }
+    ],
+    "sun": [
+      {
+        "from": 8,
+        "to": 20
+      }
+    ],
+    "thu": [
+      {
+        "from": 8,
+        "to": 20
+      }
+    ],
+    "tue": [
+      {
+        "from": 8,
+        "to": 20
+      }
+    ],
+    "wed": [
+      {
+        "from": 8,
+        "to": 20
+      }
+    ]
+  },
+  "vendor_shop_name": null,
+  "vendor_stock_size": 10,
+  "wander_zones": [],
+  "wanders": 0,
+  "work_zone_id": "zone_echelon_control"
+}

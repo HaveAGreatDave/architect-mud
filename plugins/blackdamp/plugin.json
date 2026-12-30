@@ -1,0 +1,18 @@
+{
+  "name": "blackdamp",
+  "version": "1.0.0",
+  "description": "What works in the Null's hideout: the way down that opens on standing with them, the red lever that stops the steam plant (the lamps, the pens and the cloak go with it), the forty pens that draw what the server already knows, and the copper room where nothing electrical runs while its door is shut. RAM only, no tables, no queries of its own on a tick.",
+  "commands": ["pull"],
+  "hooks": ["room.barred", "furniture.describe", "zone.describeRoom", "zone.smells", "zone.sounds"],
+  "ticks": ["1s"],
+  "extensionPoints": ["flags.way_in", "flags.pens", "flags.stop_lever", "flags.faraday", "flags.senses"],
+  "objectGatedCommands": {
+    "pull": {
+      "discoverVia": "stop_lever",
+      "note": "Offered on furniture carrying `stop_lever`, through its declaration-only specialized action, and falls through anywhere else."
+    }
+  },
+  "specializedActions": [
+    { "verb": "pull", "requiredFlag": "stop_lever" }
+  ]
+}

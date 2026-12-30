@@ -1,0 +1,21 @@
+{
+  "name": "dumbwaiter",
+  "version": "1.0.0",
+  "description": "Service lifts: two containers joined by a shaft. `send lift` swaps what is in the two ends, so a dish put in at the galley comes out in the dining room. Joined by `flags.hoist_to` on both pieces.",
+  "hooks": [],
+  "commands": [
+    "send"
+  ],
+  "specializedActions": [
+    {
+      "verb": "send",
+      "requiredFlag": "hoist_to"
+    }
+  ],
+  "objectGatedCommands": {
+    "send": {
+      "discoverVia": "hoist_to",
+      "note": "Offered on any furniture carrying `hoist_to`, through its declaration-only specialized action."
+    }
+  }
+}

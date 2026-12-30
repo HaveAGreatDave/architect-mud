@@ -4,6 +4,6 @@
   "generator_id": "gen_zone_echelon_engine_jbox",
   "id": "zone_echelon_suite",
   "max_capacity_kw": 1000,
-  "name": "Echelon — Owner's Suite",
+  "name": "Echelon: Owner's Suite",
   "source_type": "building_generator"
 }

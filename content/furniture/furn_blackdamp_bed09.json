@@ -1,0 +1,35 @@
+{
+  "description": "Letters pinned to the wall above it, in one handwriting. None of them has a stamp. The bed's made, and the pillow is turned to the wall.",
+  "flags": {
+    "aliases": [
+      "bed",
+      "bunk",
+      "blanket",
+      "letters"
+    ],
+    "interactions": [
+      "examine",
+      "sit",
+      "lie"
+    ],
+    "look": {
+      "arche": "bed",
+      "dress": "letters",
+      "form": "ironbed"
+    },
+    "spot": {
+      "at": [
+        1.85,
+        7.2
+      ],
+      "turn": -90
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_blackdamp_bed09",
+  "name": "a bed with letters over it",
+  "object_type": "fixture",
+  "price": 0,
+  "zone_id": "zone_blackdamp_bunks"
+}

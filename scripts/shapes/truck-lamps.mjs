@@ -76,6 +76,10 @@ const inside = (pt, poly) => {
   }
   return hit;
 };
+// A polygon with the box round it. A point outside the box can't be inside the polygon, and nearly every polygon in the
+// scene is nowhere near a lens: testing them all was 20 s of smoke.mjs's 60. (Written so a NaN rejects nothing.)
+const boxed = (p) => { let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity; for (const [x, y] of p) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); } return { p, x0, x1, y0, y1 }; };
+const apart = (a, b) => a.x1 < b.x0 || a.x0 > b.x1 || a.y1 < b.y0 || a.y0 > b.y1;
 
 // Returns { variant, left, right } — visible lens area each side of the model's centreline.
 //
@@ -102,14 +106,19 @@ function lampRun(drawHangarScene, variants) {
     const allX = polys.flatMap((p) => p.p.map((v) => v[0]));
     const mid = (Math.min(...allX) + Math.max(...allX)) / 2;
     let left = 0, right = 0;
+    const boxes = polys.map((q) => boxed(q.p));
     for (const L of lenses) {
       if (L.p.length < 4) continue;
       let vis = 0, n = 0;
+      // where the samples below can fall (a lens isn't always a parallelogram, so its far corner is theirs, not its own),
+      // and what's painted after it over any of that
+      const [A, B, , D] = L.p, own = boxed([A, B, D, [B[0] + D[0] - A[0], B[1] + D[1] - A[1]]]), over = [];
+      for (let i = L.i + 1; i < boxes.length; i++) if (!apart(boxes[i], own)) over.push(boxes[i]);
       for (let a = 0.15; a <= 0.86; a += 0.175) for (let b = 0.15; b <= 0.86; b += 0.175) {
         const pt = [L.p[0][0] + (L.p[1][0] - L.p[0][0]) * a + (L.p[3][0] - L.p[0][0]) * b,
                     L.p[0][1] + (L.p[1][1] - L.p[0][1]) * a + (L.p[3][1] - L.p[0][1]) * b];
         n++;
-        if (!polys.slice(L.i + 1).some((q) => inside(pt, q.p))) vis++;
+        if (!over.some((q) => !(pt[0] < q.x0 || pt[0] > q.x1 || pt[1] < q.y0 || pt[1] > q.y1) && inside(pt, q.p))) vis++;
       }
       const area = Math.abs(L.p.reduce((s, v, k) => {
         const w = L.p[(k + 1) % L.p.length]; return s + (v[0] * w[1] - w[0] * v[1]);
@@ -187,16 +196,16 @@ export function truckNoseSliceSmoke(variants = ['scrapper', 'hauler', 'drayman',
       const [f0, f1] = spanOf(f, 0), [z0, z1] = spanOf(f, 2);
       return f1 > noseF - 0.05 && z0 > 0.05 && z1 < 0.13;
     });
+    // the panels: untinted body and strut work, and only a FLAT one has a single plane to cut with
+    const panels = [];
+    for (const p of faces) { if (p.tint) continue; const pf = spanOf(p, 0); if (!(pf[1] - pf[0] > 1e-6)) panels.push({ p, pf, pg: spanOf(p, 1), pz: spanOf(p, 2) }); }
     for (const d of details) {
       const df = spanOf(d, 0);
       if (df[1] - df[0] < 1e-6) continue;            // a detail's own flat faces are not the problem
       const dg = spanOf(d, 1), dz = spanOf(d, 2);
-      for (const p of faces) {
-        if (p === d || p.tint) continue;              // panels are untinted body/strut work
-        const pf = spanOf(p, 0);
-        if (pf[1] - pf[0] > 1e-6) continue;           // only a FLAT panel has a single plane to cut with
+      for (const { p, pf, pg, pz } of panels) {
         if (pf[0] <= df[0] + 1e-6 || pf[0] >= df[1] - 1e-6) continue;   // its plane is clear of the span
-        if (overlaps(spanOf(p, 1), dg) && overlaps(spanOf(p, 2), dz)) {
+        if (overlaps(pg, dg) && overlaps(pz, dz)) {
           bad.push({ variant, role: p.role, plane: pf[0], detail: df });
           break;
         }

@@ -1,0 +1,37 @@
+{
+  "description": "A dining chair in dark red leather with a brass handle on its back.",
+  "flags": {
+    "aliases": [
+      "dining chair",
+      "chair"
+    ],
+    "interactions": [
+      "sit"
+    ],
+    "look": {
+      "arche": "seat",
+      "dress": "dining",
+      "fabric": "#9a5a36",
+      "form": "chair",
+      "wear": 0.04,
+      "wood": "#2b1b13"
+    },
+    "spot": {
+      "at": [
+        0.3875,
+        0.83
+      ],
+      "turn": 180
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_echelon_dining_chair_f3",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "a dining chair",
+  "object_type": "furniture",
+  "power_draw_kw": null,
+  "price": null,
+  "zone_id": "zone_echelon_dining"
+}

@@ -4,6 +4,7 @@
 //
 //   node scripts/mocap/bake.mjs            # bake every clip in CLIPS from tools/mocap/in/
 //   node scripts/mocap/bake.mjs --report   # and print what each clip measured
+//   node scripts/mocap/bake.mjs --out f.js # written somewhere else, to look at before it replaces the game's
 //
 // The source files are never committed (tools/mocap/in/ is git-ignored); the bake is. Each clip below names its file,
 // its source and its licence, and the baked file carries the credit.
@@ -31,7 +32,7 @@ import { HARM, N_ST, N_SW, N_COEF, N_FOOT, gaitAnkle, swingToe } from '../../cli
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const IN = path.join(ROOT, 'tools/mocap/in');
-const OUT = path.join(ROOT, 'client/game/js/panels/mocap-clips.js');
+const OUT = process.argv.includes('--out') ? path.resolve(process.argv[process.argv.indexOf('--out') + 1]) : path.join(ROOT, 'client/game/js/panels/mocap-clips.js');
 const REPORT = process.argv.includes('--report');
 
 const CREDIT = '100STYLE, Ian Mason, CC BY 4.0 (https://www.ianxmason.com/100style/)';
@@ -58,7 +59,7 @@ const NEUTRAL_WAYS = (name, m) => [
 // (somebody low watches the ground, somebody sneaking is bent over, and a drunk can't hold their head up)
 const HELD = {
   walkDepressedMocap: { lean: 13, look: 26 }, walkDrunkMocap: { lean: 8, look: 16 }, walkCrouchedMocap: { lean: 34, look: 10, tilt: 16 }, walkRunAngryMocap: { lean: 11, tilt: 8, tall: 0.03 }, walkRunElatedMocap: { lean: 7, tilt: 7, tall: 0.02 },
-  walkJogMocap: { lean: 7, tilt: 7, tall: 0.025 }, walkAngryMocap: { lean: 9, look: 10, tilt: 6 }, walkHeavysetMocap: { lean: 6 }, walkLimpMocap: { lean: 7, tilt: 7 },
+  walkJogMocap: { lean: 7, tilt: 7, tall: 0.025 }, walkAngryMocap: { lean: 9, look: 10, tilt: 6 }, walkHeavysetMocap: { lean: 6, arms: { of: 'walkMocap', swing: 1.1, share: 0.7 } }, walkLimpMocap: { lean: 7, tilt: 7 },
   walkRushedMocap: { arms: { of: 'walkMocap', swing: 2.6, share: 0.6 } },
   // (and somebody happy swings theirs, but not up to the shoulder)
   walkElatedMocap: { arms: { of: 'walkMocap', swing: 2.4, share: 0.5 } },
@@ -69,7 +70,7 @@ const CLIPS = [
   { name: 'walkRunMocap', file: 'Rushed_FR.bvh', kind: 'gait', fast: 0.9, lean: 6, tall: 0.055, over: 0.8, late: 1.2, arms: { of: 'walkJogMocap', swing: 3.6 }, src: CREDIT },
   ...NEUTRAL_WAYS('walkRunMocap', 'R').map((c) => ({ ...c, kind: 'gait', part: true, src: CREDIT })),
   ...[['walkJogMocap', 'Neutral_FR', 0.8], ['walkRunAngryMocap', 'Angry_FR', 0.9], ['walkRunElatedMocap', 'Elated_FR', 0.9],
-    ['walkRushedMocap', 'Rushed_FW', 0.6], ['walkAngryMocap', 'Angry_FW'], ['walkElatedMocap', 'Elated_FW'], ['walkDepressedMocap', 'Depressed_FW'], ['walkDrunkMocap', 'Drunk_FW', 0.5, 0.4],
+    ['walkRushedMocap', 'Rushed_FW', 0.6], ['walkAngryMocap', 'Angry_FW'], ['walkElatedMocap', 'Elated_FW', 0.25], ['walkDepressedMocap', 'Depressed_FW'], ['walkDrunkMocap', 'Drunk_FW', 0.5, 0.4],
     ['walkHeavysetMocap', 'Heavyset_FW'], ['walkMarchMocap', 'March_FW'], ['walkProudMocap', 'Proud_FW'], ['walkStruttingMocap', 'Strutting_FW'],
     ['walkLimpMocap', 'LimpRight_FW', 0.5, 0], ['walkCrouchedMocap', 'Crouched_FW']].map(([name, file, fast, even]) => ({ name, even, file: file + '.bvh', kind: 'gait', fast, ...HELD[name], src: CREDIT })),
   { name: 'idleMocap', file: 'Neutral_ID.bvh', kind: 'idle', at: 9.0, dur: 10, fade: 1.5, fps: 15, src: CREDIT },

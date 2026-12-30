@@ -1,0 +1,582 @@
+{
+  "banter": [],
+  "behaviour_graph": {
+    "_start": "start",
+    "nodes": {
+      "check_work": {
+        "action_type": "CHECK_VENDOR_WORK",
+        "endShift": "go_home",
+        "goToWork": "go_to_work",
+        "haveLife": "go_home",
+        "offWork": "off_home_check",
+        "type": "action"
+      },
+      "go_home": {
+        "action_type": "GO_HOME",
+        "next": "check_work",
+        "type": "action"
+      },
+      "go_to_work": {
+        "action_type": "GO_TO_WORK",
+        "next": "work_wait",
+        "type": "action"
+      },
+      "home_idle": {
+        "action_type": "AT_HOME_LIFE",
+        "next": "check_work",
+        "type": "action"
+      },
+      "off_home_check": {
+        "condition_type": "AT_HOME",
+        "ifFalse": "go_home",
+        "ifTrue": "home_idle",
+        "type": "condition"
+      },
+      "player_check": {
+        "condition_type": "PLAYER_IN_ZONE",
+        "ifFalse": "check_work",
+        "ifTrue": "work_say",
+        "type": "condition"
+      },
+      "start": {
+        "next": "check_work",
+        "type": "start"
+      },
+      "work_say": {
+        "action_type": "VENDOR_CHITCHAT",
+        "next": "check_work",
+        "type": "action"
+      },
+      "work_wait": {
+        "next": "player_check",
+        "seconds": 60,
+        "type": "wait"
+      }
+    }
+  },
+  "chitchat": [
+    "\"Can I get anybody anything?\"",
+    "\"If you're putting that down, there's a coaster just there.\"",
+    "holds a glass up to the light and starts on it again.",
+    "\"Lunch is at one. It's in the lift in the dining room.\"",
+    "moves a cushion about an inch.",
+    "\"It's lovely up on the sun deck today, if you haven't been up.\""
+  ],
+  "description": "A slim, neat man in a black waistcoat with brass buttons, his dark hair combed flat and small round glasses on his nose. There's a clean white cloth folded over his arm. He notices an empty glass from right across a room, and he's usually on his way over before you've put it down.",
+  "dialogue_tree": {
+    "ask_1": {
+      "options": [
+        {
+          "label": "Something else.",
+          "next": "root"
+        },
+        {
+          "label": "Thanks.",
+          "next": "bye"
+        }
+      ],
+      "text": "\"The sun deck, definitely. It's up the stairs and right at the top, there's a jacuzzi. And the back lounge has a piano, if you play.\""
+    },
+    "ask_2": {
+      "options": [
+        {
+          "label": "Something else.",
+          "next": "root"
+        },
+        {
+          "label": "Thanks.",
+          "next": "bye"
+        }
+      ],
+      "text": "\"Linh sends lunch up at one and supper at seven. It comes up in the lift in the dining room. Just help yourself.\""
+    },
+    "ask_3": {
+      "options": [
+        {
+          "label": "Something else.",
+          "next": "root"
+        },
+        {
+          "label": "Thanks.",
+          "next": "bye"
+        }
+      ],
+      "text": "\"Anywhere on these decks, really. Not down below or the bridge, unless Cyd's said so. The doors won't open anyway.\""
+    },
+    "ask_4": {
+      "options": [
+        {
+          "label": "Something else.",
+          "next": "root"
+        },
+        {
+          "label": "Thanks.",
+          "next": "bye"
+        }
+      ],
+      "text": "\"He's lovely. He's a bit private. If you see him, just say hello, he doesn't bite.\""
+    },
+    "bye": {
+      "options": [],
+      "text": "\"Enjoy yourself. Shout if you need anything.\""
+    },
+    "root": {
+      "options": [
+        {
+          "label": "What's there to see?",
+          "next": "ask_1"
+        },
+        {
+          "label": "Is there anything to eat?",
+          "next": "ask_2"
+        },
+        {
+          "label": "Where am I allowed to go?",
+          "next": "ask_3"
+        },
+        {
+          "label": "What's Cyd like?",
+          "next": "ask_4"
+        },
+        {
+          "label": "I'll let you get on.",
+          "next": "bye"
+        }
+      ],
+      "text": "\"Hello again! What can I get you?\"",
+      "text_by_relation": {
+        "familiar": "\"There you are! Your usual seat's free.\"",
+        "first": "\"Hi, welcome aboard. I'm Dewi.\" He takes the cloth off his arm and folds it again. \"Can I get you a drink? Sit anywhere you like.\"",
+        "known": "\"Hello again! What can I get you?\""
+      }
+    }
+  },
+  "faction": null,
+  "flags": {
+    "bunk": "furn_echelon_crew_bunk_2",
+    "clothing_layers": [
+      "a mustard cardigan",
+      "a white shirt open at the neck",
+      "black trousers and slippers"
+    ],
+    "no_outing": true,
+    "parley": {
+      "circle": [
+        "npc_echelon_captain",
+        "npc_echelon_engineer",
+        "npc_echelon_chef",
+        "npc_echelon_deckhand",
+        "npc_charter_echelon"
+      ],
+      "deflect": [
+        "I'm not sure, sorry. I can find out.",
+        "Sorry, I don't know."
+      ],
+      "knows": {
+        "npc_echelon_captain": "boss",
+        "npc_echelon_chef": "friend",
+        "npc_echelon_deckhand": "friend",
+        "npc_echelon_engineer": "friend"
+      },
+      "react": {
+        "apologise": [
+          "Don't be silly, it's fine."
+        ],
+        "ask_about:bathroom": [
+          "There's one through the back lounge. Mind the step."
+        ],
+        "ask_about:crew": [
+          "We get on. You've got to, there's one table."
+        ],
+        "ask_about:drink": [
+          "Of course. Help yourself to the bar, everybody does."
+        ],
+        "ask_about:engines": [
+          "No idea. Oskar does that."
+        ],
+        "ask_about:food": [
+          "Lunch is at one and supper's at seven. It comes up in the lift."
+        ],
+        "ask_about:jacuzzi": [
+          "It's right at the top. There are towels up there."
+        ],
+        "ask_about:owner": [
+          "He's lovely, honestly. He likes his privacy."
+        ],
+        "ask_about:piano": [
+          "Play it, please. Nobody ever does."
+        ],
+        "ask_about:ship": [
+          "She's beautiful, isn't she? There's a lot of brass to polish."
+        ],
+        "ask_about:steering": [
+          "Not me! Ask Beatriz."
+        ],
+        "ask_about:visitors": [
+          "Go anywhere you like on these decks. If a door won't open, it's not for you, sorry."
+        ],
+        "ask_about:weather": [
+          "If it gets rough I put the glasses away first."
+        ],
+        "ask_feeling": [
+          "I'm very well, thank you. How are you?"
+        ],
+        "ask_job": [
+          "I'm the steward. Drinks, beds, flowers, all that."
+        ],
+        "ask_name": [
+          "I'm Dewi."
+        ],
+        "ask_news": [
+          "We've had a few visitors, which is nice."
+        ],
+        "ask_origin": [
+          "Coldwater. I used to work at the Embassy."
+        ],
+        "farewell": [
+          "Bye! Come back soon.",
+          "Safe trip."
+        ],
+        "flirt": [
+          "*smiles.* You're very sweet."
+        ],
+        "greet": {
+          "familiar": [
+            "Hello, you! It's good to see you."
+          ],
+          "hostile": [
+            "Can I help you?"
+          ],
+          "stranger": [
+            "Hello! Welcome aboard.",
+            "Hi! Can I get you anything?"
+          ]
+        },
+        "insult": [
+          "Well, that's not very nice."
+        ],
+        "joke": [
+          "*laughs.* I'm telling Linh that one."
+        ],
+        "praise": [
+          "Oh, that's kind. Thank you."
+        ],
+        "thank": [
+          "You're very welcome."
+        ],
+        "threaten": [
+          "I'd like you to leave, please."
+        ]
+      },
+      "topics": {
+        "bathroom": [
+          "toilet",
+          "bathroom",
+          "loo"
+        ],
+        "crew": [
+          "crew",
+          "you all",
+          "captain",
+          "steward",
+          "chef",
+          "engineer",
+          "deckhand"
+        ],
+        "drink": [
+          "drink",
+          "drinks",
+          "bar",
+          "wine",
+          "beer"
+        ],
+        "engines": [
+          "engine",
+          "engines",
+          "engine room",
+          "generator",
+          "turbine",
+          "power"
+        ],
+        "food": [
+          "food",
+          "lunch",
+          "dinner",
+          "supper",
+          "eat",
+          "hungry",
+          "galley"
+        ],
+        "jacuzzi": [
+          "jacuzzi",
+          "hot tub",
+          "swim",
+          "sun deck"
+        ],
+        "owner": [
+          "cyd",
+          "owner",
+          "boss"
+        ],
+        "piano": [
+          "piano",
+          "music"
+        ],
+        "ship": [
+          "echelon",
+          "ship",
+          "boat",
+          "yacht"
+        ],
+        "steering": [
+          "steer",
+          "helm",
+          "wheel",
+          "drive",
+          "bridge",
+          "con"
+        ],
+        "visitors": [
+          "visit",
+          "visitor",
+          "visitors",
+          "open house",
+          "look round",
+          "tour"
+        ],
+        "weather": [
+          "weather",
+          "storm",
+          "sea",
+          "waves",
+          "rain"
+        ]
+      }
+    },
+    "ship_crew": {
+      "does": "house",
+      "rounds": [
+        {
+          "from": 10,
+          "to": 11,
+          "zone": "zone_echelon_stern"
+        },
+        {
+          "from": 12,
+          "to": 13,
+          "zone": "zone_echelon_dining"
+        },
+        {
+          "from": 15,
+          "to": 16,
+          "zone": "zone_echelon_sundeck"
+        },
+        {
+          "from": 18,
+          "to": 19,
+          "zone": "zone_echelon_dining"
+        }
+      ],
+      "spots": {
+        "zone_echelon_dining": [
+          {
+            "clip": "counter",
+            "doing": "laying the table",
+            "face": [
+              0,
+              -1
+            ],
+            "xy": [
+              -0.8,
+              3.25
+            ]
+          },
+          {
+            "at": "furn_echelon_dining_sideboard",
+            "clip": "counter",
+            "doing": "counting out the cutlery"
+          },
+          {
+            "clip": "counter",
+            "doing": "laying the table",
+            "face": [
+              0,
+              -1
+            ],
+            "xy": [
+              0.8,
+              3.25
+            ]
+          }
+        ],
+        "zone_echelon_foyer": [
+          {
+            "clip": "idleClasp",
+            "doing": "seeing who's come aboard",
+            "face": [
+              -0.3,
+              -0.95
+            ],
+            "xy": [
+              1.3,
+              5.2
+            ]
+          }
+        ],
+        "zone_echelon_saloon": [
+          {
+            "at": "furn_echelon_saloon_bar",
+            "clip": "polish",
+            "doing": "polishing glasses behind the bar",
+            "side": "behind"
+          },
+          {
+            "along": 0.8,
+            "at": "furn_echelon_saloon_bar",
+            "clip": "wipe",
+            "doing": "wiping down the bar",
+            "side": "behind"
+          },
+          {
+            "clip": "tidy",
+            "doing": "straightening the cushions",
+            "face": [
+              -1,
+              0.2
+            ],
+            "xy": [
+              -1.05,
+              2.4
+            ]
+          },
+          {
+            "along": -0.7,
+            "at": "furn_echelon_saloon_bar",
+            "clip": "pour",
+            "doing": "mixing something behind the bar",
+            "side": "behind"
+          }
+        ],
+        "zone_echelon_side_starboard": [
+          {
+            "clip": "wash",
+            "doing": "seeing to the lines",
+            "face": [
+              1,
+              0
+            ],
+            "xy": [
+              0.05,
+              5.6
+            ]
+          }
+        ],
+        "zone_echelon_stern": [
+          {
+            "at": "furn_echelon_stern_humidor",
+            "clip": "tidy",
+            "doing": "filling up the humidor"
+          },
+          {
+            "clip": "tidy",
+            "doing": "tidying the magazines",
+            "face": [
+              -0.7,
+              -0.7
+            ],
+            "xy": [
+              -1.25,
+              2.9
+            ]
+          }
+        ],
+        "zone_echelon_sundeck": [
+          {
+            "at": "furn_echelon_sundeck_bar",
+            "clip": "wipe",
+            "doing": "wiping down the sun deck bar",
+            "side": "behind"
+          },
+          {
+            "clip": "tidy",
+            "doing": "folding towels on the loungers",
+            "face": [
+              -1,
+              0.3
+            ],
+            "xy": [
+              -1.5,
+              3
+            ]
+          }
+        ]
+      }
+    },
+    "trade": "server",
+    "work_layers": [
+      "a black waistcoat with brass buttons",
+      "a white shirt with a black tie",
+      "black trousers and polished black shoes"
+    ]
+  },
+  "home_activities": [],
+  "home_zone": "zone_echelon_crew",
+  "hp": 24,
+  "hp_max": 24,
+  "id": "npc_echelon_steward",
+  "name": "Dewi Haldane",
+  "npc_type": "npc",
+  "sex": "male",
+  "studio_zone_id": null,
+  "vendor_inventory": [],
+  "vendor_restock_rate": 1,
+  "vendor_schedule": {
+    "fri": [
+      {
+        "from": 9,
+        "to": 21
+      }
+    ],
+    "mon": [
+      {
+        "from": 9,
+        "to": 21
+      }
+    ],
+    "sat": [
+      {
+        "from": 9,
+        "to": 21
+      }
+    ],
+    "sun": [
+      {
+        "from": 9,
+        "to": 21
+      }
+    ],
+    "thu": [
+      {
+        "from": 9,
+        "to": 21
+      }
+    ],
+    "tue": [
+      {
+        "from": 9,
+        "to": 21
+      }
+    ],
+    "wed": [
+      {
+        "from": 9,
+        "to": 21
+      }
+    ]
+  },
+  "vendor_shop_name": null,
+  "vendor_stock_size": 10,
+  "wander_zones": [],
+  "wanders": 0,
+  "work_zone_id": "zone_echelon_saloon"
+}

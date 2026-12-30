@@ -1,14 +1,13 @@
 {
+  "ambient_events": [],
   "ambient_theme": "wasteland",
-  "description": "A low glasshouse of mismatched panes puttied into a salvage frame, every pane a slightly different colour, the whole thing beautiful entirely by accident.",
-  "exits": {
-    "east": "zone_scw_1043_980",
-    "north": "zone_scw_1042_979",
-    "south": "zone_scw_1042_981",
-    "west": "zone_scw_1041_980"
-  },
+  "description": "A tower of poles and salvaged planking over a freight box, lashed with cable. It creaks all day. Somebody up there is singing to a baby and doesn't mind who hears.",
+  "exits": {},
   "flags": {
-    "ambient_pool": "scarletwastes_tank_row",
+    "building_name": "Scrap Shanty",
+    "building_type": "ruins",
+    "entrance": "south",
+    "floors": 2,
     "no_spawn": true,
     "radiation": 12,
     "region_id": "region_scarletwastes",
@@ -19,6 +18,6 @@
   "grid_z": 0,
   "id": "zone_scw_1042_980",
   "map_id": "map_world",
-  "name": "Netting Row",
+  "name": "Scrap Shanty",
   "parent_zone": null
 }

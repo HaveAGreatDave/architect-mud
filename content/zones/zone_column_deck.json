@@ -1,0 +1,29 @@
+{
+  "ambient_events": [
+    "The stacks light with a thump and everybody's shadow jumps.",
+    "Somebody passes a tin mug along the bench. It gets to you with a mouthful left in it.",
+    "The drum wagon picks the beat up again behind you.",
+    "A rider on a pole swings level with the deck, asks for a spanner, gets it, and swings away.",
+    "One of the hounds barks, a long way out in front.",
+    "Two people are asleep against each other with their masks on."
+  ],
+  "ambient_theme": "indoors",
+  "description": "The deck behind the Howl's cab, plated with aircraft skin and roped along both sides. Benches out of a bus face each other over a cable hatch. Hooks hold bedrolls, a kettle and a box of welding masks. The stacks go up either side, too hot to touch, and the road goes past underneath at sixty.",
+  "exits": {},
+  "flags": {
+    "always_lit": true,
+    "building_name": "The Howl",
+    "is_interior": true,
+    "lawless": true,
+    "no_spawn": true,
+    "region_id": "region_scarletwastes",
+    "world_exit_zone": "zone_scw_1024_957"
+  },
+  "grid_x": 0,
+  "grid_y": 0,
+  "grid_z": 0,
+  "id": "zone_column_deck",
+  "map_id": "map_column",
+  "name": "The Howl: On Deck",
+  "parent_zone": "zone_scw_1024_957"
+}

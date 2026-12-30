@@ -1155,6 +1155,10 @@ ${line}`;
     }
   }
 
+  // a piece by one of its other names (`flags.aliases`), last, so nothing that's really called this is passed over
+  const other = getZoneFurniture(player.current_zone).find(f => Array.isArray(f.flags?.aliases) && !isTransformed(player.id, f.id) && f.name.toLowerCase() !== t && f.flags.aliases.some(a => String(a).toLowerCase() === t));
+  if (other) return cmdExamine(other.name, player, broadcast);
+
   return { type:'error', message:`You don't see "${targetStr}" here.` };
 }
 

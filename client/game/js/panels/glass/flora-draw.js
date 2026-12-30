@@ -14,24 +14,20 @@
 // ⚠ NO BACKTICKS IN COMMENTS HERE EITHER: client:smoke parses this as a module, and the habit of
 // quoting identifiers with them is how a template literal elsewhere once ended early.
 
+import { paintDesert, DESERT_FORMS } from '../gl/cactus-kit.js';
+
 // Height of each form in metres at scale 1, for sizing the billboard it is baked into.
 export const FLORA_FORM_H = {
   shrub: 1.3, columnar: 7.5, paddle: 1.5, cholla: 1.7, barrel: 1.1, rosette: 1.2, yucca: 3.6, joshua: 6.2,
   ocotillo: 4.6, juniper: 4.6, broadtree: 7.2, feathery: 3.8, grass: 0.8, flowers: 0.5, snag: 5.2, thorn: 3.2,
-  weeping: 6.4,
-};
-// How wide, as a share of the height, so the texture is big enough for the crown.
-export const FLORA_FORM_W = {
-  shrub: 2.2, columnar: 0.9, paddle: 1.8, cholla: 1.3, barrel: 1.2, rosette: 2.4, yucca: 1.2, joshua: 1.4,
-  ocotillo: 1.4, juniper: 1.3, broadtree: 1.5, feathery: 1.3, grass: 2.6, flowers: 4.2, snag: 1.1, thorn: 1.5,
-  weeping: 1.6,
+  weeping: 6.4, organpipe: 4.2, hedgehog: 0.45, sotol: 4.2, ribs: 4.4, paloverde: 5.4,
 };
 // How much snow each form keeps (see SNOW_HOLD in windshield.js): a flat crown catches it, canes
 // and stems hardly any.
 export const FLORA_FORM_SNOW = {
   shrub: 0.5, columnar: 0.55, paddle: 0.6, cholla: 0.35, barrel: 0.7, rosette: 0.3, yucca: 0.4, joshua: 0.45,
   ocotillo: 0.12, juniper: 0.7, broadtree: 0.8, feathery: 0.35, grass: 0.25, flowers: 0.2, snag: 0.25, thorn: 0.3,
-  weeping: 0.4,
+  weeping: 0.4, organpipe: 0.5, hedgehog: 0.7, sotol: 0.3, ribs: 0.15, paloverde: 0.4,
 };
 // How far each form bends in the wind (gl/billboards.js uSway, a share of the card's height). Grass
 // and reed move most, a willow's curtains next, a broad crown a little; a cactus, a rosette and a
@@ -39,7 +35,7 @@ export const FLORA_FORM_SNOW = {
 export const FLORA_FORM_SWAY = {
   shrub: 0.2, columnar: 0, paddle: 0, cholla: 0, barrel: 0, rosette: 0, yucca: 0.08, joshua: 0.04,
   ocotillo: 0.25, juniper: 0.14, broadtree: 0.26, feathery: 0.45, grass: 0.75, flowers: 0.5, snag: 0, thorn: 0.12,
-  weeping: 0.5,
+  weeping: 0.5, organpipe: 0, hedgehog: 0, sotol: 0.12, ribs: 0, paloverde: 0.3,
 };
 
 // A blob, as an ellipse: the unit most crowns are made of.
@@ -48,34 +44,39 @@ const line = (g, pts, w, css, cap = 'round') => {
   g.strokeStyle = css; g.lineWidth = Math.max(0.6, w); g.lineCap = cap; g.lineJoin = 'round';
   g.beginPath(); g.moveTo(pts[0][0], pts[0][1]); for (let i = 1; i < pts.length; i++) g.lineTo(pts[i][0], pts[i][1]); g.stroke();
 };
-// A crown of overlapping blobs: dark underneath, a lit cap pushed up and to the left. `n` blobs over
-// an ellipse of half-width w and half-height h centred at (cx, cy).
+// A BUNCH OF LEAVES: `m` small pointed dabs turned every way through an ellipse of half-sizes rx by ry, dark at the bottom
+// and the right, lit at the top and the left, over a dark middle that fills it. Its edge is leaves, so there's no disc to
+// see. `tone(k)` is the leaf's colour scaled by k and `rnd(i)` a die. Nothing of it reaches past rx or ry.
+// Each tone is one path and one fill, so a crown is about sixty fills however many leaves it has.
+export function leafBunch(g, x, y, rx, ry, m, tone, rnd, k0, core = 0.62) {
+  const d = Math.max(0.8, (rx + ry) * 0.13), ix = Math.max(0.3, rx - d), iy = Math.max(0.3, ry - d);
+  if (core > 0) { g.fillStyle = tone(0.56); g.beginPath(); g.ellipse(x, y + iy * 0.08, ix * core, iy * core, 0, 0, 7); g.fill(); }
+  // how lit, how many, how far out they go, and how far up and left the lit ones sit
+  for (const [k, n, r, off] of [[0.5, 0.34, 1, 0], [0.68, 0.26, 0.98, 0.02], [0.88, 0.2, 0.8, 0.16], [1.06, 0.13, 0.62, 0.3], [1.24, 0.07, 0.42, 0.44]]) {
+    g.fillStyle = tone(k); g.beginPath();
+    for (let i = 0, c = Math.max(2, Math.round(m * n)); i < c; i++, k0++) {
+      const a = (i * 0.618034 + rnd(k0) * 0.3) * Math.PI * 2, q = Math.sqrt((i + 0.4 + rnd(k0 + 511) * 0.5) / c) * r;
+      const px = x + (Math.cos(a) * q - off * 0.8) * ix, py = y + (Math.sin(a) * q - off) * iy;
+      const t = rnd(k0 + 977) * 6.283, L = d * (0.7 + rnd(k0 + 1409) * 0.3), W = L * 0.5, ux = Math.cos(t), uy = Math.sin(t);
+      g.moveTo(px + ux * L, py + uy * L); g.lineTo(px - uy * W, py + ux * W); g.lineTo(px - ux * L, py - uy * L); g.lineTo(px + uy * W, py - ux * W); g.closePath();
+    }
+    g.fill();
+  }
+}
+// A crown: `n` bunches of leaves over an ellipse of half-width w and half-height h centred at (cx, cy), the lower in front of
+// the higher, so each lit top stands against the dark foot of the one behind. `airy` is how much sky shows between them, 0 to 1.
+// ⚠ IT STAYS INSIDE ITS ELLIPSE. It used to reach 1.15 times h and more past its middle, so a cottonwood stood a third taller than
+// its species says and its card, which had an eighth to spare, cut its top off flat.
 function crown(g, cx, cy, w, h, n, rgb, col, rnd, k0, airy = 0) {
   const pts = [];
   for (let i = 0; i < n; i++) {
-    const a = rnd(k0 + i) * Math.PI * 2, r = Math.sqrt(rnd(k0 + 40 + i)) * (1 - airy * 0.2);
-    pts.push([cx + Math.cos(a) * w * 0.62 * r, cy + Math.sin(a) * h * 0.55 * r, (0.36 + rnd(k0 + 80 + i) * 0.3) * (1 - airy * 0.45)]);
+    const a = i * 2.39996 + rnd(k0 + i) * 0.8, r = Math.sqrt((i + 0.35) / n), s = (0.36 + rnd(k0 + 80 + i) * 0.14) * (1 - airy * 0.3);
+    pts.push([cx + Math.cos(a) * w * (1 - s) * r, cy + Math.sin(a) * h * (1 - s) * r, s, 0.88 + rnd(k0 + 40 + i) * 0.24]);
   }
-  pts.sort((p, q) => q[1] - p[1]);
-  for (const [x, y, s] of pts) blob(g, x, y, w * s, h * s * 0.9, col(rgb, 0.62));
-  for (const [x, y, s] of pts) blob(g, x - w * s * 0.18, y - h * s * 0.22, w * s * 0.62, h * s * 0.55, col(rgb, 1));
-  for (const [x, y, s] of pts) if (s > 0.42) blob(g, x - w * s * 0.3, y - h * s * 0.38, w * s * 0.26, h * s * 0.2, col(rgb, 1.22));
-  // Leaf clusters: small flecks, lit up and to the left and shaded down and to the right, so a
-  // crown reads as foliage rather than as a stack of discs. Skipped on a crown too small to show it.
-  if (w > 6) for (let i = 0; i < n * 3; i++) {
-    const a = rnd(k0 + 120 + i) * Math.PI * 2, r = Math.sqrt(rnd(k0 + 160 + i)) * 0.9;
-    const fx = Math.cos(a) * w * 0.6 * r, fy = Math.sin(a) * h * 0.52 * r, lit = fx + fy < 0;
-    blob(g, cx + fx, cy + fy, w * 0.045, h * 0.035, col(rgb, lit ? 1.16 : 0.72));
-  }
+  pts.sort((p, q) => p[1] - q[1]);
+  const m = Math.max(14, Math.min(90, w * 2)) * (1 - airy * 0.35);
+  pts.forEach(([x, y, s, k], i) => leafBunch(g, x, y, w * s, h * s, m, (t) => col(rgb, t * k * (1.06 - 0.16 * (y - cy) / h)), rnd, k0 + 200 + i * 131, airy > 0.3 ? 0.42 : 0.66));
 }
-// A ribbed column from (x, y0) up to (x, y1), half-width hw, lit down its left side.
-function column(g, x, y0, y1, hw, rgb, col) {
-  g.fillStyle = col(rgb, 0.64); g.beginPath(); g.moveTo(x - hw, y0); g.lineTo(x - hw, y1 + hw); g.arc(x, y1 + hw, hw, Math.PI, 0); g.lineTo(x + hw, y0); g.closePath(); g.fill();
-  g.fillStyle = col(rgb, 1); g.beginPath(); g.moveTo(x - hw, y0); g.lineTo(x - hw, y1 + hw); g.arc(x, y1 + hw, hw, Math.PI, Math.PI * 1.5); g.lineTo(x - hw * 0.05, y0); g.closePath(); g.fill();
-  if (hw > 2.5) { g.strokeStyle = col(rgb, 0.5); g.lineWidth = Math.max(0.5, hw * 0.12); g.beginPath();
-    for (const f of [-0.55, 0.15, 0.6]) { g.moveTo(x + hw * f, y0); g.lineTo(x + hw * f, y1 + hw * 1.2); } g.stroke(); }
-}
-
 const FORMS = {
   // A rounded bush. Creosote, bursage, sagebrush, rabbitbrush, saltbush: the colour does the rest.
   shrub(g, x, by, S, p, col, rnd) {
@@ -83,149 +84,20 @@ const FORMS = {
     g.lineCap = 'round';
     line(g, [[x - w * 0.15, by], [x - w * 0.3, by - h * 0.45]], S * 0.05, col([70, 58, 44], 0.8));
     line(g, [[x + w * 0.1, by], [x + w * 0.28, by - h * 0.4]], S * 0.05, col([70, 58, 44], 0.8));
-    crown(g, x, by - h * 0.5, w, h * 0.95, 6 + Math.floor(rnd(1) * 3), p.rgb, col, rnd, 10, 0.35);
+    crown(g, x, by - h * 0.52, w * 0.92, h * 0.48, 11 + Math.floor(rnd(1) * 4), p.rgb, col, rnd, 10, 0.2);
     if (p.accent && rnd(2) < 0.7) for (let i = 0; i < 7; i++) {
       const a = Math.PI * (1.05 + rnd(30 + i) * 0.9), r = 0.4 + rnd(40 + i) * 0.5;
       blob(g, x + Math.cos(a) * w * 0.7 * r, by - h * 0.5 + Math.sin(a) * h * 0.6 * r, S * 0.07, S * 0.06, col(p.accent, 1));
     }
   },
-  // A saguaro: a ribbed trunk and up to three arms that bend up at the elbow.
-  columnar(g, x, by, S, p, col, rnd) {
-    const H = FLORA_FORM_H.columnar * p.scale * S, hw = S * 0.4, ty = by - H;
-    const arms = rnd(1) < 0.08 ? 0 : 1 + Math.floor(rnd(2) * 3);
-    const armList = [];
-    for (let i = 0; i < arms; i++) {
-      const side = i === 0 ? (rnd(3) < 0.5 ? -1 : 1) : -armList[i - 1].side;
-      const ay = by - H * (0.32 + rnd(10 + i) * 0.28), out = S * (0.75 + rnd(20 + i) * 0.5), up = H * (0.18 + rnd(30 + i) * 0.22);
-      armList.push({ side, ay, out, up });
-    }
-    for (const a of armList) {
-      const ex = x + a.side * a.out, aw = hw * 0.8;
-      line(g, [[x, a.ay], [ex, a.ay], [ex, a.ay - a.up]], aw * 2, col(p.rgb, 0.64));
-      line(g, [[x, a.ay - aw * 0.5], [ex - a.side * aw * 0.5, a.ay - aw * 0.5], [ex - aw * 0.5, a.ay - a.up]], aw * 0.9, col(p.rgb, 0.95));
-    }
-    column(g, x, by, ty, hw, p.rgb, col);
-    if (p.accent && rnd(4) < 0.5) {
-      blob(g, x, ty + S * 0.05, S * 0.1, S * 0.08, col(p.accent, 1));
-      for (const a of armList) blob(g, x + a.side * a.out, a.ay - a.up + S * 0.05, S * 0.09, S * 0.07, col(p.accent, 1));
-    }
-  },
-  // A prickly pear: oval pads stacked edge on edge, fruit along the top rims.
-  paddle(g, x, by, S, p, col, rnd) {
-    const pw = S * 0.22 * p.scale, ph = S * 0.3 * p.scale, pads = [];
-    const base = 2 + Math.floor(rnd(1) * 2);
-    for (let i = 0; i < base; i++) pads.push({ x: x + (i - (base - 1) / 2) * pw * 1.5 + (rnd(10 + i) - 0.5) * pw, y: by - ph * 0.9, r: (rnd(20 + i) - 0.5) * 0.7, t: 0 });
-    const n = 4 + Math.floor(rnd(2) * 5);
-    for (let i = 0; i < n; i++) {
-      const par = pads[Math.floor(rnd(30 + i) * pads.length)];
-      const a = par.r - 0.5 + rnd(40 + i) * 1.0;
-      pads.push({ x: par.x + Math.sin(a) * ph * 1.4, y: par.y - Math.cos(a) * ph * 1.4, r: a * 0.9, t: par.t + 1 });
-    }
-    pads.sort((a, b) => b.y - a.y);
-    for (const q of pads) {
-      g.save(); g.translate(q.x, q.y); g.rotate(q.r);
-      blob(g, 0, 0, pw, ph, col(p.rgb, 0.66));
-      blob(g, -pw * 0.18, -ph * 0.12, pw * 0.72, ph * 0.78, col(p.rgb, 1));
-      if (p.accent && q.t > 0 && rnd(60 + q.t) < 0.6) for (let k = 0; k < 3; k++) blob(g, (k - 1) * pw * 0.55, -ph * 0.95, pw * 0.2, pw * 0.24, col(p.accent, 1));
-      g.restore();
-    }
-  },
-  // A cholla: a short dark trunk under jointed, spine-pale arms that catch the light.
-  cholla(g, x, by, S, p, col, rnd) {
-    const H = FLORA_FORM_H.cholla * p.scale * S, jw = S * 0.075;
-    line(g, [[x, by], [x + (rnd(1) - 0.5) * S * 0.2, by - H * 0.38]], jw * 2.4, col([62, 52, 40], 1));
-    const tips = [];
-    const grow = (x0, y0, a, len, depth, k) => {
-      const x1 = x0 + Math.sin(a) * len, y1 = y0 - Math.cos(a) * len;
-      line(g, [[x0, y0], [x1, y1]], jw * 2, col(p.rgb, 0.7));
-      line(g, [[x0 - jw * 0.3, y0], [x1 - jw * 0.3, y1]], jw, col(p.rgb, 1.15));
-      if (depth <= 0) { tips.push([x1, y1]); return; }
-      const b = 2 + (rnd(k) < 0.45 ? 1 : 0);
-      for (let i = 0; i < b; i++) grow(x1, y1, clampA(a + (i - (b - 1) / 2) * 0.85 + (rnd(k + 10 + i) - 0.5) * 0.5), len * (0.68 + rnd(k + 20 + i) * 0.2), depth - 1, k * 3 + i + 7);
-    };
-    const clampA = (a) => (a < -1.25 ? -1.25 : a > 1.25 ? 1.25 : a);
-    grow(x, by - H * 0.34, (rnd(3) - 0.5) * 0.4, H * 0.24, 3, 5);
-    if (p.accent) tips.forEach(([tx, ty], i) => { if (rnd(90 + i) < 0.45) blob(g, tx, ty, jw * 0.9, jw * 0.9, col(p.accent, 1)); });
-  },
-  // A barrel cactus: a squat ribbed drum, a crown of flowers on the top.
-  barrel(g, x, by, S, p, col, rnd) {
-    const H = FLORA_FORM_H.barrel * p.scale * S, w = H * 0.48, lean = (rnd(1) - 0.5) * 0.25;
-    g.save(); g.translate(x, by); g.rotate(lean);
-    blob(g, 0, -H * 0.48, w, H * 0.52, col(p.rgb, 0.62));
-    blob(g, -w * 0.2, -H * 0.52, w * 0.72, H * 0.46, col(p.rgb, 1));
-    g.strokeStyle = col(p.rgb, 0.45); g.lineWidth = Math.max(0.5, S * 0.03); g.beginPath();
-    for (const f of [-0.6, -0.2, 0.2, 0.6]) { g.moveTo(w * f, -H * 0.03); g.quadraticCurveTo(w * f * 1.35, -H * 0.5, w * f * 0.8, -H * 0.96); } g.stroke();
-    if (p.accent) for (let i = 0; i < 5; i++) blob(g, (i - 2) * w * 0.22, -H * 0.98, S * 0.07, S * 0.06, col(p.accent, 1));
-    g.restore();
-  },
-  // An agave: a rosette of stiff spiked leaves, and now and then the one tall flower stalk it dies after.
-  rosette(g, x, by, S, p, col, rnd) {
-    const L = FLORA_FORM_H.rosette * p.scale * S, n = 11 + Math.floor(rnd(1) * 6);
-    const leaves = [];
-    for (let i = 0; i < n; i++) leaves.push({ a: -Math.PI / 2 + (i / (n - 1) - 0.5) * 2.9 + (rnd(10 + i) - 0.5) * 0.25, l: L * (0.7 + rnd(20 + i) * 0.4), k: rnd(30 + i) });
-    leaves.sort((a, b) => Math.abs(b.a + Math.PI / 2) - Math.abs(a.a + Math.PI / 2));
-    if (rnd(2) > 0.86) {
-      const sh = L * 3.2;
-      line(g, [[x, by - L * 0.2], [x + S * 0.1, by - sh]], S * 0.08, col([116, 104, 70], 1));
-      for (let i = 0; i < 4; i++) { const yy = by - sh * (0.72 + i * 0.08); blob(g, x + S * 0.1 + (i % 2 ? 1 : -1) * S * 0.2, yy, S * 0.18, S * 0.08, col([206, 178, 72], 1)); }
-    }
-    for (const lf of leaves) {
-      const tx = x + Math.cos(lf.a) * lf.l, ty = by + Math.sin(lf.a) * lf.l * 0.95, nx = -Math.sin(lf.a), ny = Math.cos(lf.a), bw = S * 0.11;
-      g.fillStyle = col(p.rgb, lf.k < 0.5 ? 0.7 : 1.05);
-      g.beginPath(); g.moveTo(x + nx * bw, by + ny * bw * 0.4); g.quadraticCurveTo(x + Math.cos(lf.a) * lf.l * 0.5 + nx * bw * 1.4, by + Math.sin(lf.a) * lf.l * 0.48, tx, ty);
-      g.quadraticCurveTo(x + Math.cos(lf.a) * lf.l * 0.5 - nx * bw * 1.4, by + Math.sin(lf.a) * lf.l * 0.48, x - nx * bw, by - ny * bw * 0.4); g.closePath(); g.fill();
-    }
-  },
-  // A yucca: a shaggy short trunk, a ball of thin leaves, and a stalk of white bells above it.
-  yucca(g, x, by, S, p, col, rnd) {
-    const sc = p.scale, trunk = S * (0.3 + rnd(1) * 0.9) * sc, r = S * 0.62 * sc, cy = by - trunk - r * 0.5;
-    if (trunk > S * 0.4) line(g, [[x, by], [x, cy + r * 0.3]], S * 0.18, col([88, 74, 56], 1));
-    if (p.accent && rnd(2) < 0.75) {
-      const top = cy - S * (1.6 + rnd(3) * 1.0) * sc;
-      line(g, [[x, cy], [x + S * 0.06, top]], S * 0.06, col([112, 116, 70], 1));
-      for (let i = 0; i < 9; i++) { const t = i / 8; blob(g, x + S * 0.06 + (i % 2 ? 1 : -1) * S * (0.1 + (1 - t) * 0.12), top + (cy - top) * t * 0.55, S * 0.09, S * 0.08, col(p.accent, 1)); }
-    }
-    const n = 22;
-    for (let i = 0; i < n; i++) {
-      const a = -Math.PI / 2 + (rnd(10 + i) - 0.5) * 3.8, l = r * (0.7 + rnd(30 + i) * 0.5);
-      line(g, [[x, cy], [x + Math.cos(a) * l, cy + Math.sin(a) * l * 0.9]], S * 0.05, col(p.rgb, rnd(50 + i) < 0.5 ? 0.7 : 1.1), 'butt');
-    }
-  },
-  // A Joshua tree: a shaggy trunk forking two or three times, a spiky tuft on every end.
-  joshua(g, x, by, S, p, col, rnd) {
-    const H = FLORA_FORM_H.joshua * p.scale * S, tw = S * 0.34;
-    const bark = p.accent || [110, 92, 70], ends = [];
-    const grow = (x0, y0, a, len, w, depth, k) => {
-      const x1 = x0 + Math.sin(a) * len, y1 = y0 - Math.cos(a) * len;
-      line(g, [[x0, y0], [(x0 + x1) / 2 + Math.sin(a + 0.4) * len * 0.08, (y0 + y1) / 2], [x1, y1]], w, col(bark, 0.7));
-      line(g, [[x0 - w * 0.25, y0], [x1 - w * 0.25, y1]], w * 0.4, col(bark, 1.05));
-      if (depth <= 0) { ends.push([x1, y1]); return; }
-      const nb = 2 + (rnd(k) < 0.3 ? 1 : 0);
-      for (let i = 0; i < nb; i++) grow(x1, y1, a + (i - (nb - 1) / 2) * (0.75 + rnd(k + 5 + i) * 0.5) + (rnd(k + 9) - 0.5) * 0.3, len * (0.62 + rnd(k + 13 + i) * 0.25), w * 0.72, depth - 1 - (rnd(k + 17 + i) < 0.25 ? 1 : 0), k * 4 + i + 3);
-    };
-    grow(x, by, (rnd(1) - 0.5) * 0.2, H * 0.42, tw, 2, 7);
-    for (const [ex, ey] of ends) {
-      const tr = S * 0.42 * p.scale;
-      for (let i = 0; i < 12; i++) { const a = -Math.PI / 2 + (i / 11 - 0.5) * 3.6; line(g, [[ex, ey], [ex + Math.cos(a) * tr, ey + Math.sin(a) * tr]], S * 0.06, col(p.rgb, i % 3 === 0 ? 1.15 : 0.78), 'butt'); }
-      blob(g, ex, ey + tr * 0.1, tr * 0.32, tr * 0.28, col(bark, 0.6));
-    }
-  },
-  // An ocotillo: a fan of long thin canes from one root, red at the tips when it is in bloom.
-  ocotillo(g, x, by, S, p, col, rnd) {
-    const H = FLORA_FORM_H.ocotillo * p.scale * S, n = 9 + Math.floor(rnd(1) * 7), bloom = p.accent && rnd(2) < 0.6;
-    for (let i = 0; i < n; i++) {
-      const a = (i / (n - 1) - 0.5) * 0.95 + (rnd(10 + i) - 0.5) * 0.15, l = H * (0.7 + rnd(20 + i) * 0.35), bend = (rnd(30 + i) - 0.5) * 0.25;
-      const mx = x + Math.sin(a) * l * 0.5, my = by - Math.cos(a) * l * 0.5, ex = x + Math.sin(a + bend) * l, ey = by - Math.cos(a + bend) * l;
-      line(g, [[x + (rnd(40 + i) - 0.5) * S * 0.2, by], [mx, my], [ex, ey]], S * 0.06, col(p.rgb, rnd(50 + i) < 0.5 ? 0.8 : 1.1));
-      if (bloom) line(g, [[ex - Math.sin(a + bend) * S * 0.4, ey + Math.cos(a + bend) * S * 0.4], [ex, ey]], S * 0.1, col(p.accent, 1));
-    }
-  },
   // A juniper: a short twisted trunk under a lopsided dense crown, and often a dead silver limb.
   juniper(g, x, by, S, p, col, rnd) {
-    const H = FLORA_FORM_H.juniper * p.scale * S, lean = (rnd(1) - 0.5) * H * 0.3, bark = p.accent || [100, 82, 62];
+    const H = FLORA_FORM_H.juniper * p.scale * S, lean = (rnd(1) - 0.5) * H * 0.12, bark = p.accent || [100, 82, 62];
     line(g, [[x, by], [x + lean * 0.4, by - H * 0.18], [x + lean * 0.2, by - H * 0.32], [x + lean, by - H * 0.45]], S * 0.22, col(bark, 0.85));
     if (rnd(2) < 0.55) { const s = rnd(3) < 0.5 ? -1 : 1; line(g, [[x + lean * 0.3, by - H * 0.3], [x + s * H * 0.3, by - H * 0.62], [x + s * H * 0.36, by - H * 0.8]], S * 0.07, col([176, 168, 156], 1)); }
-    crown(g, x + lean, by - H * 0.62, H * 0.42, H * 0.62, 7 + Math.floor(rnd(4) * 4), p.rgb, col, rnd, 20, 0);
+    // The crown, then its skirt: a juniper is leafy nearly to the ground, so no length of bare trunk shows.
+    crown(g, x + lean * 0.6, by - H * 0.56, H * 0.47, H * 0.44, 14 + Math.floor(rnd(4) * 5), p.rgb, col, rnd, 20, 0);
+    crown(g, x + lean * 0.2, by - H * 0.24, H * 0.44, H * 0.21, 7, p.rgb, (c, t) => col(c, t * 0.86), rnd, 60, 0);
   },
   // A broad tree: mesquite low and wide, cottonwood tall and round. The scale tells them apart.
   broadtree(g, x, by, S, p, col, rnd) {
@@ -243,7 +115,7 @@ const FORMS = {
       const ex = x + Math.sin(a) * H * (low ? 0.42 : 0.3), ey = by - H * (low ? 0.48 : 0.66);
       line(g, [[x, by - th], [(x + ex) / 2, (by - th + ey) / 2 - S * 0.1], [ex, ey]], tw * (low ? 0.7 : 0.45), col(bark, 0.85));
     }
-    crown(g, x, by - H * (low ? 0.6 : 0.64), H * (low ? 0.66 : 0.48), H * (low ? 0.42 : 0.62), low ? 9 : 11, p.rgb, col, rnd, 30, low ? 0.5 : 0.1);
+    crown(g, x, by - H * 0.64, H * (low ? 0.66 : 0.52), H * 0.36, low ? 14 : 16, p.rgb, col, rnd, 30, low ? 0.4 : 0.1);
   },
   // A tamarisk: arching feathery stems with soft pink plumes.
   feathery(g, x, by, S, p, col, rnd) {
@@ -252,8 +124,7 @@ const FORMS = {
       const a = (i / (n - 1) - 0.5) * 1.5, l = H * (0.65 + rnd(10 + i) * 0.4);
       const mx = x + Math.sin(a) * l * 0.55, my = by - Math.cos(a * 0.6) * l * 0.7, ex = x + Math.sin(a) * l * 0.95, ey = by - Math.cos(a) * l * 0.8;
       line(g, [[x, by], [mx, my], [ex, ey]], S * 0.05, col([110, 92, 76], 1));
-      blob(g, (mx + ex) / 2, (my + ey) / 2, S * 0.38, S * 0.6, col(p.rgb, 0.75));
-      blob(g, (mx + ex) / 2 - S * 0.06, (my + ey) / 2 - S * 0.1, S * 0.26, S * 0.4, col(p.rgb, 1.08));
+      leafBunch(g, (mx + ex) / 2, (my + ey) / 2, S * 0.38, S * 0.6, 34, (k) => col(p.rgb, k), rnd, 200 + i * 131, 0.5);
       if (p.accent && rnd(20 + i) < 0.65) blob(g, ex, ey + S * 0.1, S * 0.2, S * 0.3, col(p.accent, 1));
     }
   },
@@ -351,6 +222,10 @@ const FORMS = {
   },
 };
 
+// THE DESERT'S OWN are painted off the plant itself: the coarse level of the mesh the GPU draws near the eye (gl/cactus-kit.js
+// paintDesert), so what you walk up to is what you saw. A species' `v` (windshield.js floraCard) picks which of the form's it is.
+for (const form of DESERT_FORMS) FORMS[form] = (g, x, by, S, p, col) => paintDesert(g, x, by, S, p, col);
+
 // Paint one plant. `p` is { form, rgb, accent, scale, seed }; returns false on a form with no
 // drawer, so the caller can say so once rather than draw nothing in silence.
 export function paintPlant(g, x, by, S, p, col) {
@@ -362,3 +237,22 @@ export function paintPlant(g, x, by, S, p, col) {
   return true;
 }
 export const FLORA_DRAWN_FORMS = Object.keys(FORMS);
+
+// HOW FAR A PLANT REACHES as it's painted: { up, side }, metres from the foot of it, so its card is as big as its picture. It
+// runs the plant's own painter on a context that keeps only the furthest point. The cards used to be sized by a table of
+// widths and heights, and eight of the seventeen forms were cut off by theirs.
+export function plantReach(p) {
+  const S = 40;
+  let m = [1, 0, 0, 1, 0, 0], lw = 1, up = 0, side = 0;
+  const stack = [];
+  const at = (x, y, r = 0) => { const px = m[0] * x + m[2] * y + m[4], py = m[1] * x + m[3] * y + m[5]; up = Math.max(up, r - py); side = Math.max(side, Math.abs(px) + r); };
+  const mul = (a, b, c, d, e, f) => { m = [m[0] * a + m[2] * b, m[1] * a + m[3] * b, m[0] * c + m[2] * d, m[1] * c + m[3] * d, m[0] * e + m[2] * f + m[4], m[1] * e + m[3] * f + m[5]]; };
+  const no = () => {}, w = () => lw / 2;
+  const g = { set lineWidth(v) { lw = v; }, set fillStyle(v) {}, set strokeStyle(v) {}, set lineCap(v) {}, set lineJoin(v) {}, set globalAlpha(v) {},
+    save() { stack.push(m); }, restore() { m = stack.pop() || m; }, translate(x, y) { mul(1, 0, 0, 1, x, y); }, scale(x, y) { mul(x, 0, 0, y, 0, 0); },
+    rotate(a) { const c = Math.cos(a), s = Math.sin(a); mul(c, s, -s, c, 0, 0); }, beginPath: no, closePath: no, fill: no, stroke: no,
+    moveTo(x, y) { at(x, y, w()); }, lineTo(x, y) { at(x, y, w()); }, quadraticCurveTo(a, b, x, y) { at((a + x) / 2, (b + y) / 2, w()); at(x, y, w()); },
+    arc(x, y, r) { at(x, y, r); }, ellipse(x, y, rx, ry) { at(x - rx, y); at(x + rx, y); at(x, y - ry); }, fillRect(x, y, a, b) { at(x, y); at(x + a, y + b); } };
+  paintPlant(g, 0, 0, S, p, () => '');
+  return { up: up / S, side: side / S };
+}

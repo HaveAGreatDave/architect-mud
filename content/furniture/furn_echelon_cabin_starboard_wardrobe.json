@@ -1,0 +1,39 @@
+{
+  "description": "A narrow wardrobe with six hangers and two life jackets on the shelf. OPEN it to use it.",
+  "flags": {
+    "aliases": [
+      "wardrobe",
+      "life jackets",
+      "life jacket"
+    ],
+    "container": 40000,
+    "interactions": [
+      "open"
+    ],
+    "look": {
+      "arche": "wardrobe",
+      "dims": [
+        1.4,
+        0.55,
+        2.1
+      ],
+      "form": "wardrobe",
+      "wear": 0.04,
+      "wood": "#4a3020"
+    },
+    "spot": {
+      "along": 1.65,
+      "wall": "back"
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_echelon_cabin_starboard_wardrobe",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "the walnut wardrobe",
+  "object_type": "container",
+  "power_draw_kw": null,
+  "price": null,
+  "zone_id": "zone_echelon_cabin_starboard"
+}

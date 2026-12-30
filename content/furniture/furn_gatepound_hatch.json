@@ -1,0 +1,24 @@
+{
+  "description": "A steel hatch in the side of the hut with a bell push and a card of release fees. Somebody behind it takes your money, stamps a form and goes to look for the keys. They'll deliver, too, for a bit extra.",
+  "flags": {
+    "click_cmd": "impound",
+    "look": {
+      "arche": "prop",
+      "form": "releasehatch"
+    },
+    "spot": {
+      "at": [
+        -0.4,
+        1.35
+      ],
+      "turn": 90
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_gatepound_hatch",
+  "name": "release hatch",
+  "object_type": "terminal",
+  "price": 0,
+  "zone_id": "zone_gatepound_lot"
+}

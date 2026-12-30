@@ -15,6 +15,19 @@
 // onto no longer matches its wire twin and simply isn't reused, which is the old behaviour, never a
 // stale cell.
 
+// ⚠ AND A SHIP UNDER WAY IS THE ONE EXCEPTION. Where she is, how she lies and her wake are written on her cell every frame
+// (glass/ships.js), and the server's have moved on too, so she never matched: every seat in sight of her got a new window
+// every push, for as long as she sailed. On the same tile she keeps her cell and takes the server's newer knot.
+import { knotAfter } from '../../../shared/ship-motion.js';
+
+const SHIP_LIVE = new Set(['kn', 'sub', 'heading', 'wake', 'gw', 'dk']);
+function sameShip(a, b) {
+  if (a?.mark !== 'yacht' || b?.mark !== 'yacht' || !a.kn || !b.kn) return false;
+  for (const k in a) if (!SHIP_LIVE.has(k) && !(k in b && same(a[k], b[k]))) return false;
+  for (const k in b) if (!SHIP_LIVE.has(k) && !(k in a)) return false;
+  return true;
+}
+
 function same(a, b) {
   if (a === b) return true;
   if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return false;
@@ -53,6 +66,7 @@ export function internMap(prev, px, py, next, nx, ny) {
     for (let i = 0; i < row.length; i++) {
       const old = prow[nx + i - ncR - px + pcR];
       if (old !== undefined && same(old, row[i])) row[i] = old;
+      else if (sameShip(old, row[i])) { if (knotAfter(row[i].kn, old.kn)) old.kn = row[i].kn; row[i] = old; }
       else all = false;
     }
   }

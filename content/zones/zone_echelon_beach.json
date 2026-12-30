@@ -1,0 +1,249 @@
+{
+  "ambient_events": [
+    "Water slaps the underside of the swim platform.",
+    "Light off the wake moves across the ceiling.",
+    "It smells of salt, teak oil and a little of fuel."
+  ],
+  "ambient_theme": "coast",
+  "bg_color": "#0e1a1e",
+  "color": "#dff2f4",
+  "description": "The beach club, right aft and just over the waterline. The tender sits on her cradle to starboard with a bar behind her, and dive gear is racked along the back wall. The swim platform is past the glass, and you can SWIM from here. A stair goes UP to the aft deck. The engine room is FORWARD (NORTH).",
+  "exits": {
+    "north": "zone_echelon_engine",
+    "up": "zone_echelon_helipad"
+  },
+  "flags": {
+    "always_lit": true,
+    "building_name": "The Echelon",
+    "echelon": true,
+    "echelon_view": true,
+    "floor": "boards",
+    "is_building": true,
+    "is_interior": true,
+    "naval_ambience": true,
+    "needs_power": true,
+    "room": {
+      "balcony": false,
+      "cover": {
+        "wall": "cloth"
+      },
+      "d": 9.3,
+      "decor": {
+        "ceiling": {
+          "band": 0.4,
+          "drop": 0.15,
+          "hex": "#f0ece2",
+          "kind": "panels",
+          "trim": "#3fd0d4"
+        },
+        "downlights": [
+          [
+            2.75,
+            2.4,
+            0.6
+          ],
+          [
+            2.75,
+            4.2,
+            0.5
+          ],
+          [
+            2.75,
+            7,
+            0.55
+          ],
+          [
+            1.9,
+            7,
+            0.5
+          ],
+          [
+            -2.6,
+            5.6,
+            0.55
+          ],
+          [
+            -2.9,
+            8.6,
+            0.6
+          ],
+          [
+            0,
+            7.6,
+            0.45
+          ],
+          [
+            0,
+            4.6,
+            0.45
+          ],
+          [
+            -0.9,
+            1.4,
+            0.45
+          ]
+        ],
+        "edgelight": {
+          "hex": "#7fe4ea",
+          "k": 1.2
+        },
+        "plants": [
+          [
+            3.95,
+            8.7,
+            1
+          ],
+          [
+            -0.95,
+            8.75,
+            0.9
+          ]
+        ],
+        "rug": {
+          "at": [
+            -2.55,
+            5.6
+          ],
+          "d": 2.3,
+          "hex": "#c9bfa6",
+          "w": 2.9
+        },
+        "walls": {
+          "hex": "#a8835a",
+          "kind": "walnut",
+          "on": [
+            "back"
+          ]
+        }
+      },
+      "face": 180,
+      "finish": "fine",
+      "glass": [
+        "front"
+      ],
+      "ground": "teak",
+      "h": 3,
+      "hull": {
+        "sides": [
+          [
+            0,
+            4.15,
+            4.29
+          ],
+          [
+            1.55,
+            4.32,
+            4.46
+          ],
+          [
+            3.1,
+            4.48,
+            4.61
+          ],
+          [
+            4.65,
+            4.62,
+            4.74
+          ],
+          [
+            6.2,
+            4.74,
+            4.86
+          ],
+          [
+            7.75,
+            4.84,
+            4.95
+          ],
+          [
+            9.3,
+            4.92,
+            5.03
+          ]
+        ]
+      },
+      "mood": {
+        "air": 0.15,
+        "bounce": 1.3,
+        "fill": 1.5,
+        "gain": 2.1
+      },
+      "panes": [
+        {
+          "a": 0.75,
+          "b": 2.35,
+          "wall": "right",
+          "y0": 0.7,
+          "y1": 2.1
+        },
+        {
+          "a": 3.85,
+          "b": 5.45,
+          "wall": "right",
+          "y0": 0.7,
+          "y1": 2.1
+        },
+        {
+          "a": 6.95,
+          "b": 8.55,
+          "wall": "right",
+          "y0": 0.7,
+          "y1": 2.1
+        },
+        {
+          "a": 0.75,
+          "b": 2.35,
+          "wall": "left",
+          "y0": 0.7,
+          "y1": 2.1
+        },
+        {
+          "a": 3.85,
+          "b": 5.45,
+          "wall": "left",
+          "y0": 0.7,
+          "y1": 2.1
+        },
+        {
+          "a": 6.95,
+          "b": 8.55,
+          "wall": "left",
+          "y0": 0.7,
+          "y1": 2.1
+        }
+      ],
+      "stair": {
+        "at": [
+          -3.3,
+          2.36
+        ],
+        "climb": "back",
+        "form": "companion",
+        "hatch": {
+          "coaming": 0.05,
+          "lid": "flush"
+        },
+        "pitch": 62,
+        "w": 0.8
+      },
+      "studio": false,
+      "tone": {
+        "accent": "#3fd0d4",
+        "ceiling": "#f0ece2",
+        "trim": "#d9d2c2",
+        "wall": "#cfc6b4"
+      },
+      "w": 10.06
+    },
+    "swim_off": true,
+    "world_exit_zone": "zone_echelon_exterior",
+    "yacht": true
+  },
+  "grid_x": 0,
+  "grid_y": 2,
+  "grid_z": 0,
+  "id": "zone_echelon_beach",
+  "map_id": "map_echelon",
+  "name": "Echelon: Beach Club",
+  "parent_zone": "zone_echelon_exterior"
+}

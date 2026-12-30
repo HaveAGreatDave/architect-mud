@@ -1,0 +1,31 @@
+{
+  "description": "Half built, about as big as a tea chest, and switched on. Your teeth itch. There's a drawing taped to the side with \"Not this way\" across it, and it's been built that way.",
+  "flags": {
+    "aliases": [
+      "jammer",
+      "drawing",
+      "coils"
+    ],
+    "interactions": [
+      "examine"
+    ],
+    "look": {
+      "arche": "prop",
+      "form": "jammer"
+    },
+    "spot": {
+      "at": [
+        -3.1,
+        8.9
+      ],
+      "turn": 90
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_blackdamp_ws_jammer",
+  "name": "a jammer",
+  "object_type": "fixture",
+  "price": 0,
+  "zone_id": "zone_blackdamp_workshop"
+}

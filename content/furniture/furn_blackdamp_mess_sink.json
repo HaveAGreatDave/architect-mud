@@ -1,0 +1,37 @@
+{
+  "description": "A steel trough with one tap. The water comes out hot, and it always has. The cold is in the bucket.",
+  "flags": {
+    "aliases": [
+      "sink",
+      "tap",
+      "bucket",
+      "trough"
+    ],
+    "interactions": [
+      "examine"
+    ],
+    "look": {
+      "arche": "sink",
+      "dims": [
+        1.4,
+        0.5,
+        0.86
+      ],
+      "form": "trough"
+    },
+    "spot": {
+      "at": [
+        -1.9,
+        0.85
+      ],
+      "turn": 180
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_blackdamp_mess_sink",
+  "name": "the sink",
+  "object_type": "fixture",
+  "price": 0,
+  "zone_id": "zone_blackdamp_mess"
+}

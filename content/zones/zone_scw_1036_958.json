@@ -1,18 +1,17 @@
 {
+  "ambient_events": [],
   "ambient_theme": "wasteland",
-  "description": "Red rock, flat and bare, marked all over with pale rings where rainwater stood and ate into the surface. The wind comes steadily from one quarter.",
-  "exits": {
-    "east": "zone_scw_1037_958",
-    "north": "zone_scw_1036_957",
-    "south": "zone_scw_1036_959",
-    "west": "zone_scw_1035_958"
-  },
+  "description": "Three skulls up the front of a post of engine blocks, one over another, with a fire burning on top. The fire has never been seen to go out, and there's a stack of cut wood behind the post.",
+  "exits": {},
   "flags": {
-    "ambient_pool": "scarletwastes_hardpan",
+    "building_name": "Skull Totem",
+    "building_type": "ruins",
+    "entrance": "north",
+    "floors": 2,
     "lawless": true,
+    "no_spawn": true,
     "radiation": 9,
     "region_id": "region_scarletwastes",
-    "scavenging_table_id": "scav_irradiated_salvage",
     "terrain": "redrock"
   },
   "grid_x": 1036,
@@ -20,5 +19,6 @@
   "grid_z": 0,
   "id": "zone_scw_1036_958",
   "map_id": "map_world",
+  "name": "Skull Totem",
   "parent_zone": null
 }

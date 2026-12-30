@@ -1,0 +1,159 @@
+{
+  "banter": [],
+  "behaviour_graph": {},
+  "chitchat": [
+    "Mind your head. No, the other side.",
+    "Who wants water? Hold your cup out.",
+    "I've got soup on, if anybody's staying.",
+    "They swing less if you sit in the middle.",
+    "I just work the winch."
+  ],
+  "description": "Broad and stooped, with four fingers on each hand and all of them thick as rope. A leather apron, a ring of keys that don't fit anything here, and a book with a pencil on a string. A stool stands by the winch with a cushion on it, and a row of tin cups on long poles leans on the wall behind.",
+  "dialogue_tree": {
+    "bye": {
+      "actions": [],
+      "options": [],
+      "text": "\"Right you are. Shout if you need anything.\""
+    },
+    "cost": {
+      "actions": [],
+      "options": [
+        {
+          "actions": [
+            {
+              "action": "COLUMN_RANSOM"
+            }
+          ],
+          "conditions": [],
+          "enabled": true,
+          "label": "Fine. Take it.",
+          "next": "bye"
+        },
+        {
+          "actions": [],
+          "conditions": [],
+          "enabled": true,
+          "label": "Never mind.",
+          "next": "root"
+        }
+      ],
+      "text": "\"Depends what you've got. It's never everything. They're not animals.\" He taps the book. \"It goes on fuel, mostly.\""
+    },
+    "long": {
+      "actions": [],
+      "options": [
+        {
+          "actions": [],
+          "conditions": [],
+          "enabled": true,
+          "label": "What does it cost to get out sooner?",
+          "next": "cost"
+        },
+        {
+          "actions": [],
+          "conditions": [],
+          "enabled": true,
+          "label": "Nothing.",
+          "next": "bye"
+        }
+      ],
+      "text": "\"Few minutes. Nobody's ever stayed the night. I'd have to find another blanket.\""
+    },
+    "root": {
+      "actions": [],
+      "first": "\"Hello. You all right? Nothing broken?\" He looks you over. \"I'm Hasp. I do the cages.\"",
+      "options": [
+        {
+          "actions": [
+            {
+              "action": "COLUMN_PLEAD"
+            }
+          ],
+          "conditions": [],
+          "enabled": true,
+          "label": "Let me out. Please.",
+          "next": "bye"
+        },
+        {
+          "actions": [],
+          "conditions": [],
+          "enabled": true,
+          "label": "What does it cost to get out?",
+          "next": "cost"
+        },
+        {
+          "actions": [],
+          "conditions": [],
+          "enabled": true,
+          "label": "Why do you do this?",
+          "next": "why"
+        },
+        {
+          "actions": [],
+          "conditions": [],
+          "enabled": true,
+          "label": "How long do people stay?",
+          "next": "long"
+        },
+        {
+          "actions": [],
+          "conditions": [],
+          "enabled": true,
+          "label": "Nothing.",
+          "next": "bye"
+        }
+      ],
+      "text": "\"You again. All right?\"",
+      "text_by_relation": {
+        "familiar": "\"I kept you some soup. It's only turnip.\"",
+        "known": "\"Oh, hello. Do you want some water?\""
+      }
+    },
+    "why": {
+      "actions": [],
+      "options": [
+        {
+          "actions": [],
+          "conditions": [],
+          "enabled": true,
+          "label": "How long do people stay?",
+          "next": "long"
+        },
+        {
+          "actions": [],
+          "conditions": [],
+          "enabled": true,
+          "label": "Nothing.",
+          "next": "bye"
+        }
+      ],
+      "text": "\"Somebody has to. If they left you out there you'd be dead by dark. So they bring you here, and you have a drink of water, and then you go home.\" He thinks about it. \"I know what it looks like.\""
+    }
+  },
+  "faction": "ideology_wildblood",
+  "flags": {
+    "clothing_layers": [
+      "a leather apron over a patched jumper",
+      "thick gloves with the fingertips cut off",
+      "boots with the laces done up twice"
+    ],
+    "personality": "charity"
+  },
+  "home_activities": [],
+  "home_zone": "zone_thorn_cages",
+  "hp": 45,
+  "hp_max": 45,
+  "id": "npc_thorn_hasp",
+  "name": "Hasp Gannow",
+  "npc_type": "npc",
+  "sex": "male",
+  "studio_zone_id": null,
+  "vendor_inventory": [],
+  "vendor_restock_rate": 1,
+  "vendor_schedule": {},
+  "vendor_shop_name": null,
+  "vendor_stock_size": 10,
+  "wander_zones": [],
+  "wanders": 0,
+  "work_zone_id": "zone_thorn_cages"
+}

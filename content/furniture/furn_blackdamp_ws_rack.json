@@ -1,0 +1,39 @@
+{
+  "description": "Jammers, cells, black boxes and coils of wire, each with a paper tag saying what it does and what it does if you drop it.",
+  "flags": {
+    "aliases": [
+      "rack",
+      "shelf",
+      "shelves",
+      "tags",
+      "black boxes",
+      "cells"
+    ],
+    "interactions": [
+      "examine"
+    ],
+    "look": {
+      "arche": "store",
+      "dims": [
+        5,
+        0.5,
+        2.3
+      ],
+      "form": "boxshelves"
+    },
+    "spot": {
+      "at": [
+        0,
+        0.42
+      ],
+      "turn": 180
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_blackdamp_ws_rack",
+  "name": "the finished shelf",
+  "object_type": "fixture",
+  "price": 0,
+  "zone_id": "zone_blackdamp_workshop"
+}

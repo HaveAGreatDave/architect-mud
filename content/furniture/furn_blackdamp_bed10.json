@@ -1,0 +1,35 @@
+{
+  "description": "A ledger, a ruler and a candle. The last line of the ledger is a list of who has eaten today. The name at the bottom hasn't been ticked.",
+  "flags": {
+    "aliases": [
+      "bed",
+      "bunk",
+      "blanket",
+      "ledger"
+    ],
+    "interactions": [
+      "examine",
+      "sit",
+      "lie"
+    ],
+    "look": {
+      "arche": "bed",
+      "dress": "ledger",
+      "form": "ironbed"
+    },
+    "spot": {
+      "at": [
+        1.85,
+        9.25
+      ],
+      "turn": -90
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_blackdamp_bed10",
+  "name": "a bed with a ledger",
+  "object_type": "fixture",
+  "price": 0,
+  "zone_id": "zone_blackdamp_bunks"
+}

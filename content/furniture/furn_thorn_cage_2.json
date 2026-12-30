@@ -1,0 +1,28 @@
+{
+  "description": "Room to stand up in, and just about to lie down in if you bend your knees. Somebody has scratched a noughts and crosses game into the floor plate, and somebody else has finished it.",
+  "flags": {
+    "aliases": "cage,cages,bars",
+    "look": {
+      "arche": "prop",
+      "form": "cage",
+      "wear": 0.8
+    },
+    "spot": {
+      "at": [
+        -2.3,
+        3.9
+      ],
+      "turn": 0
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_thorn_cage_2",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "a hanging cage",
+  "object_type": "furniture",
+  "power_draw_kw": null,
+  "price": 0,
+  "zone_id": "zone_thorn_cages"
+}

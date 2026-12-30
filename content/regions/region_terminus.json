@@ -5,6 +5,9 @@
     "temp": 9
   },
   "defaults": {},
+  "doors": {
+    "style": "bulkhead"
+  },
   "grid_z": 0,
   "id": "region_terminus",
   "name": "Terminus"

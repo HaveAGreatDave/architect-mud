@@ -22,11 +22,15 @@ import { worksTiles } from '../../../shared/works-plan.js';
 import { FISHERMAN_NEAR, FISHERMAN_FAR, FISHERMAN_PAINTS, FISHERMAN_BASIN, FISHERMAN_TOP } from '../../../shared/fisherman-statue.js';
 import { selfSkin } from '../../../shared/self-look.js';   // a zone's own look for your body (drawSelfFigure)
 import { HOVER_CARS, isHoverCar } from '../../../shared/hover-cars.js';
+import { shipPoses } from './glass/ship-poses.js';   // a ship you're aboard, for the temporal resolve
+import { sailShips, sailFar, shipWay } from './glass/ships.js';   // where a ship under way is this frame, on her cell
+import { paintWakeFoam } from './glass/ship-wake.js';
 import { wardenRecords } from './warden-view.js';   // the WARDEN plate cameras on their poles (drawWardens)
 import { isHoverCraft, hoverCraft, bikeRiderGeom } from '../../../shared/hover-bikes.js';
-import { YACHT_SCALE, YACHT_H, YACHT_SB, YACHT_DECKZ, YACHT_TIERS, YACHT_SUNZ, YACHT_ST, YACHT_BOW, YACHT_LEN, YACHT_RAKE, yachtHullAt, M_Z, YACHT_PAD_OY, YACHT_PAD_R, YACHT_PAD_RX, YACHT_GANGWAY_OY, YACHT_GANGWAY_W, yachtGangway, QUAY_Z } from '../../../shared/yacht-hull.js';
+import { YACHT_SCALE, YACHT_H, YACHT_SB, YACHT_SUNZ, M_Z, YACHT_PAD_OY, YACHT_SCOPE, ROOM_BY_ZONE, deckUnder } from '../../../shared/yacht-hull.js';
+import { drawEchelon } from './glass/echelon.js';
 import { FESTIVE, FESTIVE_BULBS } from '../../../shared/festive.js';
-import { MPH_KMH, STOREY_M, TILE_M, FT_M, tripM, fmtDistance, heightToZ, zToFt } from '../../../shared/world-scale.js';
+import { MPH_KMH, STOREY_M, TILE_M, FT_M, tripM, fmtDistance, heightToZ, zToFt, KT_MS } from '../../../shared/world-scale.js';
 import { mobility } from '../../../shared/foe-support.js';
 import { SecondOrder } from '../../../shared/second-order.js';
 import { seaShelter, SURF_DEPTH_Q, surfHullGain, surfGain, seaHeadingFor, setSeaHeading, seaRotPair, SEA_K } from '../../../shared/sea-swell.js';
@@ -47,13 +51,14 @@ import { metalKOf, finishCodeOf, skinTexOf } from '../../../shared/vehicle-mater
 import { hfCastFor, hfTint, hfSkinFor } from '../../../shared/hf-tint.js';
 import { TRUCK_LOCK_RAD } from './helm-wheel.js';
 import { veilHTML, VEIL_CSS, veilHold, veilPainted, veilReset } from './glass-veil.js';
-import { isBoatClass, setVehicleParams, clearVehicleParams, vehicleParamBase, vehicleParamIds, aircraftFaces, wingtipStation, meshLamps, vehicleLamps, liveryPalette, faceBaseRgb, shadeRgb, hex2rgb, drawRotorFX, PROP_STATIONS, drawCockpitProp, glassSheen, drawNoseArt, drawTruckDoorArt, drawBoatHullArt, boatExhaustPorts, deflectSurface, hingeVisorFace, visorHidden, jazzTex, jazzUV, overlayJazz, drawCanopyGlass, sortTruckFaces, _resetTruckOrder, JAZZ_ROLE, OCCLUDE_ROLE, VIPER_SCALE, depthPassBuild, depthPassCommit , truckMeta, rotorsFor, hasMainRotor, meshParams, meshIds, meshFacts } from './aircraft3d.js';
+import { isBoatClass, setVehicleParams, clearVehicleParams, vehicleParamBase, vehicleParamIds, aircraftFaces, standFaces, wingtipStation, meshLamps, vehicleLamps, liveryPalette, faceBaseRgb, shadeRgb, hex2rgb, drawRotorFX, PROP_STATIONS, drawCockpitProp, glassSheen, drawNoseArt, drawTruckDoorArt, drawBoatHullArt, boatExhaustPorts, deflectSurface, hingeVisorFace, visorHidden, jazzTex, jazzUV, overlayJazz, drawCanopyGlass, sortTruckFaces, _resetTruckOrder, JAZZ_ROLE, OCCLUDE_ROLE, VIPER_SCALE, depthPassBuild, depthPassCommit , truckMeta, rotorsFor, hasMainRotor, meshParams, meshIds, meshFacts } from './aircraft3d.js';
 import { rasterDepth, depthTarget, lightBasis, rasterShadow, shadeRaster, readPixels, depthWinAt } from './model-raster.js';
 import { playThunderSample, setCanopyPrecip } from './engine-audio.js';
 import { seatAudioFrame, seatSpot } from './seat-audio.js';
 import { birdCue, shoreAudioFrame, marshAudioFrame, nearestShore } from './field-audio.js';   // the recorded birds and sea, placed in 3D   // contacts' engines placed in 3D, and the listener's pose
 import { FLOOR_Z, BUILDING_FOOT, floorsFor, BUILDING_TUNE, buildingScale, CURTAIN_H } from '../../../shared/skyline-scale.js';
-import { fireworksAround, aaLive, AA_FIRE_MS, noteServiceAt, serviceNear, venueGame, padLiftAt } from './world-feed.js';   // world events kept by tile, whatever seat is open
+import { padAt } from './pad-catch.js';   // where on its tile a field's pad is
+import { fireworksAround, aaLive, AA_FIRE_MS, noteServiceAt, serviceNear, venueGame } from './world-feed.js';   // world events kept by tile, whatever seat is open
 import { clubColour } from './diamond/hud.js';   // the plaza banners in the two clubs' colours on a game night
 import { drawAAEmplacement } from './glass/aa-emplacement.js';   // the four AA batteries (drawAAMark)
 import { wallArtCanvas } from './glass/wall-art.js';   // a picture a building wears, registered by id (bakeWallArt)
@@ -74,8 +79,10 @@ import { hnoise2, hn2h, fbm2 } from '../../../shared/landform.js';
 import { BIOME_GROUND, GROUND_BLEND_BYTES, groundBlendRow } from '../../../shared/ground-palette.js';
 import { BAND_Z, wildlandsAt, bayDist, wildlandsColour, landformHeight, landformBands, coneAt, landforms, rangeHeight, flowAt, wildlandsRect, reliefShadePlanes, reliefGrid, driftAt, groundTierAt, groundColour } from '../../../shared/wildlands.js';
 import { cellSampler } from '../../../shared/relief-rules.js';
-import { buildCone, buildRange, buildFlows, buildCamp } from './gl/volcano.js';
-import { driftInstances } from './gl/drift.js';   // tumbleweeds and dust, laid out round the eye   // Mount Cinder's meshes, for its own layer
+import { buildCone, buildRange, buildFlows } from './gl/volcano.js';
+import { stepMountainLight, MIN_RISE } from './gl/mountain-light.js';
+import { driftInstances } from './gl/drift.js';   // tumbleweeds, dust devils and roof plumes, laid out round the eye
+import { dustGround, dustMoves, dustHaze, DUST_TUNE } from './gl/dust.js';   // dust on the wind (dustFrame)
 import { glowSources, nightParams, hazeBeta, horizonAt, zenithAt, cloudSkyLight, toSrgb } from './gl/night-sky.js';   // the night over a lit city: one model for the sky, the fog and the far ground
 import { bankLook, bankPlace, KM_PER_TILE } from './gl/cloudbank.js';
 import { LAMP_GROUND, lampGroundMap, lampGroundOn } from './gl/lamp-ground.js';   // the night on the ground and the street lamps in it (lampGroundFrame)
@@ -83,8 +90,8 @@ import { groundKitMask, groundKitFeet, EYE_MAX as GROUND_KIT_EYE } from './gl/gr
 import { shoreKitBuild, KIT_R } from './gl/shore-kit.js';   // coping, reeds and boulders at the water's edge (shoreKitFrame)
 import { SHORE_D0, SHORE_DQ, SHORE_W, shorePhaseAt } from './gl/shore-glsl.js';   // how the shore's distance is packed (seabedDepthBytes)
 import { groundHeightAt } from './gl/ground-height.js';   // the ground's height as the eye sees it, the JS twin of the GLSL   // the relief's bilinear cell read, for groundHeightTex's planes   // the ground between regions — one answer for this floor, the GL floor, the highway and the map   // the ONE JS copy of the relief's lattice noise — gl/floor.js carries the GLSL twin, and nothing else may
-import { floraAt, floraPlaced, floraGround, FLORA_PLACED_BIOMES } from '../../../shared/flora.js';   // what grows on a wild tile: the ecology, shared with the walked void's prose
-import { paintPlant, FLORA_FORM_H, FLORA_FORM_W, FLORA_FORM_SNOW, FLORA_FORM_SWAY } from './glass/flora-draw.js';   // and how each growth form is drawn
+import { floraAt, floraPlaced, floraUnder, floraGround, FLORA_PLACED_BIOMES } from '../../../shared/flora.js';   // what grows on a wild tile: the ecology, shared with the walked void's prose
+import { paintPlant, plantReach, leafBunch, FLORA_FORM_H, FLORA_FORM_SNOW, FLORA_FORM_SWAY } from './glass/flora-draw.js';   // and how each growth form is drawn
 import { DETAIL_SCHEMA } from '../../../shared/building-model-schema.js';   // the ONE declaration of a detail kind — the screen floors below are read off it rather than restated
 import { AUTHORED_MODELS } from '../../../shared/building-models.js';   // generated by `npm run models:bake` from content/building_models/ — see drawAuthoredModel
 import { JOLENE_GOLD, JOLENE_BLUE, JOLENE_PINK } from '../../../shared/neon-art.js';   // the Jolene's sign, traced off the owner's artwork
@@ -95,6 +102,7 @@ import { strikeOf, strikeLoad, contactPh, strikeStepM, strikePoint, IMPACT_S, fi
 import { actorOutfit, actorStrideM, actorBakeStep, actorBakeReady, ACTOR_CLIPS, ACTOR_WALKS, ACTOR_ROOM_CLIPS, WIRE_DUR, LEAN as ACTOR_LEAN } from './actor3d.js';
 import { sparkCue } from '../../../shared/electric-sfx.js';
 import { streetLook } from './gl/room-people.js';
+import { DESERT_BASE, DESERT_KINDS, desertKind } from './gl/cactus-kit.js';   // the cacti and the rest of the desert, by growth form
 import { growFir, bendAt, FIR_H } from './gl/tree-kit.js';   // the holiday fir's boughs, to hang its bulbs on
 import { boxHidden, occAnswer } from './gl/occ-readback.js';   // the GPU's occlusion answer (foot-occlusion.md)
 import { smoothMetalSet, flatMetalCode, setSmoothSolo } from './gl/solids.js';   // a kept mark's metals, smoothed once (markMetalKeep)
@@ -102,8 +110,13 @@ import { headLevelFor } from './actor-head.js';
 import { hopHeard, hopNow, hopRecord } from './jump-seen.js';   // another player's jump (walkerFeet)
 import { streetLifeGroups, streetLifeStep, streetLifeLeg, streetLifeSpace, curtainSide } from './glass/street-life.js';   // what people standing on the pavement do; see drawStreetActors
 import { buildRibbons, RIBBON_FAR_RGB } from './glass/highway-ribbons.js';   // the void highway as one ribbon of tarmac; see drawHighwayRibbons
+import { frame as markFrame, box as markBox } from './glass/mark-solids.js';   // the pieces marks are built from; see markFacesGL
+import { southGate } from './glass/south-gate.js';   // the South Gate as solid pieces and lights; see drawSouthGateGL
+import { weighPiece, archField, PLZ_RGB } from './glass/weigh-station.js';   // the inspection plaza's; see drawPlazaGL
+import { roadBoard, kmPost, SIGN_Z0, SIGN_Z1, SIGN_HALF, KM_Z0, KM_Z1, KM_TAB, KM_HALF, EXIT_TAB } from './glass/road-signs.js';   // the highway's boards and posts as solid pieces; see drawSignGL
 import { paintFauna, faunaPoseFaces, faunaWorldFaces, faunaHasFar, faunaFaces, faunaCountPainted, faunaDotColour, faunaDotPx, faunaSpanTiles, FAUNA_BEAT_STEPS, FAUNA_TILE, FAUNA_LOD_FAR, FAUNA_LOD_COARSE, FAUNA_LOD_GLYPH } from './fauna3d.js';
 import { MURMUR_NND_TILES, agitationWave, murmurEnvelope, MURMUR_RULES, MURMUR_MEASURED, rankOf, waveTurn } from './murmur.js';
+import { RIG_M_PER_UNIT } from '../../../shared/column-rigs.js';
 import { houndsAt } from '../../../shared/column-route.js';   // Bracken's hounds, out in front of the Wildblood column; see drawHounds
 import { setMurmurAudio, murmurStartle } from './murmur-audio.js';
 // ⚠ The lattice and the cycle are SHARED with the text game — see the header in birds.js. Reading
@@ -134,8 +147,13 @@ import { snowRGB, precipKind } from '../../../shared/precip-look.js';
 import { growBolt, roughenBolt, boltBright, boltExtent, boltSeed, leaderFront, BOLT_GEN, BOLT_LEAD } from '../../../shared/lightning.js';
 import { noteStrike, strikesAfter, claimThunder, thunderClaimed, THUNDER_HEARD_TILES } from '../../../shared/strike-feed.js';
 import { thunderDelay } from '../../../shared/window-sky.js';
-import { eruptionAt, eruptionShape } from '../../../shared/eruption.js';
+import { eruptionAt, eruptionShape, moodAt, CALM } from '../../../shared/eruption.js';
+import { ashFrom, ashReach, cloudsOf, driftOf } from '../../../shared/fallout.js';
+import { buildEruptionFx, FALL_N } from './gl/eruption-fx.js';
+import { buildSummitAir, summitState } from './gl/summit-air.js';
+import { buildHeatAir } from './gl/heat-air.js';
 import { hearEruption } from '../eruption-sound.js';
+import { mountainAudioFrame } from './mountain-audio.js';
 import { lavaTopZ } from '../../../shared/lava.js';
 import { paintBolt } from '../../../shared/lightning-draw.js';
 import { seaSlope, seaRoll, seaWind, stepSea, seaAmpsFor, seaFoamThreshold, seaClock, seaSubmersion, seaChop, seaHeight, seaFoamTear, SEA_FOAM_LEAD, SEA_FOAM_TEAR, SEA_FOAM_ALONG, SEA_FULL_KT, SEA_AMP, SEA_TILE_M, seaChopGain, SEA_ROLL, SEA_WIND, SEA_CHOP_RISE_S, SEA_CHOP_FALL_S, seaFoamGroup, SEA_FOAM_GROUP, seaToFrame } from '../../../shared/sea-swell.js';   // the ONE JS copy of the swell's shape — gl/floor.js carries the GLSL twin, and nothing else may
@@ -144,6 +162,7 @@ import { underwaterScene, noteSeabedWindow, floorZAt, seabedWindowReady } from '
 import { seabedDepth, shoreField } from '../../../shared/seabed.js';   // plugins/submersible: the seabed, bubbles and particles, as geometry for gl/seabed.js
 import * as ARM_TABLES from './glass/models/index.js';   // the building-model arms, one table per region; see typeArm
 import { NAMED_MODELS, TYPE_MODEL, bldgSlug, namedModel } from './glass/model-registry.js';
+import { bayDressOf } from './glass/bay-dress.js';
 import { AUTHORED_DETAIL, DETAIL_PX, FLAT_ONLY_KINDS, overGlass, shadeOf } from './glass/authored-detail.js';
 import { TAG_COLS, derivedTrim, paintFoot, NO_AD_TRADE, UNSIGNED_TRADE } from './glass/derived-kit.js';
 import { holoNow, holoCard } from '../../../shared/holo-ads.js';   // what a hologram screen is showing, and the baked card of it (drawHoloScreen)
@@ -188,6 +207,33 @@ function panoUpload(v) {
 // are kept for the walk back up. A room standing over you with no flight through its floor is left out as well: all you
 // could see of it is its slab, which hangs 20 cm down through your ceiling (gl/room-mesh.js).
 const overYou = (r) => r.box && r.box[4] > -0.02 && !(r.L?.spec?.openings || []).some((o) => o.kind === 'stair' && o.wall === 'floor');
+// A building's tiles off the window's map, for interiors-near.js sticksOut: every cell marked part of it (`po`, its facade's
+// tile). Kept with the map it was read from.
+const FOOT_OF = new WeakMap();
+function footOf(v) {
+  const map = v.map, c = v.mapCenter;
+  if (!map || !map.length || !c) return null;
+  let kept = FOOT_OF.get(map);
+  if (!kept) FOOT_OF.set(map, kept = new Map());
+  const R = (map.length - 1) / 2, at = (x, y) => map[y - Math.round(c.y) + R]?.[x - Math.round(c.x) + R];
+  return (gx, gy) => {
+    const k = gx + ',' + gy;
+    if (kept.has(k)) return kept.get(k);
+    const own = at(gx, gy), f = own ? { x0: gx, y0: gy, x1: gx, y1: gy, bay: own.mark === 'bay' } : null;
+    if (f) {
+      const [px, py] = Array.isArray(own.po) ? own.po : [gx, gy];
+      for (let y = 0; y < map.length; y++) for (let x = 0; x < map[y].length; x++) {
+        const po = map[y][x]?.po;
+        if (!Array.isArray(po) || po[0] !== px || po[1] !== py) continue;
+        const wx = x - R + Math.round(c.x), wy = y - R + Math.round(c.y);
+        f.x0 = Math.min(f.x0, wx); f.x1 = Math.max(f.x1, wx); f.y0 = Math.min(f.y0, wy); f.y1 = Math.max(f.y1, wy);
+      }
+      f.x0 -= 0.5; f.y0 -= 0.5; f.x1 += 0.5; f.y1 += 0.5;
+    }
+    kept.set(k, f);
+    return f;
+  };
+}
 function interiorUploadNow(v, cam) {
   const rooms = v.underStreet && v.interiorRooms ? v.interiorRooms.filter((r) => !overYou(r)) : v.interiorRooms;
   if (!rooms || !rooms.length || !v.mapCenter) return null;
@@ -198,7 +244,7 @@ function interiorUploadNow(v, cam) {
   const entries = seen ? rooms.filter((r) => seen.has(r.gx + ',' + r.gy) && (r.L?.spec?.openings || []).some((o) => o.kind === 'front')) : null;
   // and near enough to walk in, the rooms its doorways open into (entryJoined), so they're built before you're in
   const here = entries ? new Set([...entries.map((r) => r.key), ...(entryJoined(entries, rooms, eye) || [])]) : v.interiorHere || null;
-  const list = interiorsFrame(pickInteriors(rooms, eye, interiorTuneFor(GOV_Q, GL_TIER === 'phone', v.interiorHome || null, here)), ox, oy, { inside: !!v.interiorInside, floorZ: Number.isFinite(v.interiorFloorZ) ? v.interiorFloorZ : null });
+  const list = interiorsFrame(pickInteriors(rooms, eye, interiorTuneFor(GOV_Q, GL_TIER === 'phone', v.interiorHome || null, here)), ox, oy, { inside: !!v.interiorInside, floorZ: Number.isFinite(v.interiorFloorZ) ? v.interiorFloorZ : null, foot: v.panoOnly ? null : footOf(v) });
   // the street doors of these buildings, as windows onto their rooms (gl/interiors.js drawPortals): the opening
   // glass/street-doors.js stands its leaves in, at the back of its reveal, about the same centre as the rooms
   if (seen) list.portals = streetPortals(v.streetDoors.filter((d) => seen.has(d.x + ',' + d.y)), list, ox, oy);
@@ -233,13 +279,14 @@ export const INTERIOR_PANES = { on: true, max: 12, pull: 0.05 };
 function panePortals(list, eye) {
   const out = [], byWall = new Map();
   for (const r of list) for (const q of r.panes || []) {
+    if (q.open) continue;   // the open side of a walk (room-layout.js `kind: 'open'`): the model stands in the open air there, and is what you see
     const dx = q.c[0] - eye[0], dy = q.c[1] - eye[1];
     if (dx * q.n[0] + dy * q.n[1] <= 0.002) continue;
     const w = q.n[0] * q.c[0] + q.n[1] * q.c[1], d = Math.hypot(dx, dy, q.c[2] - eye[2]);
     const k = r.key + '|' + q.n[0].toFixed(3) + ',' + q.n[1].toFixed(3) + '|' + w.toFixed(3);
     const had = byWall.get(k);
     if (had) { had.quads.push(q.quad); had.d = Math.min(had.d, d); continue; }
-    const p = { tile: r.tile, room: r.key, quads: [q.quad], pull: INTERIOR_PANES.pull, d, fog: !!r.fog,
+    const p = { tile: r.tile, room: r.key, quads: [q.quad], pull: q.bare ? BARE_PULL : INTERIOR_PANES.pull, d, fog: !!r.fog,
       // the room's own wall at the pane goes, so the glass shows into it
       // ⚠ but a curtain wall (spec.glass) keeps its own glass and mullions, which stand outside the wall's plane: cut
       // past them, or from the street the Solenne's lobby showed through an open front with no glass in it
@@ -249,6 +296,10 @@ function panePortals(list, eye) {
   out.sort((a, b) => a.d - b.d);
   return out.slice(0, INTERIOR_PANES.max);
 }
+// ⚠ A BARE PANE IS HARDLY PULLED (2026-12-29). The pull is there to beat the window the model drew in the same place. Behind a
+// `bare` one (the Carriage House's arches) the model has a real hole, so there's nothing to beat, and 0.05 of a tile
+// carried the hall out past the stone in front of it: from an angle it was painted over the near side of the arch.
+const BARE_PULL = 0.003;
 const PANE_CLIP = 0.012, CURTAIN_CLIP = -0.2 / BIRD_M_PER_TILE;   // a curtain's frames stand 0.148 m out of the wall
 function streetPortals(doors, list, ox, oy) {
   const out = [];
@@ -272,7 +323,13 @@ function streetPortals(doors, list, ox, oy) {
 // the portal stands a hair in front of what the model put in its doorway; the room behind it is cut this far in
 const PORTAL_IN = 0.004, PORTAL_CLIP = 0.03;   // the sliding doors of a building you can walk into, on foot
 import { drawRodRig, drawBoatCrews } from './glass/rod-rig.js';   // a boat seat's rod mode: the angler, the rod, the line, the lure and the ring; and who drives an open boat
+import { drawCarousels, poundHoles } from './glass/car-carousel.js';
+export { carouselTurning } from './glass/car-carousel.js';   // the cradles and wheels of a vehicle pound's rotary car park
+import { drawCampTrail, paintPrint } from './glass/camp-trail.js';   // the prints, the cairn and the cable on the way to Blackdamp
+import { cloakOnto, cloakFrame, cloakSeenIn, drawCloakPosts, SWEPT_ROUND } from './glass/cloak.js';   // the Null's camp under its cloak
+import { padLiftsOnto, drawPadLifts, padLiftsIn } from './glass/pad-lifts.js';   // a roof pad opening, and the aircraft going down it
 import { drawChutes, diversOut } from './glass/canopy.js';
+import { columnOnto, columnSmoke, columnLive, columnGround, burnt } from './glass/column-fx.js';   // the Wildblood war party's fire, smoke, dust and pole riders
 import { BOAT_ROWS } from '../../../shared/vehicle-models.js';
 import { stepWeatherCells, stepFloorCells, floorSheet } from '../../../shared/wx-cells.js';   // the weather cells drifted between server snapshots, shared with the ballpark's sky
 import { fx3dSink } from './fight-fx3d.js';   // a fight's effects in the camera's frame, for the world pass (gl/fight-fx3d.js)
@@ -454,6 +511,14 @@ export const RENDER_TUNE = {
   // triangles, measured 2026-12-18). The window recentres when you've walked RECENTER_R (18) off its centre, so at 26
   // the simple LOD is never nearer than 8 tiles and usually 20 or more. 0 = off.
   farLod: 26, farLodArea: 3e-3,
+  // On foot, and in any other free camera, liteLod's ring is centred on the eye and not the window: the centre moves to the
+  // eye's tile once the eye is more than this many tiles from it (gl/world.js ringCentre). At 18 tiles off the window's
+  // centre the ring used to fall on the building beside you. A cockpit keeps the window's centre: a new window comes every
+  // 3 s, and at 4 tiles a second the ring would move more often than that. 0 = the window's centre for everybody.
+  // Every move re-packs the buildings it passes over, so a wider slack is less work and trim that starts nearer: at 3 a
+  // building within 4 tiles always has its trim, and a move writes about 2 million floats over the next six frames
+  // (massStep; scripts/perf/footwork.mjs --rows, the Halcyon ride).
+  lodEye: 3,
   // and in that ring (FAR to massFar), a works' smoke: each tile's plumes are recorded once by running its arm in a
   // capture (farPlumesOf) and drawn from the record, so a stack keeps smoking as far as its building stands. 0 = off.
   farPlumes: 1,
@@ -462,6 +527,8 @@ export const RENDER_TUNE = {
   // one past it; past heroTreeFar, and at 0, they are parkGeom's clump trees as before. 0 on PHONE_TIER.
   // The trees on grass, in a forest and on open city ground are grown the same way (grownTreesGL), and past it are cards; woodTrees 0 leaves those as cards everywhere.
   heroTrees: 1, woodTrees: 1, heroTreeNear: 3, heroTreeFar: 14,
+  // The tufts, small cacti and flowers between the plants round the Reach (understoryGL), a few tiles out from a low eye. 0 for none.
+  understory: 1,
   // treeTex: the grown trees up close: painted bark on the wood, lit by the sun, and leaves in the sun, in shade or with
   // the light coming through them (gl/park-trees.js). 0 is their flat brown and one green. 0 on PHONE_TIER.
   treeTex: 1,
@@ -469,6 +536,7 @@ export const RENDER_TUNE = {
   resGpu: 1,          // 1 = a frame whose world pass is mostly GPU time (gl/install.js's timer) isn't counted CPU-bound, so the dial may go to its floor; 0 = as before
   resCpu: 1,          // 1 = the resolution dial holds native resolution while the paint's own CPU time is most of the frame interval (fewer pixels buy nothing then); 0 = it drops on the interval alone
   govern: 1,          // 1 = the scene governor pulls the draw distance and the LOD/deco/glow/shadow rings in under load to hold 60 fps instead of dropping to 30 (see governScene). 0 = fixed distances, the renderer as it shipped.
+  scatterThin: 1,     // 1 = the governor also leaves out a share of the plants, rocks and trees under load (govThin). 0 on foot, where you see each one go
   // How finely a textured wall or roof is split so its perspective stays honest. A 2-D canvas can
   // only map a texture affinely, so a face at an angle is cut into cells small enough that affine is
   // right within one; `texqPx` is the worst residual warp in screen pixels we accept, `texqMaxK` caps
@@ -978,7 +1046,7 @@ export const RENDER_TUNE = {
   skyStripEvery: 8,
   // the heat shimmer copies its band once and draws its rows from the copy (drawHeatShimmer); 0 draws the canvas onto itself
   shimmerCopy: 1,
-  // the aurora's curtains drawn again at most every this many frames while the view holds still (drawAurora); 0 or 1 every frame
+  // the aurora's curtains drawn again at most every this many frames (drawAurora); 0 or 1 every frame
   auroraEvery: 3,
   // 1 = another craft whose body is on the GPU still gets the 2-D gloss flick on its panels (drawAircraftModel), at the
   // cost of the per-pixel raster for every glossy one; 0 = only your own vehicle does
@@ -1061,13 +1129,23 @@ export const RENDER_TUNE = {
   // (gl/floor.js cliffSh). 0 on a phone.
   cliffShadow: 1,
   // volcanoGL 1: Mount Cinder is drawn by its own GL layer (gl/volcano.js) within VOLCANO_NEAR tiles:
-  // a finer cone, moving lava, the eruption column and the Null's cloaked camp at its foot. It
+  // a finer cone, moving lava and the eruption column. It
   // replaces the ground-mesh cone (drawConeMesh) and the far outline (drawFarLandforms) inside that
   // range. 0 is the old cone exactly.
   volcanoGL: 1,
-  // drift 1: tumbleweeds, dust sheets and dust devils where a halo's `drift` says so (gl/drift.js);
+  // mountainLight 1: the mountains shade themselves, each other and the plain, the ash column throws its shadow, and an
+  // eruption lights the country and the clouds round it (gl/mountain-light.js). It's also how dark a shadow is. 0 is none of it.
+  mountainLight: 1,
+  // summitAir 1: cloud caps on the range's peaks and snow blown off its ridges (gl/summit-air.js). heatAir 1: the air
+  // wavers over the lava (gl/heat-air.js). 0 is none; a bench holds an amount with summitHold { cap, blow }, 0 to 1.
+  summitAir: 1, heatAir: 1,
+  // drift 1: tumbleweeds, dust devils and the dust a roof sheds, where a halo's `drift` says so (gl/drift.js);
   // 0 draws none.
   drift: 1,
+  // dust 1: what the wind does to bare dry ground (gl/dust.js): sand running along it in streaks, veils lifting off
+  // it, and haze, all from the game's own wind and none of it under about 9 kt. Above 1 is thicker, 0 is none. It
+  // needs the frame's depth, so a phone hasn't any. dustHalf 1 marches it at half the canvas each way.
+  dust: 1, dustHalf: 1,
   // roadDetail 1: a carriageway's surface carries painted detail in the GL ground pass (gl/ground.js
   // roadDetail): aggregate, wheel tracks, cracks and seams on tarmac, grit and pebbles on dirt. 0 is flat.
   roadDetail: 1,
@@ -1266,8 +1344,10 @@ export const RENDER_TUNE = {
   // `boltAge`: a bolt drained under a pinned clock is for ever nought milliseconds old, which is
   // the first return stroke and nothing else. null follows the clock, which is what the game does.
   boltForce: null,
-  // Hold Mount Cinder this many seconds into a full-size eruption. null follows the clock.
-  eruptAt: null,
+  // Hold Mount Cinder this many seconds into a full-size eruption, of a kind ('fountain', 'blast', 'overflow', 'steam') and in
+  // a mood ({ unrest, fall, heat }, 0..1 each: client/shared/eruption.js moodAt). null follows the clock.
+  eruptAt: null, eruptKind: null, eruptMood: null,
+  cloakDown: globalThis.__cloakDown ?? null,   // a cloak whose plant has stopped, as the server last said it (dispatch.js cloak_state, glass/cloak.js)
   // ── THE REFLECTED CITY IN THE STANDING WATER ───────────────────────────────────────────────
   //
   // The wet road smears each light toward the eye, which is damp tarmac. A puddle is a mirror, so
@@ -1649,6 +1729,20 @@ export const RENDER_TUNE = {
   // The volumetric fog marched at half the canvas each way and upsampled against the depth (gl/fog-vol.js, glass-120.md
   // "The fog at half size"): a quarter of the march, 4.7 ms to 1.5 at 1080p in night rain. 0 marches every pixel.
   glVolFogHalf: 1,
+  // The air in a room with a 'mood' (gl/room-air.js, docs/proposals/room-mood.md): a thin haze lit by the light baked into
+  // the room. 0 leaves the air clear; the baked light itself is INTERIOR_LIGHT.bake.
+  roomAir: 1,
+  // The sun itself through the windows of a room (gl/room-sun.js, docs/proposals/room-sun.md): a patch on the floor with the
+  // glazing bars' and the furniture's shadows in it, off a small map of the room drawn from the sun. 0 leaves only the soft
+  // day off each pane.
+  roomSun: 1,
+  // The eye catching up with a change of light, on foot (gl/hdr.js EYE_TUNE, docs/proposals/eye-adaptation.md): the street
+  // too bright for a second as you step out, a cellar too dark as you step in. A settled picture is never changed. 0 is off.
+  // ⚠ Only for a view that says `eyeLive` (freelook-view.js): a harness's one frame at noon and next at night is no change of light.
+  glEyeAdapt: 1,
+  // Lamps and signs as highlights at night, on walls, vehicles and the chrome walkways, by what each is made of
+  // (LIGHT_TUNE.shine in gl/world.js). It needs the light grid, so it's off with glCluster and on phones. 0 is off.
+  glShine: 1,
   // ── THE LIGHT THAT LANDS IN THE WATER RATHER THAN BESIDE IT ───────────────
   //
   // Without this a wet road at night only gets darker: `__glWet()` at 23:00, headlights off, moved
@@ -2616,6 +2710,13 @@ export const RENDER_TUNE = {
   // there and bake exactly what they did, so `atlasfit`'s ceiling at texRes 3 doesn't move. What
   // grows is the texRes 1 page, by the ~86 default-facade palettes at 32×64 instead of 16×32.
   paneFloor: 2,
+  // ── AND EVERY OTHER WALL AT ITS LAYER'S OWN SIZE ────────────────────────────────────────────
+  // 1: a wall that isn't painting the window grid bakes at 64×128, the size every layer of the city's
+  // texture array already is (gl/atlas-array.js), instead of at 16×32 and being blown up to fill it. Its
+  // units stay where they were and its lines go down to one texel, so a panel joint is a line and not a
+  // stripe a sixteenth of the wall wide. It costs the array nothing. Off with glAtlasArray, since the
+  // packed page is what a phone draws from and `atlasfit` holds that to 2048. See `sharpWall`.
+  wallSharp: 1,
   // ── AND ON THE MESH, NO PAINTED WINDOWS AT ALL ──────────────────────────────────────────────
   // 1: every wall whose palette paints the grid gets real `windowBay`s from the kit (derived-kit's
   // `glazeWalls`), and that face samples a bare bake of its palette, so the two never share a wall.
@@ -3001,7 +3102,7 @@ export const RENDER_TUNE = {
 // linear light and the tone curve) were only ever measured on one discrete GPU, so a phone keeps the
 // picture from before them too: two of them are whole extra atlas pages, and the last two need glHdr.
 export const PHONE_TIER = Object.freeze({ glSsao: 0, glShadow: 0, glShadowNear: 0, glPropShadow: 0, glFigShadow: 0, glLampShadow: 0,glMsaa: 0, glHdr: 0, glCluster: 0,
-  glMatPage: 0, glSurfPage: 0, glAtlasArray: 0, glEnvCube: 0, glCarProbe: 0, vehicleRelief: 0, glEnvPrefilter: 0, glGGX: 0, glSkySH: 0, glLinear: 0, glTonemap: 0, glDetail: 0, kitTex: 0, slumStuff: 0, cabDetail: 1, glGrime: 0, glCurtain: 0, glPane: 0, glTrim: 0, glGroundBlend: 0, glGroundTex: 0, glGroundKit: 0, glGroundSun: 0, treeTex: 0, glShoreKit: 0, glSeaFine: 0, glSeaCaustic: 0,
+  glMatPage: 0, glSurfPage: 0, glAtlasArray: 0, wallSharp: 0, glEnvCube: 0, glCarProbe: 0, vehicleRelief: 0, glEnvPrefilter: 0, glGGX: 0, glSkySH: 0, glLinear: 0, glTonemap: 0, glDetail: 0, roomAir: 0, roomSun: 0, glEyeAdapt: 0, glShine: 0, kitTex: 0, slumStuff: 0, cabDetail: 1, glGrime: 0, glCurtain: 0, glPane: 0, glTrim: 0, glGroundBlend: 0, glGroundTex: 0, glGroundKit: 0, glGroundSun: 0, treeTex: 0, glShoreKit: 0, glSeaFine: 0, glSeaCaustic: 0,
   // And the CPU's share, which the GPU switches above don't touch: a phone runs JavaScript three to
   // five times slower than the desktop these numbers were made on. The card deck instead of the cloud
   // volume, no moon shadow pass, a smaller window under load, the near-detail ring pulled in, fewer
@@ -3028,7 +3129,9 @@ export const PHONE_TIER = Object.freeze({ glSsao: 0, glShadow: 0, glShadowNear: 
   // far ridge, the same cliffs near.
   groundZSteps: 28,
   // A second march per pixel beside a cliff.
-  cliffShadow: 0 });
+  cliffShadow: 0,
+  // The clouds on the peaks are marched, and the air over the lava copies the picture.
+  summitAir: 0, heatAir: 0 });
 // ⚠ THE PHONE TIER IS A LOW SETTING, NOT A SEPARATE VERSION (2026-12-06). A phone runs the PC version, rooms walked
 // in GLASS included; the tier only turns detail down (PHONE_TIER) and the layout is main.js data-density="compact".
 // Nothing about where you stand inside may key off it. `localStorage.architect_gl_tier = 'full'` opts a phone out.
@@ -4756,6 +4859,28 @@ function panoOnly(v) {
   return { ...v, map, actors: null, foes: null, fighters: null, skyline: null, roads: null, contacts: null,
     streetDoors: streetDoors && streetDoors.length ? streetDoors : null, panoOnly: true };
 }
+// What glass/pad-lifts.js asks of the models: how high a pad's deck is, and how big a craft of a class stands on one, in
+// tiles: her size to go down a hole `r` across turning about her middle (`mid`, how far that is ahead of her origin).
+const _padFits = new Map();
+const PAD_LIFT_HELP = {
+  topZ: (gx, gy, cell, x, y) => modelTopZAt(gx, gy, cell, x, y),
+  fit(cls, mul, r) {
+    let F = _padFits.get(cls);
+    if (!F) {
+      let lo = Infinity, hi = -Infinity, sweep = 0, h0 = Infinity, h1 = -Infinity, faces = [];
+      try { faces = standFaces(cls) || []; } catch { faces = []; }
+      for (const f of faces) for (const p of f.p || []) { lo = Math.min(lo, p[0]); hi = Math.max(hi, p[0]); h0 = Math.min(h0, p[2]); h1 = Math.max(h1, p[2]); }
+      const mid = hi > lo ? (lo + hi) / 2 : 0;
+      for (const f of faces) for (const p of f.p || []) sweep = Math.max(sweep, Math.hypot(p[0] - mid, p[1]));
+      F = { mid, sweep: sweep || 1, tall: h1 > h0 ? h1 - h0 : 0 };
+      if (faces.length) _padFits.set(cls, F);
+    }
+    const S = CONTACT_SIZE[cls] || 0.11, k = Math.min(mul || 1, r * 0.96 / (S * F.sweep));
+    return { mul: k, mid: F.mid * S * k, tall: F.tall * S * k * vsOf(cls) };
+  },
+  // the lifts in the build this frame is drawn from, when another thread built it (remoteRedraw); null when this one does
+  held(v) { const L = HAND_IN?.L, wc = v.mapCenter; return L && L.wcx === wc.x && L.wcy === wc.y ? L.pads || [] : null; },
+};
 export function paintWindshield(id, view) {
   // The loading veil (glass-veil.js) holds the first paints so it is on screen before the builds.
   if (veilHold(id)) return;
@@ -4771,7 +4896,9 @@ export function paintWindshield(id, view) {
   if (p.step > 1 && !(view && view.freeCam) && (++p.tick % p.step)) return;
   const t0 = performance.now();
   GOV_LAST = null;
-  paintWindshieldFrame(id, panoOnly(diversOut(view)));
+  // Ships under way, before anything reads a cell: her hull, her wake, her rooms and the far list all go by this
+  if (view) { const n = sailShips(view.map, view.mapCenter?.x, view.mapCenter?.y); if (view.skyline) sailFar(farShips(view.skyline)); if (n) setYachtWay(shipWay()); }
+  paintWindshieldFrame(id, padLiftsOnto(cloakOnto(panoOnly(columnOnto(diversOut(view))), RENDER_TUNE.eruptAt, undefined, RENDER_TUNE.cloakDown), PAD_LIFT_HELP));
   // For the F3 meter (fps-meter.js): one tick per real paint of a seat's main view. The mirror
   // (`bare`) is left out, or its four paints a second would read as frames.
   if (typeof window !== 'undefined' && !(view && view.bare)) { window.__wsPaints = (window.__wsPaints || 0) + 1; window.__wsPaintAt = performance.now(); }
@@ -4870,6 +4997,7 @@ export function windshieldContext(id) {
 let PAINT_SEQ = 0;
 function paintWindshieldFrame(id, view) {
   PAINT_SEQ++;
+  GL_HOLD_BUILT = builtIn(view && view.map);
   SPLIT_KIND = undefined;
   setSmoothSolo(RENDER_TUNE.smoothSolo !== 0);
   // The Drake crossing the surface (plugins/submersible), for drawGlass, which is not handed the view.
@@ -5197,7 +5325,7 @@ function paintWindshieldFrame(id, view) {
   const bare = !!v.bare;
   // ⚠ 'still': THIS FRAME IS THE WORLD AND NOTHING ELSE, the view out of a room's windows
   // (panels/glass/outlook.js). Everything painted over the frame rather than placed in the world is left
-  // out: a pane's sheen, a lens's flare and vignette, and the aurora, which is pinned to the frame and not the sky.
+  // out: a pane's sheen, a lens's flare and vignette, and the aurora.
   const still = !!v.still;
   // ⚠ AND A ROOM IS NEVER IN THE CLOUD. Towers are drawn far taller than the deck's feet allow (a penthouse's eye is
   // at 5.3, a rainy deck's base at 4.7), so the eye counted as flying through it: the volume thickened round
@@ -5762,7 +5890,7 @@ function paintWindshieldFrame(id, view) {
     const _ocb = Math.abs(Math.cos(bankRad)), _osb = Math.abs(Math.sin(bankRad)), _ow = W / 2 + Math.abs(shX), _oh = H / 2 + Math.abs(shY);
     // Rounded UP to 48 px steps: every change of size reallocates the GL targets, and a lean changes every frame.
     const _oq = (n) => Math.ceil(Math.max(0, n + 2) / 48) * 48;
-    _frameOverscan = { x: _oq(_ocb * _ow + _osb * _oh - W / 2), y: _oq(_osb * _ow + _ocb * _oh - H / 2) };
+    _frameOverscan = { x: _oq(_ocb * _ow + _osb * _oh - W / 2), y: _oq(_osb * _ow + _ocb * _oh - H / 2), roll: bankRad };
   } else _frameOverscan = null;
 
   // ── Cinematic-flourish placement + strength scalars ───────────────────────────
@@ -5892,8 +6020,7 @@ function paintWindshieldFrame(id, view) {
   pBegin('glsky');
   const bank = glSkyOn && RENDER_TUNE.cloudBank > 0 && SKY_ROT ? cloudBankFrame(v, sky, wx, overcast, 90 + _sunTRaw * 180, Math.sin(_sunTRaw * Math.PI) * 62,
     glMoonUp ? skyDir(mArc.az, mArc.elDeg) : null, _moonLit, auroraOn, fcam && Number.isFinite(fcam.z) ? fcam.z : EHbaseC, now) : null;
-  // Behind the bank once it's drawing (`drew` is the last frame's), and laid on in 2-D as before until then.
-  const auroraGL = auroraOn && bank && bank.drew ? drawAurora(ctx, W, horizonY, now, sky, wx, vw.heading, skyFL, true) : null;
+  const auroraGL = auroraOn && glSkyOn ? drawAurora(now, sky, wx) : null;   // the GPU sky's alone, behind its clouds
   if (glSkyOn && GL_SKY_HOOK && SKY_ROT) {
     // At a telescope the disc is the moon up close, relief and shadows and all, drawn by the sky like any other moon: so
     // it's behind the roofs and the cloud, and it goes through the glass with them.
@@ -6052,10 +6179,7 @@ function paintWindshieldFrame(id, view) {
     }
     ctx.globalAlpha = 1; ctx.lineWidth = 1;
   }
-  // Aurora / ash-glow curtains high in the night sky.
   pMark('m:c2_stars');
-  if (auroraOn && !(auroraGL && bankDrew)) drawAurora(ctx, W, horizonY, now, sky, wx, vw.heading, skyFL);
-  pMark('m:c3_aurora');
   // Sun / moon — placed at a REAL sky position (compass bearing + elevation) via projSky, so it
   // holds its spot in the sky and slides off / behind you as you turn, instead of hanging in the
   // same screen corner. The sun reuses the pre-computed sunSky point; the moon rides the opposite
@@ -6216,7 +6340,7 @@ function paintWindshieldFrame(id, view) {
       if (st.bolts.length > 10) st.bolts.shift();
     }
   }
-  if (v.acX != null && !framed) {
+  if (v.acX != null && !framed && !v.footAudio) {   // (on foot the page hears it: foot-sound.js)
     const l = landforms().find((q) => q.eruption);
     if (l) hearEruption(l.eruption, Date.now(), Math.hypot(l.x - v.acX, l.y - v.acY), thunderClaimed('room') ? 0.4 : 1, seatSpot(l.x, l.y));
   }
@@ -6790,6 +6914,7 @@ function paintWindshieldFrame(id, view) {
       if (sunFx.elev > 0.02 && !onDeck) drawAircraftShadow(ctx, cam, height, sunFx, worldBlend, v.heading, v.cls);
     }
     if (!framed && v.contacts && v.contacts.length) drawContactShadows(ctx, cam, v.contacts, sunFx, worldBlend);
+    if (!framed && v.contacts && GROUND_FULL && GROUND_MESH && sky.night > 0.05) drawColumnGround(cam, v.contacts, now, sky.night);
     if (!framed && !v.hideOwnShip && v.cls === 'podracer' && v.podracer) {
       drawPodracerShadows(ctx, cam, v.ownHdg ?? v.heading, v.podracer, PODRACER_TYPES[v.variant] || PODRACER_TYPES.podracer, v.rideZ, sunFx);
     }
@@ -6981,7 +7106,7 @@ function paintWindshieldFrame(id, view) {
             CLOUD_VOL.air = 0.015 + fogGround() * 0.5;
             CLOUD_VOL.billow = TUNE.cloudBillow; CLOUD_VOL.edge = TUNE.cloudVolEdge; CLOUD_VOL.form = TUNE.cloudVolForm;
             const out = GL_CLOUD_VOL_HOOK(cam, CLOUD_VOL, {
-              id: GL_ID, cssH: _frameH, base: deckShade(CS.base, TUNE.cloudVolForm * (1 - sky.night)), lit: CS.lit, stormBase: CS.stormBase, stormLit: CS.stormLit,
+              id: GL_ID, cssH: _frameH, overscan: _frameOverscan, base: deckShade(CS.base, TUNE.cloudVolForm * (1 - sky.night)), lit: CS.lit, stormBase: CS.stormBase, stormLit: CS.stormLit,
               res: CLOUD_VOL_CHEAP ? 0.125 : TUNE.cloudVolRes, steps: CLOUD_VOL_CHEAP ? 16 : TUNE.cloudVolSteps,
               temporal: TUNE.cloudVolTemporal, now, fade: volMix, blue: TUNE.glBlueNoise > 0 ? 1 : 0, coverFast: RENDER_TUNE.cloudCoverFast,
               phase: TUNE.cloudVolPhase, ms: CLOUD_VOL_CHEAP ? 1 : TUNE.cloudVolMs, powder: TUNE.cloudVolPowder >= 1 ? null : [TUNE.cloudVolPowder, 5],
@@ -6995,7 +7120,7 @@ function paintWindshieldFrame(id, view) {
             if (out && out.kept) { UNDER.ops.length = 0; UNDER.n = 0; UNDER.imgs.length = 0; }
             else if (out && out.held) overRelease(ctx, out);
             else if (out && out.canvas) {
-              glBlit(ctx, out, _frameW, _frameH);
+              if (_frameOverscan) glBlitOver(ctx, out, _frameW, _frameH, _frameOverscan); else glBlit(ctx, out, _frameW, _frameH);
               // The frame-time half of AUTO. After ten slow seconds it PROBES rather than blaming
               // the clouds: see cloudVolProbe. Only from a settled, full-cost volume, or the "on"
               // figure it compares against is not the volume's.
@@ -8267,9 +8392,10 @@ function drawGodRays(ctx, W, H, horizonY, sx, sy, disc, str, emit = null) {
   ctx.restore();
 }
 
-// Aurora / ash-glow: curtains of light hung on real bearings in the northern sky, through projSky
-// like the stars, so they hold still as you turn. It's drawn into a canvas at a quarter of the
-// frame and laid back scaled up, so the strips melt into soft light, never bars.
+// Aurora / ash-glow: curtains of light hung on real bearings in the northern sky. They're drawn on a
+// canvas of the whole sky, bearing across and elevation up, and the sky shader (gl/sky.js uAur) looks
+// each pixel up by its direction, so they hold still as you turn and reach every corner at any bank,
+// pitch or lens. It's 3 1/3 px a degree, so the strips melt into soft light, never bars.
 // The colours sit where the emission lines do (Chamberlain 1961; Rees 1989):
 //  - a sharp lower border near 100 km, green 557.7 nm atomic oxygen through the body to ~150 km;
 //  - above ~200 km the red 630.0 nm oxygen line. Its state lives ~110 s, so it's diffuse and
@@ -8310,33 +8436,36 @@ function auroraSprite(top) {
   return (_auroraSprites[top] = c);
 }
 let _auroraCv = null;
-const _auroraKeep = { key: '', age: 0 };
-// `forGL`: paint the canvas and hand it over for the GPU sky to add behind the far cloud bank (gl/sky.js uAur)
-// instead of laying it on the frame, where it would hang in front of the clouds.
-function drawAurora(ctx, W, horizonY, now, sky, wx, heading, FL, forGL = false) {
-  const ash = wx === 'ash', t = now * 0.001, S = 0.25;
-  const w = Math.max(8, Math.ceil(W * S)), h = Math.max(8, Math.ceil(horizonY * S));
-  if (!_auroraCv) _auroraCv = document.createElement('canvas');
-  if (_auroraCv.width !== w || _auroraCv.height !== h) { _auroraCv.width = w; _auroraCv.height = h; _auroraKeep.key = ''; }
-  // ⚠ THE CURTAINS ARE DRAWN AGAIN ONLY EVERY auroraEvery FRAMES WHILE THE VIEW HOLDS STILL. They're about 5,000 sprite
-  // draws a frame, 3.4 to 3.9 ms on the street worker on a clear evening (2026-12-15), for a display whose fastest
-  // ripple takes about a second. A turn, a step of the horizon or a change of light draws them at once, as before;
-  // the paste below is every frame.
-  const aKey = Math.round(heading * 4) + '|' + Math.round(horizonY) + '|' + w + '|' + h + '|' + Math.round(FL) + '|' + (ash ? 1 : 0) + '|' + Math.round(sky.night * 50);
+const _auroraKeep = { key: '', age: 0, n: 0 };
+const AURORA_PX = 10 / 3, AURORA_W = 1200, AURORA_H = 300;   // px a degree, 360 of them by 90
+// { cv, n } for gl/sky.js: the canvas, and a count that goes up each time it's drawn again.
+function drawAurora(now, sky, wx) {
+  const ash = wx === 'ash', t = now * 0.001, w = AURORA_W, h = AURORA_H;
+  if (!_auroraCv) { _auroraCv = document.createElement('canvas'); _auroraCv.width = w; _auroraCv.height = h; }
+  // ⚠ THE CURTAINS ARE DRAWN AGAIN ONLY EVERY auroraEvery FRAMES. They're about 5,000 sprite draws, 3.4 to 3.9 ms on
+  // the street worker on a clear evening (2026-12-15), for a display whose fastest ripple takes about a second. Which
+  // way you look has no part in it, so a turn costs nothing; a change of light draws them at once.
+  const aKey = (ash ? 1 : 0) + '|' + Math.round(sky.night * 50);
   const aEvery = RENDER_TUNE.auroraEvery || 0;
-  const aFresh = !(aEvery > 1 && aKey === _auroraKeep.key && _auroraKeep.age < aEvery - 1);
-  if (aFresh) { _auroraKeep.key = aKey; _auroraKeep.age = 0; } else _auroraKeep.age++;
+  if (aEvery > 1 && aKey === _auroraKeep.key && _auroraKeep.age < aEvery - 1) { _auroraKeep.age++; return { cv: _auroraCv, n: _auroraKeep.n }; }
+  _auroraKeep.key = aKey; _auroraKeep.age = 0; _auroraKeep.n++;
   // The whole display breathes: a long swell, a slower tide of activity under it, and a quicker pulse.
   const tide = 0.5 + 0.5 * Math.sin(t * 0.009 + 0.7);
   const breath = (0.5 + 0.28 * Math.sin(t * 0.031) + 0.14 * Math.sin(t * 0.097 + 1.3) + 0.08 * Math.sin(t * 0.23)) * (0.6 + 0.6 * tide);
   // [centre bearing, base elevation, height, gain, swirl]
   const curtains = ash ? [[0, 6, 30, 0.6, 0.3]]
     : [[-20, 10, 42, 1, 1], [20, 15, 36, 0.9, 1.4], [-65, 7, 28, 0.7, 0.7], [55, 21, 32, 0.65, 1.8], [-5, 26, 30, 0.55, 1.2], [85, 9, 26, 0.5, 0.9]];
-  const STEP = 0.7;
-  if (aFresh) {
+  const STEP = 0.7, DEG = Math.PI / 180;
+  // Raised-cosine strips three steps wide sum to a flat sheet along a straight run (at 1.5, so each is drawn at 2/3).
+  const ww = STEP * AURORA_PX * 3;
+  // A strip's parts run past its two ends by shares of its height. A height on the glass goes by the tangent of the
+  // elevation, so the shares are taken there: a tall ray's red top closes on the zenith and never passes it.
+  let loT = 0, hiT = 0;
+  const rowAt = (k) => h - Math.atan(hiT + k * (hiT - loT)) / DEG * AURORA_PX;   // k heights above the strip's top
   const a2 = _auroraCv.getContext('2d');
-  a2.setTransform(1, 0, 0, 1, 0, 0); a2.clearRect(0, 0, w, h);
-  a2.globalCompositeOperation = 'lighter'; a2.setTransform(S, 0, 0, S, 0, 0);
+  a2.setTransform(1, 0, 0, 1, 0, 0); a2.globalAlpha = 1; a2.clearRect(0, 0, w, h);
+  a2.globalCompositeOperation = 'lighter';
+  const strip = (name, x, wd, top, bottom, a) => { const y0 = rowAt(top), y1 = rowAt(bottom); a2.globalAlpha = Math.min(1, a); a2.drawImage(auroraSprite(name), x, y0, wd, y1 - y0); };
   for (let ci = 0; ci < curtains.length; ci++) {
     const [azC, base, tall, gain, swirl] = curtains[ci], seed = ci * 17.3;
     const az0 = azC + 12 * Math.sin(t * 0.004 + seed);              // the sheet drifts in bearing
@@ -8358,23 +8487,16 @@ function drawAurora(ctx, W, horizonY, now, sky, wx, heading, FL, forGL = false) 
       const ray = 0.55 + 0.25 * Math.sin(s * 1.3 + t * 0.35 + seed) * Math.sin(s * 0.41 - t * 0.21) + 0.2 * Math.sin(s * 3.7 - t * 0.9 + seed) ** 2;
       // A pulse travelling along the curtain, the way a brightening runs down a real one.
       const pulse = 0.7 + 0.5 * Math.max(0, Math.sin(s * 0.05 - t * 0.12 + seed)) ** 3;
-      const lo = projSky(az, el, heading, W, horizonY, FL);
-      if (!lo.front) continue;
-      const lo2 = projSky(az + STEP, el, heading, W, horizonY, FL);
-      const pxStep = Math.abs(lo2.sx - lo.sx);
-      if (pxStep > W * 0.2) continue;
       // A frayed top: every strip reaches its own height, from a hash of its place on the sheet that
       // drifts slowly, so the upper edge breaks into strands instead of a smooth line.
       const hs = Math.sin(Math.round(s / STEP) * 12.9898 + seed * 78.233) * 43758.5453;
       const fray = (hs - Math.floor(hs)) * 0.7 + 0.3 * Math.sin(s * 0.9 + t * 0.25 + seed);
-      const hi = projSky(az, el + tall * (0.55 + 0.4 * ray + 0.45 * fray) * (0.8 + 0.4 * tide), heading, W, horizonY, FL);
-      const hh = lo.sy - hi.sy;
-      // Raised-cosine strips twice a step wide sum to a flat sheet along a straight run.
-      const ww = Math.max(pxStep * 2, 4 / S), x0 = lo.sx - ww / 2;
-      const a = sky.night * gain * ends * breath * ray * pulse * (ash ? 0.3 : 0.85) * (pxStep * 2 / ww);
-      if (a < 0.003 || hh <= 1) continue;
-      if (ash) { a2.globalAlpha = Math.min(1, a); a2.drawImage(auroraSprite('ash'), x0, hi.sy, ww, hh * 1.05); continue; }
-      a2.globalAlpha = Math.min(1, a); a2.drawImage(auroraSprite('base'), x0, hi.sy, ww, hh * 1.05);
+      loT = Math.tan(el * DEG); hiT = Math.tan(Math.min(82, el + tall * (0.55 + 0.4 * ray + 0.45 * fray) * (0.8 + 0.4 * tide)) * DEG);
+      const xm = (az + 180) * AURORA_PX, x0 = xm - ww / 2;
+      const a = sky.night * gain * ends * breath * ray * pulse * (ash ? 0.2 : 0.57);
+      if (a < 0.003 || hiT <= loT) continue;
+      if (ash) { strip('ash', x0, ww, 0, -1.05, a); continue; }
+      strip('base', x0, ww, 0, -1.05, a);
       // Colour by height, as the emission lines fall (see the doc comment above drawAurora):
       // green through the body; the red oxygen line above it, smooth because it glows for ~110 s
       // after the hit and so can't hold the rays; violet N2+ tops only while the sun still lights
@@ -8385,50 +8507,24 @@ function drawAurora(ctx, W, horizonY, now, sky, wx, heading, FL, forGL = false) 
       const typeB = Math.min(1, Math.max(0, (act - 0.8) / 0.15));
       const sunlit = Math.min(1, Math.max(0, (0.8 - sky.night) / 0.3));
       const up = a * (0.45 + 0.55 * tide) * 1.1;
-      a2.globalAlpha = Math.min(1, up * (1 - 0.4 * redK)); a2.drawImage(auroraSprite('green'), x0, hi.sy - hh * 0.2, ww, hh * 1.25);
-      if (sunlit > 0.01) { a2.globalAlpha = Math.min(1, up * sunlit * 0.8); a2.drawImage(auroraSprite('violet'), x0, hi.sy - hh * 0.55, ww, hh * 1.1); }
+      strip('green', x0, ww, 0.2, -1.05, up * (1 - 0.4 * redK));
+      if (sunlit > 0.01) strip('violet', x0, ww, 0.55, -0.55, up * sunlit * 0.8);
       // The red sits above the green, taller, and doesn't take the rays' flicker.
-      const redA = sky.night * gain * ends * breath * pulse * 0.5 * (pxStep * 2 / ww) * redK;
-      if (redA > 0.003) { a2.globalAlpha = Math.min(1, redA); a2.drawImage(auroraSprite('red'), x0 - ww * 0.5, hi.sy - hh * 1.1, ww * 2, hh * 1.6); }
-      if (typeB > 0.01) { a2.globalAlpha = Math.min(1, a * typeB * 0.9); a2.drawImage(auroraSprite('fringe'), x0, lo.sy - hh * 0.12, ww, hh * 0.2); }
+      const redA = sky.night * gain * ends * breath * pulse * 0.33 * redK;
+      if (redA > 0.003) strip('red', xm - ww, ww * 2, 1.1, -0.5, redA);
+      if (typeB > 0.01) strip('fringe', x0, ww, -0.88, -1.08, a * typeB * 0.9);
       // A loose strand off the top every few strips: thin, faint and taller, the frayed rays.
       if (fray > 0.55) {
-        const sh = hh * (0.4 + 0.5 * fray);
-        a2.globalAlpha = Math.min(1, up * 0.6 * (fray - 0.4));
-        a2.drawImage(auroraSprite(sunlit > 0.5 ? 'violet' : 'green'), lo.sx - ww * 0.25, hi.sy - sh * 0.6, ww * 0.5, sh * 1.2);
+        const sh = 0.4 + 0.5 * fray;
+        strip(sunlit > 0.5 ? 'violet' : 'green', xm - ww * 0.25, ww * 0.5, sh * 0.6, -sh * 0.6, up * 0.6 * (fray - 0.4));
       }
     }
   }
-  }   // aFresh
-  if (forGL) {
-    if (aFresh) {
-      const n = projSky(-10, 4, heading, W, horizonY, FL), a2 = _auroraCv.getContext('2d');
-      if (n.front) {
-        // the diffuse glow below, into the same canvas
-        const r = W * 0.6, c = ash ? [160, 60, 30] : [70, 190, 120], g = a2.createRadialGradient(n.sx, horizonY, 0, n.sx, horizonY, r);
-        g.addColorStop(0, rgb(c, 0.09 * sky.night * breath)); g.addColorStop(1, rgb(c, 0));
-        a2.setTransform(S, 0, 0, S, 0, 0); a2.globalCompositeOperation = 'lighter'; a2.globalAlpha = 1; a2.fillStyle = g; a2.fillRect(n.sx - r, horizonY - r * 0.5, r * 2, r * 0.5);
-      }
-    }
-    return { cv: _auroraCv, fresh: aFresh, W: w / S, H: h / S };
-  }
-  // ⚠ Recorded for the layers under the world in GL (underImage, underShape) on a frame that takes them; each paint sets
-  // its own blend, since a 2-D replay of the list only restores the transform and the alpha.
-  ctx.globalAlpha = 1;
-  underImage(ctx, (c) => {
-    c.save(); c.globalCompositeOperation = 'lighter'; c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high';
-    c.drawImage(_auroraCv, 0, 0, w, h, 0, 0, w / S, h / S); c.restore();
-  }, _auroraCv, 0, 0, w, h, 0, 0, w / S, h / S, 'aurora', true);
   // A faint diffuse glow low on the northern horizon under it all.
-  const n = projSky(-10, 4, heading, W, horizonY, FL);
-  if (n.front) {
-    const r = W * 0.6, c = ash ? [160, 60, 30] : [70, 190, 120], a0 = 0.09 * sky.night * breath;
-    underShape(ctx, (cx) => {
-      const g = cx.createRadialGradient(n.sx, horizonY, 0, n.sx, horizonY, r);
-      g.addColorStop(0, rgb(c, a0)); g.addColorStop(1, rgb(c, 0));
-      cx.save(); cx.globalCompositeOperation = 'lighter'; cx.fillStyle = g; cx.fillRect(n.sx - r, horizonY - r * 0.5, r * 2, r * 0.5); cx.restore();
-    }, (e) => underGrid(e, n.sx - r, horizonY - r * 0.5, r * 2, r * 0.5, underRadial(n.sx, horizonY, 0, r, [[0, c, a0], [1, c, 0]]), 24, 6), 'auroraGlow', true);
-  }
+  const r = 54 * AURORA_PX, c = ash ? [160, 60, 30] : [70, 190, 120], g = a2.createRadialGradient(0, 0, 0, 0, 0, r);
+  g.addColorStop(0, rgb(c, 0.09 * sky.night * breath)); g.addColorStop(1, rgb(c, 0));
+  a2.setTransform(1, 0, 0, 0.6, 170 * AURORA_PX, h); a2.globalAlpha = 1; a2.fillStyle = g; a2.fillRect(-r, -r, r * 2, r);
+  return { cv: _auroraCv, n: _auroraKeep.n };
 }
 
 // Sun glare + lens flare, screen-space over the canopy. `sx,sy` is the sun re-projected
@@ -10411,6 +10507,8 @@ const COAST_WOBBLE = 6, DIRT = BIOME_GROUND.badlands, REDROCK = BIOME_GROUND.red
 // SAME road from a hundred tiles up (farRoad below) and has to arrive at the same colour: a second
 // copy here is a highway that changes colour at the window edge.
 const DUST = ['#6f5b39', '#67532f', '#786541'];
+// A track across red rock is red rock ground fine, and one through a burnt yard is cinders.
+const DUST_RED = ['#7b4a31', '#74452d', '#825036'], DUST_BURNT = ['#4a3026', '#452c23', '#50352a'];
 // …and its mean, as rgb. At the range the far field draws, one tile is a fraction of a pixel and
 // the jitter above is below the noise floor, so the far road takes the average of the three rather
 // than a fourth colour somebody chose.
@@ -10919,6 +11017,9 @@ const FOOT_GREEN_R = 6;   // tiles each way the green vote reaches
 // Open ground within RENDER_TUNE.cityPave tiles (default 2, diagonals included) of a building is
 // paved: from the air a city reads as concrete with green only where a park was laid, not as turf
 // with towers stood in it. 1 is the old rule's reach plus the diagonals.
+// A building that stands on the ground it was put on: no slab under it and none laid between it and the next
+// (`bare` on its registry row, the Thornwarren's).
+const bareYard = (cell) => { const m = cell && cell.bn && modelFor(cell); return !!(m && m.bare); };
 function cityGap(map, rx, ry) {
   const R = RENDER_TUNE.cityPave ?? 2;
   for (let dy = -R; dy <= R; dy++) {
@@ -10927,9 +11028,26 @@ function cityGap(map, rx, ry) {
     for (let dx = -R; dx <= R; dx++) {
       if (!dx && !dy) continue;
       const nb = r[rx + dx];
-      if (nb && nb.bt && !nb.cur) return true;
+      if (nb && nb.bt && !nb.cur && !bareYard(nb)) return true;
     }
   }
+  return false;
+}
+// Whether a tile lies in red rock country: some of what's round it is.
+function redCountry(map, rx, ry) {
+  let n = 0;
+  for (let dy = -2; dy <= 2; dy += 2) { const r = map[ry + dy]; if (r) for (let dx = -2; dx <= 2; dx += 2) if (r[rx + dx] && r[rx + dx].biome === 'redrock') n++; }
+  return n >= 2;
+}
+// 0 to 0.7: how burnt open ground is by the bare-yard buildings on it and beside it.
+function bareBurn(map, rx, ry) {
+  let n = 0;
+  for (let dy = -1; dy <= 1; dy++) { const r = map[ry + dy]; if (r) for (let dx = -1; dx <= 1; dx++) if (r[rx + dx] && r[rx + dx].bt && bareYard(r[rx + dx])) n += dx || dy ? 1 : 3; }
+  return Math.min(0.7, n * 0.14);
+}
+// Whether a wreck's own yard is within `r` tiles: a mesa's card is wider than its tile, and hides one.
+function bareNear(map, rx, ry, r) {
+  for (let dy = -r; dy <= r; dy++) { const q = map[ry + dy]; if (q) for (let dx = -r; dx <= r; dx++) if (q[rx + dx] && q[rx + dx].bt && bareYard(q[rx + dx])) return true; }
   return false;
 }
 function alleyLitter(at, x, y, awx, awy, base) {
@@ -11075,7 +11193,7 @@ function* footfallSteps(map, LUT, wcx, wcy, need, sc, ff) {
     // where bare ground is sand and stays sand.
     if (c.bt || !ARID_BIOMES.has(c.biome) || s < 1) continue;
     let beside = false, shore = false;
-    for (let d = 0; d < 4; d++) { const nb = at(x + FOOT_DX[d], y + FOOT_DY[d]); if (nb && !nb.cur && (nb.bt || nb.mark === 'camp' || footRoad(nb))) beside = true; }
+    for (let d = 0; d < 4; d++) { const nb = at(x + FOOT_DX[d], y + FOOT_DY[d]); if (nb && !nb.cur && ((nb.bt && !SWEPT_ROUND.has(nb.bt)) || nb.mark === 'camp' || footRoad(nb))) beside = true; }
     for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const nb = at(x + dx, y + dy); if (nb && (nb.biome === 'water' || nb.biome === 'hotspring')) shore = true; }
     if (shore) sand[y * n + x] = 1;
     else if (beside) lane[y * n + x] = Math.min(0.95, 0.6 + s * 0.12);
@@ -11320,7 +11438,8 @@ function* groundLUTBuild(map, mh, R, wcx, wcy, litX, litY, gTop, st, keep, offBu
       const cityGround = RENDER_TUNE.cityConcrete !== 0 && CITY_DISTRICTS.has(bi);
       // So does a street there that was never paved (earthRoad), whatever its tile is filed as.
       const dirtRoad = earthRoad(cell), slumMud = dirtRoad || (cityGround && bi === 'oldcoldwater' && !cell.bt);
-      const slab = (!!cell.bt || between || (cityGround && !slumMud)) && bi !== 'water' && bi !== 'hotspring' && !PAVED_BIOMES.has(bi) && RENDER_TUNE.buildingSlab !== 0;
+      const bare = !!cell.bt && bareYard(cell);
+      const slab = ((!!cell.bt && !bare) || between || (cityGround && !slumMud)) && bi !== 'water' && bi !== 'hotspring' && !PAVED_BIOMES.has(bi) && RENDER_TUNE.buildingSlab !== 0;
       let grassy = !slab && !slumMud && GRASS_BIOMES.has(bi);
       // Grassed district tile touching a runway → keep it grey tarmac apron, not turf.
       const apron = grassy && nearField(map, rx, ry);
@@ -11341,6 +11460,9 @@ function* groundLUTBuild(map, mh, R, wcx, wcy, litX, litY, gTop, st, keep, offBu
       // Arid tint jitter: drift each dry tile between rust / ochre / pale sand off a per-tile
       // noise value, so a whole redrock district isn't one flat plate but a mottled badland.
       if (arid) { const j = vnoise2(awx * 0.21, awy * 0.21) - 0.5; col = [clamp(col[0] + j * 46, 40, 210), clamp(col[1] + j * 30, 30, 190), clamp(col[2] + j * 22, 24, 170)]; }
+      // Round wrecks and fires the red ground is burnt: darker the more of them stand by.
+      const burnt = arid ? bareBurn(map, rx, ry) : 0;
+      if (burnt) col = [col[0] + (62 - col[0]) * burnt, col[1] + (40 - col[1]) * burnt, col[2] + (34 - col[2]) * burnt];
       const shade = reliefShade(awx, awy, litX, litY, arid);
       const paved = !dirtRoad && (slab || apron || PAVED_BIOMES.has(bi)) ? 1 : 0;   // man-made surface → excluded from the coast wobble
       // WATERNESS. `hotspring` counts: it is a body of water and must take the water material
@@ -11352,6 +11474,7 @@ function* groundLUTBuild(map, mh, R, wcx, wcy, litX, litY, gTop, st, keep, offBu
       // with buildings round it (a works yard), less out in the open (a camp's hard standing).
       // footfallFill writes [7] to [10] after this, so the slot is set by index.
       if (bi === 'dirt' || slumMud) out[rx][11] = cityGap(map, rx, ry) ? 1 : 0.6;
+      else if (burnt) out[rx][11] = Math.min(1, 0.4 + burnt);
       // [12] its GROUND_BLEND row, how it meets the ground beside it. A wild verge cell and an off-map
       // tile carry none, which reads as row 0: they're one continuous colour field and mustn't break up.
       out[rx][12] = groundBlendRow(slumMud ? 'dirt' : bi);
@@ -11572,6 +11695,8 @@ function drawMode7Floor(ctx, W, H, horizonY, depth0, v, sky, gTop, now, sun, cha
   const farOn = (RENDER_TUNE.farTerrain ?? 1) > 0.5;
   const roadOn = farOn && (RENDER_TUNE.farRoad ?? 1) > 0.5;
   const nRoadSeg = roadOn ? farRoadSegs(v.roads, wcx, wcy) : 0;
+  // Where the road laid in the ground pass runs out, as a distance ahead of the eye: the floor's road takes over there.
+  const _ahead = back - (fcx * sinh - fcy * cosh), roadNear = nRoadSeg ? groundReach(v, { EH, fwdOff: _ahead }, R) + _ahead : 0;
   const roadHalfW = nRoadSeg ? (v.roads.w || 0) : 0;
   // A network that ships ribbons is tarmac up close, so its far band is the tarmac-and-shoulder mix.
   const roadRGB = v.roads && v.roads.near ? RIBBON_FAR_RGB : DUST_RGB;
@@ -11782,9 +11907,9 @@ function drawMode7Floor(ctx, W, H, horizonY, depth0, v, sky, gTop, now, sun, cha
       hor: [hor[0] / 255, hor[1] / 255, hor[2] / 255], hz, hazeMax, nm, sheenK: NIGHT_SKY_K, lampGround: lampGroundFrame(map, R, wcx, wcy, sky, sun, nm, ax, ay),
       freq: FREQ, cwarp: cwarpOn ? cwarp : 0, wcx, wcy, seamEB: M7_SEAM_EB,
       holes: _bayHoles.length ? _bayHoles.slice() : null,   // a lift well, open (BAY_LIFT)
-      farDirt: DIRT, farRock: REDROCK, farOn: RENDER_TUNE.farTerrain ?? 1, wild: wildTexture(), relief: RENDER_TUNE.relief === 0 ? null : reliefTexture(), volcano: volcanoFrame(v, sun, sky, now, EH), drift: driftFrame(v, sky), groundKit: groundKitFrame(v, LUT, mh, map, wcx, wcy, sun, sky, eyeZ, ax, ay), sunGround: RENDER_TUNE.glGroundSun > 0 && sun && sun.len > 0 ? clamp(sun.alpha || 0, 0, 0.4) * (sun.hard ?? 1) * RENDER_TUNE.glGroundSun : 0, shoreKit: shoreKitFrame(v, LUT, mh, map, lutBytes.lut2, wcx, wcy, cwarpOn ? cwarp : 0, sun, sky, nm, now, eyeZ, ax, ay), roadDetail: RENDER_TUNE.roadDetail ?? 1, groundZ: RENDER_TUNE.groundZ !== 0 && RENDER_TUNE.relief !== 0 ? 1 : 0, gzSteps: RENDER_TUNE.groundZSteps ?? 80, rock: cliffRockFrame(sun), gzFlat: groundFlatRadius(ax + wcx, ay + wcy), gzK: { gentle: RENDER_TUNE.groundZScale ?? 1, cliff: RENDER_TUNE.groundCliff ?? 1, tier: CLIFF_TIER }, height: RENDER_TUNE.groundZ !== 0 && RENDER_TUNE.relief !== 0 ? groundHeightTex() : null,
+      farDirt: DIRT, farRock: REDROCK, farOn: RENDER_TUNE.farTerrain ?? 1, wild: wildTexture(), relief: RENDER_TUNE.relief === 0 ? null : reliefTexture(), volcano: volcanoFrame(v, sun, sky, now, EH), cloak: TUNE.gl && GL_HOOK ? cloakFrame(v, { day: 1 - clamp(sky && sky.night || 0, 0, 1), sky: [hor[0] / 255, hor[1] / 255, hor[2] / 255], hold: RENDER_TUNE.eruptAt }) : null, drift: driftFrame(v, sky, map, wcx, wcy, ax, ay), dust: dustFrame(v, LUT, mh, map, wcx, wcy, sun, sky, eyeZ), groundKit: groundKitFrame(v, LUT, mh, map, wcx, wcy, sun, sky, eyeZ, ax, ay), sunGround: RENDER_TUNE.glGroundSun > 0 && sun && sun.len > 0 ? clamp(sun.alpha || 0, 0, 0.4) * (sun.hard ?? 1) * RENDER_TUNE.glGroundSun : 0, shoreKit: shoreKitFrame(v, LUT, mh, map, lutBytes.lut2, wcx, wcy, cwarpOn ? cwarp : 0, sun, sky, nm, now, eyeZ, ax, ay), roadDetail: RENDER_TUNE.roadDetail ?? 1, groundZ: RENDER_TUNE.groundZ !== 0 && RENDER_TUNE.relief !== 0 ? 1 : 0, gzSteps: RENDER_TUNE.groundZSteps ?? 80, rock: cliffRockFrame(sun), gzFlat: groundFlatRadius(ax + wcx, ay + wcy), gzK: { gentle: RENDER_TUNE.groundZScale ?? 1, cliff: RENDER_TUNE.groundCliff ?? 1, tier: CLIFF_TIER }, height: RENDER_TUNE.groundZ !== 0 && RENDER_TUNE.relief !== 0 ? groundHeightTex() : null,
       wear: TUNE.glWear ?? 1, grain: TUNE.glGrain ?? 1, blend: TUNE.glGroundBlend ?? 1, gtex: TUNE.glGroundTex ?? 1,
-      roadSegs: nRoadSeg ? _roadSegBuf.subarray(0, nRoadSeg * 4) : null, roadW: roadHalfW, roadCol: roadRGB,
+      roadSegs: nRoadSeg ? _roadSegBuf.subarray(0, nRoadSeg * 4) : null, roadW: roadHalfW, roadCol: roadRGB, roadNear,
       // The N64 fog band is the BUILDING pass's own, shared here so the ground and the skyline
       // dissolve at one rate rather than two.
       fogAmt: FOG, fogNear: FOG_NEAR, fogFar: FOG_FAR, fogCol: [fogR / 255, fogG / 255, fogB / 255],
@@ -12312,6 +12437,7 @@ function drawVolumetricClouds(ctx, cam, st, v, base, lit, alpha, storm, night, d
     CLOUD_VOL.glow = gk > 0.01 ? cityGlowPts(v, ax, ay) : null;
     CLOUD_VOL.glowStr = gk;
     CLOUD_VOL.glowOff = [Math.round(ax) - ax, Math.round(ay) - ay];
+    CLOUD_VOL.fire = eruptionOnClouds(v, ax, ay, night);
     // The night deck's light (gl/night-sky.js), built beside the GPU sky this frame about the same eye.
     CLOUD_VOL.night = NIGHT_SKY_P; CLOUD_VOL.nightK = NIGHT_SKY_K; CLOUD_VOL.skyLit = NIGHT_CLOUD;
   }
@@ -12637,7 +12763,7 @@ function drawFarLandforms(ctx, cam, v, sky, now) {
     ctx.closePath(); ctx.fill();
     // What comes off the top: a thin smoke by day, leaning the way the ash fall runs, and the
     // crater's glow on the underside of it after dark.
-    const tall = y1 - y0, lean = (l.ux != null ? (l.ux * px + l.uy * py) : 0.4) * tall * 0.9;
+    const tall = y1 - y0, blown = leanOf(l, v, now || 0), lean = (blown[0] * px + blown[1] * py) * tall * 1.1;
     const drift = Math.sin(now / 9000 + l.x) * tall * 0.06;
     const sg = ctx.createLinearGradient(sum.sx, sum.sy, sum.sx + lean, sum.sy - tall * 0.8);
     const smoke = tone([150, 146, 142]);
@@ -12826,35 +12952,173 @@ function drawShoreSpray(cam, now) {
   }
   return n;
 }
-function driftFrame(v, sky) {
+// The wind at the eye with the gust taken back out of it: what blows on average, and how stormy it is.
+function windMean(v, w, now) {
+  const st = stormOf(v.weather), on = !!v.windVec || RENDER_TUNE.windGust > 0;
+  return { st, kt: on ? w.kt / windGust(now, st) : w.kt, dir: on ? w.dir - windVeer(now, st) : w.dir };
+}
+const DRY = (v) => !/rain|storm|snow|sleet|drizzle|fog/i.test(v.weather || '');
+// Metres of wind a weed has rolled on. ⚠ ADDED UP FRAME BY FRAME, never the clock times the wind (windRun). It starts
+// from the clock so two players start near enough together.
+let _weedRun = null;
+function weedRun(kt, now) {
+  if (!_weedRun) _weedRun = { t: now, m: ((now / 1000) % 86400) * 1.7 };
+  const s = (now - _weedRun.t) / 1000; _weedRun.t = now;
+  if (s > 0 && s < 5 && kt > 5) _weedRun.m += s * kt * KT_MS;
+  return _weedRun.m;
+}
+// The roof edges near the eye a gust takes dust off: the lee side of each building's top ledges (the ones the birds
+// stand on, ledgesFor), two or three points a building. Kept for a window and an eighth of the compass, and at most one
+// building's ledges are worked out a frame.
+let _dustEdges = null;
+const DUST_EDGE_R = 9, DUST_EDGES = 36;
+function dustEdges(map, wcx, wcy, ax, ay, w) {
+  if (!map || w.kt < 9) return null;
+  const oct = Math.round(w.dir / 45) % 8, R = (map.length - 1) / 2, a = oct * Math.PI / 4, wx = Math.sin(a), wy = -Math.cos(a);
+  const cx = Math.round(ax), cy = Math.round(ay);
+  if (!_dustEdges || _dustEdges.map !== map || _dustEdges.oct !== oct || _dustEdges.cx !== cx || _dustEdges.cy !== cy) _dustEdges = { map, oct, cx, cy, list: [], done: false };
+  const E = _dustEdges;
+  if (E.done) return E.list;
+  E.list.length = 0; E.done = true;
+  let spare = 1;
+  for (let y = cy - DUST_EDGE_R; y <= cy + DUST_EDGE_R; y++) for (let x = cx - DUST_EDGE_R; x <= cx + DUST_EDGE_R; x++) {
+    const c = map[y + R] && map[y + R][x + R];
+    if (!c || !c.bt || E.list.length >= DUST_EDGES || driftAt(x + wcx, y + wcy) <= 0.15) continue;
+    if (!_perchCache.has((x + wcx) + ',' + (y + wcy)) && spare-- <= 0) { E.done = false; continue; }
+    const L = ledgesFor(c, x + wcx, y + wcy);
+    if (!L || !L.length) continue;
+    let top = null;
+    for (const l of L) if (l.z < 1.2 && (!top || l.len * l.z > top.len * top.z)) top = l;
+    if (!top) continue;
+    const lee = top.pts.filter((p) => Math.cos(p.out) * wx + Math.sin(p.out) * wy > 0.8);
+    const n = Math.min(3, Math.ceil(lee.length / 5));
+    for (let k = 0; k < n; k++) {
+      const p = lee[Math.floor((k + 0.5) / n * lee.length)];
+      E.list.push({ x: p.x, y: p.y, z: top.z, seed: frac(p.x * 17.3 + p.y * 31.7) });
+    }
+  }
+  return E.list;
+}
+function driftFrame(v, sky, map, wcx, wcy, ax, ay) {
   if (RENDER_TUNE.drift === 0 || !(TUNE.gl && GL_HOOK) || !v.mapCenter || (v.height || 0) > 0.6) return null;
   const o = v.mapOffset || { x: 0, y: 0 }, ex = v.mapCenter.x + o.x, ey = v.mapCenter.y + o.y;
   if (driftAt(ex, ey) <= 0 && driftAt(ex + 40, ey) <= 0 && driftAt(ex - 40, ey) <= 0 && driftAt(ex, ey + 40) <= 0 && driftAt(ex, ey - 40) <= 0) return null;
-  const w = windFromView(v), t = (Date.now() / 1000) % 86400;
-  const wet = /rain|storm|snow|sleet|drizzle|fog/i.test(v.weather || '') ? 1 : 0;
-  const hr = v.hour ?? 12, warm = wet ? 0 : clamp(1 - Math.abs(hr - 14.5) / 3.5, 0, 1);
-  const D = driftInstances(ex, ey, w, t, driftAt, warm);
+  const now = Date.now(), w = windFromView(v), t = (now / 1000) % 86400, dry = DRY(v);
+  const hr = v.hour ?? 12, warm = dry ? clamp(1 - Math.abs(hr - 14.5) / 3.5, 0, 1) : 0;
+  const mean = windMean(v, w, now), run = weedRun(mean.kt, now), way = [Math.sin(mean.dir * Math.PI / 180), -Math.cos(mean.dir * Math.PI / 180)];
+  const D = driftInstances(ex, ey, { ...w, run, way }, t, driftAt, warm, undefined, dry ? dustEdges(map, wcx, wcy, ax, ay, w) : null);
   if (!D.n) return null;
   const night = clamp(sky && sky.night || 0, 0, 1);
-  return { data: D.data, n: D.n, wcx: v.mapCenter.x, wcy: v.mapCenter.y, t, day: 1 - 0.75 * night, dust: [0.86, 0.76, 0.62], wind: [w.dx, w.dy] };
+  return { data: D.data, n: D.n, wcx: v.mapCenter.x, wcy: v.mapCenter.y, t, day: 1 - 0.75 * night, dust: [0.86, 0.76, 0.62], wind: [w.dx, w.dy], run };
+}
+// ── DUST ON THE WIND (gl/dust.js, RENDER_TUNE.dust) ──
+// What the ground of this window gives a wind (gl/dust.js dustGround), kept until the window or its ground changes.
+let _dustSrc = null;
+function dustSource(LUT, map, n, wcx, wcy) {
+  if (!_dustSrc || _dustSrc.lut !== LUT || _dustSrc.map !== map) _dustSrc = { lut: LUT, map, ...dustGround(LUT, map, n, { arid: ARID_BIOMES, city: CITY_DISTRICTS, dirt: DIRT, drift: (x, y) => driftAt(x + wcx, y + wcy) }) };
+  return _dustSrc;
+}
+// The pass's frame, or null where nothing blows: too calm, too wet, too high up, or no bare ground in sight.
+function dustFrame(v, LUT, n, map, wcx, wcy, sun, sky, eyeZ) {
+  if (!(RENDER_TUNE.dust > 0) || !(TUNE.gl && GL_HOOK) || GL_TIER === 'phone' || !LUT || !map || !DRY(v)) return null;
+  const w = windFromView(v), now = Date.now(), mean = windMean(v, w, now);
+  if (!dustMoves(mean.kt) || eyeZ > DUST_TUNE.high[1]) return null;
+  const loose = clamp(1 - 2.5 * wetGround(), 0, 1) * (/dust/i.test(v.weather || '') ? 1.5 : 1);
+  if (loose < 0.03) return null;
+  const S = dustSource(LUT, map, n, wcx, wcy);
+  if (!(S.most > 0)) return null;
+  // The light in the air, linear: the sky's, and the sun's, which reddens as it sinks and goes with cloud.
+  const night = clamp(sky && sky.night || 0, 0, 1), el = clamp(sun ? sun.elev || 0 : 0, 0, 1), flat = Math.sqrt(1 - el * el), sd = sun && sun.dir ? sun.dir : [0, 0];
+  const day = smoothstep01((el + 0.02) / 0.16) * (1 - night), up = smoothstep01(el / 0.45), cloud = sun ? sun.cloud || 0 : 0, sunK = 0.80 * day * (1 - 0.8 * cloud);
+  const amb = 0.010 + (0.36 + 0.24 * cloud) * (0.22 + 0.78 * smoothstep01((el + 0.05) / 0.3)) * (1 - night);
+  return {
+    n, wcx, wcy, src: S.src, kt: w.kt, haze: dustHaze(w.kt), loose, veilH: lerp(DUST_TUNE.veilH[0], DUST_TUNE.veilH[1], smoothstep01((mean.kt - 10) / 24)),
+    k: RENDER_TUNE.dust * (1 - smoothstep01((eyeZ - DUST_TUNE.high[0]) / (DUST_TUNE.high[1] - DUST_TUNE.high[0]))), half: RENDER_TUNE.dustHalf > 0,
+    // the patterns as they stand at a moment (gl/dust.js), from the wind's means, so a redraw between two builds moves them on
+    kt0: mean.kt, dir0: mean.dir, storm: mean.st, ex: wcx, ey: wcy,
+    light: { sky: [amb * lerp(1.02, 0.97, up), amb * lerp(0.93, 0.98, up), amb * lerp(0.86, 1.03, up)], sun: [sunK, sunK * lerp(0.50, 0.94, up), sunK * lerp(0.20, 0.80, up)], dir: [sd[0] * flat, sd[1] * flat, el] },
+  };
 }
 const VOLCANO_NEAR = 360;
 const volcanoGLOn = () => RENDER_TUNE.volcanoGL !== 0 && !!(TUNE.gl && GL_HOOK);
 const HILL_FAR = 90;   // tiles from a mountain's edge past which it draws its coarse grid
-const VOLCANO_CAMP = new Map(), HILL_MESH = new Map();
+const HILL_MESH = new Map();
+// The light on the mountains (gl/mountain-light.js): a few ms a frame, after their meshes are up. The sun's shadows, or a
+// moon's, fainter; and the fire, which wavers as the fountain does and only counts for much after dark.
+const MT_LIGHT = new Map();
+// The eruption, and the mountain's mood, off the wall clock, so they're the same for everybody. `eruptAt` (a bench) holds one still.
+const eruptNow = (l) => (RENDER_TUNE.eruptAt != null ? eruptionShape(l.eruption, RENDER_TUNE.eruptAt, 1, RENDER_TUNE.eruptKind || 'fountain') : eruptionAt(l.eruption, Date.now()));
+const moodNow = (l) => (RENDER_TUNE.eruptMood ? { ...CALM, ...RENDER_TUNE.eruptMood } : RENDER_TUNE.eruptAt != null ? CALM : moodAt(l.eruption, Date.now()));
+// The wind the column stands over in, eased, since it's a new day's all at once; and the ash coming down along it, as the
+// server has it (client/shared/fallout.js), for `uAsh` in gl/eruption-fx.js. `eruptWind` (a bench) sets one: { dir, kph }.
+const LEANING = new Map(), ASH_ALONG = new Float32Array(FALL_N);
+const windOver = (v) => RENDER_TUNE.eruptWind || v.wxField?.wind || null;
+function leanOf(l, v, now) {
+  const D = driftOf(windOver(v), l), x = D.x * D.lean, y = D.y * D.lean, was = LEANING.get(l.id), dt = was ? (now - was.at) / 1000 : 1e9;
+  const k = dt > 5 || dt < 0 ? 1 : 1 - Math.exp(-dt / 20), s = { x: was ? was.x + (x - was.x) * k : x, y: was ? was.y + (y - was.y) * k : y, at: now };
+  LEANING.set(l.id, s);
+  return [s.x, s.y];
+}
+function ashFall(l, v) {
+  const D = driftOf(windOver(v), l), T = RENDER_TUNE.eruptAt;
+  const clouds = T == null ? cloudsOf(l, Date.now(), D.u) : RENDER_TUNE.eruptKind === 'blast' ? [{ t: T, size: 1, reach: ashReach(1) }] : [];
+  if (!clouds.length) return null;
+  const reach = Math.max(...clouds.map((c) => c.reach));
+  for (let i = 0; i < FALL_N; i++) { const a = (i + 0.5) / FALL_N * reach; ASH_ALONG[i] = ashFrom(l, clouds, l.x + D.x * a, l.y + D.y * a, D); }
+  return { x: D.x, y: D.y, lean: D.lean, reach, k: ASH_ALONG, at: (x, y) => ashFrom(l, clouds, x, y, D) };
+}
+function eruptionGlow(e, t) { return e && e.fire > 0 ? e.fire * (0.86 + 0.09 * Math.sin(t * 5.1) + 0.05 * Math.sin(t * 11.7 + 1)) : 0; }
+// How high the column stands, in summits, and how wide: an ash blast's climbs to more than twice the ordinary one's.
+const columnUp = (ash) => 2.5 * (1 + 1.35 * ash), columnWide = (l, ash) => Math.min(9, (l.plume?.width || 24) * 0.28) * (1 + 0.6 * ash);
+function mountainLight(l, sun, night, erupt, t, lean) {
+  const K = RENDER_TUNE.mountainLight;
+  if (!(K > 0)) return null;
+  const day = sun && sun.dir && sun.elev > 0.05, moon = !day && sun && sun.moonDir && sun.moonElev > 0.05;
+  const d = day ? sun.dir : moon ? sun.moonDir : null, el = day ? sun.elev : moon ? sun.moonElev : 0, L = d ? Math.hypot(d[0], d[1]) || 1 : 1;
+  let st = MT_LIGHT.get(l.id);
+  if (!st) MT_LIGHT.set(l.id, (st = {}));
+  const top = l.peakTiers * CLIFF_TIER;
+  const r = stepMountainLight(st, { forms: landforms().filter((q) => q === l || (q.kind === 'range' && q.peakTiers)), coneAt, tier: CLIFF_TIER,
+    sun: d ? { dir: [d[0] / L, d[1] / L], rise: Math.max(MIN_RISE, el) } : null,
+    plume: { x: l.x, y: l.y, ux: Math.round(lean[0] * 10) / 10, uy: Math.round(lean[1] * 10) / 10, z: top * (l.craterFloor ?? 0.7), tall: top * columnUp(Math.round((erupt?.ash || 0) * 4) / 4), spread: columnWide(l, erupt?.ash || 0) } });   // (its height and its lean in steps, since each is a sweep)
+  if (!r) return null;
+  return { ...r, dark: d ? Math.min(1, K) * sstepW(0.05, 0.16, el) * (day ? 1 : 0.6 * sstepW(0.3, 0.8, night)) : 0, fire: eruptionGlow(erupt, t) * (0.12 + 3.0 * night) * Math.min(1, K) };
+}
+// The same light on the clouds overhead (gl/cloudvol.js uFire): [x, y from the eye, how bright, reach squared].
+function eruptionOnClouds(v, ax, ay, night) {
+  const l = volcanoGLOn() && RENDER_TUNE.mountainLight > 0 ? landforms().find((q) => q.eruption && q.peakTiers && Math.hypot(q.x - ax, q.y - ay) < VOLCANO_NEAR) : null;
+  const e = l && eruptNow(l);
+  const k = eruptionGlow(e, performance.now() / 1000) * (0.05 + 1.5 * clamp(night || 0, 0, 1));
+  return k > 0.004 ? [l.x - ax, l.y - ay, k, 1100] : null;
+}
 // A mountain's mesh, or null until it's built: about 3 ms of it a frame (buildCone, buildRange and
 // buildFlows are generators), so the first sight of the mountains is never a stall.
-const HILL_MS = 3;
-function hillMesh(l, part = '') {
+const HILL_MS = 3, HILL_PARTS = { fx: buildEruptionFx, flows: buildFlows, air: buildSummitAir, heat: buildHeatAir };
+function hillMesh(l, part = '', from = flowAt) {
   const key = l.id + part;
   let m = HILL_MESH.get(key);
   if (m && m.mesh) return m.mesh;
-  if (!m) HILL_MESH.set(key, (m = { job: part ? buildFlows(l, coneAt, CLIFF_TIER, flowAt) : (l.kind === 'range' ? buildRange : buildCone)(l, coneAt, CLIFF_TIER), mesh: null }));
+  if (!m) HILL_MESH.set(key, (m = { job: part ? HILL_PARTS[part](l, coneAt, CLIFF_TIER, from) : (l.kind === 'range' ? buildRange : buildCone)(l, coneAt, CLIFF_TIER), mesh: null }));
   const t0 = performance.now();
   let r;
   do r = m.job.next(); while (!r.done && performance.now() - t0 < HILL_MS);
   if (r.done) { m.mesh = r.value; m.job = null; }
   return m.mesh;
+}
+// The clouds and the snow round the range's summits, once the light has its height map: it's picked off that, and drawn by it.
+function summitAir(v, light, q) {
+  if (!(RENDER_TUNE.summitAir > 0) || !light || !q) return null;
+  const mesh = hillMesh(q, 'air', light.g);
+  if (!mesh) return null;
+  const w = windOver(v), D = driftOf(w, q), hold = RENDER_TUNE.summitHold;
+  const S = hold ? { blow: hold.blow || 0, cap: () => hold.cap || 0, plate: () => hold.cap || 0 } : summitState({ ms: Date.now(), kph: w ? w.kph : 15, hour: v.hour ?? 12, weather: v.weather || '' });
+  return { mesh, S, wind: [D.x, D.y], g: light.g };
+}
+// The air over the lava, where there's lava to see: it's a few tiles tall, so from far off there's nothing to move.
+const HEAT_FAR = 150;
+function heatAir(l, far, erupt) {
+  const mesh = RENDER_TUNE.heatAir > 0 && far < HEAT_FAR && l.runs && l.runs.length ? hillMesh(l, 'heat') : null;
+  return mesh && { mesh, k: RENDER_TUNE.heatAir * (0.8 + 0.6 * (erupt ? erupt.fire : 0)) };
 }
 function volcanoFrame(v, sun, sky, now, EH) {
   if (!volcanoGLOn() || !v.mapCenter) return null;
@@ -12872,7 +13136,6 @@ function volcanoFrame(v, sun, sky, now, EH) {
   const flows = l.runs && l.runs.length ? hillMesh(l, 'flows') : null;
   if (flows) hills.push({ mesh: flows, flow: true, far: far - (l.solidRadius || l.radius) > HILL_FAR });
   if (!hills.length) return null;
-  if (!VOLCANO_CAMP.has(l.id)) VOLCANO_CAMP.set(l.id, buildCamp(l));
   const [klx, kly] = keyDir(sun, [-0.62, -0.62]);
   const klz = Math.max(0.3, sun && sun.elev > 0.05 ? sun.elev : (sun && sun.moonElev > 0.05 ? sun.moonElev : 0.55));
   const kl = Math.hypot(klx, kly, klz) || 1, night = clamp(sky && sky.night || 0, 0, 1);
@@ -12881,12 +13144,15 @@ function volcanoFrame(v, sun, sky, now, EH) {
   const up = sun && sun.elev > 0.05 ? sun.elev : 0, low = up ? 1 - sstepW(0.08, 0.45, up) : 0;
   const sunCol = up ? [1.04 + 0.16 * low, 1 - 0.24 * low, 0.94 - 0.42 * low] : [0.78, 0.88, 1.08];
   const top = l.peakTiers * CLIFF_TIER;
-  const wx = v.weather || '', murk = /fog|dust|sand|ash/i.test(wx) ? 0.045 : /storm|snow|sleet|blizzard/i.test(wx) ? 0.014 : /rain|drizzle/i.test(wx) ? 0.007 : /overcast|cloud/i.test(wx) ? 0.0012 : 0;
-  return { l, hills, murk, camp: VOLCANO_CAMP.get(l.id), rocks: flows && flows.rocks, top, lake: top * (l.craterFloor ?? 0.7), sunCol, plumeH: top * 2.5,
+  const lean = leanOf(l, v, now || 0), fall = l.eruption ? ashFall(l, v) : null, here = fall ? fall.at(ex, ey) : 0;
+  // Standing in its ash you lose it as the ash thickens; on an ash day, or in fog, it's gone.
+  const wx = v.weather || '', murk = here > 0.03 ? 0.05 * sstepW(0.03, 0.7, here) : /fog|dust|sand|ash/i.test(wx) ? 0.045 : /storm|snow|sleet|blizzard/i.test(wx) ? 0.014 : /rain|drizzle/i.test(wx) ? 0.007 : /overcast|cloud/i.test(wx) ? 0.0012 : 0;
+  const erupt = l.eruption ? eruptNow(l) : null, mood = l.eruption ? moodNow(l) : CALM, ash = erupt ? erupt.ash : 0;
+  const light = hills.length > 1 ? mountainLight(l, sun, night, erupt, (now || 0) / 1000, lean) : null;
+  return { l, hills, murk, lean, fall, light, air: summitAir(v, light, landforms().find((q) => q.kind === 'range' && q.peakTiers)), heat: heatAir(l, far, erupt), rocks: flows && flows.rocks, top, lake: top * (l.craterFloor ?? 0.7), sunCol, plumeH: top * columnUp(ash) * (1 + 0.12 * mood.unrest), plumeW: columnWide(l, ash),
     wcx: v.mapCenter.x, wcy: v.mapCenter.y, sun: [klx / kl, kly / kl, klz / kl], day: 1 - 0.72 * night, night,
     sky: hor, eye: [ex, ey, EH], now: (now || 0) / 1000,
-    // Off the wall clock, so it's the same eruption for everybody. `eruptAt` (a bench) holds one still.
-    erupt: !l.eruption ? null : RENDER_TUNE.eruptAt != null ? eruptionShape(l.eruption, RENDER_TUNE.eruptAt) : eruptionAt(l.eruption, Date.now()) };
+    erupt, mood, fx: l.eruption ? hillMesh(l, 'fx') : null };
 }
 function drawConeMesh(l, off, sun, night, alpha) {
   if (!GROUND_MESH || SHAPE_SINK || volcanoGLOn()) return;
@@ -13534,6 +13800,9 @@ const WALL_COL = { uptown: [46, 64, 92], civic: [72, 68, 60], citycore: [52, 56,
   // three dyes that only ever hang on the town side of a wall.
   ty_sw_rust: [148, 70, 36], ty_sw_iron: [64, 60, 58], ty_sw_bone: [222, 206, 168], ty_sw_ink: [22, 16, 14],
   ty_sw_ochre: [210, 150, 52], ty_sw_indigo: [52, 64, 120], ty_sw_oxblood: [124, 34, 30],
+  // The scrap kit's mass (glass/scrap-kit.js): crushed cars, freight boxes in four worn paints, hull, tank and scorched plate.
+  ty_sw_crush: [96, 68, 54], ty_sw_box_r: [122, 54, 36], ty_sw_box_b: [64, 78, 86], ty_sw_box_y: [146, 106, 50], ty_sw_box_g: [78, 82, 60],
+  ty_sw_hull: [132, 124, 114], ty_sw_tank: [120, 100, 82], ty_sw_scorch: [52, 42, 38],
   // The Dam (Deadwater) — dead concrete, water-stained where the spillway used to run.
   ty_dam: [104, 102, 96], ty_dam_dk: [70, 70, 66], ty_dam_stain: [92, 72, 52],
   // THE SEVEN CIVIC BUILDINGS OUTSIDE COLDWATER. `civic` resolved to { type: 'police' }, so a
@@ -13629,7 +13898,7 @@ const WALL_COL = { uptown: [46, 64, 92], civic: [72, 68, 60], citycore: [52, 56,
   ty_reach_motel: [110, 100, 88], ty_reach_motel_roof: [72, 58, 44], ty_reach_water: [96, 84, 68],
   // Added for the timber pass: a shake roof, a porch deck, and the iron a hanging sign swings on.
   ty_reach_shake: [96, 78, 56], ty_reach_porch: [118, 96, 66], ty_reach_iron: [58, 54, 50],
-  ty_reach_paint: [156, 116, 52],
+  ty_reach_paint: [156, 116, 52], ty_reach_turq: [88, 126, 118],   // the Layover's office: turquoise board, gone chalky
   // Main Street, second pass — the trades the Reach gives a whole false front to. Timber that has
   // been in this sun for decades, a poured blockhouse, a flat grey nobody repaints, and a bathhouse
   // shed the steam has stained darker at the eaves than anywhere else in town.
@@ -14473,7 +14742,7 @@ function palNeon(pal) {
 // Palette keys that render as CORRUGATED METAL SIDING (vertical ribs + rivets) instead of the
 // default windowed curtain wall — for hangars/sheds, which shouldn't carry lit office windows.
 const METAL_WALL = new Set([
-  'ty_sw_steel', 'ty_px_tin', 'ty_px_patch',   // the Works: riveted plate, corrugated sheet and its patches
+  'ty_sw_steel', 'ty_sw_box_r', 'ty_sw_box_b', 'ty_sw_box_y', 'ty_sw_box_g', 'ty_px_tin', 'ty_px_patch',   // the Works: riveted plate, corrugated sheet and its patches
   'ty_fw_tin', 'ty_fw_tin_dk', 'ty_fw_plant',   // the Codfather's fish works: a corrugated shed and its plant
   'ty_arrivals',   // the airfield's panel cladding: arrivals is glazed on its airside face and clad everywhere else
   // …and the terminal's livery fascia, which carries its lettering. As a windowed wall it drew rows
@@ -14718,7 +14987,7 @@ const PLATE_WALL = new Set(['ty_sr_cabin',
   'ty_pocket_shut', 'ty_pocket_stair', 'ty_penny',
   'ty_yacht', 'ty_yacht_deck', 'ty_wharf_steel', 'ty_foundry', 'ty_embassy_iron', 'ty_embassy_lead',
   'ty_foundry_stack', 'ty_cold_unit', 'ty_reefer_blk',
-  'ty_dw_iron', 'ty_dw_forge', 'ty_sw_plate', 'ty_sw_foundry', 'ty_sw_rust', 'ty_sw_iron',
+  'ty_dw_iron', 'ty_dw_forge', 'ty_sw_plate', 'ty_sw_foundry', 'ty_sw_rust', 'ty_sw_iron', 'ty_sw_hull', 'ty_sw_tank', 'ty_sw_scorch',
   // The harbour yard's site hut — a bolted steel cabin, which is what plate is.
   'ty_yard_hut',
   // Old Coldwater (docs/proposals/old-coldwater.md) — the water seller's tank. A riveted
@@ -14768,7 +15037,7 @@ const LATTICE_WALL = new Set([
 // mistake this set exists to avoid.
 //
 // The way to add one is to read every `draw3DBoxAt` that passes the key and satisfy yourself that
-// all of them are open structure: the Long Stay palisade and the Salvage Rites fence, the wharf
+// all of them are open structure: the vehicle pound's palisade and the Salvage Rites fence, the wharf
 // lattice, and for `ty_junk_crane` the scrapyard derrick and the two Halcyon Fields crane masts.
 const LATTICE_CUT = new Set(['ty_junk_crane', 'ty_wharf_lattice', 'ty_bond_fence', 'ty_wk_lattice']);
 // BOARD-FORMED CONCRETE. Poured against timber shuttering and never faced: the horizontal board
@@ -14806,7 +15075,7 @@ const REGION_NO_FLOOR = new Set([
   'ty_trm_blast', 'ty_trm_vault', 'ty_trm_depot', 'ty_trm_gate', 'ty_trm_gate_dk', 'ty_trm_dynamo', 'ty_trm_cell',
   'ty_trm_grave', 'ty_trm_marker',
 ]);
-const BALE_WALL = new Set(['ty_sr_bale_r', 'ty_sr_bale_b', 'ty_junk_bale', 'ty_junk_bale_dk', 'ty_slag', 'ty_pallet', 'ty_sw_slag',
+const BALE_WALL = new Set(['ty_sr_bale_r', 'ty_sr_bale_b', 'ty_junk_bale', 'ty_junk_bale_dk', 'ty_slag', 'ty_pallet', 'ty_sw_slag', 'ty_sw_crush',
   // Terminus sandbags (2026-09-27).
   'ty_trm_sand',
 ]);
@@ -14897,7 +15166,7 @@ const SHOP_GLASS = new Set([
 const TIMBER_WALL = new Set(['ty_corbett_tank', 'ty_reach_saloon', 'ty_reach_saloon_dk', 'ty_reach_board', 'ty_reach_shack',
   'ty_reach_merc', 'ty_reach_merc_dk', 'ty_reach_grey', 'ty_reach_grey_dk', 'ty_reach_bath',
   'ty_reach_scorch',   // scorched board is still board — burnt timber, not a burnt facade
-  'ty_reach_motel', 'ty_reach_water', 'ty_reach_assay_dk', 'ty_reach_awning', 'ty_reach_porch',
+  'ty_reach_motel', 'ty_reach_turq', 'ty_reach_water', 'ty_reach_assay_dk', 'ty_reach_awning', 'ty_reach_porch',
   // …and the Basin Jetty's decking, which is the same weathered board with salt driven through it.
   'ty_pier_deck',
   // Old Coldwater (docs/proposals/old-coldwater.md) — tarred board gone silver. The Reach is board
@@ -15069,7 +15338,7 @@ function* plateRivets(W, H, px) {
 }
 // Lattice: the member sizes. Cut, they're fractions of the section; painted, texel counts.
 function latticeGrid(W, H, tr, px, cut) {
-  const bar = cut ? Math.max(1, Math.round(W * 0.085)) : Math.max(1, Math.round(1.6 * tr));
+  const bar = cut ? Math.max(1, Math.round(W * 0.085)) : Math.max(1, Math.round(1.6 * tileU(W)));
   return { bar, web: cut ? Math.max(1, Math.round(bar * 0.55)) : bar, bay: Math.max(6, Math.round(H / 4)), gus: Math.max(px, Math.round(bar * (cut ? 1.35 : 2))) };
 }
 // Precast panel: the slab grid with each slab's batch, its ribs, the replaced slab and the weep.
@@ -15087,7 +15356,7 @@ const panelWeep = (W, H, px) => [Math.round(W * 0.62), Math.round(H * 0.26), px,
 // Bale: the compression bands, the speckle in each, and the wires.
 const baleBand = (H) => Math.max(3, Math.round(H / 6));
 function* baleSpecks(W, y, r, band, tr, px) {
-  for (let i = 0; i < Math.round(14 * tr); i++) {
+  for (let i = 0; i < Math.round(14 * tr * tileDense(W, tr)); i++) {
     yield { rx: Math.round(frac(r * 9.1 + i * 3.7) * W), ry: y + Math.round(frac(r * 2.3 + i * 5.1) * (band - px)), t: frac(r + i * 1.7) };
   }
 }
@@ -15721,7 +15990,7 @@ function matFrost(g, W, H, w, tr, amp) {
   // THE ETCH. A fine even scatter at very low contrast — the thing that makes frosted glass read as
   // a SURFACE rather than as a wash. Both signs, because an etched face scatters light toward you as
   // often as away, and a one-sided speckle reads as dirt.
-  for (let i = 0; i < Math.round(150 * tr); i++) {
+  for (let i = 0; i < Math.round(150 * tr * tileDense(W, tr)); i++) {
     const rx = frac(i * 3.7) * W | 0, ry = frac(i * 6.1) * H | 0, up = frac(i * 2.3) > 0.5;
     g.fillStyle = up ? `rgba(255,255,255,${0.10 * A})` : `rgba(0,0,0,${0.05 * A})`;
     g.fillRect(rx, ry, px, px);
@@ -15982,7 +16251,7 @@ const pumpRect = (W, H, px, [fx, fy, fw, fh]) => [Math.round(W * fx), Math.round
 // The shopfront: mullion pitch, head and sill depths, and the strip light over the door.
 const shopLayout = (W, H, tr) => {
   const px = Math.max(1, tr | 0);
-  return { px, mull: Math.max(3, Math.round(6 * tr)), head: Math.max(px, Math.round(H * 0.07)), sill: Math.max(px, Math.round(H * 0.09)),
+  return { px, mull: Math.max(3, Math.round(6 * tileU(W))), head: Math.max(px, Math.round(H * 0.07)), sill: Math.max(px, Math.round(H * 0.09)),
     stripY: Math.round(H * 0.07), stripH: Math.round(H * 0.10) };
 };
 // Curtain glass. ⚠ THE PANE PITCH IS DERIVED FROM THE FLOOR AND NEVER PICKED. A pane is about as
@@ -16011,29 +16280,36 @@ function spireLit(f, b, nite, winMode) {
   return winMode === WIN_EMERG ? (nite && (b >> 1) === 1) : frac(f * 17.3 + (b >> 1) * 11.8 + 3.1) < occ;
 }
 // The Meridian: reeded bays, and the tall paired windows in each.
-const decoLayout = (tr) => ({ bay: Math.max(6, Math.round(8 * tr)), reed: Math.max(1, Math.round(1.4 * tr)),
-  floor: Math.max(6, Math.round(8 * tr)), px: Math.max(1, tr | 0) });
-function* decoBayWindows(bx, H2, tr) {
-  const { bay, reed, floor, px } = decoLayout(tr);
+// Its tile is 32 texels to the others' 16, so its unit is a 32nd of it.
+const decoLayout = (W, tr) => { const u = W / 32; return { u, bay: Math.max(6, Math.round(8 * u)), reed: Math.max(1, Math.round(1.4 * u)),
+  floor: Math.max(6, Math.round(8 * u)), px: Math.max(1, tr | 0) }; };
+function* decoBayWindows(bx, W2, H2, tr) {
+  const { u, bay, reed, floor, px } = decoLayout(W2, tr);
   const winX = bx + reed * 2 + px, winW = bay - reed * 2 - px * 2;
   if (winW < 2) return;
-  for (let fy = Math.round(2 * tr); fy < H2 - floor * 0.4; fy += floor) {
-    const winH = Math.max(2, floor - Math.round(3 * tr)), spTop = fy + winH, spH = floor - winH;
+  for (let fy = Math.round(2 * u); fy < H2 - floor * 0.4; fy += floor) {
+    const winH = Math.max(2, floor - Math.round(3 * u)), spTop = fy + winH, spH = floor - winH;
     // The chevron in the spandrel under it, where there's room for one.
     const chev = spH >= 2 ? [[winX, spTop + spH - 1], [winX + winW / 2, spTop + 1], [winX + winW, spTop + spH - 1]] : null;
     yield { fy, winX, winW, winH, chev };
   }
 }
-const decoLit = (bx, fy, tr) => frac(Math.round(bx / tr) * 3.71 + Math.round(fy / tr) * 17.3) < 0.4;
+const decoLit = (bx, fy, W2) => frac(Math.round(bx * 32 / W2) * 3.71 + Math.round(fy * 32 / W2) * 17.3) < 0.4;
 // ── AND THE SKINS WITHOUT WINDOWS ────────────────────────────────────────────────────────────────
 //
 // Where their ribs, boards, seams and fixings fall, for wallTex and the surface page's twins
 // (RENDER_TUNE.glSurfPage), for the reason the material painters' geometry is shared above matGrain.
+// ⚠ A PITCH IS A SHARE OF THE TILE AND A LINE IS A TEXEL OR TWO. The two were both `tr` while every tile
+// was `16·tr` wide; a sharp wall (`sharpWall`) is 64 wide at `tr` 1, so a pitch written in `tr` would put
+// four times the ribs on it. `tileU` is what a texel of the 16-wide tile is worth on this one.
+const tileU = (W) => W / 16;
+// How many more marks a scatter needs to cover as much of a sharp tile as it did of the small one.
+const tileDense = (W, tr) => (W / (16 * tr)) ** 2;
 // Ribbed siding: the rib pitch and the rivet rows.
-const metalRib = (tr) => Math.max(2, Math.round(3 * tr));
-function* metalRivets(W, H, tr) {
-  const rib = metalRib(tr);
-  for (let y = 4 * tr; y < H; y += 10 * tr) for (let x = 1 * tr; x < W; x += rib * 2) yield [x | 0, y | 0];
+const metalRib = (W) => Math.max(2, Math.round(3 * tileU(W)));
+function* metalRivets(W, H) {
+  const rib = metalRib(W), u = tileU(W);
+  for (let y = 4 * u; y < H; y += 10 * u) for (let x = 1 * u; x < W; x += rib * 2) yield [x | 0, y | 0];
 }
 // Board-and-batten: the boards, the grain down each, its knot, its nails, and the open seams.
 const timberBoards = (W) => { const bw = Math.max(3, Math.round(W / 4.5)); return { bw, nb: Math.ceil(W / bw) }; };
@@ -16081,12 +16357,13 @@ function* shakeCourses(W, H, px, P) {
   }
 }
 function* shakeMoss(W, H, tr, px) {
-  for (let i = 0; i < Math.round(10 * tr); i++) yield { i, rect: [frac(i * 6.1) * W | 0, frac(i * 2.7) * H | 0, Math.max(px, 2 * px), px] };
+  const f = Math.max(px, tileU(W) | 0);   // a fleck, the same share of the tile at every size
+  for (let i = 0; i < Math.round(10 * tr); i++) yield { i, rect: [frac(i * 6.1) * W | 0, frac(i * 2.7) * H | 0, 2 * f, f] };
 }
 // Painted panel: the seam pitch. Structural steel: the flange pitch and the bolt line.
-const plainSeam = (tr) => Math.max(4, Math.round(8 * tr));
-const structSeam = (tr) => Math.max(5, Math.round(11 * tr));
-function* structBolts(W, H, tr) { for (let y = Math.round(3 * tr); y < H; y += Math.max(3, Math.round(5 * tr))) yield [Math.round(W * 0.30), y]; }
+const plainSeam = (W) => Math.max(4, Math.round(8 * tileU(W)));
+const structSeam = (W) => Math.max(5, Math.round(11 * tileU(W)));
+function* structBolts(W, H) { const u = tileU(W); for (let y = Math.round(3 * u); y < H; y += Math.max(3, Math.round(5 * u))) yield [Math.round(W * 0.30), y]; }
 // The roofs (roofTex). Standing-seam copper: the patina blotches, the bay pitch, and the stretch of
 // a crown rubbed back to the metal.
 function* seamPatina(S, tr) {
@@ -16121,12 +16398,20 @@ const wallTr = (biome) => (RENDER_TUNE.paneFloor > 0 && isDefaultFacade(biome) ?
 // page `atlasfit` holds it to. Texture resolution only ever bought a facade its window detail.
 const BARE_TR_MAX = 2;
 const bareTr = (biome) => Math.min(wallTr(biome), BARE_TR_MAX);
+// ── A WALL PAINTED AT ITS LAYER'S SIZE (RENDER_TUNE.wallSharp) ──
+// Everything but the painted window grid, which the mesh hangs real windows on anyway (`glazeAll`) and
+// whose lines are sized in `tr` down to the last mullion. Its lines are one texel at every seat, so `tr` is
+// 1 whatever the dial says; the tile is 64×128 or the dial's size, whichever is bigger.
+// ⚠ EVERY PAGE OF A WALL ASKS HERE, as with `wallTr`, and its cache key carries `sharpKey`.
+const sharpWall = (biome, bareOn) => RENDER_TUNE.wallSharp > 0 && RENDER_TUNE.glAtlasArray > 0 && (bareOn || !isDefaultFacade(biome));
+const sharpKey = (biome, bareOn) => (sharpWall(biome, bareOn) ? ':s' : '');
+const bakeTr = (biome, bareOn) => (sharpWall(biome, bareOn) ? 1 : bareOn ? bareTr(biome) : wallTr(biome));
 function wallTex(biome, night, win = WIN_ON, bare = false) {
   // `bare`: the facade's material with no window grid through it, for a wall the kit has hung real
   // bays on (`RENDER_TUNE.glazeAll`). Only a palette that paints the grid has a bare bake; anything
   // else already is one, and asking for it hands back the ordinary texture under the ordinary key.
   const bareOn = bare && wallPanesPainted(biome);
-  const tr = bareOn ? bareTr(biome) : wallTr(biome), nite = night > 0.4;
+  const sharp = sharpWall(biome, bareOn), tr = bakeTr(biome, bareOn), nite = night > 0.4;
   // ⚠ ONLY THE NIGHT BAKE VARIES, AND THE KEY ONLY GROWS WHEN IT DOES. A building with its feed
   // down looks exactly like its neighbours in daylight — its windows are not lit then either — so
   // the day texture is shared whatever the grid is doing, which keeps the day atlas at one entry
@@ -16138,8 +16423,8 @@ function wallTex(biome, night, win = WIN_ON, bare = false) {
   // integer: always false, every branch takes the ordinary arm, and a blackout bakes a fully lit
   // facade while every counter reports the feature working.
   const winMode = nite ? win : WIN_ON;
-  return getTex('wall:' + biome + (nite ? ':n' : '') + ':' + tr + ':' + NQ()
-    + (winMode === WIN_ON ? '' : ':p' + winMode) + (bareOn ? ':b' : ''), () => {
+  return getTex('wall:' + biome + (nite ? ':n' : '') + ':' + (sharp ? TR() : tr) + ':' + NQ()
+    + (winMode === WIN_ON ? '' : ':p' + winMode) + (bareOn ? ':b' : '') + sharpKey(biome, bareOn), () => {
     // ── ⚠ BRICK BAKES AT TWICE THE TEXELS, AND IT IS THE ONLY SURFACE THAT DOES ────────────────
     //
     // Walls are 16×32 texels per building tile, too few for brick (a brick at four by three pixels).
@@ -16163,24 +16448,33 @@ function wallTex(biome, night, win = WIN_ON, bare = false) {
     // ⚠ THE 2026-09-27 REGION RE-FILING DOESN'T TAKE THE FLOOR (REGION_NO_FLOOR). 34 Deadwater,
     // Thornwarren and Terminus keys moved out of `plain`; with the floor too, 860 surfaces overflowed
     // a 2048px page at texRes 3. They keep the family and paint at the dial's density.
-    const hires = !REGION_NO_FLOOR.has(biome) && (BRICK_WALL.has(biome) || STONE_WALL.has(biome) || PLATE_WALL.has(biome)
+    // ⚠ NONE OF THAT CEILING BINDS A SHARP WALL (RENDER_TUNE.wallSharp): it isn't drawn from the page.
+    const hires = sharp || !REGION_NO_FLOOR.has(biome) && (BRICK_WALL.has(biome) || STONE_WALL.has(biome) || PLATE_WALL.has(biome)
       || TIMBER_WALL.has(biome) || CONCRETE_WALL.has(biome) || STUCCO_WALL.has(biome) || TILE_WALL.has(biome)
       || MARBLE_WALL.has(biome) || LATTICE_CUT.has(biome)
       // The Solenne is nothing BUT curtain glass, so at the floor its whole facade was four panes by
       // five with a two-texel mullion — a tint, not glazing. One key, the tower that is all window.
       || biome === 'ty_solenne' || biome === 'ty_asc_shaft');   // …and the Spire, whose fins and slots are a texel or two at the floor
-    const W = Math.max(hires ? 64 : 0, Math.round(16 * tr)), H = Math.max(hires ? 128 : 0, Math.round(32 * tr)),
+    const dial = sharp ? TR() : tr;
+    const W = Math.max(hires ? 64 : 0, Math.round(16 * dial)), H = Math.max(hires ? 128 : 0, Math.round(32 * dial)),
       c = texCanvas(W, H), g = c.getContext('2d');
     const w = WALL_COL[biome] || [52, 56, 66];
     g.fillStyle = `rgb(${w[0]},${w[1]},${w[2]})`; g.fillRect(0, 0, W, H);
     if (METAL_WALL.has(biome)) {   // ribbed steel siding: alternating shaded vertical bands + rivet rows
-      const rib = metalRib(tr);
+      const rib = metalRib(W), s1 = Math.max(1, tr | 0);
       for (let x = 0; x < W; x += rib) {
         const k = (x / rib) % 2 ? 1.16 : 0.82;   // catch-light / shadow face of each corrugation
         g.fillStyle = `rgb(${Math.min(255, w[0] * k) | 0},${Math.min(255, w[1] * k) | 0},${Math.min(255, w[2] * k) | 0})`;
         g.fillRect(x, 0, Math.max(1, rib - 1), H);
+        // The fold down each side of a face, where there are texels to say it: lit on the way up, dark on
+        // the way down. Without it a sharp sheet is wide flat stripes.
+        if (sharp) {
+          const up = (x / rib) % 2;
+          g.fillStyle = up ? 'rgba(255,255,255,0.16)' : 'rgba(0,0,0,0.20)'; g.fillRect(x, 0, s1, H);
+          g.fillStyle = up ? 'rgba(0,0,0,0.12)' : 'rgba(255,255,255,0.07)'; g.fillRect(x + rib - 1 - s1, 0, s1, H);
+        }
       }
-      for (const [x, y] of metalRivets(W, H, tr)) { g.fillStyle = 'rgba(0,0,0,0.28)'; g.fillRect(x, y, Math.max(1, tr | 0), Math.max(1, tr | 0)); }   // rivets
+      for (const [x, y] of metalRivets(W, H)) { g.fillStyle = 'rgba(0,0,0,0.28)'; g.fillRect(x, y, s1, s1); }   // rivets
       return c;
     }
     if (PUMP_WALL.has(biome)) {   // A FUEL DISPENSER — see PUMP_WALL for why this is paint and not geometry.
@@ -16352,9 +16646,14 @@ function wallTex(biome, night, win = WIN_ON, bare = false) {
       const k = (m) => `rgb(${Math.min(255, w[0] * m) | 0},${Math.min(255, w[1] * m) | 0},${Math.min(255, w[2] * m) | 0})`;
       vg.addColorStop(0, k(1.06)); vg.addColorStop(1, k(0.84));
       g.fillStyle = vg; g.fillRect(0, 0, W, H);
-      const seam = plainSeam(tr), px = Math.max(1, tr | 0);
-      for (let x = seam; x < W; x += seam) { g.fillStyle = 'rgba(0,0,0,0.16)'; g.fillRect(x, 0, px, H); }   // panel joints only
-      for (let i = 0; i < Math.round(24 * tr); i++) { const rx = frac(i * 3.1) * W | 0, ry = frac(i * 5.7) * H | 0; g.fillStyle = `rgba(0,0,0,${0.03 + frac(i) * 0.04})`; g.fillRect(rx, ry, 1, 1); }
+      const seam = plainSeam(W), px = Math.max(1, tr | 0);
+      // Panel joints only. A sharp one is a quarter of the width, so it's darker for the same weight on
+      // the wall, with the next sheet's edge catching the light beside it.
+      for (let x = seam; x < W; x += seam) {
+        g.fillStyle = sharp ? 'rgba(0,0,0,0.36)' : 'rgba(0,0,0,0.16)'; g.fillRect(x, 0, px, H);
+        if (sharp) { g.fillStyle = 'rgba(255,255,255,0.10)'; g.fillRect(x + px, 0, px, H); }
+      }
+      for (let i = 0; i < Math.round(24 * tr * tileDense(W, tr)); i++) { const rx = frac(i * 3.1) * W | 0, ry = frac(i * 5.7) * H | 0; g.fillStyle = `rgba(0,0,0,${(0.03 + frac(i) * 0.04) * (sharp ? 0.4 : 1)})`; g.fillRect(rx, ry, 1, 1); }   // fainter when sharp: on a long low wall a texel is a dash
       if (nite) { g.fillStyle = `rgba(0,0,0,${nightDrop(0.26)})`; g.fillRect(0, 0, W, H); }
       return c;
     }
@@ -16396,12 +16695,12 @@ function wallTex(biome, night, win = WIN_ON, bare = false) {
       // Flange seams every so often up the section, and a bolt line down the lit face. Small, dark,
       // and the only thing here with a horizontal rhythm — enough to give a column a scale without
       // suggesting storeys.
-      const seam = structSeam(tr), px = Math.max(1, tr | 0);
+      const seam = structSeam(W), px = Math.max(1, tr | 0);
       for (let y = seam; y < H; y += seam) {
         g.fillStyle = 'rgba(0,0,0,0.30)'; g.fillRect(0, y, W, px);
         g.fillStyle = 'rgba(255,255,255,0.10)'; g.fillRect(0, y + px, W, px);
       }
-      for (const [x, y] of structBolts(W, H, tr)) {
+      for (const [x, y] of structBolts(W, H)) {
         g.fillStyle = 'rgba(0,0,0,0.22)'; g.fillRect(x, y, px, px);
       }
       if (nite) { g.fillStyle = `rgba(0,0,0,${nightDrop(0.34)})`; g.fillRect(0, 0, W, H); }   // a post has no lights of its own
@@ -16557,18 +16856,18 @@ function wallTex(biome, night, win = WIN_ON, bare = false) {
     }
     if (DECO_WALL.has(biome)) {   // The Meridian — bespoke ART-DECO limestone: reeded vertical piers framing tall
       //                             paired windows over chevron spandrel panels; warm-lit occupied floors at night.
-      const W2 = Math.round(32 * tr), H2 = Math.round(56 * tr), c2 = texCanvas(W2, H2), g2 = c2.getContext('2d');
+      const W2 = sharp ? 64 : Math.round(32 * tr), H2 = sharp ? 112 : Math.round(56 * tr), c2 = texCanvas(W2, H2), g2 = c2.getContext('2d');
       const vg = g2.createLinearGradient(0, 0, 0, H2);   // warm limestone, faintly darker toward the base
       vg.addColorStop(0, `rgb(${Math.min(255, w[0] + 12)},${Math.min(255, w[1] + 10)},${Math.min(255, w[2] + 8)})`);
       vg.addColorStop(1, `rgb(${w[0] - 10 | 0},${w[1] - 10 | 0},${w[2] - 10 | 0})`);
       g2.fillStyle = vg; g2.fillRect(0, 0, W2, H2);
-      for (let i = 0; i < Math.round(120 * tr); i++) { const rx = frac(i * 3.1) * W2 | 0, ry = frac(i * 5.7) * H2 | 0; g2.fillStyle = `rgba(0,0,0,${0.03 + frac(i) * 0.05})`; g2.fillRect(rx, ry, 1, 1); }   // stone grain
-      const { bay, reed, px } = decoLayout(tr);
+      for (let i = 0; i < Math.round(120 * tr * (sharp ? 4 : 1)); i++) { const rx = frac(i * 3.1) * W2 | 0, ry = frac(i * 5.7) * H2 | 0; g2.fillStyle = `rgba(0,0,0,${0.03 + frac(i) * 0.05})`; g2.fillRect(rx, ry, 1, 1); }   // stone grain
+      const { bay, reed, px } = decoLayout(W2, tr);
       for (let bx = 0; bx < W2; bx += bay) {
         g2.fillStyle = 'rgba(255,248,230,0.20)'; g2.fillRect(bx, 0, reed, H2);              // reeded pier: lit edge
         g2.fillStyle = 'rgba(0,0,0,0.26)'; g2.fillRect(bx + reed, 0, reed, H2);             //             + shadow edge → a 3D vertical rib
-        for (const { fy, winX, winW, winH, chev } of decoBayWindows(bx, H2, tr)) {
-          const lit = nite && decoLit(bx, fy, tr);   // a hash, not a stripe: random rooms lit
+        for (const { fy, winX, winW, winH, chev } of decoBayWindows(bx, W2, H2, tr)) {
+          const lit = nite && decoLit(bx, fy, W2);   // a hash, not a stripe: random rooms lit
           if (nite) {
             g2.fillStyle = lit ? 'rgb(255,214,140)' : 'rgb(15,20,30)'; g2.fillRect(winX, fy, winW, winH);
             if (lit) { g2.fillStyle = 'rgba(255,180,90,0.45)'; g2.fillRect(winX, fy + winH - px, winW, px); }   // warm sill spill
@@ -16598,7 +16897,7 @@ function wallTex(biome, night, win = WIN_ON, bare = false) {
     const fmat = FACADE_MAT[biome];
     if (fmat) fmat.paint(g, W, H, w, tr, FACADE_AMP);
     else {
-      const N = Math.round(60 * tr);
+      const N = Math.round(60 * tr * tileDense(W, tr));
       for (let i = 0; i < N; i++) { const rx = frac(i * 3.1) * W | 0, ry = frac(i * 5.7) * H | 0; g.fillStyle = `rgba(0,0,0,${0.05 + frac(i) * 0.06})`; g.fillRect(rx, ry, 1, 1); }
     }
     // ⚠ DIM THE WALL BEFORE THE WINDOWS GO IN, NOT AFTER. A facade at night is a dark wall with
@@ -16842,7 +17141,7 @@ export function wallTexMixed(biome, NB, win = WIN_ON, bare = false) {
   // blacked-out building from a lit one gives both the same canvas — and whichever of them is
   // drawn second in the frame decides what the first one looked like.
   const mk = biome + ':' + wallTr(biome) + ':' + NQ()
-    + (win === WIN_ON ? '' : ':p' + win) + (bare && wallPanesPainted(biome) ? ':b' : '');
+    + (win === WIN_ON ? '' : ':p' + win) + (bare && wallPanesPainted(biome) ? ':b' : '') + sharpKey(biome, bare && wallPanesPainted(biome));
   let e = _wallMix.get(mk);
   if (!e) { e = { c: texCanvas(day.width, day.height), q: -1 }; _wallMix.set(mk, e); }
   // ⚠ The texRes slider still resizes the baked variants under us — it moves TR() and therefore the
@@ -16870,7 +17169,7 @@ export function wallTexMixed(biome, NB, win = WIN_ON, bare = false) {
 // baked variant underneath it. Both are invisible to anything that copied those pixels somewhere
 // else, which is exactly what a GL atlas does. So this is the epoch that copy is keyed on, built
 // from the same two things the redraw is: a stale atlas is a city stuck at yesterday's dusk.
-export function texEpoch(NB) { return Math.round(clamp(NB, 0, 1) * WALL_MIX_STEPS) + ':' + TR() + ':' + NQ() + ':' + (RENDER_TUNE.paneFloor || 0); }
+export function texEpoch(NB) { return Math.round(clamp(NB, 0, 1) * WALL_MIX_STEPS) + ':' + TR() + ':' + NQ() + ':' + (RENDER_TUNE.paneFloor || 0) + (RENDER_TUNE.wallSharp > 0 && RENDER_TUNE.glAtlasArray > 0 ? ':s' : ''); }
 
 // Every baked surface the GL atlas takes for one palette key, at a pinned texture resolution: the
 // day wall, the roof, and the night wall per grid state. For the Modelshop's atlas hash
@@ -16939,7 +17238,7 @@ export function wallMatMixed(biome, NB, win = WIN_ON, bare = false) {
   const q = Math.round(clamp(NB, 0, 1) * WALL_MIX_STEPS);
   // Sized FROM the albedo, so the two can't disagree about a tile's size whatever wallTex decides.
   const alb = wallTexMixed(biome, NB, win, bareOn);
-  const mk = biome + ':' + wallTr(biome) + ':' + NQ() + (win === WIN_ON ? '' : ':p' + win) + (bareOn ? ':b' : '');
+  const mk = biome + ':' + wallTr(biome) + ':' + NQ() + (win === WIN_ON ? '' : ':p' + win) + (bareOn ? ':b' : '') + sharpKey(biome, bareOn);
   let e = _wallMat.get(mk);
   if (!e) { e = { c: texCanvas(alb.width, alb.height), q: -1 }; _wallMat.set(mk, e); }
   if (e.c.width !== alb.width || e.c.height !== alb.height) { e.c.width = alb.width; e.c.height = alb.height; e.q = -1; }
@@ -16951,7 +17250,7 @@ export function wallMatMixed(biome, NB, win = WIN_ON, bare = false) {
 // that way rather than blended, because a canvas blend could round b, and b is an index.
 const MAT_PAGE_FAMILY = { shop: 'metal', curtain: 'metal', spire: 'chrome', deco: 'deco', pump: 'pump' };
 function paintWallMat(c, kind, biome, q, win, bare = false) {
-  const tr = wallTr(biome), W = c.width, H = c.height, g = c.getContext('2d');
+  const tr = bakeTr(biome, bare), W = c.width, H = c.height, g = c.getContext('2d');
   const nite = q > 0, winMode = nite ? win : WIN_ON;
   // What the texels that aren't glass are made of: the facade's painter, or the skin's frame.
   const fam = 1 + materialIdOf(kind === 'facade' ? facadeFamily(biome) : MAT_PAGE_FAMILY[kind]);
@@ -17019,9 +17318,9 @@ const MAT_PAGE_PAINTERS = {
   },
   // Limestone with the paired windows glazed, the lit rooms by the window hash, and the muntins.
   deco(put, { tr, W, H, nite }) {
-    const { bay, px } = decoLayout(tr);
-    for (let bx = 0; bx < W; bx += bay) for (const { fy, winX, winW, winH } of decoBayWindows(bx, H, tr)) {
-      put(winX, fy, winW, winH, true, nite && decoLit(bx, fy, tr));
+    const { bay, px } = decoLayout(W, tr);
+    for (let bx = 0; bx < W; bx += bay) for (const { fy, winX, winW, winH } of decoBayWindows(bx, W, H, tr)) {
+      put(winX, fy, winW, winH, true, nite && decoLit(bx, fy, W));
       put(winX + (winW >> 1), fy, px, winH, false, false);
       put(winX, fy + Math.round(winH * 0.34), winW, px, false, false);
     }
@@ -17217,11 +17516,11 @@ function surfChrome(g, W, H, w, tr, amp) {
 }
 // ── THE SKINS wallTex PAINTS INLINE ──
 function surfMetal(g, W, H, w, tr, amp) {
-  const rib = metalRib(tr), s = Math.max(1, tr | 0);
+  const rib = metalRib(W), s = Math.max(1, tr | 0);
   surfPut(g, 0, 0, W, H, 0.5, 0.5);
   // Each corrugation's two faces: the lit one up the slope, the shaded one down it.
   for (let x = 0; x < W; x += rib) surfPut(g, x, 0, Math.max(1, rib - 1), H, 0.5 + ((x / rib) % 2 ? 0.18 : -0.18) * amp, 0.5);
-  for (const [x, y] of metalRivets(W, H, tr)) surfPut(g, x, y, s, s, 0.5 + 0.30 * amp, 0.45);   // the heads, proud
+  for (const [x, y] of metalRivets(W, H)) surfPut(g, x, y, s, s, 0.5 + 0.30 * amp, 0.45);   // the heads, proud
 }
 function surfPump(g, W, H, w, tr, amp) {
   const px = Math.max(1, tr | 0), at = (r) => pumpRect(W, H, px, r);
@@ -17283,7 +17582,7 @@ function surfShakeWall(g, W, H, w, tr, amp) {
   for (const { i, rect } of shakeMoss(W, H, tr, px)) surfRougher(g, (0.10 + frac(i) * 0.16) * 1.4 * amp, () => g.fillRect(...rect));
 }
 function surfPlain(g, W, H, w, tr, amp) {
-  const px = Math.max(1, tr | 0), seam = plainSeam(tr);
+  const px = Math.max(1, tr | 0), seam = plainSeam(W);
   surfPut(g, 0, 0, W, H, 0.5, 0.5);
   for (let x = seam; x < W; x += seam) surfPut(g, x, 0, px, H, 0.5 - 0.22 * amp, 0.6);   // the panel joints
 }
@@ -17298,10 +17597,10 @@ function surfShop(g, W, H, w, tr, amp) {
 // Structural steel: flat. The light across the section is painted (it's what makes a box read as a
 // round column), and the relief has no business doubling it. The flanges and bolts are the shape.
 function surfStruct(g, W, H, w, tr, amp) {
-  const px = Math.max(1, tr | 0), seam = structSeam(tr);
+  const px = Math.max(1, tr | 0), seam = structSeam(W);
   surfPut(g, 0, 0, W, H, 0.5, 0.5);
   for (let y = seam; y < H; y += seam) { surfPut(g, 0, y, W, px, 0.5 - 0.16 * amp, 0.55); surfPut(g, 0, y + px, W, px, 0.5 + 0.18 * amp, 0.5); }   // the joint, then the flange's lip
-  for (const [x, y] of structBolts(W, H, tr)) surfPut(g, x, y, px, px, 0.5 + 0.28 * amp, 0.45);
+  for (const [x, y] of structBolts(W, H)) surfPut(g, x, y, px, px, 0.5 + 0.28 * amp, 0.45);
 }
 // Curtain glass: the panes flat, the transoms and mullions proud, where the material page says metal.
 function surfCurtain(g, W, H, w, tr, amp) {
@@ -17323,11 +17622,11 @@ function surfSpire(g, W, H, w, tr, amp) {
 // The Meridian: the reeded piers proud of the limestone, the windows set back into it, and the
 // bronze chevrons a hair proud and smoother than the stone.
 function surfDeco(g, W, H, w, tr, amp) {
-  const { bay, reed, px } = decoLayout(tr);
+  const { bay, reed, px } = decoLayout(W, tr);
   surfPut(g, 0, 0, W, H, 0.5, 0.55);
   for (let bx = 0; bx < W; bx += bay) {
     surfPut(g, bx, 0, reed, H, 0.5 + 0.28 * amp, 0.55); surfPut(g, bx + reed, 0, reed, H, 0.5 + 0.14 * amp, 0.55);
-    for (const { fy, winX, winW, winH, chev } of decoBayWindows(bx, H, tr)) {
+    for (const { fy, winX, winW, winH, chev } of decoBayWindows(bx, W, H, tr)) {
       surfPut(g, winX, fy, winW, winH, 0.5 - 0.20 * amp, 0.5);
       surfPut(g, winX + (winW >> 1), fy, px, winH, 0.5 - 0.10 * amp, 0.5);
       surfPut(g, winX, fy + Math.round(winH * 0.34), winW, px, 0.5 - 0.10 * amp, 0.5);
@@ -17361,9 +17660,9 @@ export function wallSurf(biome, bare = false) {
   // Sized from the day albedo, which is the size every variant of this palette's wall takes.
   // A bare facade's relief runs on where the panes were flattened, so it is the material's own.
   const bareOn = bare && !!S.panes;
-  const alb = wallTex(biome, 0, WIN_ON, bareOn), trS = bareOn ? bareTr(biome) : wallTr(biome);
+  const alb = wallTex(biome, 0, WIN_ON, bareOn), trS = bakeTr(biome, bareOn);
   // ⚠ A CUT LATTICE IS ITS OWN KEY: the cut changes the member sizes and the tile's size with them.
-  return getTex('wallsurf:' + biome + ':' + trS + (S.cut ? ':cut' : '') + (bareOn ? ':b' : ''), () => {
+  return getTex('wallsurf:' + biome + ':' + trS + (S.cut ? ':cut' : '') + (bareOn ? ':b' : '') + (sharpWall(biome, bareOn) ? ':s' + alb.width : ''), () => {
     const c = texCanvas(alb.width, alb.height), g = c.getContext('2d');
     const tr = trS, W = c.width, H = c.height;
     S.twin(g, W, H, WALL_COL[biome] || [52, 56, 66], tr, S.amp, S.cut);
@@ -18317,14 +18616,14 @@ function collectWakes(v, ax, ay, R) {
   const out = [];
   // `amp` is how tall the wake stands: the shape was authored on the Echelon's 0.35 beam, so a
   // narrower hull throws a proportionally smaller one. `bow` is the bow crest's share.
-  const push = (x, y, hdgDeg, spd, beam, bow = 1) => {
+  const push = (x, y, hdgDeg, spd, beam, bow = 1, id = null) => {
     if (!(spd > 0.02)) return;
     const r = (hdgDeg || 0) * Math.PI / 180;
     // ⚠ THE HEADING IS THE WORLD BEARING THE SHIP IS DRAWN AT, converted the same way `drawYacht`
     // converts it — north is -y here, which is the one sign in this file that is easiest to get
     // backwards and draws a wake coming out of the bow.
     out.push({ x, y, dx: Math.sin(r), dy: -Math.cos(r), spd: Math.min(1.4, spd), beam,
-      amp: Math.min(1, beam / 0.35), bow });
+      amp: Math.min(1, beam / 0.35), bow, id });
   };
   // Own ship, when she is one. `ax, ay` is HER position, which the caller passes: in the chase
   // view the camera's ground point is behind her, and a wake sourced there stood its crest on the
@@ -18373,11 +18672,11 @@ function collectWakes(v, ax, ay, R) {
       const x = at.xy[i], y = at.xy[i + 1], c = v.map[y][x];
       if (!c || c.mark !== 'yacht' || !c.wake) continue;
       const spd = c.wake.spd || 0;
-      if (spd > 0.02) ships.push([x - R, y - R, c.heading ?? c.markHdg ?? 0, spd]);
+      if (spd > 0.02) ships.push([x - R + (c.sub ? c.sub.x : 0), y - R + (c.sub ? c.sub.y : 0), c.heading ?? c.markHdg ?? 0, spd, c.kn?.id]);
     }
     WAKE_SHIPS = { seq: PAINT_SEQ, map: v.map, R, list: ships };
   }
-  for (let i = 0; i < ships.length && out.length < 6; i++) { const s = ships[i]; push(s[0], s[1], s[2], s[3], 0.35); }
+  for (let i = 0; i < ships.length && out.length < 6; i++) { const s = ships[i]; push(s[0], s[1], s[2], s[3], 0.35, 1, s[4]); }
   return out.length ? out : null;
 }
 let WAKE_SHIPS = { seq: -1, map: null, R: 0, list: null };
@@ -18525,7 +18824,29 @@ function drawRotorSpray(cam, v, now) {
 // sheer now (her lowest deck), over her whole plan, in the
 // chase view only: from the helm her outside is not drawn and the chase-sized plan round the eye
 // would whiten the water under the dash.
+// NOR IN A SHIP'S HOLD: aboard a ship, a room of hers whose floor is under the water has the sea left out of it, by the
+// same cut, as wide as the room is at its ceiling (so within her plating). Only the cut is asked for: her deck's metres up.
+// The flat water under the waves is the ground pass's, which takes `hold`: the turn that brings the world to her axes
+// (a column-major 2 x 2), and the room's box in them (gl/floor.js uHoleT).
+// ⚠ ONLY ABOARD HER. A page keeps every building's rooms it was ever sent, a ship's too, and `hold` takes the place of
+// every other hole in the ground: with the Echelon's lower deck loaded, the pit in the Clone Facility's floor filled
+// with grey street wherever the city was drawn (David, 2026-12-29). `insideKey` says whose room you're in; a view that
+// doesn't say (a harness) goes by the rooms alone.
+function shipHoldWash(v) {
+  const rooms = v.interiorRooms || [], here = v.insideKey ? rooms.find((q) => q.key === v.insideKey) : null;
+  if (v.insideKey && !here?.vessel) return null;
+  const r = v.mapCenter && rooms.find((q) => q.vessel && (!here || q.ship === here.ship) && q.M && q.M[14] < 0.02 && typeof q.L?.world === 'function');
+  if (!r) return null;
+  const at = (vv) => { const p = r.L.world(0, vv, 0), M = r.M; return [r.gx - v.mapCenter.x + M[0] * p[0] + M[4] * p[1] + M[8] * p[2] + M[12], r.gy - v.mapCenter.y + M[1] * p[0] + M[5] * p[1] + M[9] * p[2] + M[13]]; };
+  // the shader's cut is full width aft of its centre and draws in ahead of it, so the centre is the room's front wall
+  const a = at(0), b = at(r.L.d), len = Math.hypot(a[0] - b[0], a[1] - b[1]), m = len / r.L.d;
+  const dx = (a[0] - b[0]) / len, dy = (a[1] - b[1]) / len, half = r.L.w / 2 * m;
+  const along = (p) => (p[0] + v.mapCenter.x) * dx + (p[1] + v.mapCenter.y) * dy, mid = -(a[0] + v.mapCenter.x) * dy + (a[1] + v.mapCenter.y) * dx;
+  return { x: a[0], y: a[1], dx, dy, hl: len / 0.86, hb: half / 0.78, z: r.M[14] + (r.L.h || 3) * m + 0.05, k: 1,
+    hold: { turn: [dx, -dy, dy, dx], box: [along(b), mid - half, along(a), mid + half] } };
+}
 function ownHullWash(v, ax, ay) {
+  if (v?.interiorInside) return shipHoldWash(v);
   if (!(RENDER_TUNE.glHullWash > 0) || !v || !v.cls || !WATER_CLASSES().has(v.cls) || !v.external) return null;
   const SZ = (CONTACT_SIZE[v.cls] || 0.03) * ownExtMul(v.cls);
   const row = vehicleParamBase('boat', v.cls) || {};
@@ -18605,9 +18926,10 @@ export function foamFeed(v, now) {
     // a tile boundary therefore starts a new run rather than continuing one, and that is visible as
     // a break rather than as a wrong line: the alternative is guessing which of two hulls a moved
     // one used to be, and getting that wrong draws a gouge between two ships.
+    // (The Echelon says who she is, so hers runs on over every tile she crosses.)
     const own = i === 0 && (v.ownWake || (v.cls && WATER_CLASSES().has(v.cls)));
     const wx = wc.x + h.x, wy = wc.y + h.y;
-    const id = own ? '@own' : ('w:' + Math.round(wx) + ',' + Math.round(wy));
+    const id = own ? '@own' : h.id || ('w:' + Math.round(wx) + ',' + Math.round(wy));
     layTrailPoint(WAKES, id, wx, wy, {
       now, fill: foamFill,
       stamp: () => ({ t: now, beam: h.beam }),
@@ -20705,7 +21027,11 @@ let BB_BAKING = 0;   // > 0 while bakeBillboard paints a card (see drawWildScatt
 // arms loop sets SCATTER_SEED only from the biome dressing onward, so yard props and landmarks are
 // never thinned. Down to 45% kept at the governor's bottom.
 let SCATTER_SEED = -1;
-const govThin = (seed) => frac(seed * 0.6180339 + 0.137) > 0.45 + 0.55 * GOV_Q;
+// ⚠ NOT ON FOOT (TUNE.scatterThin, FOOT_TUNE's 0). "The same tiles go every frame" is only true while the governor holds
+// still. The street view opens at full, so at 25 fps 92 of the 165 plants round the Coyote's Rest went in its first two
+// seconds, in four jumps, and came back a few at a time whenever you looked somewhere cheap (note 120, 2026-12-29). A
+// walker's window ends at 14 tiles, so it was saving under a hundred cards.
+const govThin = (seed) => TUNE.scatterThin !== 0 && frac(seed * 0.6180339 + 0.137) > 0.45 + 0.55 * GOV_Q;
 function emitScatterFace(d, fn) {
   if (SCATTER_SEED >= 0 && GOV_Q < 1 && govThin(SCATTER_SEED)) return;
   if (SCATTER_SINK) { fn(); return; } emitFace(d, fn);
@@ -20748,26 +21074,34 @@ function emitLightRunner(ctx, cam, pts, css, a, night, glowRGB, lift, pull, tag)
 // distance. It moves the ANCHOR, never the bake: an animation baked into a texture is a texture
 // per instance per frame, which is the re-bake this whole layer exists to avoid.
 // `up` stands the card on its anchor (gl/billboards.js cardEdges). Without it a card is buried, as a street person's still is.
+// ⚠ A WALKER GETS RIGHT UP TO ONE. A card is cut at 2 m of depth, which was made for a cab's bonnet: on foot a cactus
+// went as you came up to it, and as it passed the edge of the view. There (cam.nearMax, freelook-view.js) it stands to a
+// metre off and is gone by half that, by range, so turning never changes it.
+const CARD_NEAR = 0.028;   // half a metre, in tiles
+const cardNearF = (cam) => (cam.nearMax > 0 && cam.rawF ? CARD_NEAR : 0.12);
+const walkerFade = (cam, dx, dy) => smoothstep((Math.hypot(dx - (cam.ex || 0), dy - (cam.ey || 0)) - CARD_NEAR) / CARD_NEAR);
 function scatterBillboard(cam, dx, dy, alpha, key, paint, lift = 0, flip = false, sway = 0, up = false, z = 0) {
   if (!SCATTER_SINK) return false;
-  const p = cam.proj(dx, dy, 0);
-  if (!p || !(p.f > 0.12)) return true;
+  const pf = cam.nearMax > 0 && cam.rawF ? cam.rawF(dx, dy, 0) : cam.proj(dx, dy, 0).f;
+  if (!(pf > cardNearF(cam))) return true;
+  if (cam.nearMax > 0 && !((alpha *= walkerFade(cam, dx, dy)) > 0.02)) return true;
   const e = bakeBillboard(key, paint);
-  const k = BB_F / p.f;
+  const k = BB_F / pf;
   pushBillboard(SCATTER_SINK, { key: e.key, img: e.img, x: dx, y: dy, z,
     w: BB_W * k, h: BB_H * k, ax: BB_AX * k, ay: (BB_AY + lift) * k, alpha, snow: e.hold, flip, sway, up });
   return true;
 }
 // THE WIND IN WHAT GROWS. What the billboard layer needs to bend a plant: the wind's strength 0..1
 // (a calm still stirs a little), which way it pushes across the screen, a clock, and the window's
-// world origin, so each plant's phase is its own and holds through a recentre. The weather's wind
-// blows FROM 'dir'. RENDER_TUNE.sway scales it; 0 is the still scatter that always shipped.
+// world origin, so each plant's phase is its own and holds through a recentre. ⚠ THE WIND BLOWS TOWARD
+// 'dir' (windFromView), so both of these take its dx, dy as they are: negated, every plant leaned against
+// the windsocks until 2026-12-30. RENDER_TUNE.sway scales it; 0 is the still scatter that always shipped.
 // The wind the park trees bend in (gl/park-trees.js): the way it blows in the map's frame (y south), how hard as
 // 0..1 (a gale at 60 kph), the wall clock in seconds so every client sees one gust, and the window's centre so a
 // gust runs over the world rather than the window. windFromView gusts it.
 function treeWind(v) {
-  const w = windFromView(v), r = w.dir * Math.PI / 180, c = v.mapCenter || { x: 0, y: 0 };
-  return { dx: -Math.sin(r), dy: Math.cos(r), s: clamp(w.kt / 0.54 / 60, 0, 1) * (RENDER_TUNE.sway ?? 1), t: (Date.now() / 1000) % 3600, ox: c.x, oy: c.y };
+  const w = windFromView(v), c = v.mapCenter || { x: 0, y: 0 };
+  return { dx: w.dx, dy: w.dy, s: clamp(w.kt / 0.54 / 60, 0, 1) * (RENDER_TUNE.sway ?? 1), t: (Date.now() / 1000) % 3600, ox: c.x, oy: c.y };
 }
 // The sun as the grown trees take it (RENDER_TUNE.treeTex): the way to it, z up, and how much of it there is: none at
 // night, in rain or under cloud.
@@ -20779,9 +21113,9 @@ function treeSun(sun) {
 function windBillboards(v, cam, now) {
   const tune = RENDER_TUNE.sway ?? 1;
   if (!(tune > 0)) return null;
-  const w = v.wxField?.wind, kph = w?.kph ?? v.wind ?? 0, dir = (w?.dir ?? 220) * Math.PI / 180;
+  const kph = v.wxField?.wind?.kph ?? v.wind ?? 0;
   // The push, in world tiles (y grows south), and the camera's right in the same frame.
-  const px = -Math.sin(dir), py = Math.cos(dir);
+  const { dx: px, dy: py } = windFromView(v);
   const lean = clamp(px * (cam.cosh ?? 1) + py * (cam.sinh ?? 0), -1, 1);
   const c = v.mapCenter || { x: 0, y: 0 };
   return { k: clamp(0.12 + kph / 55, 0, 1) * tune, lean, t: now / 1000, ox: c.x + (cam.ox || 0), oy: c.y + (cam.oy || 0) };
@@ -21070,11 +21404,23 @@ function glHoldKeep(ctx, faces = 1) {
   if (H.c.width !== w || H.c.height !== h) { H.c.width = w; H.c.height = h; }
   try { H.g.setTransform(1, 0, 0, 1, 0, 0); H.g.drawImage(src, 0, 0); H.at = performance.now(); H.faces = faces; } catch { H.at = 0; }
 }
-// `emptyOnly`: asked for a frame that drew but drew no mass; the hold stands in only if what it holds had some.
+// Whether this frame's window has a building in it at all, asked once for each window the server sends.
+// ⚠ NO MASS ISN'T ALWAYS A LOSS. Step out from under a cloak (glass/cloak.js), or drive away from the last house, and the
+// frame after one with buildings rightly has none. Held over, that was a frozen picture of the huts for three seconds.
+let GL_HOLD_BUILT = true;
+const _builtIn = new WeakMap();
+function builtIn(map) {
+  if (!Array.isArray(map)) return true;
+  let b = _builtIn.get(map);
+  if (b === undefined) _builtIn.set(map, b = map.some((row) => Array.isArray(row) && row.some((c) => c && c.bt)));
+  return b;
+}
+// `emptyOnly`: asked for a frame that drew but drew no mass; the hold stands in only if what it holds had some, and
+// there's something in the window that should have been drawn.
 function glHoldShow(ctx, emptyOnly = false) {
   const H = GL_ID == null ? null : GL_HOLD.get(GL_ID);
   if (!H || !H.at || !ctx || performance.now() - H.at > RENDER_TUNE.glHold * 1000) return false;
-  if (emptyOnly && !(H.faces > 0)) return false;
+  if (emptyOnly && !(H.faces > 0 && GL_HOLD_BUILT)) return false;
   if (H.c.width !== ctx.canvas.width || H.c.height !== ctx.canvas.height) return false;
   try { ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(H.c, 0, 0); ctx.restore(); return true; } catch { return false; }
 }
@@ -22253,7 +22599,7 @@ let PERF_DS = 0;   // adaptive Mode-7 downscale bump (0..4), set per-frame in pa
 // The three texq keys qualify on the rule above for the same reason `pixel` and `texRes` do: they
 // decide how much work a mapping is allowed to spend on itself and decide nothing about where any
 // geometry is. A face occupies the same four screen corners at every setting.
-const VIEW_TUNABLE = new Set(['farMax', 'massFar', 'highDressFar', 'highGround', 'glassLite', 'liteNear', 'glPropShadow', 'glLampShadow', 'liteLife', 'lodNear','lodFar', 'lodAdorn', 'wallLodPx', 'decoFar', 'shadowFar', 'glowFar', 'signFar', 'occlude', 'frustum', 'perfDS', 'pixel', 'floorSubpixel', 'texRes', 'gl', 'glMsaa', 'glShadow', 'texqPx', 'texqMaxK', 'texqCells']);
+const VIEW_TUNABLE = new Set(['farMax', 'scatterThin', 'massFar', 'highDressFar', 'highGround', 'glassLite', 'liteNear', 'glPropShadow', 'glLampShadow', 'liteLife', 'lodNear','lodFar', 'lodAdorn', 'wallLodPx', 'decoFar', 'shadowFar', 'glowFar', 'signFar', 'occlude', 'frustum', 'perfDS', 'pixel', 'floorSubpixel', 'texRes', 'gl', 'glMsaa', 'glShadow', 'texqPx', 'texqMaxK', 'texqCells']);
 // The resolved tune for the frame in progress. Defaults to RENDER_TUNE itself -- so with no caller
 // override this is the same object it always was, and the sliders keep working because the merge is
 // rebuilt from RENDER_TUNE every frame rather than snapshotted once.
@@ -22389,6 +22735,12 @@ const farOff = (v, cam) => (v && v.freeCam ? cam.fwdOff || 0 : 0);
 export function farLine(v, cam, far, winR) {
   const o = farOff(v, cam);
   return o ? Math.min(far - o, Math.max(far, winR - 1)) : far;
+}
+// How far ahead the ground pass draws (its last six tiles fade), further from a high eye (highGround). ⚠ The floor asks it
+// too: its own road, which has no window to run out of, comes in where this one goes out. They had an idea each, and
+// from a high seat the highway was gone from about 34 tiles ahead to 62 (note 115, 2026-12-29).
+function groundReach(v, cam, winR) {
+  return farLine(v, cam, groundFar(cam, governedFar(Math.min(VISIBLE_FAR_F, Math.max(6, winR - 1))), winR), winR);
 }
 function resolveTune(t) {
   if (!t) return RENDER_TUNE;
@@ -22749,7 +23101,7 @@ if (typeof window !== 'undefined') {
   // a choice that sets the keys outright, on a phone too. Only the keys below are touched.
   // ⚠ glMsaa is a context creation attribute: changing it rebuilds the GL view once (see its note).
   let gfxBase = null;
-  const GFX_KEYS = ['glMsaa', 'glFxaa', 'glTaa', 'glTaau', 'dprMax', 'glMirror', 'glMirrorEvery', 'glShadow', 'glShadowNear', 'glFigShadow',
+  const GFX_KEYS = ['glMsaa', 'glFxaa', 'glTaa', 'glTaau', 'dprMax', 'glMirror', 'glMirrorEvery', 'glShadow', 'glShadowNear', 'glFigShadow', 'roomSun',
     'glSsao', 'glBloom', 'glClouds', 'volClouds', 'glCloudShadow', 'govern'];
   const setGfx = (g = {}) => {
     if (!gfxBase) { gfxBase = {}; for (const k of GFX_KEYS) gfxBase[k] = RENDER_TUNE[k]; }
@@ -22762,8 +23114,8 @@ if (typeof window !== 'undefined') {
     if (g.res === 'full') t.glTaau = 0;   // every screen pixel: no upscaling either
     if (g.refl === 'off') t.glMirror = 0;
     else if (g.refl === 'full' || g.refl === 'half') { t.glMirror = gfxBase.glMirror || 32; t.glMirrorEvery = g.refl === 'full' ? 1 : 2; }
-    if (g.sunShadow === 'off') { t.glShadow = 0; t.glShadowNear = 0; t.glFigShadow = 0; }
-    else if (g.sunShadow === 'on') { t.glShadow = gfxBase.glShadow || 0.55; t.glShadowNear = gfxBase.glShadowNear || 5; t.glFigShadow = gfxBase.glFigShadow ?? 1; }
+    if (g.sunShadow === 'off') { t.glShadow = 0; t.glShadowNear = 0; t.glFigShadow = 0; t.roomSun = 0; }
+    else if (g.sunShadow === 'on') { t.glShadow = gfxBase.glShadow || 0.55; t.glShadowNear = gfxBase.glShadowNear || 5; t.glFigShadow = gfxBase.glFigShadow ?? 1; t.roomSun = gfxBase.roomSun ?? 1; }
     if (g.ao === 'off') t.glSsao = 0; else if (g.ao === 'on') t.glSsao = gfxBase.glSsao || 0.5;
     if (g.bloom === 'off') t.glBloom = 0; else if (g.bloom === 'on') t.glBloom = gfxBase.glBloom || 1.6;
     if (g.clouds === 'off') { t.glClouds = 0; t.volClouds = 0; t.glCloudShadow = 0; }
@@ -23256,8 +23608,10 @@ function skyStripWanted(worldBlend) {
       && !(FLOOR_STATE && FLOOR_STATE.waterTiles === 0))));
 }
 // Whether drawSearchlights would find a beam to draw: a no-fly cell in front, inside the far limit.
+// (NOFLY_GL: the last no-fly block drawn went to the GPU with its own beam, drawNoFlyGL, so the canvas has none)
+let NOFLY_GL = false;
 function searchlightsAny(cam, v) {
-  const map = v.map; if (!map || !map.length) return false; const R = cam.R;
+  const map = v.map; if (!map || !map.length || NOFLY_GL) return false; const R = cam.R;
   for (let ry = 0; ry < map.length; ry++) {
     const row = map[ry];
     for (let rx = 0; rx < row.length; rx++) {
@@ -23686,6 +24040,10 @@ export const NO_TILE_FIT = new Set([
   // The Thornwarren — the Wildblood's walled town in the Scarletwastes.
   'sw_bath', 'sw_den', 'sw_depot', 'sw_fire', 'sw_flesh', 'sw_foundry', 'sw_gate', 'sw_hound',
   'sw_kept', 'sw_kiln', 'sw_merc', 'sw_milk', 'sw_physic', 'sw_roofwalk', 'sw_water', 'sw_whelp',
+  // its wall overhangs its joints and its gate meets over the road; the rest is wreckage, which keeps to nobody's line
+  'thornwall', 'sw_tower', 'sw_gatetower', 'sw_plane', 'sw_cages', 'sw_shanty', 'sw_wreck',
+  // Blackdamp: its guy lines and its yard lie on open ash
+  'bd_lookout', 'bd_mast_house', 'bd_vent',
   // Terminus — the Long Watch's walled town.
   'trm_bench', 'trm_charge', 'trm_cistern', 'trm_creche', 'trm_depot', 'trm_dorm', 'trm_gate',
   'trm_glass_new', 'trm_glass_old', 'trm_ground', 'trm_hall', 'trm_inn', 'trm_mending', 'trm_still',
@@ -24026,9 +24384,9 @@ const CURTAIN_ALARM = '255,52,40';
 //
 // ⚠ IT PAINTS, AND IT NEVER COLLECTS. `drawCurtainWall` hands its span to CURTAIN_SINK and returns,
 // because the wall is a world surface the depth buffer has to sort the city against. Everything
-// that calls this is part of the South Gate, which is a MARK — baked into a card past 2.1 tiles
-// and queued to the canvas inside that, with every sink nulled on both paths. A push from in here
-// would reach the GPU never, draw nothing and report nothing: the Curtain's own trap, one layer in.
+// that calls this is part of drawSouthGate, the gate as the canvas draws it with no GL: a card past 2.1
+// tiles and the canvas inside that, with every sink nulled on both paths. On GL the gate's fields go to
+// CURTAIN_SINK themselves (drawSouthGateGL).
 // A quad painted ADDITIVELY over the box it belongs to, from four world points.
 //
 // ⚠ A PALETTE CAN SAY A PANEL IS PALE CYAN AND CANNOT SAY IT IS A SOURCE. `ty_gate_lit` is a wall
@@ -25713,7 +26071,6 @@ function drawTreeBB(ctx, cam, dx, dy, night, seed, alpha) {
   const leaf = kind === 'conifer' ? [30, 62 + tint * 0.4, 44] : kind === 'poplar' ? [62 + tint, 104, 46] : [52 + tint, 90 + tint * 0.3, 40];
   const tone = (k) => rgb(fogTint([leaf[0] * k, leaf[1] * k, leaf[2] * k], p.f));
   const bark = rgb(fogTint([68, 54, 42], p.f)), barkLit = rgb(fogTint([104, 86, 66], p.f));
-  const lx = 1 - _obsHgt;   // the lit side moves to the top as the eye climbs
   const x0 = p.sx, y0 = p.sy;
   ctx.globalAlpha = alpha;
   // A soft contact shadow, so the tree stands on the ground rather than floating over it.
@@ -25721,18 +26078,8 @@ function drawTreeBB(ctx, cam, dx, dy, night, seed, alpha) {
   const limb = (pts, w, css) => { ctx.strokeStyle = css; ctx.lineWidth = Math.max(0.8, w); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
     ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]); for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]); ctx.stroke(); };
   const blob = (x, y, rx, ry, css) => { ctx.fillStyle = css; ctx.beginPath(); ctx.ellipse(x, y, Math.max(0.5, rx), Math.max(0.5, ry), 0, 0, 7); ctx.fill(); };
-  // A clump of foliage: a dark under-mass, the mid tone pushed up and left, a lit cap, then leaf
-  // clusters picked out on the lit side and a few dark gaps on the shade side.
-  const clump = (cx, cy, r, k) => {
-    blob(cx, cy, r, r * 0.88, tone(0.62));
-    blob(cx - r * 0.12 * lx, cy - r * 0.14, r * 0.8, r * 0.72, tone(0.88));
-    blob(cx - r * 0.3 * lx, cy - r * 0.34, r * 0.42, r * 0.36, tone(1.15));
-    if (r > 3) for (let i = 0; i < 7; i++) {
-      const a = r1(k * 13 + i) * Math.PI * 2, d = Math.sqrt(r1(k * 17 + i)) * r * 0.78;
-      const qx = cx + Math.cos(a) * d, qy = cy + Math.sin(a) * d * 0.85, lit = (qx - cx) + (qy - cy) < 0;
-      blob(qx, qy, r * 0.12, r * 0.1, tone(lit ? 1.2 : 0.66));
-    }
-  };
+  // A clump of foliage: leaves, as a wild tree's crown is painted (glass/flora-draw.js), so its edge is ragged and there's no disc to see
+  const clump = (cx, cy, r, k) => leafBunch(ctx, cx, cy, r, r * 0.88, clamp(r * 3, 12, 80), tone, (i) => r1(k * 13 + i), 1);
   if (kind === 'conifer') {
     const H = s * 1.15, w = s * 0.34;
     limb([[x0, y0], [x0, y0 - H * 0.2]], s * 0.06, bark);
@@ -25772,8 +26119,8 @@ function drawTreeBB(ctx, cam, dx, dy, night, seed, alpha) {
       pts.push([x0 + lean + Math.cos(a) * spread * d, crownY + Math.sin(a) * H * 0.22 * d + H * 0.05, s * (0.18 + r1(40 + i) * 0.08), i]);
     }
     pts.push([x0 + lean, crownY - H * 0.05, s * 0.24, n]);
-    // The lower clumps first, so the upper ones overlap them and the crown builds up as a dome.
-    pts.sort((a, b) => b[1] - a[1]);
+    // The upper clumps first, so each lower one's lit top stands against the dark foot of the one behind it.
+    pts.sort((a, b) => a[1] - b[1]);
     for (const [cx, cy, r, k] of pts) clump(cx, cy, r, k);
   }
   ctx.globalAlpha = 1;
@@ -25958,30 +26305,80 @@ function grownTreesGL(cam, dx, dy, seed, forest, night, alpha) {
   }
   return true;
 }
-// A WEEPING PLANT OUT IN THE WILD (client/shared/flora.js, form 'weeping'), grown near the eye as the pond's willow is and at
-// its own species' height and colour, on the spot its card stands on. False when the card should stand. One record a plant,
-// kept on the plant (the ecology keeps those), so a frame makes nothing.
-const WEEPING_RECS = new WeakMap();
-const WILLOW_M = 8.1;   // how tall tree-kit.js grows one
-function grownWeepingGL(cam, pl, dx, dy, z, night, alpha) {
+// THE WILD'S TREES AND BUSHES (client/shared/flora.js), grown near the eye at their own species' height and colour, on the spot
+// their card stands on. False when the card should stand: past the reach, on a phone, or a form with nothing grown for it (a
+// dead snag, a cattail). One record a plant, kept on the plant (the ecology keeps those), so a frame makes nothing.
+// What each form is grown as: the mesh, how tall tree-kit.js grows it (m, metres), and the disc its record carries (rc, zc).
+const WILD_GROWN = {
+  weeping: { m: 8.1, rc: 3.6, zc: 5, wil: 1 },
+  juniper: { m: 4.7, rc: 1.6, zc: 2.6, jun: 1 },
+  shrub: { m: 1.35, rc: 0.8, zc: 0.7, bush: 1 },
+  feathery: { m: 1.35, rc: 0.8, zc: 0.7, bush: 1 },     // a tamarisk: the bush at two or three times its size
+};
+// A broad tree is the wide flat-topped plane if it's low (a mesquite), else the egg-crowned lime (a cottonwood).
+const BROAD_LOW = { m: 5.2, rc: 2.1, zc: 3.4, v: 2 }, BROAD_TALL = { m: 6.6, rc: 2.1, zc: 4, v: 1 };
+// THE DESERT'S PLANTS (gl/cactus-kit.js): which of a form's meshes, off the same variant its card is, with its own reaches.
+const DESERT_GROWN = DESERT_KINDS.map((k, i) => ({ mesh: DESERT_BASE + i, m: FLORA_FORM_H[k.form], rc: k.rc, zc: k.zc, near: k.near, far: k.far, south: k.id === 'barrel' ? 1 : 0 }));
+// (a grass with a second colour is a cattail or a reed, whose heads its card draws)
+const desertGrown = (pl) => { const i = desertKind(pl.form, pl.seed % 3); return i < 0 || (pl.accent && pl.form === 'grass') ? null : DESERT_GROWN[i]; };
+const wildGrownAs = (pl) => (pl.form === 'broadtree' ? (pl.scale < 1 ? BROAD_LOW : BROAD_TALL) : WILD_GROWN[pl.form] || desertGrown(pl));
+// A bush is a metre tall, so past six tiles its card is nine pixels, and within one and a half it's the full one.
+const BUSH_FAR = 6, BUSH_NEAR = 1.5;
+const WILD_RECS = new WeakMap();
+function grownFloraGL(cam, pl, dx, dy, z, night, alpha) {
   if (!BAY_SINK || TUNE.glBay === 0 || !GL_PARK_TREES || !(TUNE.heroTrees > 0) || !TUNE.woodTrees) return false;
-  const d = Math.hypot(dx - (cam.ex || 0), dy - (cam.ey || 0));
-  if (!(d < (TUNE.heroTreeFar || 6) + 0.5)) return false;
+  const G = wildGrownAs(pl);
+  if (!G) return false;
+  const d = Math.hypot(dx - (cam.ex || 0), dy - (cam.ey || 0)), far = TUNE.heroTreeFar || 6;
+  if (!(d < (G.bush ? Math.min(BUSH_FAR, far) : G.mesh ? Math.min(G.far, far) : far) + 0.5)) return false;
+  // a walker goes through a bush or a cactus, so it fades as its card does, a metre off (walkerFade)
+  if (cam.nearMax > 0 && (G.bush || G.mesh)) alpha *= walkerFade(cam, dx, dy);
   const a = Math.round(alpha * 50) / 50;
   if (!(a > 0)) return true;
   const x = dx + (cam.ox || 0), y = dy + (cam.oy || 0);
-  let r = WEEPING_RECS.get(pl);
+  let r = WILD_RECS.get(pl);
   if (!r || Math.abs(r.x - x) > 5e-4 || Math.abs(r.y - y) > 5e-4 || r.z !== z) {
-    const s = floraCard(pl).hM / WILLOW_M / TILE_M, p = [], k = (pl.seed % 4096) / 4096;
-    for (let i = 0; i < 10; i++) { const an = i / 10 * Math.PI * 2; p.push([x + Math.cos(an) * 3.6 * s, y + Math.sin(an) * 3.6 * s, z + 5 * s]); }
-    r = { tree: 1, x, y, z, s, a, lod: 1, d, p, rgb: pl.rgb, fir: 0, wil: 1, con: 0, h: k * Math.PI * 2, ph: frac(k * 7.31), v: 0,
-      leaf: [pl.rgb[0] / 255, pl.rgb[1] / 255, pl.rgb[2] / 255], dim: 1 };
-    WEEPING_RECS.set(pl, r);
+    const s = (pl.under ? FLORA_FORM_H[pl.form] * pl.scale : floraCard(pl).hM) / G.m / TILE_M, p = [], k = (pl.seed % 4096) / 4096;
+    for (let i = 0; i < 10; i++) { const an = i / 10 * Math.PI * 2; p.push([x + Math.cos(an) * G.rc * s, y + Math.sin(an) * G.rc * s, z + G.zc * s]); }
+    r = { tree: 1, x, y, z, s, a, lod: 1, d, p, rgb: pl.rgb, fir: 0, wil: G.wil || 0, con: 0, jun: G.jun || 0, bush: G.bush || 0, mesh: G.mesh || 0, h: G.south ? (k - 0.5) * 0.9 : k * Math.PI * 2, ph: frac(k * 7.31), v: G.v || 0,   // (a barrel leans south)
+      leaf: [pl.rgb[0] / 255, pl.rgb[1] / 255, pl.rgb[2] / 255], acc: (G.mesh || G.bush) && pl.accent ? [pl.accent[0] / 255, pl.accent[1] / 255, pl.accent[2] / 255] : null, dim: 1 };
+    WILD_RECS.set(pl, r);
   }
   r.a = a; r.d = d; r.dim = 1 - 0.58 * Math.round(clamp(+night || 0, 0, 1) * 10) / 10;
-  r.lod = d < (TUNE.heroTreeNear || 3) ? 0 : 1;
+  // (what grows between them is a third the size, so it's the full one only from as much nearer)
+  r.lod = d < (G.bush ? BUSH_NEAR : G.mesh ? Math.min(G.near, TUNE.heroTreeNear || 3) : TUNE.heroTreeNear || 3) * (pl.under ? clamp(FLORA_FORM_H[pl.form] * pl.scale * 0.7, 0.3, 0.45) : 1) ? 0 : 1;
   BAY_SINK.push(r);
   return true;
+}
+// WHAT GROWS BETWEEN THEM (flora.js floraUnder): the tufts and small cacti round an eye near the ground. Each comes up over the
+// last three quarters of a tile of its own reach rather than appear, and has no card past it. Which plants there are is kept
+// until the eye is on another tile, so a frame asks the ecology nothing.
+const UNDER_EYE = 1.2, UNDER_LIST = { map: null, tx: 0, ty: 0, wcx: 0, wcy: 0, at: [] };
+function understoryGL(cam, map, R, wcx, wcy, wildF, night, blend) {
+  if (!TUNE.understory || !BAY_SINK || TUNE.glBay === 0 || !GL_PARK_TREES || !(TUNE.heroTrees > 0) || !TUNE.woodTrees || RENDER_TUNE.flora === 0 || !(cam.EH < UNDER_EYE)) return;
+  const L = UNDER_LIST, ex = cam.ex || 0, ey = cam.ey || 0, tx = Math.round(ex + cam.ox), ty = Math.round(ey + cam.oy);
+  if (L.map !== map || L.tx !== tx || L.ty !== ty || L.wcx !== wcx || L.wcy !== wcy) {
+    L.map = map; L.tx = tx; L.ty = ty; L.wcx = wcx; L.wcy = wcy; L.at.length = 0;
+    for (let y = -5; y <= 5; y++) for (let x = -5; x <= 5; x++) {
+      const rx = R + tx + x, ry = R + ty + y, c = map[ry] && map[ry][rx];
+      if (!c || c.bt || c.cv || c.mark || c.prp || c.road || c.hi || c.cur || c.kind === 'nofly' || c.kind === 'field') continue;
+      const wx = Math.round(tx + x + wcx), wy = Math.round(ty + y + wcy), gap = c.kind === 'air', wild = gap ? wildF && wildF[ry] && wildF[ry][rx] : null;
+      if (gap && (!wild || wild === 'sea' || (RENDER_TUNE.reliefMassif !== 0 && reliefCellAt(map, rx, ry, wx, wy)))) continue;
+      const P = reliefShadePlanes(), open = gap || c.wv || (P && P.wAt(wx, wy) > 0.5);
+      for (const pl of floraUnder(wx, wy, open ? null : c.biome || 'none')) L.at.push({ pl, x: tx + x + pl.ox, y: ty + y + pl.oy });
+    }
+  }
+  for (const u of L.at) {
+    const dx = u.x - cam.ox, dy = u.y - cam.oy, d = Math.hypot(dx - ex, dy - ey);
+    if (d >= u.pl.reach) continue;
+    // behind you, less what a turn inside the guard band can bring round (see sweepTiles), and never one near enough to throw a shadow past you
+    if (d > 1) {
+      const f = (dx - ex) * cam.sinh - (dy - ey) * cam.cosh, l = Math.abs((dx - ex) * cam.cosh + (dy - ey) * cam.sinh);
+      if ((GUARD ? (Math.atan2(l, f) <= Math.max(GUARD.tl, GUARD.tr) ? d : f * GUARD.ct + l * GUARD.st) + GUARD.move : f) < -0.2) continue;
+    }
+    const a = blend * smoothstep((u.pl.reach - d) / 0.75);
+    if (a > 0.02) grownFloraGL(cam, u.pl, dx, dy, 0, night, a);
+  }
 }
 // A tile's one tree: grown near the eye, else its card.
 function loneTree(ctx, cam, od, dx, dy, night, seed, alpha) {
@@ -27008,9 +27405,9 @@ export function drawWildScatter(ctx, cam, dx, dy, bi, night, seed, alpha) {
 // off its own seed. Twenty-two species is 66 cards a lighting, against a 400-card cache that the
 // rocks, trees and street furniture share; a key with the plant's own scale in it would mint a card
 // per tile and the cache would thrash.
-// ⚠ AND THE CARD IS SIZED TO THE FORM. A saguaro is seven metres and a bunchgrass tuft under one, so
-// the 192-pixel scatter card either clips the one or wastes the other; each form bakes at its own
-// height (FLORA_FORM_H) and width, at the true scale a tree uses (TREE_S, 7 m at one tile).
+// ⚠ AND THE CARD IS SIZED TO THE PLANT. A saguaro is seven metres and a bunchgrass tuft under one, so
+// the 192-pixel scatter card either clips the one or wastes the other; each plant bakes on a card as big as
+// its own painter reaches (plantReach), at the true scale a tree uses (TREE_S, 7 m at one tile).
 const FLORA_PX_M = TREE_S / 7;
 let _floraWarned = null;
 // The card a plant draws: one object per species and variant, made once, with its two cache keys,
@@ -27022,7 +27419,7 @@ function floraCard(pl) {
   if (!q) {
     const sz = pl.size || [pl.scale, pl.scale], scale = sz[0] + (sz[1] - sz[0]) * (v / 2);
     let h = 0; for (let i = 0; i < pl.id.length; i++) h = (Math.imul(h, 31) + pl.id.charCodeAt(i)) >>> 0;
-    q = { form: pl.form, rgb: pl.rgb, accent: pl.accent, scale, seed: (h + v * 131) >>> 0, hM: (FLORA_FORM_H[pl.form] || 1) * scale,
+    q = { form: pl.form, rgb: pl.rgb, accent: pl.accent, scale, seed: (h + v * 131) >>> 0, hM: (FLORA_FORM_H[pl.form] || 1) * scale, reach: null,
       key: ['fl|' + k + '|0', 'fl|' + k + '|1'], card: [null, null], cardK: [0, 0] };
     FLORA_CARDS.set(k, q);
   }
@@ -27035,8 +27432,9 @@ function drawPlantBB(ctx, cam, dx, dy, z, pl, night, alpha) {
     // The depth without a projected point: a level camera's rawF is proj's own f before its floor,
     // and an object per plant per frame was this layer's largest allocation (perf/alloc). A pitched
     // camera carries a height term, so it projects.
-    const pf = !cam.pitch && cam.rawF ? cam.rawF(dx, dy) : cam.proj(dx, dy, z).f;
-    if (!(pf > 0.12)) return;
+    const pf = !cam.pitch && cam.rawF ? cam.rawF(dx, dy) : cam.nearMax > 0 && cam.rawF ? cam.rawF(dx, dy, z) : cam.proj(dx, dy, z).f;
+    if (!(pf > cardNearF(cam))) return;
+    if (cam.nearMax > 0 && !((alpha *= walkerFade(cam, dx, dy)) > 0.02)) return;
     const S1 = FLORA_PX_M * _trueK;
     // ⚠ THE CARD IS HELD ON THE SPECIES, so a plant on screen costs no key string and no paint
     // closure: bakeBillboard is asked only when this card has none for the light and the scale. The
@@ -27046,8 +27444,8 @@ function drawPlantBB(ctx, cam, dx, dy, z, pl, night, alpha) {
     let e = q.card[n];
     if (!e || q.cardK[n] !== pk) {
       // A plant too big for the 512 px card is painted smaller and the quad stretches it back (e.s1), or its crown is cut off.
-      const aspect = Math.max(1, (FLORA_FORM_W[pl.form] || 1) * 0.75), Sb = Math.min(S1, 500 / (hM * 1.12 * aspect));
-      const H = Math.min(512, Math.ceil(hM * Sb * 1.12 + 6)), W = Math.min(512, Math.ceil(Math.max(H * (FLORA_FORM_W[pl.form] || 1) * 0.75, 24)));
+      const R = q.reach || (q.reach = plantReach(q)), Sb = Math.min(S1, 500 / Math.max(R.up, R.side * 2, 0.1));
+      const H = Math.min(512, Math.ceil(R.up * Sb + 8)), W = Math.min(512, Math.max(24, Math.ceil(R.side * 2 * Sb + 8)));
       e = bakeBillboard(q.key[n], (g) => {
         _bbHold = FLORA_FORM_SNOW[pl.form] || 0;
         if (!paintPlant(g, W / 2, H - 2, Sb, q, (c, k = 1) => rgb([c[0] * k * nm, c[1] * k * nm, c[2] * k * nm]))) floraMissing(pl.form);
@@ -27106,7 +27504,7 @@ function drawFloraTile(ctx, cam, od, dx, dy, plants, night, alpha, z = 0, zAt = 
   if (SCATTER_SINK) {
     for (let i = 0; i < plants.length; i++) {
       const pl = plants[i], pz = zAt ? zAt(pl) : z;
-      if (pl.form === 'weeping' && grownWeepingGL(cam, pl, dx + pl.ox, dy + pl.oy, pz, night, alpha)) continue;
+      if (grownFloraGL(cam, pl, dx + pl.ox, dy + pl.oy, pz, night, alpha)) continue;
       drawPlantBB(ctx, cam, dx + pl.ox, dy + pl.oy, pz, pl, night, alpha);
     }
     return;
@@ -29394,7 +29792,7 @@ function pushActorMesh(cam, dx, dy, z, alpha, night, pose, p) {
     lum: (night ? 0.62 : 1) * (pose.shade || 1), nl: night ? 0.62 : 1, a: alpha, lx: L ? L.sx : -0.707, ly: L ? L.sy : -0.707,
     tumble: pose.tumble || pose.lean || null, rag: pose.tumble ? 1 : 0,
     // an enemy's bestiary id, for its gear on the close-up figure (gl/street-hd.js), and its death (the X-ray)
-    ...(pose.gear ? { gear: pose.gear } : {}), ...(pose.death ? { death: pose.death } : {}),
+    ...(pose.idler ? { idler: 1 } : {}), ...(pose.gear ? { gear: pose.gear } : {}), ...(pose.death ? { death: pose.death } : {}),
     // short of a limb: which and when (the close-up figure cuts them), and the lean over the gap (`lean`, as `tumble`
     // but not knocked flying, so the close-up figure still takes them)
     ...(pose.lost ? { lost: pose.lost } : {}), ...(pose.lean ? { lean: pose.lean } : {}), ...(pose.pin ? { pin: pose.pin } : {}),
@@ -29710,7 +30108,8 @@ function streetActorPose(h, t, cell, px, py, walking, dirX, dirY, now, life = nu
   // the close-up figure's own clip (a dealer's, which the crowd's bake doesn't have) and how they regard the viewer
   const hdClip = !walking && life && life.hdClip ? life.hdClip : null;
   const hdPh = hdClip ? (life.ph0 + (now - life.cp) / (1000 * (ACTOR_HD_DUR[hdClip] || 4))) % 1 : 0;
-  return { o: h.o, k: h.k, hd: h.hd, clip, gd: h.gd, ph, from: h.from, mix, hdClip, hdPh, rg: hdClip ? h.rg || null : null,
+  // (`idler`: a person of the city's stood with nothing to do, who does what they'd do in a room: gl/street-hd.js)
+  return { o: h.o, k: h.k, hd: h.hd, clip, gd: h.gd, ph, from: h.from, mix, hdClip, hdPh, rg: hdClip ? h.rg || null : null, idler: !walking && !fc && !h.pl && clip === 'idle' && !hdClip ? 1 : 0,
     ...(turnInk ? { turn: turnInk } : {}) };
 }
 
@@ -33910,7 +34309,7 @@ function drawThermalMarks(ctx, cam, v, wcx, wcy, night) {
     // It wanders round the column's foot rather than standing on the exact centre.
     const wx = dx0 + Math.cos(t * 0.07 + c.cx) * c.r * 0.4, wy = dy0 + Math.sin(t * 0.09 + c.cy) * c.r * 0.4;
     const pb = cam.proj(wx, wy, 0);
-    if (!(pb.f > 0.15) || pb.f > 18) continue;                        // too close to frame, or too far to read
+    if (!(pb.f > ((v.height || 0) > 0.6 ? 0.15 : 9)) || pb.f > 18) continue;   // too close to frame, or too far to read; on the ground they keep well off
     THERM_STATS.devils++;
     const hTop = thermalFtZ(180 + 420 * clamp(c.w / 900, 0, 1)) - RENDER_TUNE.eh;   // a few hundred feet of dust
     const spin = t * 5.5 + c.cx;
@@ -33945,10 +34344,12 @@ function drawThermalMarks(ctx, cam, v, wcx, wcy, night) {
 // the dogs are worked out here. A machine whose clock is a second out would draw the pack a third of
 // a tile off the Howl it is running in front of, so each column contact carries `clock`, and the
 // skew is taken the first frame a new one is seen (eased, so a late packet doesn't jerk the pack).
-// No contact, no correction: the dogs fall back to this machine's own clock, as a flock does.
 //
 // ⚠ DAY ONLY, LIKE THE BIRDS. The fauna layer draws flat colours with no night tint, so a dog drawn
 // after dark would glow. They fade out with the birds' GOOSE_NIGHT_OFF and come back at first light.
+//
+// ⚠ NO HOWL, NO HOUNDS. The road it's on comes on its own contact (`way`: two tiles behind it and five in front), so with
+// no Howl in range, or one that's wrecked or running, there's nothing for a dog to run along.
 const HOUND_RANGE = 9;              // tiles: a dog is about two pixels long out here
 const _hounds = [];
 let _colClock = null, _colSkew = 0;
@@ -33956,19 +34357,21 @@ function drawHounds(ctx, cam, v, wcx, wcy, sky, FAR) {
   if ((v.height || 0) >= STREET_FIGURE_MAX_H) return;          // a ground animal; from the air it is a speck
   if ((sky.night || 0) > GOOSE_NIGHT_OFF) return;
   const now = Date.now(), at = (performance.timeOrigin || 0) + performance.now();
-  const cs = v.contacts;
-  if (cs) for (const c of cs) {
-    if (!c || c.cls !== 'column' || c.variant !== 'howl' || !Number.isFinite(c.clock)) continue;
-    if (c.clock !== _colClock) {
+  let way = null;
+  if (v.contacts) for (const c of v.contacts) {
+    if (!c || c.cls !== 'column' || c.variant !== 'howl' || !c.way) continue;
+    way = c.way;
+    if (Number.isFinite(c.clock) && c.clock !== _colClock) {
       const m = c.clock - now;
       _colSkew = _colClock == null || Math.abs(m - _colSkew) > 30_000 ? m : _colSkew + 0.25 * (m - _colSkew);
       _colClock = c.clock;
     }
     break;
   }
+  if (!way) return;
   const dayFade = clamp((GOOSE_NIGHT_OFF - (sky.night || 0)) / 0.25, 0, 1);
   const reach = Math.min(FAR || HOUND_RANGE, HOUND_RANGE);
-  const hs = houndsAt(now + _colSkew, _hounds);
+  const hs = houndsAt(now + _colSkew, _hounds, way);
   for (const h of hs) {
     const dx = h.x - wcx - (cam.ox || 0), dy = h.y - wcy - (cam.oy || 0);
     const d = Math.hypot(dx, dy);
@@ -37828,9 +38231,9 @@ function chaseStandoff(cls, armed, variant, deg) {
 // kept per faces array (a Modelshop override is a new array, so a new table) and per attitude,
 // rounded to a tenth of a degree. A breaking-up craft isn't kept: its shed parts move.
 const _lowestMemo = new WeakMap();
-function modelLowestH(cls, pitchDeg, bankDeg, gearAnim, armed, breakup) {
+function modelLowestH(cls, pitchDeg, bankDeg, gearAnim, armed, breakup, variant) {
   if (breakup) return modelLowestHWalk(cls, pitchDeg, bankDeg, gearAnim, armed, breakup);
-  const faces = aircraftFaces(cls, 1, !!armed);
+  const faces = aircraftFaces(cls, 1, !!armed, variant || '');
   let t = _lowestMemo.get(faces);
   if (!t) { t = new Map(); _lowestMemo.set(faces, t); }
   const key = Math.round((pitchDeg || 0) * 10) + ':' + Math.round((bankDeg || 0) * 10) + ':' + (gearAnim == null ? 'n' : Math.round(clamp(gearAnim, 0, 1) * 100));
@@ -37943,23 +38346,13 @@ const YACHT_DECK_Z = 0.085 * YACHT_H * YACHT_SCALE;   // parked-heli lift = the 
 
 // ── THE TELESCOPE ───────────────────────────────────────────────────────────────────────────
 //
-// Where it stands on her sun deck, in her own frame. ⚠ ONE POSITION, TWO READERS — `drawYacht`
-// bolts the instrument there and `yachtScopeMount` stands the camera at it, so the thing you look
-// through and the place you look from cannot drift apart. This is `yachtRide`'s own argument: a
-// constant written down twice is a telescope you use from six feet to the left of it.
-// ⚠ `bearing` IS A WORLD BEARING OFF HER BOW, NOT A LOCAL VECTOR, because it has two readers that
-// want it in opposite units: the model needs a direction in her own frame (where the beam axis is
-// stretched by SB and z by YACHT_H), and the camera needs a compass angle. Authored as the angle a
-// person would describe — "34° off the port bow" — and converted once, each way, at the two ends.
-const YACHT_SCOPE = { ox: 0.026, oy: -0.190, bearing: -34, elev: 20 };
+// Where it stands is YACHT_SCOPE (client/shared/yacht-hull.js), which the model bolts it to (glass/echelon.js) and
+// `yachtScopeMount` stands the camera at. `bearing` is off her bow, since the camera wants a compass angle.
 // How far above the sun deck an eye at it sits, in LOCAL z — so it is exaggerated with the rest of
 // her and a person on the sun deck stands a deck-and-a-bit tall rather than towering over the ship
 // she is on. In world tiles this comes to ~0.188, between the truck cab's 0.139 and the cockpit's
 // 0.228, which is about what standing on top of a large vessel should read as.
 const YACHT_SCOPE_EYE = 1.65 / M_Z;   // eye height, 1.65 m, in local z
-// And where you stand to use it: a step aft of the instrument, because you stand BEHIND a telescope
-// rather than inside one.
-const YACHT_SCOPE_STAND = 0.055;
 
 // ── HOW SHE IS SITTING, RIGHT NOW ─────────────────────────────────────────────────────────────
 //
@@ -38138,9 +38531,8 @@ export function yachtPadZ(dx, dy, headingDeg, now) {
 export function yachtScopeMount(dx, dy, headingDeg, now) {
   const hr = (headingDeg || 0) * Math.PI / 180, shr = Math.sin(hr), chr = Math.cos(hr);
   const SZ = YACHT_H * YACHT_SCALE, SB = YACHT_SB;
-  // A step aft of the instrument — see YACHT_SCOPE_STAND.
-  const ox = YACHT_SCOPE.ox, oy = YACHT_SCOPE.oy + YACHT_SCOPE_STAND;
-  const sx = ox * YACHT_SCALE, sy = oy * YACHT_SCALE;
+  // A step aft of the instrument: you stand behind a telescope.
+  const sx = YACHT_SCOPE.sx / TILE_M / SB, sy = -(YACHT_SCOPE.fz - YACHT_SCOPE.stand) / TILE_M;
   const r = yachtRide(dx, dy, hr, now);
   const z = (YACHT_SUNZ + YACHT_SCOPE_EYE) * SZ
     + (r ? r.heave + (sx * SB) * Math.sin(r.roll) - sy * Math.sin(r.pitch) : 0);
@@ -38159,24 +38551,22 @@ export function yachtScopeMount(dx, dy, headingDeg, now) {
 // anywhere, and both need the floor under them to be HER deck rather than the sea. Takes a world-
 // tile offset from her tile and answers the eye's world-z on the highest deck whose plate is under
 // that point, or null off her hull. The inverse of the mount's own transform, so the two agree.
-export function yachtDeckEye(dx, dy, headingDeg, now) {
+// (`at`: her middle off the window's, where drawYacht asks the sea for her ride; without it, the point's own)
+export function yachtDeckEye(dx, dy, headingDeg, now, at = null) {
   const hr = (headingDeg || 0) * Math.PI / 180, shr = Math.sin(hr), chr = Math.cos(hr);
-  const SZ = YACHT_H * YACHT_SCALE, SB = YACHT_SB;
+  const SZ = YACHT_H * YACHT_SCALE;
   const sy = -dx * shr + dy * chr, sxb = dx * chr + dy * shr;
-  const oy = sy / YACHT_SCALE, ox = sxb / SB / YACHT_SCALE;
-  if (oy < YACHT_BOW || oy > YACHT_BOW + YACHT_LEN) return null;
-  const [hb, sheer] = yachtHullAt(oy);
-  if (Math.abs(ox) > hb) return null;
-  let floor = sheer;
-  for (const t of YACHT_TIERS) if (oy >= t.fore && oy <= t.aft && Math.abs(ox) <= t.deck) floor = t.z1;
-  const r = yachtRide(dx, dy, hr, now);
+  const deck = deckUnder(sxb * TILE_M, -sy * TILE_M);
+  if (deck == null) return null;
+  const floor = deck / M_Z;
+  const r = yachtRide(at ? at[0] : dx, at ? at[1] : dy, hr, now);
   return (floor + YACHT_SCOPE_EYE) * SZ
     + (r ? r.heave + sxb * Math.sin(r.roll) - sy * Math.sin(r.pitch) : 0);
 }
 
 function deckLift(cam, v) {
   const c = v.map?.[cam.R]?.[cam.R];
-  if (!(c && c.mark === 'yacht')) return 0;
+  if (!(c && c.mark === 'yacht') || climbZ(v) > YACHT_DECK_Z * 0.5) return 0;   // (your own craft on her pad is at its height already: cockpit.js yachtPadNow)
   // A parked helicopter rides with the deck she is parked on. The yacht is the CENTRE tile here, so
   // the camera's own ground point is her position to within the sub-tile offset, which at a pad a
   // third of a tile across is well under the pad itself.
@@ -38273,7 +38663,7 @@ function ownShipBaseWz(cam, v) {
   if (TRUE_SIZE_CLS.has(v.cls) && WATER_CLASSES().has(v.cls)) return climb + deckLift(cam, v) + (v.rideZ || 0);
   const natural = modelGroundDrop(v.cls, !!v.armed) + climb - sink;   // chase anchor: level gear on deck + climb
   const flat = !v.external && v.seatModel === 'body';   // level under its rider (bodySeatMap)
-  const floor = S * (-modelLowestH(v.cls, flat ? 0 : v.pitch, flat ? 0 : v.bank, v.gearAnim ?? 1, !!v.armed)) - sink;   // lowest actual vertex on z=0 (minus the seam trim)
+  const floor = S * (-modelLowestH(v.cls, flat ? 0 : v.pitch, flat ? 0 : v.bank, v.gearAnim ?? 1, !!v.armed)) - sink + (v.standZ || 0);   // lowest actual vertex on z=0 (minus the seam trim), or on the roof a hover craft stands on
   // The hover rides ON TOP of the ground solve rather than replacing it: the floor still refuses to
   // let any vertex through the road, and the truck floats above whatever that resolves to.
   // `rideZ` is a hull riding the sea (heave plus any air under her), in tiles, handed over by the
@@ -38401,10 +38791,33 @@ function contactBaseWz(cam, c) {
     + (CONTACT_SIZE[c.cls] || 0.11) * (c.sizeMul || 1) * vsOf(c.cls) * (-modelLowestH(c.cls, c.pitch, c.bank, 1, !!c.armed));
   if (c.groundZ == null) return contactZ(cam, c.altDiff);
   const SIZE = (CONTACT_SIZE[c.cls] || 0.11) * (c.sizeMul || 1);
-  const drop = SIZE * vsOf(c.cls) * (-modelLowestH(c.cls, c.pitch, c.bank, 1, !!c.armed));
+  // The column's rigs (glass/column-fx.js): a pole stands on its truck's bed (`rideH`, units up), and a wreck lies on its
+  // own side, not the Howl's, sunk as far as it has crushed its spikes (`sinkM`).
+  const rig = c.cls === 'column';
+  const drop = SIZE * vsOf(c.cls) * (rig && c.rideH != null ? c.rideH : -modelLowestH(c.cls, c.pitch, c.bank, 1, !!c.armed, null, rig ? c.variant : '') - (rig && c.sinkM ? c.sinkM / RIG_M_PER_UNIT : 0));
   // A street car (sky-feed.js) climbs off its lane's end along the street at true height, so it clears what
   // the street points at (the holiday tree, the roofs); CONTACT_ALT_K's squashed scale drew 170 ft at 5 m.
   return c.groundZ + drop + (c.altDiff || 0) * (c.street ? FT_M / TILE_M : CONTACT_ALT_K);
+}
+// ── WHAT OF A VEHICLE YOU CAN WALK INTO ─────────────────────────────────────
+// A contact's drawn faces in metres [ahead, right, up off its lowest point], for the walker's collision
+// (panels/foot-vehicles.js): the mesh, the size and the lowest point drawAircraftModel and contactBaseWz stand it by.
+// Level, since nobody walks into one mid-roll. Not the rotor's disc, nor legs that aren't drawn.
+export function vehicleSolidFaces(c) {
+  const variant = c.variant || '', faces = aircraftFaces(c.cls, 1, !!c.armed, variant) || [];
+  const S = (CONTACT_SIZE[c.cls] || 0.11) * (c.sizeMul || 1) * TILE_M, SV = S * vsOf(c.cls), legs = standsOnLegs(c);
+  const low = modelLowestH(c.cls, 0, 0, 1, !!c.armed, null, c.cls === 'column' ? variant : '');   // (contactBaseWz's own)
+  // a racer left standing keeps its turbines where they stopped; one that's running is only its pod, as they swing about
+  const T = c.cls === 'podracer' ? PODRACER_TYPES[variant] || PODRACER_TYPES.podracer : null;
+  const pose = T && c.podracer && (c.parked || c.podracer.docked) ? podracerModelPose(c.podracer, c.hdg || 0, T) : null;
+  const out = [];
+  for (const f of faces) {
+    if (f.role === 'rotor' || !f.p || f.p.length < 2 || visorHidden(f) || (f.role === 'gear' && !legs)) continue;
+    if (T && f.piece && !pose && c.podracer) continue;
+    const mv = pose && f.piece && typeof pose[f.piece] === 'function' ? pose[f.piece] : null;
+    out.push((ridesGear(f.anim) ? animFacePoints(f, { gear: legs ? 1 : 0 }) : f.p).map((v) => { const q = mv ? mv(v) : v; return [q[0] * S, q[1] * S, (q[2] - low) * SV]; }));
+  }
+  return out;
 }
 // ── A VEHICLE IS GEOMETRY, NOT A CARD ───────────────────────────────────────
 //
@@ -38443,7 +38856,7 @@ function contactIsSolid(c) {
 // is what keeps a rig in a chase camera in the same haze wall as the city; this is the separate
 // convention that distant traffic is FAINT, floored at 0.35 so a far bogey stays findable. Drop it
 // on the way to the depth buffer and every distant contact hardens into a crisp opaque speck.
-function contactFade(f) { return clamp(1.5 - f / 12, 0.35, 1); }
+function contactFade(f, c) { return c && c.cls === 'column' ? clamp(1.7 - f / 26, 0.6, 1) : clamp(1.5 - f / 12, 0.35, 1); }   // (the war party is what you're meant to see coming)
 function bakeContacts(cam, v, W, H, sun, now) {
   const cs = v && v.contacts;
   if (!LATE_BILLBOARDS || !cs || !cs.length) return;
@@ -38528,7 +38941,8 @@ function drawContacts(ctx, cam, v, W, H, sun, now, marks = true) {
     const baseWz = contactBaseWz(cam, c);   // see contactBaseWz: one copy, three readers
     const pc = cam.proj(c.dx, c.dy, baseWz);
     const onScreen = pc.f > 0.12 && pc.sx >= -40 && pc.sx <= W + 40 && pc.sy >= -40 && pc.sy <= H + 40;
-    if (!onScreen) { if (marks) drawContactChevron(ctx, c, f, l, W, H); continue; }
+    // (nobody needs an arrow to a wreck, or to a man on a pole whose truck already has one)
+    if (!onScreen) { if (marks && !c.carried && c.mode !== 'wreck') drawContactChevron(ctx, c, f, l, W, H); continue; }
     // BEHIND A BUILDING IS BEHIND A BUILDING. Ground contacts only: something in the air is very
     // often legitimately above a roofline the span buffer has no opinion about, and the failure this
     // fixes — a rig standing in a shed, painted over the shed — is a ground one. The tested point is
@@ -38641,6 +39055,7 @@ const CONTACT_TILT_STEP = 6, CONTACT_TILT_HOLD = 5;
 const keptDeg = (x, was, S = CONTACT_STEP, hold = 4) => (was != null && Math.abs((((x || 0) - was + 540) % 360) - 180) <= hold ? was : stepDeg(x, S));
 function contactSteps(c) {
   const K = CONTACT_RECS.get(c.id), w = K && K.steps;
+  if (c.carried) return [keptDeg(c.hdg, w && w[0]), 0, 0];   // a pole rider sways all day: built upright once, and the matrix does the rest
   return [keptDeg(c.hdg, w && w[0]), keptDeg(c.pitch, w && w[1], CONTACT_TILT_STEP, CONTACT_TILT_HOLD), keptDeg(c.bank, w && w[2], CONTACT_TILT_STEP, CONTACT_TILT_HOLD)];
 }
 // a sky colour as a key: whole levels of 255 whether it's given as 0..1 or 0..255
@@ -38688,9 +39103,53 @@ const CAR_HELD = [];
 // had put them, so on foot the hull flew on at 60 and left its four discs and their bright rings behind it until the next
 // build: the outline of a car's engines, a length or two back.
 function contactLive(cam, c, baseWz, sun, now, fade) {
-  const lamps = contactLampsOnGL(c);
+  if (c.cls === 'column' && SPRITE_SINK && TUNE.glDeco) columnLive(columnHelp(cam, baseWz, fade), c, now);
+  const lamps = contactLampsOnGL(c) && c.lights !== false;
   if (OWNSHIP_SINK && cabinNear(c)) carGlass(cam, c, baseWz, fade);
   if (lamps || (OWNSHIP_SINK && hasRotorFX(c))) drawAircraftModel(null, cam, { ...c, solid: true, collect: true, liveOnly: true, noLamps: !lamps, solidAlpha: fade }, baseWz, sun, now);
+}
+// What glass/column-fx.js needs of this module for one of the column's rigs: a point of it (metres, its own frame) in the
+// camera's frame, and a light. `rgb` as three numbers, a radius in tiles.
+function columnHelp(cam, baseWz, fade = 1) {
+  const FL = cam.FL || 400;
+  return {
+    night: _frameNight, dist: (c) => Math.hypot(c.dx - (cam.ex || 0), c.dy - (cam.ey || 0)),
+    at: (c, z = baseWz) => { const A = contactFrame(c, c.hdg || 0, c.pitch || 0, c.bank || 0), k = 1 / RIG_M_PER_UNIT; return ([f, g, h]) => [c.dx + (A[0] * f + A[3] * g + A[6] * h) * k, c.dy + (A[1] * f + A[4] * g + A[7] * h) * k, z + (A[2] * f + A[5] * g + A[8] * h) * k]; },
+    light: (p, r, rgb, a, hard, add) => {
+      const q = cam.proj(p[0], p[1], p[2]);
+      if (!(q.f > 0.05) || a * fade < 0.01) return;
+      pushLightSized(p[0], p[1], p[2], r * FL, 0.8, 900, 0.05, q.f, `${rgb[0] | 0},${rgb[1] | 0},${rgb[2] | 0}`, Math.min(1, a * fade), hard, !!add, false, true);
+    },
+    // What it lights: a speck of a sprite that isn't `air`, so the ground and the rigs near it take its colour (gl/world.js pickLights).
+    lamp: (p, rgb, a) => {
+      const q = cam.proj(p[0], p[1], p[2]);
+      if (q.f > 0.05 && a * fade > 0.02) pushLightSized(p[0], p[1], p[2], 0.02 * FL, 0.8, 60, 0.05, q.f, `${rgb[0] | 0},${rgb[1] | 0},${rgb[2] | 0}`, Math.min(1, a * fade), false, true, false, false);
+    },
+  };
+}
+// What the column's fires and lamps throw on the ground after dark: soft discs in the ground mesh, added on, as the truck's own
+// headlamps are (drawLandingPool). A sprite can't do it: it stands up, so the road cut it off along a line.
+const FIRE_RINGS = [[0, 1], [0.32, 0.6], [0.66, 0.18], [1, 0]], FIRE_SEG = Array.from({ length: 13 }, (_, i) => [Math.cos(i / 12 * Math.PI * 2), Math.sin(i / 12 * Math.PI * 2)]);
+function drawColumnGround(cam, contacts, now, night) {
+  const H = { ...columnHelp(cam, 0), night }, ox = cam.ox || 0, oy = cam.oy || 0;
+  for (const c of contacts) {
+    if (!c || c.cls !== 'column' || c.carried || Math.hypot(c.dx - (cam.ex || 0), c.dy - (cam.ey || 0)) > 16) continue;
+    for (const [x, y, r, rgb, a] of columnGround(H, c, now)) for (let i = 0; i < 3; i++) for (let j = 0; j < 12; j++) {
+      const [r0, a0] = FIRE_RINGS[i], [r1, a1] = FIRE_RINGS[i + 1], A = FIRE_SEG[j], B = FIRE_SEG[j + 1], P = (q, s) => [x + q[0] * r * s + ox, y + q[1] * r * s + oy, BEAM_EPS];
+      GROUND_MESH.push({ rgb, add: true, road: 1, p: [P(A, r0), P(B, r0), P(B, r1), P(A, r1)], as: [a * a0, a * a0, a * a1, a * a1] });
+    }
+  }
+}
+// The column's smoke and dust, once a build. The sources go out with the lights (pushSmoke), so the hand carries them.
+function drawColumnSmoke(cam, v, map, R, wcx, wcy) {
+  if (!smokeOn() || !(v.columnFar || (v.contacts && v.contacts.some((c) => c && c.cls === 'column')))) return;
+  const wet = v.weather === 'rain' || v.weather === 'storm', H = columnHelp(cam, 0);
+  const duty = POWER_DUTY; POWER_DUTY = 1;   // the last building drawn may have been blacked out, and a truck isn't on its supply
+  try {
+    columnSmoke({ smoke: pushSmoke, wind: windOf(), wet, snow: v.weather === 'snow', ox: wcx + (cam.ox || 0), oy: wcy + (cam.oy || 0), at: (c) => H.at(c, contactBaseWz(cam, c)),
+      // (a town's district paints its open tiles green, and there's no turf under a highway: the country's own colour there)
+      ground: (dx, dy) => { const x = Math.round(dx + (cam.ox || 0)), y = Math.round(dy + (cam.oy || 0)), b = map?.[y + R]?.[x + R]?.biome; return b && !CITY_DISTRICTS.has(b) && BIOME_GROUND[b] || wildCol(x + wcx, y + wcy) || DUST_RGB; } }, v);
+  } finally { POWER_DUTY = duty; }
 }
 // The key's light, the same for every vehicle of a frame: made once a collect (collectSolidContacts), not once a car.
 function contactLightKey(sun) {
@@ -38705,7 +39164,7 @@ function contactRecKey(c, sun, steps, light = contactLightKey(sun)) {
   if (why) { CONTACT_RECS_STATS[why] = (CONTACT_RECS_STATS[why] || 0) + 1; return null; }
   const detail = (c.sizeMul && c.sizeMul >= 1.5) || c.rng == null || c.rng <= LOD_HI_TILES ? 1 : 0;
   const wc = BAY_SINK.wc;
-  return `${c.cls}|${c.variant || ''}|${c.armed ? 1 : 0}|${c.sizeMul || 1}|${detail}${c.cabin ? 'c' : ''}${standsOnLegs(c) ? 'l' : ''}|${wc ? wc[0] + ',' + wc[1] : ''}|`
+  return `${c.cls}|${c.variant || ''}|${c.armed ? 1 : 0}|${c.sizeMul || 1}|${detail}${c.cabin ? 'c' : ''}${standsOnLegs(c) ? 'l' : ''}${c.mode === 'wreck' ? 'w' : ''}|${wc ? wc[0] + ',' + wc[1] : ''}|`
     + `${steps[0]}|${steps[1]}|${steps[2]}|${c.ctrl && !isHoverCraft(c.cls) ? Math.round(c.ctrl.aileron * 8) : 0}|${liveryKey(c.livery)}|` + light;
 }
 const CAR_ROUND = 12;   // tiles
@@ -38725,7 +39184,9 @@ function cabinNear(c) {
   return (c.rng ?? Math.hypot(c.dx, c.dy)) < CABIN_NEAR * (CABIN_KEEP.has(c.id) ? 1.15 : 1);
 }
 // A parked hover car stands on its legs, where any other contact's gear is left out.
-const standsOnLegs = (c) => !c.own && c.gearAnim == null && c.groundZ != null && !c.altDiff && !c.sky && !c.street && isHoverCar(c.cls);
+// ⚠ AND THE WILDBLOOD COLUMN ON ITS WHEELS. A tyre is a 'gear' face, so until 2026-12-29 every rig in it drove down the
+// highway on bare axles, and its lowest point was taken off tyres nobody could see.
+const standsOnLegs = (c) => !c.own && c.gearAnim == null && (c.cls === 'column' || (c.groundZ != null && !c.altDiff && !c.sky && !c.street && isHoverCar(c.cls)));
 // The panes you see through: the car's own glass, not its mirrors or its lamps' covers.
 const PANES_OF = new Map();
 const isRigPane = (face) => face.role === 'glass' && !!face.paint && face.paint.name === 'pane';
@@ -38834,8 +39295,11 @@ function collectSolidContacts(cam, v, sun, now) {
     const pc = cam.proj(c.dx, c.dy, baseWz);
     // Off screen or behind the eye: nothing to collect, and `drawContacts` will draw its chevron.
     // (a build for redraws keeps the near ones whichever way you face, as it keeps the street: splitRound)
-    const rides = carsLater() && contactRides(c), round = rides && Math.hypot(c.dx - (cam.ex || 0), c.dy - (cam.ey || 0)) < CAR_ROUND;
-    const padL = 80 + (rides && GUARD ? GUARD.padL : 0), padR = 80 + (rides && GUARD ? GUARD.padR : 0);
+    const rides = carsLater() && contactRides(c), off = Math.hypot(c.dx - (cam.ex || 0), c.dy - (cam.ey || 0)), round = (rides && off < CAR_ROUND) || (c.cls === 'column' && off < 0.8);
+    // ⚠ BY ITS MIDDLE, SO A LONG ONE NEEDS ITS LENGTH TO SPARE. The Howl is a tile long: passing you, its middle was off the
+    // glass with eleven metres of it still in front of you, and the whole rig went at once.
+    const long = c.cls === 'column' ? 0.6 * cam.FL / Math.max(0.3, pc.f) : 0;
+    const padL = 80 + long + (rides && GUARD ? GUARD.padL : 0), padR = 80 + long + (rides && GUARD ? GUARD.padR : 0);
     if (!round && (!(pc.f > 0.12) || pc.sx < -padL || pc.sx > _frameW + padR || pc.sy < -80 || pc.sy > _frameH + 80)) { c._glSolid = false; continue; }
     if (WARM && warmSkip('v' + c.id)) { c._glSolid = false; continue; }
     const mark = OWNSHIP_SINK.length;
@@ -38844,7 +39308,7 @@ function collectSolidContacts(cam, v, sun, now) {
       // on the quad and the canvas path set it on the context; the collect path reaches neither, so
       // without this every contact arrives at the depth buffer fully opaque and the convention that
       // distant traffic is faint dies silently — see contactFade.
-      const fade = contactFade(pc.f);
+      const fade = contactFade(pc.f, c);
       const keepOn = BAY_SINK && contactKeepOn();
       c.cabin = !!BAY_SINK && cabinNear(c);
       if (c.cabin) carCabinDraw(cam, c, baseWz, sun, now, fade);
@@ -38855,7 +39319,9 @@ function collectSolidContacts(cam, v, sun, now) {
         if (CAR_EASE > 0 && !WARM && !K && made++) { c._glSolid = false; c._waits = PAINT_SEQ; continue; }
         const [h0, p0, b0] = steps;
         drawAircraftModel(null, cam, { ...c, hdg: h0, pitch: p0, bank: b0, solid: true, collect: true, noLamps: true, noRotor: true, solidAlpha: 1 }, baseWz, sun, now);
-        const recs = OWNSHIP_SINK.splice(mark), metal = recs.filter((r) => r.m);
+        const recs = OWNSHIP_SINK.splice(mark);
+        if (c.mode === 'wreck') burnt(recs);
+        const metal = recs.filter((r) => r.m);
         if (metal.length) smoothMetalSet(metal);
         K = { key, steps, recs, x: ox, y: oy, z: baseWz, xf: null, inv: inv3(contactFrame(c, h0, p0, b0)), pose: null, env: metal.length ? metal[0].env : null, at: now };
         K.box = carBox(K);
@@ -40420,6 +40886,17 @@ function fxRgb(css) {
 const AIR_LAMP_PUSH = 0.046;
 let OWN_FACES = null;   // the own ship's faces from this frame's collect pass — see the ⚠ at the face loop
 const SHIP_REC = new WeakMap();   // mesh face → its own-ship GL record and the inputs it was built from
+// A smooth face's paint at each of its corners, before any light. Kept while the face's own colour is the same, since
+// that changes whenever the livery does.
+const CORNER_RGB = new WeakMap();
+function cornerPaint(face, pal, rgb) {
+  let e = CORNER_RGB.get(face);
+  if (!e || e.r !== rgb[0] || e.g !== rgb[1] || e.b !== rgb[2] || e.fin !== pal.finish) {
+    e = { r: rgb[0], g: rgb[1], b: rgb[2], fin: pal.finish, c: face.p.map((_, i) => faceBaseRgb(face, pal, i)) };
+    CORNER_RGB.set(face, e);
+  }
+  return e.c;
+}
 // ── `seen` FOR A FEW FACES, WITHOUT RASTERISING THE MODEL ───────────────────────────────────────
 // depthPassCommit stamps `seen` from one sample at each face's centre: the model's nearest depth
 // there must be the face's own (within 2%), or deeper for a translucent face, and no world occluder
@@ -40570,6 +41047,24 @@ function drawAircraftModel(ctx, cam, c, baseWz, sun, now) {
   }
   if (c.liveOnly) { rotorGL(); if (!c.noLamps) navLamps(); return null; }   // (contactLive)
   const LM = shipLightOf(c.cls);
+  // The sun's light on a world normal: the same the shader gives the own ship (solids.js, uLmL).
+  const sunOn = (nx, ny, nz) => {
+    const nl = nx * toSun[0] + ny * toSun[1] + nz * toSun[2], d = Math.max(0, nl), wv = (nl * 0.5 + 0.5) ** 2;
+    return 0.82 + (LM[0] - 0.82) * sunStr + LM[1] * (d + (wv - d) * LM[2]) * sunStr;
+  };
+  // A smooth part's corner normals (`vn`, vehicle-mesh.js smoothFaces) into the world: the inverse-transpose of what Wp
+  // does to a point, whose columns are the cross products of its columns. Wp is linear, the seat's own map included.
+  let NM = null;
+  const Wn = (n) => {
+    if (!NM) {
+      const T = Wp([0, 0, 0]), [F, G, H] = [[1, 0, 0], [0, 1, 0], [0, 0, 1]].map((e) => { const q = Wp(e); return [q[0] - T[0], q[1] - T[1], q[2] - T[2]]; });
+      const X = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+      NM = [X(G, H), X(H, F), X(F, G)];
+      if (F[0] * NM[0][0] + F[1] * NM[0][1] + F[2] * NM[0][2] < 0) NM = NM.map((m) => m.map((v) => -v));
+    }
+    const o = [0, 1, 2].map((k) => NM[0][k] * n[0] + NM[1][k] * n[1] + NM[2][k] * n[2]), l = Math.hypot(o[0], o[1], o[2]) || 1;
+    return [o[0] / l, o[1] / l, o[2] / l];
+  };
   // Livery palette (shared with the hangar): base + trim, a finish sheen multiplier,
   // and pattern-driven accents.
   const lv = c.livery || {};
@@ -40837,11 +41332,11 @@ function drawAircraftModel(ctx, cam, c, baseWz, sun, now) {
     // inside the one call that must never take the frame with it.
     if (casters && wv && wv.length >= 3) casters.push(wv);
     let lm = 1;
-    if (toSun && haveN) {
-      // The same light the shader gives the own ship (solids.js, uLmL).
-      const nl = nx * toSun[0] + ny * toSun[1] + nz * toSun[2], d = Math.max(0, nl), wv = (nl * 0.5 + 0.5) ** 2;
-      lm = 0.82 + (LM[0] - 0.82) * sunStr + LM[1] * (d + (wv - d) * LM[2]) * sunStr;
-    }
+    if (toSun && haveN) lm = sunOn(nx, ny, nz);
+    // A SMOOTH PART (`vn`, vehicle-mesh.js smoothFaces) goes to the GPU with a colour a corner (`vc`): its paint, its
+    // finish and its light, all worked out there. Only as authored: a face that has been hinged, shed or folded has
+    // moved off the normals it was given.
+    const sm = face.vn && !bw && dp === srcFace.p ? face.vn : null;
     // ⚠ THE SHADE IS COMPUTED ONCE AND KEPT BOTH WAYS — `col` is the CSS string canvas wants, `rv`
     // the same three numbers the depth rasteriser writes straight into a pixel. Deriving one from
     // the other later would mean parsing "rgb(83,42,28)" per face per frame, and letting the
@@ -40849,6 +41344,7 @@ function drawAircraftModel(ctx, cam, c, baseWz, sun, now) {
     const shk = face.sh * pal.fmul * lm;
     let brgb = faceBaseRgb(face, pal);
     const brgb0 = brgb;   // before the reflection: the GPU layer reflects per pixel itself (gl/solids.js)
+    const vcOf = sm ? (k) => cornerPaint(srcFace, pal, brgb0).map((v, i) => { const s = face.vsh[i] * pal.fmul * (k ? k[i] : 1); return [v[0] * s, v[1] * s, v[2] * s]; }) : null;
     let mk = 0, fin = 0;
     // ── METAL REFLECTS THE WORLD ───────────────────────────────────────────────
     // A polished part shows what is around it, tinted by its own colour: sky above a hard bright
@@ -40912,6 +41408,7 @@ function drawAircraftModel(ctx, cam, c, baseWz, sun, now) {
         // `veh`: a vehicle's face, which the comic look inks but doesn't shade (gl/solids.js VEH_TEX, HOUSE.vehicleShade).
         rec = { p: wv.map((v) => [v[0] + ox, v[1] + oy, v[2]]), mp: dp, src: srcFace, rgb: [r0, g0, b0], a, veh: 1,
           ...(m ? { m, n: [lx, ly, lz] } : haveN ? { amb: true, n: [lx, ly, lz] } : null),
+          ...(sm ? { bent: sm, vn: sm, vc: vcOf(null) } : null),
           ...faceTexRec(face, srcFace, m, dp, c.cls, fin),
           ...((fin === 3 || fin === 5) && pal.flip ? { rgb2: pal.flip.map((v) => clamp(v * kU, 0, 255) | 0) } : null) };
         SHIP_REC.set(srcFace, { rec, lp: dp, r: r0, g: g0, b: b0, a, m, fin, flip: pal.flip ? pal.flip.join() : "", cls: c.cls, vr: RENDER_TUNE.vehicleRelief });
@@ -40929,13 +41426,15 @@ function drawAircraftModel(ctx, cam, c, baseWz, sun, now) {
       // mirrors it per pixel (gl/solids.js), smoothing the normal across the facets, where the 2-D
       // path above can only give each flat face one reflected colour. Reflecting it here as well would
       // reflect it twice.
+      const wn = sm ? sm.map(Wn) : null;
       const glRgb = mk ? [clamp(brgb0[0] * shk, 0, 255) | 0, clamp(brgb0[1] * shk, 0, 255) | 0, clamp(brgb0[2] * shk, 0, 255) | 0] : rv;
       // (lean: the world points are this face's own, made above, so they're moved in place rather than copied)
       let gp = wv;
       if (lean && !casters) for (const v of wv) { v[0] += ox; v[1] += oy; } else gp = wv.map((v) => [v[0] + ox, v[1] + oy, v[2]]);
-      OWNSHIP_SINK.push({ p: gp, rgb: glRgb, a: gearFade * (c.solidAlpha == null ? 1 : c.solidAlpha), veh: 1,
+      OWNSHIP_SINK.push({ p: gp, rgb: glRgb, a: gearFade * (c.solidAlpha == null ? 1 : c.solidAlpha), veh: 1, ...(c.mode === 'wreck' ? { src: srcFace } : null),   // (a wreck is drawn with nobody in it: column-fx.js burnt)
         ...(mk ? { m: mk, n: [nx, ny, nz], env: glEnvFace() }
           : haveN ? { amb: true, n: [nx, ny, nz], env: glEnvFace() } : null),
+        ...(sm ? { bent: wn, vn: wn, vc: vcOf(toSun ? wn.map((n) => sunOn(n[0], n[1], n[2])) : null) } : null),
         // A hull's painted faces take a gelcoat surface (tex 11 in gl/solids.js), drawn in HER OWN frame
         // so it rides with her: the model is two units long, about twelve metres, hence 6.
         ...faceTexRec(face, srcFace, mk, dp, c.cls, fin),
@@ -42519,7 +43018,7 @@ function drawGroundSurfaces(ctx, cam, v, sky = null, now = 0) {  _walkGen++; con
   // pilot never saw it (a 36-tile window is bigger than the 34-tile view, so the constant bit
   // first). A driver saw nothing else, because out on the corridor the road IS the ground.
   const winR = (map.length - 1) / 2;
-  const FAR = farLine(v, cam, groundFar(cam, governedFar(Math.min(VISIBLE_FAR_F, Math.max(6, winR - 1))), winR), winR);   // further from a high eye (highGround)
+  const FAR = groundReach(v, cam, winR);
   // The window's centre tile in WORLD coordinates. Anything that varies per tile and has to stay
   // put has to be hashed off this — see the worn-road dressing below.
   const wcx = v.mapCenter ? v.mapCenter.x : 0, wcy = v.mapCenter ? v.mapCenter.y : 0;
@@ -42605,7 +43104,9 @@ function drawGroundSurfaces(ctx, cam, v, sky = null, now = 0) {  _walkGen++; con
     // Sun-bleached tar: browner and paler than fresh asphalt (#2b2f36), and never quite the same
     // twice, because a road that has been patched for decades is not one colour.
     const WORN = ['#3a3730', '#413d34', '#35322c', '#443f35'];
-    ctx.fillStyle = dust ? DUST[Math.floor(_vn2h(wx, wy) * 3) % 3]
+    const burntTrack = dust && surf === 'road' && bareBurn(map, rx, ry) > 0;
+    const redTrack = dust && surf === 'road' && !burntTrack && redCountry(map, rx, ry);
+    ctx.fillStyle = dust ? (burntTrack ? DUST_BURNT : redTrack ? DUST_RED : DUST)[Math.floor(_vn2h(wx, wy) * 3) % 3]
       : worn ? WORN[Math.floor(_vn2h(wx, wy) * 4) % 4]
       : surf === 'field' ? (c.rwy ? afFill(c) : '#3a3e46') : '#2b2f36';
     // THE TARMAC HAS TO TRAVEL WITH THE PAINT ON IT. Until the floor moved to the GPU it did not:
@@ -42637,7 +43138,7 @@ function drawGroundSurfaces(ctx, cam, v, sky = null, now = 0) {  _walkGen++; con
       if (sq) GROUND_MESH.push({ p: [WQ(-1, -1, SURF_EPS), WQ(1, -1, SURF_EPS), WQ(1, 1, SURF_EPS), WQ(-1, 1, SURF_EPS)],
         lat: [cl([-1, -1]), cl([1, -1]), cl([1, 1]), cl([-1, 1])], kerb: XKERB,
         // road 2: a worn highway, whose surface the ground pass paints in detail (gl/ground.js roadDetail).
-        rgb: sq.rgb, a: sq.a * (ctx.globalAlpha == null ? 1 : ctx.globalAlpha), road: surf === 'road' ? (worn ? 2 : 1) : 0 });
+        rgb: sq.rgb, a: sq.a * (ctx.globalAlpha == null ? 1 : ctx.globalAlpha), road: surf === 'road' ? (worn || burntTrack || redTrack ? 2 : 1) : 0 });
     } else {
       ctx.beginPath(); ctx.moveTo(P0.sx, P0.sy); ctx.lineTo(P1.sx, P1.sy); ctx.lineTo(P2.sx, P2.sy); ctx.lineTo(P3.sx, P3.sy); ctx.closePath(); ctx.fill();
     }
@@ -42826,7 +43327,7 @@ function drawGroundSurfaces(ctx, cam, v, sky = null, now = 0) {  _walkGen++; con
       // airfield STRIP (surf 'field') also stands a windsock at each open end so wind is readable;
       // a plain dirt_road lane (surf 'road') skips those — it's a track, not a runway.
       const A = RA || ((ewN && !nsN) ? [1, 0] : [0, 1]);
-      const RUT = 'rgba(54,42,24,0.42)', SCUFF = 'rgba(150,132,86,0.32)';
+      const RUT = burntTrack ? 'rgba(24,16,14,0.5)' : 'rgba(54,42,24,0.42)', SCUFF = burntTrack ? 'rgba(96,58,42,0.22)' : redTrack ? 'rgba(168,104,70,0.26)' : 'rgba(150,132,86,0.32)';
       // ── A DIRT ROAD WITH MORE THAN ONE LANE ON IT ──────────────────────────
       // The void highway is surfaced in dirt but it is a HIGHWAY, so the single pair of ruts a
       // farm track gets would read as a farm track. `rl` is the lane count the road ships for this
@@ -42855,6 +43356,7 @@ function drawGroundSurfaces(ctx, cam, v, sky = null, now = 0) {  _walkGen++; con
       // verge at the edges of the carriageway, and the odd washed-out patch across it. The same
       // second pass the worn tarmac gets, minus everything that is about tar.
       if (worn && RA) wornOver(A);
+      if (c.mark === 'strip' && c.strip) stripBoards(c, at, rx, ry, wx, wy, stripeA);
       if (surf === 'field') {
         const al = ctx.globalAlpha;
         for (const [open, end] of [[A[0] ? nW : nN, -1], [A[0] ? nE : nS, 1]]) {
@@ -44059,7 +44561,10 @@ const FAR_PLUME_MS = 1.5, FAR_PLUME_CAP = 8000;
 // The building types a capture found no plume in, so one capture a type rather than one a tile: a ring of 2,000 tiles is a
 // few hundred types. ⚠ A type whose plumes depend on the tile would be missed on the tiles after the first; a block-kit
 // building's tiles are types of their own (slagworks_1_0), which is the one that smokes.
-const NO_PLUME_BT = new Set();
+// Kept by type AND name: a named model is a type of its own under somebody else's (the Thornwarren's towers are 'ruins',
+// and so is the wall between them), so one that doesn't smoke says nothing about the next.
+const NO_PLUME_BT = new Map();   // bt → Set of names
+const noPlume = (c) => { const s = NO_PLUME_BT.get(c.bt); return !!s && s.has(c.bn || ''); };
 let _farPlumeSpent = 0;   // this sweep's captures, ms (reset where the sweep starts: the build worker never calls paintWindshield, so FRAME_AT stood still)
 function farPlumesOf(c, wx, wy) {
   const k = wx + ',' + wy, hit = FAR_PLUMES.get(k);
@@ -44067,10 +44572,10 @@ function farPlumesOf(c, wx, wy) {
   if (_farPlumeSpent > FAR_PLUME_MS) return null;
   const m = modelFor(c);
   let recs = NO_PLUMES;
-  // ⚠ ONLY A BLOCK BUILDING'S TILE (a registry row with `bc`, glass/block-kit.js), the one kind of arm with a `plume`. A
+  // ⚠ ONLY A BLOCK BUILDING'S TILE (a registry row with `bc`, glass/block-kit.js) OR A ROW THAT SAYS IT SMOKES (`sm`). A
   // capture is about 5 ms, and asking every tile cost the build worker that on every sweep for seconds after a load. An
-  // arm of another kind that calls drawPlume smokes where it runs and not past it.
-  if (m && !m.arch && m.bc != null) {
+  // arm of another kind that calls drawPlume needs `sm: 1` on its row, or it smokes where it runs and not past it.
+  if (m && !m.arch && (m.bc != null || m.sm)) {
     const t0 = performance.now(), seed = tileSeed(wx, wy);
     const prev = setTilePlace({ biome: c.biome, wx, wy, trd: c.trd, vl: c.vl, vr: c.vr });
     const rec = PLUME_REC = [];
@@ -44091,7 +44596,7 @@ function farPlumesOf(c, wx, wy) {
     if (rec.length) recs = rec;
   }
   // a type with none isn't asked again, nor kept a tile at a time (farPlumeDraw asks NO_PLUME_BT first)
-  if (recs === NO_PLUMES && c.bt) { NO_PLUME_BT.add(c.bt); return recs; }
+  if (recs === NO_PLUMES && c.bt) { const s = NO_PLUME_BT.get(c.bt); if (s) s.add(c.bn || ''); else NO_PLUME_BT.set(c.bt, new Set([c.bn || ''])); return recs; }
   if (FAR_PLUMES.size > FAR_PLUME_CAP) FAR_PLUMES.clear();
   FAR_PLUMES.set(k, { bt: c.bt, bn: c.bn, recs });
   return recs;
@@ -44106,7 +44611,7 @@ export function farPlumeRecords(c, wx, wy) {
 // for a building hidden behind the fronts, whose arm doesn't run, at 1 (its column stands over the roofs in front).
 const farRingAlpha = (wx, wy, f, massFar, haze) => smoothstep((massFar - hazeJitter(wx, wy) - f) / haze);
 function farPlumeDraw(ctx, cam, c, wx, wy, dx, dy, a, night, now) {
-  if (a <= 0.02 || NO_PLUME_BT.has(c.bt)) return;
+  if (a <= 0.02 || noPlume(c)) return;
   const recs = farPlumesOf(c, wx, wy);
   if (!recs || !recs.length) return;
   setTilePower(c, night);
@@ -47346,7 +47851,7 @@ function helideckTex(paint, night, fx) {
 // reads as a marking lying on the deck rather than a decal facing the camera.
 // `fx` is the Solenne's sky pad: a graphite deck with a faint hex grid, segmented cyan rings, approach chevrons
 // and a slim H, baked at 1024 so it stays sharp under a parked aircraft, and a ring of 24 cyan lights.
-function helideck(ctx, cam, dx, dy, z, r, glow, paint, night, alpha, now, seed = 0, yaw = 0, fx = false) {
+function helideck(ctx, cam, dx, dy, z, r, glow, paint, night, alpha, now, seed = 0, yaw = 0, fx = false, rim = 0.94) {
   if (SHAPE_SINK) return;                              // paint only — never geometry
   const cy = Math.cos(yaw), sy = Math.sin(yaw);
   const P = (ox, oy, zz = z) => cam.proj(dx + ox * cy - oy * sy, dy + ox * sy + oy * cy, zz);
@@ -47396,7 +47901,7 @@ function helideck(ctx, cam, dx, dy, z, r, glow, paint, night, alpha, now, seed =
   // Perimeter TLOF lights — the green ring a pilot actually flies to at night.
   const nL = fx ? 24 : 12, lc = fx ? '110,230,255' : '120,255,170';
   for (let k = 0; k < nL; k++) {
-    const a = k / nL * 6.2832, ox = Math.cos(a) * r * 0.94, oy = Math.sin(a) * r * 0.94;
+    const a = k / nL * 6.2832, ox = Math.cos(a) * r * rim, oy = Math.sin(a) * r * rim;
     const wx = dx + ox * cy - oy * sy, wy = dy + ox * sy + oy * cy;
     const pk = cam.proj(wx, wy, z); if (pk.f <= 0.1) continue;
     const rr = clamp(1.9 / pk.f, 0.7, 3);
@@ -47808,6 +48313,8 @@ function perchBird(ctx, cam, dx, dy, z, alpha) {
 //           takes) means a grade applies identically at noon and midnight.
 const REGION_GRADE = {
   region_the_reach: { tint: [214, 150, 86], sat: 0.5, strength: 0.32, dust: 0.34, near: 2, far: 13 },
+  // Hot, not dim: the sand pushed orange and the sky a dusty teal over it, and the dark red rather than black.
+  region_scarletwastes: { tint: [255, 158, 92], sat: 0, vib: 0.05, strength: 0.3, dust: 0.24, near: 12, far: 34, lift: 0.56, shadow: [34, 17, 13], shadowStr: 0.6 },
   // COLDWATER HAS NO GRADE. It had one ("pink on blue") that leaned on the dark: a magenta saturation push,
   // a magenta multiply, a blue shadow lift and a pink light-pollution band climbing from the horizon, nearly
   // absent by day and full at night. Taken out on 2026-12-22: at night it read as a filter over the city and
@@ -50124,14 +50631,17 @@ function tagClear(segs, V, kx, ky, W) {
   const flank = Math.abs(kx) > Math.abs(ky);
   const ext = W.dir ? Math.abs(W.dir[0]) * W.hw : W.hw;
   const a0 = W.cx - ext, a1 = W.cx + ext, zb = W.z - W.hh, zt = W.z + W.hh;
-  const reach = W.out + (W.dir ? Math.abs(W.dir[1]) * W.hw : 0) + 1e-4;
+  // How far out the piece is at a point along the wall. A turned piece runs in or out as it goes, so a
+  // box is held against the nearer end of the part it covers: against the far end, the near one can be buried.
+  const slope = W.dir && Math.abs(W.dir[0]) > 1e-6 ? W.dir[1] / W.dir[0] : 0;
+  const outAt = (a) => W.out + slope * (clamp(a, a0, a1) - W.cx);
   for (const sg of segs) {
     if (sg.kind !== 'box' || (sg.yaw || 0)) continue;
     if (zt <= V(sg.z0) + 1e-6 || zb >= V(sg.z1) - 1e-6) continue;
     const { cx, cy, hw, fd } = segFit(sg, V);
     const a = flank ? -cy : cx, r = flank ? fd : hw;
     if (a + r <= a0 || a - r >= a1) continue;
-    if (cx * kx + cy * ky + hw * Math.abs(kx) + fd * Math.abs(ky) > reach) return null;
+    if (cx * kx + cy * ky + hw * Math.abs(kx) + fd * Math.abs(ky) > Math.min(outAt(a - r), outAt(a + r)) + 1e-4) return null;
   }
   return W;
 }
@@ -54941,97 +55451,16 @@ function revolveRing(ctx, cam, dx, dy, wz, o, night, alpha, now, seed, V) {
   // different thing bolted on rather than as one fatter storey.
   if (night) glowPool(ctx, cam, dx, dy, wz, lit, o.s || 13, alpha * 0.42);
 }
-// ── A ROOFTOP PAD THAT IS ALSO A LIFT (the Stacked Deck's carousel) ──────────────────────────
-// At rest it's the helideck. While a ride runs on this tile (`padLiftAt`, from a `pad_lift` push) the
-// pad goes down into the roof and comes back up, and that can never be mass: the roof's own mass
-// covers everything under it, and the mesh is captured once. So the well is painted on the canvas
-// over the frame, clipped to the opening's square at roof height and projected at its true depth, so
-// the walls and the falling pad have real parallax from any seat. One visibility probe at the
-// opening's centre decides whether it's seen at all (emitDeco), as a dish or a blade sign is.
-//   z      the roof deck       half  the opening's half-width   depth  how far the pad travels
-//   r, glow, paint             the helideck at rest
-// ⚠ IT'S A LIVE PART (armLiveCall), like a wind flag. It reads the wall clock and a pushed state, which
-// the arm-keep probes never vary, so without this the building is kept with the pad at rest and the
-// function never runs again. The tile comes in as arguments because a replay has no `_place`.
-function liftPad(ctx, cam, dx, dy, z, a, night, alpha, now, seed, V, yaw, wx, wy) {
-  if (ARM_LIVE) return armLiveCall(liftPad, LIVE_AT_8, arguments);
-  const st = SHAPE_SINK ? undefined : wx != null ? padLiftAt(wx, wy) : padLiftAt('p', 'p');
-  // `a.guard` (a height): glass panels that rise round the opening before the pad moves and sink once it's back,
-  // so nobody walks into the shaft (the Solenne's pad). Painted, never mass, like the well.
-  const gH = st && a.guard ? V(a.guard) * (st.g ?? 1) : 0;
-  const atRest = !st || st.s <= 0.002;
-  if (atRest) helideck(ctx, cam, dx, dy, z, V(a.r), a.glow, a.paint, night, alpha, now, seed, yaw);
-  if (SHAPE_SINK || MESH_SINK || (atRest && !(gH > 0.001))) return;
-  const c = { x: dx, y: dy, alpha };
-  const half = V(a.half ?? 0.2), zp = z - (st ? st.s : 0) * V(a.depth ?? 0.4);
-  const cy = Math.cos(yaw), sy = Math.sin(yaw);
-  const P = (ox, oy, zz) => cam.proj(c.x + ox * cy - oy * sy, c.y + ox * sy + oy * cy, zz);
-  const SQ = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
-  const ring = (zz, k = 1) => SQ.map(([u, v]) => P(u * half * k, v * half * k, zz));
-  const top = ring(z + 0.001);
-  if (top.some((p) => !(p.f > 0.1))) return;
-  const centre = P(0, 0, z);
-  const poly = (pts) => { ctx.beginPath(); pts.forEach((p, i) => (i ? ctx.lineTo(p.sx, p.sy) : ctx.moveTo(p.sx, p.sy))); ctx.closePath(); };
-  const guard = () => {
-    if (!(gH > 0.001)) return;
-    const up = ring(z + gH, 1.06), low = ring(z + 0.001, 1.06);
-    if (up.some((p) => !(p.f > 0.1))) return;
-    ctx.save(); ctx.globalAlpha = c.alpha;
-    for (let i = 0; i < 4; i++) {
-      const j = (i + 1) % 4;
-      poly([low[i], low[j], up[j], up[i]]); ctx.fillStyle = 'rgba(170,215,235,0.22)'; ctx.fill();
-      ctx.strokeStyle = 'rgba(200,170,110,0.9)'; ctx.lineWidth = 1.2;
-      ctx.beginPath(); ctx.moveTo(up[i].sx, up[i].sy); ctx.lineTo(up[j].sx, up[j].sy); ctx.stroke();   // the bronze cap
-    }
-    ctx.restore();
-  };
-  if (atRest) { emitDeco([centre], guard); return; }
-  const wallTone = ['#14171b', '#1b1f24', '#111317', '#181b20'];
-  const tnow = Date.now();
-  emitDeco([centre], () => {
-    ctx.save();
-    ctx.globalAlpha = c.alpha;
-    poly(top); ctx.fillStyle = '#040506'; ctx.fill(); ctx.clip();
-    // the four walls of the shaft, roof edge down to the pad, with a cyan strip at each deck
-    const bot = ring(zp);
-    if (bot.every((p) => p.f > 0.1)) {
-      for (let i = 0; i < 4; i++) {
-        const j = (i + 1) % 4;
-        poly([top[i], top[j], bot[j], bot[i]]); ctx.fillStyle = wallTone[i]; ctx.fill();
-      }
-      ctx.strokeStyle = 'rgba(64,206,236,0.8)'; ctx.lineWidth = 1.2;
-      for (let dz = 0.06; z - dz > zp; dz += 0.12) { poly(ring(z - dz)); ctx.stroke(); }
-      // the pad: a dark deck with its ring and H, dimmer the further down it is
-      const dim = 1 - 0.55 * st.s;
-      poly(bot); ctx.fillStyle = `rgb(${(46 * dim) | 0},${(50 * dim) | 0},${(56 * dim) | 0})`; ctx.fill();
-      const circ = []; for (let i = 0; i <= 20; i++) { const t = i / 20 * 6.2832; circ.push(P(Math.cos(t) * half * 0.8, Math.sin(t) * half * 0.8, zp + 0.001)); }
-      ctx.beginPath(); circ.forEach((p, i) => (i ? ctx.lineTo(p.sx, p.sy) : ctx.moveTo(p.sx, p.sy)));
-      ctx.strokeStyle = `rgba(${a.glow || '120,230,255'},${0.85 * dim})`; ctx.lineWidth = 1.6; ctx.stroke();
-      if (st.craft) {
-        // the aircraft on it, a dark silhouette from above: body, tail boom, rotor
-        const zc = zp + 0.012, b = half * 0.42;
-        const body = []; for (let i = 0; i <= 16; i++) { const t = i / 16 * 6.2832; body.push(P(Math.cos(t) * b * 0.55, Math.sin(t) * b, zc)); }
-        ctx.beginPath(); body.forEach((p, i) => (i ? ctx.lineTo(p.sx, p.sy) : ctx.moveTo(p.sx, p.sy))); ctx.closePath();
-        ctx.fillStyle = '#0b0d10'; ctx.fill();
-        const t0 = P(0, b, zc), t1 = P(0, b * 2.1, zc), r0 = P(-b * 1.7, -b * 0.2, zc + 0.006), r1 = P(b * 1.7, -b * 0.2, zc + 0.006), r2 = P(0, -b * 1.9, zc + 0.006), r3 = P(0, b * 1.5, zc + 0.006);
-        ctx.strokeStyle = '#0b0d10'; ctx.lineWidth = 2.4;
-        ctx.beginPath(); ctx.moveTo(t0.sx, t0.sy); ctx.lineTo(t1.sx, t1.sy); ctx.stroke();
-        ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(r0.sx, r0.sy); ctx.lineTo(r1.sx, r1.sy); ctx.moveTo(r2.sx, r2.sy); ctx.lineTo(r3.sx, r3.sy); ctx.stroke();
-      }
-    }
-    ctx.restore();
-    guard();
-    // the warning lights at the opening's corners, outside the clip
-    if (st.warn && Math.sin(tnow / 140) > -0.2) {
-      ctx.save(); ctx.globalAlpha = c.alpha; ctx.fillStyle = '#ffb02e';
-      for (const p of top) { const rr = Math.max(1.5, 0.012 * cam.FL / Math.max(0.25, p.f)); ctx.beginPath(); ctx.arc(p.sx, p.sy, rr, 0, 6.2832); ctx.fill(); }
-      ctx.restore();
-    }
-  });
+// ── A ROOFTOP PAD THAT IS ALSO A LIFT (docs/proposals/pad-lifts.md) ──────────────────────────
+// At rest it's the helideck, and that's all an arm draws. When it moves, glass/pad-lifts.js cuts a round shaft through the
+// roof and stands the real leaves, platform and aircraft in it, for every pad alike, so an arm needs nothing for it and
+// a dealer's plain `helideck` opens the same way.
+function liftPad(ctx, cam, dx, dy, z, a, night, alpha, now, seed, V, yaw) {
+  helideck(ctx, cam, dx, dy, z, V(a.r), a.glow, a.paint, night, alpha, now, seed, yaw, false, 1.05);   // its lights outside the opening
 }
-// The lift pad for an arm that draws in tile units (the Solenne): sizes are already tiles, and the tile is `_place`'s.
+// The lift pad for an arm that draws in tile units (the Solenne): sizes are already tiles.
 export function liftPadHere(ctx, cam, dx, dy, z, a, night, alpha, now, seed, yaw) {
-  return liftPad(ctx, cam, dx, dy, z, a, night, alpha, now, seed, (v) => v, yaw, _place ? _place.wx : null, _place ? _place.wy : null);
+  return liftPad(ctx, cam, dx, dy, z, a, night, alpha, now, seed, (v) => v, yaw);
 }
 // How much of an authored glow is left where it hangs in front of a window: none by day, this much at night.
 const GLASS_GLOW = 0.12;
@@ -55044,7 +55473,7 @@ const AUTHORED_ADORN = {
     if (k > 0.01) glowPool(c.ctx, c.cam, c.x, c.y, c.V(a.z), a.rgb || '255,160,60', a.s ?? 40, c.alpha * k);
   },
   helideck: (c, a) => helideck(c.ctx, c.cam, c.x, c.y, c.V(a.z), c.V(a.r), a.glow, a.paint, c.night, c.alpha, c.now, c.seed, (a.yaw || 0) + c.th),
-  liftPad: (c, a) => liftPad(c.ctx, c.cam, c.x, c.y, c.V(a.z), a, c.night, c.alpha, c.now, c.seed, c.V, (a.yaw || 0) + c.th, _place ? _place.wx : null, _place ? _place.wy : null),
+  liftPad: (c, a) => liftPad(c.ctx, c.cam, c.x, c.y, c.V(a.z), a, c.night, c.alpha, c.now, c.seed, c.V, (a.yaw || 0) + c.th),
   latticeTower: (c, a) => latticeTower(c.ctx, c.cam, c.x, c.y, c.V(a.z0), c.V(a.z1), c.V(a.r0), c.V(a.r1), c.alpha, c.now, c.seed, a.rgb),
   helixRunner: (c, a) => helixRunner(c.ctx, c.cam, c.x, c.y, c.V(a.z0), c.V(a.z1), c.V(a.r0), c.V(a.r1),
     a.turns ?? 0, (a.at || 0) + c.th, Math.max(2, a.n || 24), a.rgb || '120,220,255', c.night, c.alpha,
@@ -58241,7 +58670,7 @@ function markKept(ctx, cam, it, night, now, draw, extra = '') {
   // walls in the dynamic pass, metals smoothed per tile by `sg`) skip nothing.
   // An AA battery (RENDER_TUNE.aaEyeFree) too: on the GPU its static pass builds faces unshaded (aa-emplacement.js o.gpu)
   // and its lamps are all in the dynamic pass. Run live near you, it streamed about 230 faces every frame on Marrow.
-  mc.eyeFree = (mc.mark === 'lot' || mc.mark === 'lock' || mc.mark === 'statue' || (mc.mark === 'aa' && RENDER_TUNE.aaEyeFree !== 0))
+  mc.eyeFree = (mc.mark === 'lot' || mc.mark === 'lock' || mc.mark === 'statue' || mc.mark === 'sign' || mc.mark === 'gate' || mc.mark === 'plaza' || (mc.mark === 'aa' && RENDER_TUNE.aaEyeFree !== 0))
     && !!BAY_SINK && TUNE.glBay !== 0 && RENDER_TUNE.markEyeFree !== 0;
   MARK_IT.c = mc; MARK_IT.dx = it.dx; MARK_IT.dy = it.dy; MARK_IT.alpha = it.alpha;
   ARM_MARK = true;
@@ -58638,6 +59067,14 @@ function drawWorldObjects(ctx, cam, v, sky, now, sun) {
   if (v.rod) { try { drawRodRig(ctx, cam, v, now, { sink: OWNSHIP_SINK, hull: v.external ? ownHullFrame(cam, v) : null }); } catch (e) { if (!_rodErr) { _rodErr = true; console.error('[windshield] rod rig:', e); } } }
   // Anybody under a parachute (glass/canopy.js): the wing and its lines, in the same sinks.
   if (v.chutes || v.packs) { try { drawChutes(ctx, cam, v, now, BAY_SINK); } catch (e) { if (!_rodErr) { _rodErr = true; console.error('[windshield] parachute failed:', e); } } }
+  // A roof pad's lift on the move (glass/pad-lifts.js): its leaves, its shaft and its platform, in the same solids.
+  if (BAY_SINK) { try { drawPadLifts(v, BAY_SINK, nightAt(v.hour)); } catch (e) { if (!_rodErr) { _rodErr = true; console.error('[windshield] pad lift failed:', e); } } }
+  // What's on the ground on the trail to it (glass/camp-trail.js): the prints are marks, the rest is kept solids.
+  if (BAY_SINK) { try { drawCampTrail(v, { group: bayGroup, eyeH: cam.EH, seen: (x, y) => cloakSeenIn(x, y, RENDER_TUNE.eruptAt), mark: DECAL_SINK ? ((_printOX = cam.ox || 0), (_printOY = cam.oy || 0), campPrint) : null }); } catch (e) { if (!_rodErr) { _rodErr = true; console.error('[windshield] camp trail failed:', e); } } }
+  // The posts of a cloak and their lamps (glass/cloak.js): kept solids, with the shell over them in the GL pass (gl/cloak.js).
+  if (BAY_SINK) { try { drawCloakPosts(v, { hold: RENDER_TUNE.eruptAt, group: bayGroup, lamp: (x, y, z, rgb, s, a) => glowPool(ctx, cam, x - (cam.ox || 0), y - (cam.oy || 0), z, rgb, s, a, { add: true, air: true, max: 900 }) }); } catch (e) { if (!_rodErr) { _rodErr = true; console.error('[windshield] cloak posts failed:', e); } } }
+  // A vehicle pound's carousel (glass/car-carousel.js): its frame is the building's, and what turns in it is kept groups.
+  if (BAY_SINK) { try { drawCarousels(v, { still: !RENDER_TUNE.motion, hole: !!(RENDER_TUNE.gl && RENDER_TUNE.glFloor), eye: [(cam.ex || 0) + (cam.ox || 0), (cam.ey || 0) + (cam.oy || 0)], group: bayGroup, lamp: (x, y, z, rgb, s, a) => glowPool(ctx, cam, x - (cam.ox || 0), y - (cam.oy || 0), z, rgb, s, a, { air: true }) }); } catch (e) { if (!_rodErr) { _rodErr = true; console.error('[windshield] carousel failed:', e); } } }
   // Whoever's driving somebody else's open boat (glass/rod-rig.js drawBoatCrews). Solids, so here too.
   RIDER_FIG = false;
   if (OWNSHIP_SINK) { try { RIDER_FIG = !!drawBoatCrews(ctx, cam, v, now, OWNSHIP_SINK, openHullCrews(cam, v)); } catch (e) { if (!_rodErr) { _rodErr = true; console.error('[windshield] boat crews:', e); } } }
@@ -58890,6 +59327,7 @@ function drawWorldObjects(ctx, cam, v, sky, now, sun) {
   }
   };
   sweepTiles();
+  understoryGL(cam, map, R, wcx, wcy, wildF, night, v.worldBlend ?? 1);
   // ── THE SKYLINE OUTSIDE THE WINDOW ──────────────────────────────────────
   // Same model, same arms, same mass, placed off the edge of the map the server sent. Inside the
   // window the map already has the tile, and the tall test above keeps it drawn to its reach, so the
@@ -59355,12 +59793,29 @@ function drawWorldObjects(ctx, cam, v, sky, now, sun) {
     if (it.c.mark === 'gate') {
       // Off the screen whole, it isn't painted, card or canvas (markOffScreen).
       if (RENDER_TUNE.markBakeHidden !== 0 && markOffScreen(cam, it.dx, it.dy, 1.0)) { if (PERF.on) PERF.n.markOff++; continue; }
+      // ⚠ ON GL IT'S GEOMETRY, for the statue's reason: inside 2.1 tiles it was painted on the canvas, over people and
+      // through the roof of the tube it stands in. Well clear of the eye and wholly covered, it's skipped, as the lock is.
+      if (marksSolid() && CURTAIN_SINK) {
+        if (eyeRange(cam, it.dx, it.dy) > 3 && markHidden(cam, it.dx, it.dy, 1.85, 0.48)) continue;
+        markEnvFrame(night, sun, sky);
+        markKept(ctx, cam, it, night, now, (t, a, part) => drawSouthGateGL(cam, it.dx, it.dy, it.c.cur || 'ew', !!it.c.cld, it.seed, night, a, t, part), it.c.cld ? '|ld' : '');
+        continue;
+      }
       const art = (g) => drawSouthGate(g, cam, it.dx, it.dy, BUILDING_FOOT * RENDER_TUNE.bldgFoot, it.c.cur || 'ew', it.seed, night, alpha, now, !!it.c.cld);
       // The lockdown is in the key, so a card baked with the gate open is never shown with it shut.
       if (markBillboard(cam, it.dx, it.dy, 2.1, 0.62, 'lm:gate:' + it.wx + ',' + it.wy + (it.c.cld ? ':ld' : ''), art)) continue;
       if (markHidden(cam, it.dx, it.dy, 1.85, 0.48)) continue;
       emitMarkedAt(od, () => art(ctx)); continue;
     }   // the Curtain's fortified breach — flanking pylons + arch energy field + turrets
+    // THE HIGHWAY'S BOARDS AND KILOMETRE POSTS. ⚠ ON GL THEY'RE GEOMETRY, for the statue's reason: a post was always
+    // painted on the canvas and a board was inside a tile and a half, so both stood in front of people, trucks and clouds.
+    if (it.c.mark === 'sign' && marksSolid()) {
+      if (it.c.sgn && (it.c.sgn.kind === 'post' || it.c.sgn.rows?.length)) {
+        markEnvFrame(night, sun, sky);
+        markKept(ctx, cam, it, night, now, (t, a, part) => drawSignGL(cam, it.dx, it.dy, it.c.sgn, night, a, t, part));
+      }
+      continue;
+    }
     if (it.c.mark === 'sign' && it.c.sgn?.kind === 'post') {
       const art = (g) => drawKmPost(g, cam, it.dx, it.dy, it.c.sgn, BUILDING_FOOT * RENDER_TUNE.bldgFoot, night, alpha);
       if (markHidden(cam, it.dx, it.dy, 0.5, 0.08)) continue;
@@ -59385,6 +59840,7 @@ function drawWorldObjects(ctx, cam, v, sky, now, sun) {
     // THE LONG HAUL — the void highway's weigh station: a signal gantry over your lane, lead-in
     // studs down the ramp, the weighbridge plates, and a scanner arch over them. See drawPlazaPart.
     //
+    // THE INSPECTION PLAZA. Its card is only for a frame with no solid layer.
     // ⚠ `nearF` IS GENEROUS HERE BECAUSE YOU DRIVE UNDER TWO OF THE FOUR PIECES. A baked card has
     // ONE depth, and that approximation's error is the object's own depth against its distance — so
     // a gantry spanning the road is wrong exactly when it matters, as you pass beneath it. Past the
@@ -59392,6 +59848,14 @@ function drawWorldObjects(ctx, cam, v, sky, now, sun) {
     // being near also means almost nothing can get between you and it. The same argument the depot
     // shed's 5 is made of.
     if (it.c.mark === 'plaza') {
+      // ⚠ ON GL IT'S GEOMETRY, for the signs' reason: near you it was painted over whoever was in front of it.
+      if (marksSolid() && CURTAIN_SINK) {
+        if (it.c.plz) {
+          markEnvFrame(night, sun, sky);
+          markKept(ctx, cam, it, night, now, (t, a, part) => drawPlazaGL(cam, it.dx, it.dy, it.c.plz, it.seed, night, a, t, part));
+        }
+        continue;
+      }
       const art = (g) => drawPlazaPart(g, cam, it.dx, it.dy, it.c.plz, BUILDING_FOOT * RENDER_TUNE.bldgFoot, night, alpha, now, it.seed);
       if (markBillboard(cam, it.dx, it.dy, 1.7, 0.95, 'lm:plz:' + (it.c.plz?.k || ''), art, 4)) continue;
       if (markHidden(cam, it.dx, it.dy, 1.45, 0.75)) continue;
@@ -59420,9 +59884,6 @@ function drawWorldObjects(ctx, cam, v, sky, now, sun) {
       }
       continue;
     }
-    // A dust airstrip's drums and threshold bars — see drawStripMarks. `continue` is deliberate:
-    // the tile is still a road underneath (the ground pass has already painted it), and there is no
-    // mass here to extrude on top of it.
     // THE PITCH. Drawn during the sweep rather than queued — see the ⚠ on drawTentCamp — and with
     // no `markHidden` probe: every part of it goes to a depth-tested layer, so asking a
     // rasterised field whether the WHOLE camp is covered would be a second, coarser opinion that
@@ -59459,7 +59920,8 @@ function drawWorldObjects(ctx, cam, v, sky, now, sun) {
       finally { ADORN_TIER = ADORN_RICH; }
       if (!it.c.cur) continue;
     }
-    if (it.c.mark === 'strip') { if (markHidden(cam, it.dx, it.dy, 0.30, 0.55)) continue; emitMarkedAt(od, () => drawStripMarks(ctx, cam, it.dx, it.dy, it.c.strip, BUILDING_FOOT * RENDER_TUNE.bldgFoot, night, alpha, it.seed)); continue; }
+    // A dust airstrip's boards lie in the ground pass (stripBoards).
+    if (it.c.mark === 'strip') continue;
     // The depot bay: a shed with a roller door you drive through. Drawn from the same list as every
     // other building, so it fogs, sorts and occludes like one; it is only the SHAPE that is special.
     if (it.c.mark === 'bay') {
@@ -59492,10 +59954,6 @@ function drawWorldObjects(ctx, cam, v, sky, now, sun) {
       if (markHidden(cam, it.dx, it.dy, 0.62, 0.60)) continue;
       emitMarkedAt(od, () => drawVehicleBay(ctx, cam, it.dx, it.dy, it.c, night, alpha, now)); continue; }
     if (it.c.mark === 'yacht') {
-      // From her own bridge the eye is inside this hull, and the wheelhouse round it is the seat's
-      // interior (interior-shell's `bridge`). Drawn here as well, her saloon and sides wrapped the
-      // lens and filled the window with black glass. The helm names her cell as `ownHull`.
-      if (v.ownHull && it.c === v.ownHull) continue;
       // Normally she's drawn on her own tile (with a sub-tile glide while under way). While we're
       // PARKED on her deck (our own tile AND on the ground) we pin her AFT HELIPAD (yacht-local
       // 0,YACHT_PAD_OY, shrunk with the hull by YACHT_SCALE) under own-ship (the camera origin) instead of
@@ -59507,50 +59965,11 @@ function drawWorldObjects(ctx, cam, v, sky, now, sun) {
       const pinPad = it.c.self && v.onGround;
       const yx = pinPad ? Math.sin(hr) * padOY : it.dx + (sub ? sub.x : 0);
       const yy = pinPad ? -Math.cos(hr) * padOY : it.dy + (sub ? sub.y : 0);
-      // ── ⚠ THE HULL IS COLLECTED HERE, INLINE, AND THE FITTINGS ARE STILL QUEUED ────────────────
-      //
-      // The same pair of rules the depot shed and the Curtain each arrived at. `emitFace` queues a
-      // closure that runs at FLUSH — after the pass has gone to the GPU and every sink is null — so
-      // a hull collected from in there reaches the GPU never, draws nothing and reports nothing. And
-      // the fittings are canvas work, so they have to stay in the closure or they land UNDER the
-      // city instead of on the ship. Two calls, one each way; see the ⚠ over drawYacht.
-      // ⚠ AND A COLLECTION THAT THREW HAS TO PUT THE HULL BACK ON THE CANVAS. `fittings` says the
-      // depth buffer already holds it; say that after a failed collect and the ship is not drawn at
-      // all, which is the one outcome worse than drawing her through a building.
-      let toSolid = !!(OWNSHIP_SINK && TUNE.glShip !== 0);
-      if (toSolid) {
-        // ⚠ TRUNCATE TO THIS SHIP'S OWN MARK, NEVER TO ZERO: the rig and every ground contact are
-        // already in this sink, and there can be more than one hull in a window.
-        const mark = OWNSHIP_SINK.length;
-        try { drawYacht(ctx, cam, yx, yy, BUILDING_FOOT * RENDER_TUNE.bldgFoot, it.seed, night, alpha, now, it.c.wake, it.c.heading, sun, { collect: true }); }
-        catch { OWNSHIP_SINK.length = mark; toSolid = false; }
-      }
-      // ⚠ AND THE FITTINGS GO WHERE THE HULL WENT. Every one of them — the pad ring, the rails, the
-      // mast, the deck lamps, the sidelights, the wake, the guidance dome — is a stroke, a lamp or a
-      // flat quad, so each has a layer waiting for it; what kept them on the canvas was this closure,
-      // which runs at FLUSH when every sink is null. With the hull in the depth buffer they are drawn
-      // INLINE and reach it too, and nothing of her is painted over the composited city.
-      //
-      // ⚠ AND THEY FOLLOW THE HULL RATHER THAN THE FLAG. A collect that threw, or `glShip` at 0,
-      // leaves her hull on the canvas — and fittings depth-tested against a city her own hull draws
-      // through is a worse picture than either half, so that branch keeps the arrangement that
-      // always shipped: one closure, hull first, fittings painted over it.
-      if (toSolid) {
-        drawYacht(ctx, cam, yx, yy, BUILDING_FOOT * RENDER_TUNE.bldgFoot, it.seed, night, alpha, now, it.c.wake, it.c.heading, sun, { fittings: true, gw: it.c.gw });
-        if (v.padDome) drawYachtPadDome(ctx, cam, yx, yy, hr, now, alpha, v.padDome.armed);
-      } else {
-        // ⚠ THE REASON IS DECLARED TWICE BECAUSE THE TALLY IS TAKEN TWICE — once when this closure is
-        // QUEUED, during the sweep, and again for every face the closure itself queues at FLUSH, where
-        // `emitFace` has no sink left and runs its callback straight through. Name only the outer one
-        // and the hundred-odd strokes and lamps inside it are counted as anonymous residue.
-        const paint = () => keptOnCanvas('yacht', () => {
-          drawYacht(ctx, cam, yx, yy, BUILDING_FOOT * RENDER_TUNE.bldgFoot, it.seed, night, alpha, now, it.c.wake, it.c.heading, sun, { gw: it.c.gw });
-          if (v.padDome) drawYachtPadDome(ctx, cam, yx, yy, hr, now, alpha, v.padDome.armed);
-        });
-        keptOnCanvas('yacht', () => emitFace(od, paint));
-      }
+      if (it.c.wake && it.c.wake.spd > 0.02) drawYachtWake(ctx, cam, yx, yy, hr, night, alpha, now, Math.min(1.2, it.c.wake.spd), it.c.wake.turn || 0);
+      if (BAY_SINK) { markEnvFrame(night, sun, sky); drawYacht(ctx, cam, v, yx, yy, hr, it.c, night, alpha, now); }
+      if (v.padDome) drawYachtPadDome(ctx, cam, yx, yy, hr, now, alpha, v.padDome.armed);
       continue;
-    }   // the Echelon — a high-poly superyacht hull, sun-lit (wake/heading present only when she's under way; `sub` glides her sub-tile toward her destination across a passage). padDome = an auto-land guidance dome over her helipad, drawn for a nearby helicopter.
+    }   // the Echelon (wake and heading only while she's under way; `sub` carries her off her cell). padDome = an auto-land guidance dome over her helipad, for a helicopter near it
     if (it.c.mark === 'berth') {
       // A BERTH — the water a ship works from, and a ship in it when the shipping clock says so.
       // The tile never draws anything of its own; everything here is `berthPhase`, which is the
@@ -59582,6 +60001,12 @@ function drawWorldObjects(ctx, cam, v, sky, now, sun) {
     }
     // The extents are the box's own arguments two tokens along, not a guess.
     if (it.c.kind === 'nofly') {
+      // On GL the block is solid and its beam is a light the depth buffer hides, for the signs' reason.
+      if ((NOFLY_GL = marksSolid())) {
+        markEnvFrame(night, sun, sky);
+        markKept(ctx, cam, it, night, now, (t, a, part) => drawNoFlyGL(cam, it.dx, it.dy, it.seed, night, a, t, part));
+        continue;
+      }
       const art = (g) => draw3DBox(g, cam, it.dx, it.dy, 0.3, 0.55, '__nofly', it.seed, night, alpha * 0.7);
       if (markBillboard(cam, it.dx, it.dy, 0.8, 0.45, 'lm:nofly:' + it.wx + ',' + it.wy, art)) continue;
       if (markHidden(cam, it.dx, it.dy, 0.65, 0.36)) continue;
@@ -59629,7 +60054,7 @@ function drawWorldObjects(ctx, cam, v, sky, now, sun) {
     // Put there, it was reached by almost no road tile in the window and drew almost nothing.
     // ⚠ NOT ON THE STREET KIT, which has its own vents in the walkway: this one's plume and lid stand
     // at the tile's centre, and there that's the middle of the licensed lane.
-    if (it.c.road && !it.c.bt && !it.c.hi && frac(it.wx * 21.17 + it.wy * 93.71) < RENDER_TUNE.steamDensity
+    if (it.c.road && it.c.ft !== 'dust' && !it.c.bt && !it.c.hi && frac(it.wx * 21.17 + it.wy * 93.71) < RENDER_TUNE.steamDensity
         && nearFrontage(map, it.rx, it.ry) && !streetKitShown(it.c)) {
       steamPlume(ctx, cam, od, it.dx, it.dy, night, it.seed, alpha, now, 0.85);
       // …and the thing it is coming out of. The SAME `if`, so the two can never disagree about
@@ -59752,6 +60177,8 @@ function drawWorldObjects(ctx, cam, v, sky, now, sun) {
     // drawFloraTile); the branches below keep the rock, the spires and the bone they always drew,
     // and with the flora on the scrub's share of them is thinned, because the bush and the cactus
     // that used to fill it are the ecology's now.
+    // Nothing grows or stands wild in a burnt yard, and a spire's card cuts a hole in the wreck behind it.
+    if (!it.c.bt && (bi === 'redrock' || bi === 'badlands') && bareBurn(map, it.wx - wcx + R, it.wy - wcy + R) > 0) continue;
     const flora = RENDER_TUNE.flora !== 0;
     if (flora && !it.c.bt && !it.c.road && (it.wild || it.c.wv || FLORA_PLACED_BIOMES.includes(bi))) {
       drawFloraTile(ctx, cam, od, it.dx, it.dy, floraForTile(it.wx, it.wy, bi, it.wild || it.c.wv), night, alpha);
@@ -59771,7 +60198,7 @@ function drawWorldObjects(ctx, cam, v, sky, now, sun) {
     if (bi === 'badlands' && !it.c.bt) { if ((it.seed % 3) === 0) emitScatterFace(od, () => drawRockBB(ctx, cam, it.dx + jx, it.dy + jy, night, it.seed, alpha)); continue; }
     // Arid wildlands: per-biome scatter (mesa/hoodoo over redrock, cactus/brush over scrub, dead
     // snags/bone over ash) picked by the tile seed. Rust mesa (redrock) is denser than scrub/ash.
-    if ((bi === 'scrub' || bi === 'redrock' || bi === 'ash') && !it.c.bt) { if ((it.seed % (bi === 'redrock' ? 2 : flora && bi === 'scrub' ? 6 : 3)) === 0) emitScatterFace(od, () => drawWildScatter(ctx, cam, it.dx + jx, it.dy + jy, bi, night, it.seed, alpha)); continue; }
+    if ((bi === 'scrub' || bi === 'redrock' || bi === 'ash') && !it.c.bt && !it.c.cv) { if ((it.seed % (bi === 'redrock' ? 2 : flora && bi === 'scrub' ? 6 : 3)) === 0 && !(bi === 'redrock' && bareNear(map, it.wx - wcx + R, it.wy - wcy + R, 3))) emitScatterFace(od, () => drawWildScatter(ctx, cam, it.dx + jx, it.dy + jy, bi, night, it.seed, alpha)); continue; }
     // The badlands accents scatter at their OWN densities, because emptiness is what each one is
     // FOR. A cliff rim is the densest rock in the game (every other tile); hardpan is thin; an
     // alkali flat is very nearly bare, and a flat that sprouts a bush stops reading as poisoned.
@@ -59953,12 +60380,12 @@ function drawWorldObjects(ctx, cam, v, sky, now, sun) {
     // the Echelon's catch volume over its roof, at the model's real top. Same shape, same promise:
     // fly into the column and she brings you down. Only drawn for a helicopter in the air (v.roofPad).
     if (v.roofPad && it.c.kind === 'field') {
-      const padZ = modelTopZAt(it.wx, it.wy, it.c, it.wx, it.wy);
+      const [pox, poy] = padAt(it.c), padZ = modelTopZAt(it.wx, it.wy, it.c, it.wx + pox, it.wy + poy);
       // ⚠ DRAWN INLINE, NOT QUEUED. It used to go into the face queue at the tile's own depth, which
       // was the best a painter could do — the whole beam in front of that tower or the whole beam
       // behind it. It is strokes and decals now, so it wants a live sink, and a closure runs at
       // FLUSH when every sink is null. Same move the Echelon's own fittings just made.
-      if (padZ > 0) drawRoofPadCatch(ctx, cam, it.dx, it.dy, padZ, now, alpha, !!v.roofPad.armed);
+      if (padZ > 0) drawRoofPadCatch(ctx, cam, it.dx + pox, it.dy + poy, padZ, now, alpha, !!v.roofPad.armed);
     }
   }
   };
@@ -60016,6 +60443,7 @@ function drawWorldObjects(ctx, cam, v, sky, now, sun) {
   // the recorded sea at the nearest shore, placed on the water (field-audio.js)
   // (on foot the page does both, and the birds: foot-sound.js, `footAudio`)
   if (v.footAudio && !v.bare) try { footHearsTick(map, R, wcx, wcy, wcx + cam.ox, wcy + cam.oy); } catch { /* audio is never load-bearing */ }
+  if (!v.footAudio && !v.bare) try { mountainAudioFrame(wcx + cam.ox, wcy + cam.oy); } catch { /* audio is never load-bearing */ }
   if (!v.footAudio) try { shoreAudioFrame(map, R, wcx, wcy, wcx + cam.ox, wcy + cam.oy, shoreSea(wcx, wcy)); } catch { /* audio is never load-bearing */ }
   // the frogs on the nearest marsh, louder after dark (field-audio.js)
   if (!v.footAudio) try { marshAudioFrame(map, R, wcx, wcy, wcx + cam.ox, wcy + cam.oy, v.hour ?? 12); } catch { /* audio is never load-bearing */ }
@@ -60065,6 +60493,7 @@ function drawWorldObjects(ctx, cam, v, sky, now, sun) {
       // …and every vehicle standing on the ground beside it — see collectSolidContacts. Claimed in
       // `bakeContacts` before this pass opened the sink, collected here while it is open.
       collectSolidContacts(cam, v, sun, now);
+      drawColumnSmoke(cam, v, map, R, wcx, wcy);
       // Street lamps and neon into the cab, now that this frame's lights are all in the sink.
       applyCabinStreetLight();
       if (STROKE_SINK) STROKE_SINK.deep = true;
@@ -60206,12 +60635,17 @@ function splitKeep(cam, v, night, B, out) {
     rain: RAIN_LIGHTS ? RAIN_LIGHTS.slice() : null, night, B,
     ox: cam.ox, oy: cam.oy, ex: cam.ox + cam.ex, ey: cam.oy + cam.ey, s: cam.sinh, c: cam.cosh, eh: cam.EH,
     wcx: wc.x, wcy: wc.y, w: _frameW, h: _frameH, dpr: _frameDpr, id: GL_ID, n: 0, seq: PAINT_SEQ,
+    // the lens it was built at. A card is so many pixels at that lens, so a redraw zoomed since draws every card that much
+    // bigger or smaller (camR.zoomK, gl/billboards.js): the South Gate held its size and jumped as the view zoomed (2026-12-28).
+    fl: cam.FL,
     // built with the guard band: its redraws may turn this far left and right and step this far
     g: GUARD ? [GUARD.tl, GUARD.tr, GUARD.move] : 0,
     // when it was built, by a clock every thread shares (gl/context.js liveActors)
     at: (performance.timeOrigin || 0) + FRAME_AT,
     // the vehicles whose hulls it holds, for liveCarsOf
     cars: CAR_HELD.slice(),
+    // the roof pads whose lift is in it (glass/pad-lifts.js): the thread that draws it cuts a hole over no other
+    pads: padLiftsIn(),
   };
 }
 // A deep read trap on one of the build's records (`__splitTrap`): counts reads by list and by the reading function.
@@ -60289,7 +60723,7 @@ function liveCarsOf(cam, v, shadows, sun, now, held) {
     // by its middle, with its own size on the screen to spare; one at arm's length whichever way you face
     const pad = 80 + (FRAME_SIZE[c.cls] || 0.11) * (c.sizeMul || 1) * cam.FL / Math.max(0.25, pc.f);
     if (Math.hypot(c.dx - (cam.ex || 0), c.dy - (cam.ey || 0)) < 0.5
-      || (pc.f > 0.12 && pc.sx > -pad && pc.sx < _frameW + pad && pc.sy > -pad && pc.sy < _frameH + pad)) contactLive(cam, c, z, sun, now, contactFade(pc.f));
+      || (pc.f > 0.12 && pc.sx > -pad && pc.sx < _frameW + pad && pc.sy > -pad && pc.sy < _frameH + pad)) contactLive(cam, c, z, sun, now, contactFade(pc.f, c));
   }
   CAR_POSES.length = 0;
   const carAt = (B) => {
@@ -60331,6 +60765,7 @@ function remoteRedraw(ctx, cam, v, now, sun) {
   let camR;
   try { camR = makeCam(CAM_ARGS[0], CAM_ARGS[1], CAM_ARGS[2], CAM_ARGS[3], CAM_ARGS[4], { x: cam.ox - L.ox, y: cam.oy - L.oy }); }
   catch { return !!splitWhy('camera'); }
+  camR.zoomK = L.fl > 0 ? camR.FL / L.fl : 1;
   const shadows = OWN_SHADOWS ? OWN_SHADOWS.filter((d) => d.ride) : null;   // laid by this frame's own ground pass
   GL_CELLS = []; SPRITE_SINK = []; STROKE_SINK = []; CURTAIN_SINK = []; DECAL_SINK = []; SCATTER_SINK = [];
   GROUND_MESH = []; OWNSHIP_SINK = []; BAY_SINK = []; FAUNA_SINK = [];
@@ -60392,6 +60827,7 @@ function splitRedraw(ctx, cam, v, now, sun) {
   let camR;
   try { camR = makeCam(CAM_ARGS[0], CAM_ARGS[1], CAM_ARGS[2], CAM_ARGS[3], CAM_ARGS[4], { x: cam.ox - L.ox, y: cam.oy - L.oy }); }
   catch { return !!splitWhy('camera'); }
+  camR.zoomK = L.fl > 0 ? camR.FL / L.fl : 1;
   GL_CELLS = L.cells; SPRITE_SINK = L.sp; STROKE_SINK = L.st; CURTAIN_SINK = L.cu; DECAL_SINK = L.de; SCATTER_SINK = L.sc;
   GROUND_MESH = L.gm; OWNSHIP_SINK = L.os; BAY_SINK = L.ba; FAUNA_SINK = L.fa;
   FOG_STATE = L.fog; LIGHT_STATE = L.light; WIND_STATE = L.wind; LID_ALL = L.lids;
@@ -60441,7 +60877,7 @@ function splitRedraw(ctx, cam, v, now, sun) {
 function glWorldOpts(cam, v, night, B, sun, now, split) {
   const { FAR, MASS_FAR, HAZE_BAND, SKY_BAND, SNOW_COL, LITE_ANY, LITE_R, LITE_CX, LITE_CY } = B;
   const WORLD_BLEND = v.worldBlend == null ? 1 : clamp(v.worldBlend, 0, 1);
-  return { splitFrame: split, altered: !!v.freeCam && !!alteredFor(v), splitHand: RENDER_TUNE.splitHand, night, nb: clamp((night - 0.30) / 0.20, 0, 1), host: GL_HOST, id: GL_ID, far: FAR, massFar: MASS_FAR || FAR, haze: HAZE_BAND, fog: FOG_STATE, skyBand: SKY_BAND, light: LIGHT_STATE, sprites: SPRITE_SINK, strokes: STROKE_SINK, ownWater: OWN_WATER_Z, glLights: TUNE.glLights, glNeonTube: TUNE.glNeonTube, glNeonFlicker: TUNE.glNeonFlicker, glAO: TUNE.glAO, glBakedAo: TUNE.glBakedAo, glEnvPrefilter: TUNE.glEnvPrefilter, glAtlasArray: TUNE.glAtlasArray, msaa: TUNE.glMsaa, glTransfer: TUNE.glTransfer, glFxaa: TUNE.glFxaa, glShadow: TUNE.glShadow, glShadowNear: TUNE.glShadowNear, glPropShadow: TUNE.glPropShadow, glFigShadow: TUNE.glFigShadow, glPropEvery: TUNE.glPropEvery, glLampEvery: TUNE.glLampEvery, frameAt: FRAME_AT, frameBudget: TUNE.frameBudget, glCloudShadow: TUNE.glCloudShadow, glSunShafts: TUNE.glSunShafts, glLampShadow: TUNE.glLampShadow,glWet: wetGround(), glPond: pondGround(), glFogH: fogGround(), glScatter: scatterGround(), glPool: TUNE.glPool, glNightDark: (TUNE.nightDark || 0) * (1 - moonLift(sun)), glSnow: snowGround(), glPudRoad: TUNE.glPudRoad, glPuddle: TUNE.glPuddle, glMirrorMass: TUNE.glMirrorMass, glHazeSplit: TUNE.glHazeSplit, glMassCull: TUNE.glMassCull, glMultiDraw: TUNE.glMultiDraw, glNoiseTex: TUNE.glNoiseTex, glDuskGPU: TUNE.glDuskGPU, glMirrorSky: TUNE.glMirrorSky, glWetDark: TUNE.glWetDark, glGroundBias: TUNE.glGroundBias, lids: lidUpload(), glRipple: TUNE.glRipple, glRain: rainGround(), glRain3d: v && v.roofed === true && !v.dryRooms ? 0 : lastRainAir().rate * (RENDER_TUNE.glRain3d || 0), rainAir: lastRainAir(), dryRooms: (v && v.dryRooms) || null, glSnow3d: v && v.roofed === true ? 0 : snowAir(), snowWind: SNOW_WIND, bolts: BOLT_SINK, fightFx: RENDER_TUNE.glFightFx > 0 && v ? fx3dSink(v.fightFx, v.acX ?? 0, v.acY ?? 0) : null, glFightFx: RENDER_TUNE.glFightFx, glVolFog: RENDER_TUNE.glVolFog, glVolFogHalf: RENDER_TUNE.glVolFogHalf, glTaau: RENDER_TUNE.glTaau, glTaaSharpen: RENDER_TUNE.glTaaSharpen || 0, glTaaCars: RENDER_TUNE.glTaaCars, cars: CAR_POSES, glGlint: TUNE.glGlint, glMirror: TUNE.glMirror, glMirrorRes: TUNE.glMirrorRes, glMirrorEvery: TUNE.glMirrorEvery, glMirrorReproj: TUNE.glMirrorReproj, glMirrorReprojEvery: TUNE.glMirrorReprojEvery, glMirrorGuard: TUNE.glMirrorGuard, glMirrorHandDefer: TUNE.glMirrorHandDefer, glMirrorCull: TUNE.glMirrorCull, glMirrorReach: TUNE.glMirrorReach, glMassStatic: TUNE.glMassStatic, glArenaPage: TUNE.glArenaPage, retainMs: TUNE.retainMs, retainReuse: TUNE.retainReuse, glMirrorInside: TUNE.glMirrorInside, glMirrorSplit: TUNE.glMirrorSplit, glInteriorCut: TUNE.glInteriorCut, glMat: TUNE.glMat, glSpec: TUNE.glSpec, glBump: TUNE.glBump, glDetail: TUNE.glDetail, glDetailFade: TUNE.glDetailFade, glDetailHex: TUNE.glDetailHex, glGrime: TUNE.glGrime, glCurtain: TUNE.glCurtain, glPane: TUNE.glPane, glTrim: TUNE.glTrim, glMatPage: TUNE.glMatPage, massKeep: TUNE.massKeep, massStep: TUNE.massStep, massClose: TUNE.massClose, atlasGrow: TUNE.atlasGrow, glEnvCube: TUNE.glEnvCube, glCarProbe: TUNE.glCarProbe, glCarProbeRes: TUNE.glCarProbeRes, glCarProbeMass: TUNE.glCarProbeMass, glCarProbeGain: TUNE.glCarProbeGain, glGGX: TUNE.glGGX, glSkySH: TUNE.glSkySH, glPackVert: TUNE.glPackVert, envSky: SKY_ENV, glSurfPage: TUNE.glSurfPage, glHeightGain: TUNE.glHeightGain, glSurfBevel: TUNE.glSurfBevel, glEnvCity: TUNE.glEnvCity, glEnvDim: TUNE.glEnvDim, glBevel: TUNE.glBevel, glSsao: TUNE.glSsao, glSsaoRes: TUNE.glSsaoRes, gpuOcc: gpuOccLevel(v), glToon: TUNE.glToon, glPeopleToon: TUNE.glPeopleToon, glToonBands: TUNE.glToonBands, glInk: TUNE.glInk, glInkPx: TUNE.glInkPx, glInkFar: TUNE.glInkFar, glLightSlots: TUNE.glLightSlots, glCluster: TUNE.glCluster, glTaa: TUNE.glTaa, glBlueNoise: TUNE.glBlueNoise, nearFit: TUNE.nearFit, glHdr: TUNE.glHdr, glLinear: TUNE.glLinear, glBloom: TUNE.glBloom, glTonemap: TUNE.glTonemap, glExposure: TUNE.glExposure, glNightSat: TUNE.glNightSat, sun, worldBlend: WORLD_BLEND,
+  return { splitFrame: split, altered: !!v.freeCam && !!alteredFor(v), splitHand: RENDER_TUNE.splitHand, night, nb: clamp((night - 0.30) / 0.20, 0, 1), host: GL_HOST, id: GL_ID, far: FAR, massFar: MASS_FAR || FAR, haze: HAZE_BAND, fog: FOG_STATE, skyBand: SKY_BAND, light: LIGHT_STATE, sprites: SPRITE_SINK, strokes: STROKE_SINK, ownWater: OWN_WATER_Z, glLights: TUNE.glLights, glNeonTube: TUNE.glNeonTube, glNeonFlicker: TUNE.glNeonFlicker, glAO: TUNE.glAO, glBakedAo: TUNE.glBakedAo, glEnvPrefilter: TUNE.glEnvPrefilter, glAtlasArray: TUNE.glAtlasArray, msaa: TUNE.glMsaa, glTransfer: TUNE.glTransfer, glFxaa: TUNE.glFxaa, glShadow: TUNE.glShadow, glShadowNear: TUNE.glShadowNear, glPropShadow: TUNE.glPropShadow, glFigShadow: TUNE.glFigShadow, glPropEvery: TUNE.glPropEvery, glLampEvery: TUNE.glLampEvery, frameAt: FRAME_AT, frameBudget: TUNE.frameBudget, glCloudShadow: TUNE.glCloudShadow, glSunShafts: TUNE.glSunShafts, glLampShadow: TUNE.glLampShadow,glWet: wetGround(), glPond: pondGround(), glFogH: fogGround(), glScatter: scatterGround(), glPool: TUNE.glPool, glNightDark: (TUNE.nightDark || 0) * (1 - moonLift(sun)), glSnow: snowGround(), glPudRoad: TUNE.glPudRoad, glPuddle: TUNE.glPuddle, glMirrorMass: TUNE.glMirrorMass, glHazeSplit: TUNE.glHazeSplit, glMassCull: TUNE.glMassCull, glMultiDraw: TUNE.glMultiDraw, glNoiseTex: TUNE.glNoiseTex, glDuskGPU: TUNE.glDuskGPU, glMirrorSky: TUNE.glMirrorSky, glWetDark: TUNE.glWetDark, glGroundBias: TUNE.glGroundBias, lids: lidUpload(), glRipple: TUNE.glRipple, glRain: rainGround(), glRain3d: v && v.roofed === true && !v.dryRooms ? 0 : lastRainAir().rate * (RENDER_TUNE.glRain3d || 0), rainAir: lastRainAir(), dryRooms: (v && v.dryRooms) || null, glSnow3d: v && v.roofed === true ? 0 : snowAir(), snowWind: SNOW_WIND, bolts: BOLT_SINK, fightFx: RENDER_TUNE.glFightFx > 0 && v ? fx3dSink(v.fightFx, v.acX ?? 0, v.acY ?? 0) : null, glFightFx: RENDER_TUNE.glFightFx, glVolFog: RENDER_TUNE.glVolFog, glVolFogHalf: RENDER_TUNE.glVolFogHalf, roomAir: RENDER_TUNE.roomAir, roomSun: RENDER_TUNE.roomSun, glEyeAdapt: v.eyeLive ? RENDER_TUNE.glEyeAdapt : 0, glShine: RENDER_TUNE.glShine, glTaau: RENDER_TUNE.glTaau, glTaaSharpen: RENDER_TUNE.glTaaSharpen || 0, glTaaCars: RENDER_TUNE.glTaaCars, cars: shipPoses(CAR_POSES, v.interiorRooms, v.mapCenter), glGlint: TUNE.glGlint, glMirror: TUNE.glMirror, glMirrorRes: TUNE.glMirrorRes, glMirrorEvery: TUNE.glMirrorEvery, glMirrorReproj: TUNE.glMirrorReproj, glMirrorReprojEvery: TUNE.glMirrorReprojEvery, glMirrorGuard: TUNE.glMirrorGuard, glMirrorHandDefer: TUNE.glMirrorHandDefer, glMirrorCull: TUNE.glMirrorCull, glMirrorReach: TUNE.glMirrorReach, glMassStatic: TUNE.glMassStatic, glArenaPage: TUNE.glArenaPage, retainMs: TUNE.retainMs, retainReuse: TUNE.retainReuse, glMirrorInside: TUNE.glMirrorInside, glMirrorSplit: TUNE.glMirrorSplit, glInteriorCut: TUNE.glInteriorCut, glMat: TUNE.glMat, glSpec: TUNE.glSpec, glBump: TUNE.glBump, glDetail: TUNE.glDetail, glDetailFade: TUNE.glDetailFade, glDetailHex: TUNE.glDetailHex, glGrime: TUNE.glGrime, glCurtain: TUNE.glCurtain, glPane: TUNE.glPane, glTrim: TUNE.glTrim, glMatPage: TUNE.glMatPage, massKeep: TUNE.massKeep, massStep: TUNE.massStep, massClose: TUNE.massClose, atlasGrow: TUNE.atlasGrow, glEnvCube: TUNE.glEnvCube, glCarProbe: TUNE.glCarProbe, glCarProbeRes: TUNE.glCarProbeRes, glCarProbeMass: TUNE.glCarProbeMass, glCarProbeGain: TUNE.glCarProbeGain, glGGX: TUNE.glGGX, glSkySH: TUNE.glSkySH, glPackVert: TUNE.glPackVert, envSky: SKY_ENV, glSurfPage: TUNE.glSurfPage, glHeightGain: TUNE.glHeightGain, glSurfBevel: TUNE.glSurfBevel, glEnvCity: TUNE.glEnvCity, glEnvDim: TUNE.glEnvDim, glBevel: TUNE.glBevel, glSsao: TUNE.glSsao, glSsaoRes: TUNE.glSsaoRes, gpuOcc: gpuOccLevel(v), glToon: TUNE.glToon, glPeopleToon: TUNE.glPeopleToon, glToonBands: TUNE.glToonBands, glInk: TUNE.glInk, glInkPx: TUNE.glInkPx, glInkFar: TUNE.glInkFar, glLightSlots: TUNE.glLightSlots, glCluster: TUNE.glCluster, glTaa: TUNE.glTaa, glBlueNoise: TUNE.glBlueNoise, nearFit: TUNE.nearFit, glHdr: TUNE.glHdr, glLinear: TUNE.glLinear, glBloom: TUNE.glBloom, glTonemap: TUNE.glTonemap, glExposure: TUNE.glExposure, glNightSat: TUNE.glNightSat, sun, worldBlend: WORLD_BLEND,
         // ⚠ THE DECK, FOR THE REFLECTION AND FOR NOTHING ELSE IN THIS PASS. It is DRAWN by the
         // second hook after the world is blitted; what the world pass wants it for is the mirror
         // prepass, which is the only chance a puddle gets to be handed a sky.
@@ -60474,7 +60910,7 @@ function glWorldOpts(cam, v, night, B, sun, now, split) {
         // The cabin is drawn later, on its own — see GL_INTERIOR_HOOK.
         interiorLater: INTERIOR_LATER,
         // GLASS Lite: the pass takes a baked building's faces from the bake (deps.bakedFaces).
-        lite: LITE_ANY ? 1 : 0, liteR: LITE_R, liteC: LITE_R ? LITE_CX * 1e5 + LITE_CY : 0, liteLod: TUNE.liteLod || 0, farLod: TUNE.farLod || 0, farLodArea: TUNE.farLodArea || 0,
+        lite: LITE_ANY ? 1 : 0, liteR: LITE_R, liteC: LITE_R ? LITE_CX * 1e5 + LITE_CY : 0, liteLod: TUNE.liteLod || 0, farLod: TUNE.farLod || 0, farLodArea: TUNE.farLodArea || 0, lodEye: v.freeCam ? TUNE.lodEye || 0 : 0,
         // The rooms inside the buildings near the eye, picked here (glass/interiors-near.js) and drawn in this
         // scene by gl/interiors.js. Null when the view has none, which is every view but one on foot.
         interiors: interiorUpload(v, cam),
@@ -61166,8 +61602,11 @@ export function setBayVehicles(v) {
   }
   // a sunken floor in the room you're standing in (freelook-view.js insidePitHole), as a well in the ground
   if (v.groundHoles && RENDER_TUNE.gl && RENDER_TUNE.glFloor) for (const h of v.groundHoles) if (_bayHoles.length < 6) _bayHoles.push(h);   // gl/floor.js MAX_HOLE
+  // and the pit a vehicle pound's carousel goes down (glass/car-carousel.js)
+  if (RENDER_TUNE.gl && RENDER_TUNE.glFloor) for (const h of poundHoles(v) || []) if (_bayHoles.length < 6) _bayHoles.push(h);
   if (v.cls) _bayVehicles.push([0, 0, true, !!(v.altOn || v.engineOn)]);   // the own ship is the origin of this frame
   if (v.contacts) for (const c of v.contacts) {
+    if (c.carried || c.mode === 'wreck') continue;   // a burnt-out one isn't arriving at anything
     if (c.cls === 'truck' || c.onGround || c.groundZ === 0) _bayVehicles.push([c.dx, c.dy, false, (c.ias || 0) > AIR_DOOR_ROLLING_KT]);
   }
   for (const [k, d] of _airDoors) if (_bayNow - d.t > AIR_DOOR_FORGET_MS) _airDoors.delete(k);
@@ -61413,6 +61852,24 @@ export function bayInteriorCapture() {
     BAY_SINK = was.sink; DECAL_SINK = was.decal; _signFace = was.face; MASS_OFF = was.mass; _bayCap = null;
   }
 }
+// Out of drawVehicleBay, which was 74 bytes over what V8 will optimise (scripts/perf/optimizable.mjs).
+function bayLiftLamps({ P, F, lift, liftK, HL, DOOR_H, night, inside, service, alpha, now }) {
+  if (liftK < 1) {
+    const ph = (now || performance.now()) / 1000 * 2.4;
+    for (const sx of [-1, 1]) for (const sy of [-1, 1]) {
+      const k = Math.max(0, Math.sin((ph + (sx * sy > 0 ? 0 : 0.5)) * Math.PI * 2));
+      const bx = sx * (lift.HW + 0.026), by = sy * (lift.HL + 0.026), q = P(bx, by, 0.05);
+      const [lwx, lwy] = F(bx, by);
+      if (q.f > 0.12 && k > 0.05) pushLightSized(lwx, lwy, 0.05, 30, 3, Infinity, 0.3, q.f, [255, 156, 40], 0.85 * k * alpha, 0, true);
+    }
+  }
+  if (night && !inside && !service) for (const sx of [-1, 1]) {
+    const lx = sx * 0.09, ly = HL + 0.024, z = DOOR_H - 0.002, q = P(lx, ly, z), g = P(lx, ly + 0.06, 0.004);
+    const [lwx, lwy] = F(lx, ly), [gwx, gwy] = F(lx, ly + 0.06);
+    if (q.f > 0.12) pushLightSized(lwx, lwy, z, 18, 3, Infinity, 0.3, q.f, [255, 238, 200], 0.55 * alpha, 0, true);
+    if (g.f > 0.12) pushLightSized(gwx, gwy, 0.004, 80, 6, Infinity, 0.3, g.f, [255, 232, 186], 0.16 * alpha, 0, false, true);
+  }
+}
 function drawVehicleBay(ctx, cam, dx, dy, cell, night, alpha, now) {
   if (MASS_OFF) return;
   // ⚠ THE HAND THIS SHED LETTERS ITSELF IN, STATED RATHER THAN INHERITED — see the ⚠ on `_signFace`.
@@ -61429,6 +61886,7 @@ function drawVehicleBay(ctx, cam, dx, dy, cell, night, alpha, now) {
   // the shell, the door, the roof, the lights and both GL sinks are shared, and only the floor, its
   // paint and the fittings differ. A second copy of the shed would be a second door to get wrong.
   const D = bayDims(cell), air = isAirBay(cell);
+  const dress = _bayCap || air ? null : bayDressOf(cell);   // what this depot wears outside (glass/bay-dress.js), if anything
   const { HW, HL, WALL, RIDGE, DOOR_W, DOOR_H, LANE } = D;
   // The door's outline. On the truck shed a rectangle; on the hangar the head climbs into the gable,
   // so it is a pentagon: straight up the jambs to `JAMB_H`, along the roof pitch to `DOOR_H`, flat
@@ -61612,7 +62070,7 @@ function drawVehicleBay(ctx, cam, dx, dy, cell, night, alpha, now) {
   const OUT = !interior;
   // A bay that is a room of a lock hall (`bk: 'lock'`) is in the hall's polished plate, not yard steel.
   const lockBay = cell.bk === 'lock';
-  const STEEL = lockBay ? [156, 164, 178] : [104, 112, 122];
+  const STEEL = lockBay ? [156, 164, 178] : dress && !interior ? dress.steel : [104, 112, 122];
   const ASPHALT = [58, 60, 66];    // the road's own tarmac (SURFACE_COL.asphalt) — see the floor note
   const YELLOW = night ? 'rgb(196,164,54)' : 'rgb(222,186,58)';
   const YELLOW_DIM = night ? 'rgba(196,164,54,0.55)' : 'rgba(222,186,58,0.6)';
@@ -61749,7 +62207,7 @@ function drawVehicleBay(ctx, cam, dx, dy, cell, night, alpha, now) {
   // The lock's bays take the same band in the hall's cyan, so the Motor Pool and the Tow Bay read as
   // two rooms of the Outer Lock and not two yard sheds parked under its roof.
   // And a yard shed wears a haulier's safety orange there, which is what tells a depot from a warehouse at a glance.
-  {
+  if (!dress) {
     const z0 = WALL * 0.74, z1 = WALL * 0.9, o = 0.002;
     const BAND = lockBay ? 'rgb(96,214,246)' : two(...(air ? AIRPORT_BAND : [212, 118, 38]), 0.8, 0.95);
     const band = (a, b) => bayFace([[a[0], a[1], z0], [b[0], b[1], z0], [b[0], b[1], z1], [a[0], a[1], z1]], BAND, { stroke: null, out: OUT && !lockBay });   // the lock's band is a light, the field's is paint
@@ -61838,7 +62296,7 @@ function drawVehicleBay(ctx, cam, dx, dy, cell, night, alpha, now) {
     const OV = 0.025;
     for (const s of [-1, 1]) {
       bayFace([[s * (HW + OV), -HL - OV, WALL], [s * (HW + OV), HL + OV, WALL], [0, HL + OV, RIDGE], [0, -HL - OV, RIDGE]],
-        interior ? inn(...DARK, 1.15) : ex(...STEEL, s > 0 ? 0.72 : 1.05), { stroke: 'rgba(0,0,0,0.3)', cut: true, out: OUT });
+        interior ? inn(...DARK, 1.15) : ex(...(dress ? dress.roof : STEEL), s > 0 ? 0.72 : 1.05), { stroke: 'rgba(0,0,0,0.3)', cut: true, out: OUT });
       if (interior) for (const y of [-0.24, 0.02, 0.28]) {
         // A roof light is a bright panel from inside on a bright day and a dim one at night — it is
         // the sky, not a lamp, so it must not glow after dark.
@@ -62083,7 +62541,7 @@ function drawVehicleBay(ctx, cam, dx, dy, cell, night, alpha, now) {
     // (right at the door head, so the name board over it, DOOR_H + 0.012 up, stays clear)
     const cz = DOOR_H + 0.001, cw = DOOR_W + 0.045;
     boxO(-cw, cw, HL, HL + 0.05, cz, cz + 0.008, DARK, 1.3);
-    boxO(-cw, cw, HL + 0.046, HL + 0.05, cz - 0.005, cz + 0.009, [212, 118, 38], 0.95);   // its orange fascia
+    boxO(-cw, cw, HL + 0.046, HL + 0.05, cz - 0.005, cz + 0.009, dress ? dress.fascia : [212, 118, 38], 0.95);   // its orange fascia
     for (const sx of [-1, 1]) {
       bayFace([[sx * 0.09 - 0.025, HL + 0.015, cz - 0.0008], [sx * 0.09 + 0.025, HL + 0.015, cz - 0.0008], [sx * 0.09 + 0.025, HL + 0.032, cz - 0.0008], [sx * 0.09 - 0.025, HL + 0.032, cz - 0.0008]],
         night ? 'rgb(255,240,206)' : 'rgb(214,216,212)', { stroke: null });
@@ -62092,7 +62550,7 @@ function drawVehicleBay(ctx, cam, dx, dy, cell, night, alpha, now) {
     }
     // the staff door, beside the roller on the right as you face the shed: a steel leaf, a wired window, a step
     {
-      const x0 = DOOR_W + 0.075, x1 = DOOR_W + 0.115, y = HL + 0.0015;
+      const x0 = DOOR_W + 0.075, x1 = DOOR_W + 0.115, y = HL + 0.0015 + (dress ? dress.out : 0);
       if (_bayCap) _bayCap.side = [x0, x1];   // ROOM's way out on foot is this door
       if (x1 < HW - 0.02) {
         bayFace([[x0 - 0.004, y, 0], [x1 + 0.004, y, 0], [x1 + 0.004, y, 0.102], [x0 - 0.004, y, 0.102]], two(...DARK, 1.1, 0.9), oo);
@@ -62124,6 +62582,8 @@ function drawVehicleBay(ctx, cam, dx, dy, cell, night, alpha, now) {
     // bollards guarding the jambs, outside
     for (const sx of [-1, 1]) prism(sx * (DOOR_W + 0.035), HL + 0.018, 0.008, 0, 0.05, [214, 170, 40], 1);
   }
+  if (dress && !service) dress.build({ mass: true, ctx, cam, F, E, night, alpha, now, D, name: String(cell.bn).toUpperCase(), word: SIGN_WORD[cell.bt] || 'DEPOT',
+    face: (pts, c, light, a) => bayFace(pts, light ? `rgba(${c.map((v) => v | 0).join(',')},${a})` : a < 1 ? ex(...c).replace('rgb(', 'rgba(').replace(')', `,${a})`) : ex(...c), { stroke: null, out: !light }) });
   if (service) {
     // The cap along the cut: a dark strip on top of the sill and the sill's inside face, round all
     // four walls with the doorway left open. `keep`, so the clip above leaves them be.
@@ -62261,27 +62721,12 @@ function drawVehicleBay(ctx, cam, dx, dy, cell, night, alpha, now) {
   }
   // The lift's beacons, turning amber while it runs (two corners at a time), then the canopy lamps over the door
   // after dark. GLASS 2 only, like the lift.
-  if (toGL && lift) {
-    if (liftK < 1) {
-      const ph = (now || performance.now()) / 1000 * 2.4;
-      for (const sx of [-1, 1]) for (const sy of [-1, 1]) {
-        const k = Math.max(0, Math.sin((ph + (sx * sy > 0 ? 0 : 0.5)) * Math.PI * 2));
-        const bx = sx * (lift.HW + 0.026), by = sy * (lift.HL + 0.026), q = P(bx, by, 0.05);
-        const [lwx, lwy] = F(bx, by);
-        if (q.f > 0.12 && k > 0.05) pushLightSized(lwx, lwy, 0.05, 30, 3, Infinity, 0.3, q.f, [255, 156, 40], 0.85 * k * alpha, 0, true);
-      }
-    }
-    if (night && !inside && !service) for (const sx of [-1, 1]) {
-      const lx = sx * 0.09, ly = HL + 0.024, z = DOOR_H - 0.002, q = P(lx, ly, z), g = P(lx, ly + 0.06, 0.004);
-      const [lwx, lwy] = F(lx, ly), [gwx, gwy] = F(lx, ly + 0.06);
-      if (q.f > 0.12) pushLightSized(lwx, lwy, z, 18, 3, Infinity, 0.3, q.f, [255, 238, 200], 0.55 * alpha, 0, true);
-      if (g.f > 0.12) pushLightSized(gwx, gwy, 0.004, 80, 6, Infinity, 0.3, g.f, [255, 232, 186], 0.16 * alpha, 0, false, true);
-    }
-  }
+  if (toGL && lift) bayLiftLamps({ P, F, lift, liftK, HL, DOOR_H, night, inside, service, alpha, now });
   // The name over the door, and a lamp each side of it. Only from outside — this is the sign that
   // tells you which yard you are looking at from the road. Not on an aircraft hangar: an airfield
   // carries one sign, on its arrivals hall, and a hangar says what it is by its door.
-  if (!inside && !air && !service) {
+  if (dress && !inside && !service) dress.build({ mass: false, ctx, cam, F, E, night, alpha, now, D, name: String(cell.bn).toUpperCase(), word: SIGN_WORD[cell.bt] || 'DEPOT' });
+  if (!inside && !air && !service && !dress) {
     const label = String(cell.bn || (air ? 'HANGAR' : 'DEPOT')).toUpperCase().slice(0, 18);
     const tex = bakeSignText(label, '#ffca6a', night ? 1 : 0, false);
     if (tex) {
@@ -62404,7 +62849,6 @@ function drawPylons(ctx, cam, dx, dy, night, alpha, seed) {
   }
 }
 
-const SIGN_Z0 = 0.60, SIGN_Z1 = 1.18;   // panel bottom and top, world-z (a gate arch is 1.05)
 // The arrow, pointing straight up the board, in panel-local units (x across, y DOWN) — rotated per
 // row by 45° a step. Head, then the shaft, as one closed path.
 const SIGN_ARROW = [[0, -0.62], [0.44, -0.06], [0.18, -0.06], [0.18, 0.58], [-0.18, 0.58], [-0.18, -0.06], [-0.44, -0.06]];
@@ -62431,60 +62875,37 @@ const SEG_ON = {
 // ⚠ THE DARK SEGMENTS ARE DRAWN TOO, and leaving them out is what makes a fake seven-segment look
 // like a stencil. On a real display every bar is physically there; the unlit ones sit a shade above
 // the panel and are most of why a `1` reads as a digit on a display rather than as a stray stroke.
-function drawSegDigit(ctx, P, ch, u0, v0, w, h, ink, dim, alpha) {
+function drawSegDigit(ctx, P, ch, u0, v0, w, h, ink, dim, alpha, lw = 1) {
   const on = SEG_ON[ch] || '';
   for (const [k, [x0, y0, x1, y1]] of Object.entries(SEG_BARS)) {
     const lit = on.includes(k);
     const a = P(u0 + x0 * w, v0 + y0 * h), b = P(u0 + x1 * w, v0 + y1 * h);
     if (a.f <= 0.12 || b.f <= 0.12) continue;
     ctx.strokeStyle = lit ? ink : dim;
-    ctx.lineWidth = lit ? 2.4 : 1.6;
+    ctx.lineWidth = (lit ? 2.4 : 1.6) * lw;
     ctx.globalAlpha = (lit ? 1 : 0.5) * alpha;
     ctx.beginPath(); ctx.moveTo(a.sx, a.sy); ctx.lineTo(b.sx, b.sy); ctx.stroke();
   }
   ctx.globalAlpha = alpha;
 }
-// A DUST STRIP, MARKED THE WAY A DUST STRIP CAN BE.
+// ── A DUST STRIP, MARKED THE WAY A DUST STRIP CAN BE ──
+// A field of graded dirt has no paint and no lights. What it has is limed boards laid flat down its edges and in a row
+// across each end, enough to tell a pilot this dirt is the runway and that dirt isn't.
 //
-// No paint: a lawless field is graded dirt and paint is the thing it does not have. What it has is
-// what somebody dragged out there — drums down the edges and a bar across each threshold — and
-// that is enough to say 'this dirt is a runway and that dirt is not', which is the whole job.
-//
-// ⚠ NOT A BUILDING, for the same reason the mile boards are not: `building_type` puts a thing into
-// the collision sweep, and a drum on the edge of a strip that stops a forty-tonne truck is worse
-// than no drum at all. These are marks — drawn, never solid — so you can run straight over them,
-// which is also what really happens to the drums on a strip like this.
-function drawStripMarks(ctx, cam, dx, dy, strip, foot, night, alpha, seed) {
-  if (!strip) return;
-  const ew = strip.ax === 'ew';
-  // Along-strip and across-strip unit vectors, so one bit of geometry serves both orientations.
-  const ax = ew ? 1 : 0, ay = ew ? 0 : 1;          // along
-  const bx = ew ? 0 : 1, by = ew ? 1 : 0;          // across
-  const half = foot * 1.15;
-  // ── EDGE DRUMS ────────────────────────────────────────────────────────────
-  // Both sides, and only on alternate tiles — a drum on every tile of every edge reads as a fence,
-  // and the point of them is that somebody put out as many as they could be bothered to.
-  if ((seed | 0) % 2 === 0) {
-    for (const t of [-1, 1]) {
-      const px = dx + bx * half * t, py = dy + by * half * t;
-      drawFacetDrum(ctx, cam, px, py, 0, 0.055, foot * 0.16, foot * 0.15, 8, alpha,
-        (fc) => 'rgb(' + (150 + fc.nl * 60 | 0) + ',' + (74 + fc.nl * 34 | 0) + ',' + (36 + fc.nl * 20 | 0) + ')', 'rgb(96,48,24)');
-      // The one white band each, which is what makes a rusty drum read as a MARKER rather than as
-      // fly-tipping. Weathered, not painted this year.
-      drawRing(ctx, cam, px, py, 0.040, foot * 0.165, 8, 'rgba(214,206,188,0.55)', 2, alpha);
-    }
-  }
-  // ── THE THRESHOLD ─────────────────────────────────────────────────────────
-  // A bar of short boards laid across the very end of the strip. `end` is -1 or 1 for the two ends
-  // and 0 for everything between, so this lands exactly twice on any strip however long it is.
-  if (strip.end !== 0) {
-    const e = strip.end;
-    for (let i = -2; i <= 2; i++) {
-      const off = i * foot * 0.44;
-      const px = dx + bx * off + ax * half * 0.72 * e;
-      const py = dy + by * off + ay * half * 0.72 * e;
-      draw3DBoxAt(ctx, cam, px, py, foot * 0.16, 0, 0.028, 'ty_reach_paint', seed + 40 + i, night, alpha, true);
-    }
+// ⚠ THEY LIE IN THE GROUND PASS, so people, posts and cars stand in front of them. Until 2026-12-29 they were orange
+// drums and standing boards painted over the finished frame, in front of whoever was in the way.
+// ⚠ AND NONE ON A STREET. Buzzard Field's north tile is the Reach's Main Street, so a tile whose road leaves across the
+// strip takes none, and the row for that end goes on the next tile along.
+const STRIP_BOARD = 'rgba(206,194,168,0.44)', stripStreet = (c) => !!c && (c.strip.ax === 'ew' ? /[ns]/ : /[ew]/).test(c.rd || '');
+function stripBoards(c, at, rx, ry, wx, wy, stripeA) {
+  if (stripStreet(c)) return;
+  const ew = c.strip.ax === 'ew', A = ew ? [1, 0] : [0, 1], worn = (k) => frac(wx * 7.1 + wy * 13.7 + k * 3.3);
+  // down each edge, two a tile: 3 m by 0.7 m, shoved about a bit
+  for (const side of [-1, 1]) for (const a of [-0.25, 0.25]) { const j = (worn(side * 5 + a * 8) - 0.5) * 0.05; stripeA(A, side * (0.42 + j * 0.3), 0.020, a - 0.084 + j, a + 0.084 + j, STRIP_BOARD); }
+  for (const end of [-1, 1]) {
+    const q = ew ? at(rx + end, ry) : at(rx, ry + end);
+    if (q && q.mark === 'strip' && q.strip && !stripStreet(q)) continue;
+    for (let i = -2; i <= 2; i++) { const j = (worn(end * 9 + i) - 0.5) * 0.03; stripeA(A, i * 0.145, 0.036, end * 0.33 - 0.11 + j, end * 0.33 + 0.11 + j, STRIP_BOARD); }
   }
 }
 
@@ -62494,6 +62915,9 @@ function drawStripMarks(ctx, cam, dx, dy, strip, foot, night, alpha, seed) {
 // lane, lead-in studs down the ramp, the weighbridge plates, and a scanner arch standing over them.
 // The server decides where all of that is and whether it is lit (plugins/trucking/plaza.js); this
 // paints what it is told and works out nothing.
+//
+// ⚠ ONLY A FRAME WITH NO SOLID LAYER GETS THIS DRAWING. On GL it's drawPlazaGL's, from
+// glass/weigh-station.js, and both keep to the rules below.
 //
 // ⚠ EVERY MOVING PART HERE IS LIGHT, AND THAT IS THE RULE RATHER THAN THE STYLE. A part whose
 // position reads the clock may never be mass: `draw3DBoxAt` and `emitFlat` record into the shape
@@ -63099,7 +63523,7 @@ function drawGateLockGL(cam, dx, dy, lk, night, alpha, now, sun, part) {
     // lamps, and now and then a word from the Architect.
     const text = D && board && DECAL_SINK && TUNE.glDeco ? lockBoardText(now) : null;
     if (text) {
-      const tex = lockLettering([{ t: text, size: 0.8, ink: '#bff8d2' }], 1536, 112, night > 0.4 ? 1 : 0);
+      const tex = lockLettering([{ t: text, size: 0.8, ink: '#f0fff5' }], 1536, 112, night > 0.4 ? 1 : 0);
       // Lettered on the face behind the lamps, which is the one a rig sees on its way into the city.
       for (const f of [-1]) {
         const bT = bb + f * out * 0.006, l2r = f * out < 0, a0 = -H * 0.6, a1 = H * 0.6;
@@ -63791,7 +64215,7 @@ function drawKmPost(ctx, cam, dx, dy, sgn, foot, night, alpha) {
   const E = [-Math.sin(th), Math.cos(th)];
   const behind = ((cam.ex || 0) - dx) * E[0] + ((cam.ey || 0) - dy) * E[1] < 0;
   const S = behind ? -1 : 1;
-  const half = foot * 0.16, Z0 = 0.22, Z1 = 0.46;
+  const half = foot * KM_HALF, Z0 = KM_Z0, Z1 = KM_Z1;
   const P = (u0, z) => { const u = u0 * S; return cam.proj(dx + E[1] * half * u, dy - E[0] * half * u, z); };
   const quad = (u0, u1, z0, z1) => [P(u0, z1), P(u1, z1), P(u1, z0), P(u0, z0)];
   const poly = (q) => { ctx.beginPath(); ctx.moveTo(q[0].sx, q[0].sy); for (let i = 1; i < q.length; i++) ctx.lineTo(q[i].sx, q[i].sy); ctx.closePath(); };
@@ -63815,7 +64239,7 @@ function drawKmPost(ctx, cam, dx, dy, sgn, foot, night, alpha) {
   }
   // The route number, on a white tab above the plate.
   if (sgn.num != null && wpx > 4) {
-    const tab = quad(-1, 1, Z1 + 0.01, Z1 + 0.13);
+    const tab = quad(-1, 1, Z1 + 0.01, Z1 + KM_TAB);
     if (!tab.some((q) => q.f <= 0.12)) {
       ctx.fillStyle = dn ? 'rgb(150,156,152)' : 'rgb(236,238,232)'; poly(tab); ctx.fill();
       if (wpx > 7) {
@@ -63827,7 +64251,8 @@ function drawKmPost(ctx, cam, dx, dy, sgn, foot, night, alpha) {
   ctx.restore();
 }
 
-function drawRoadSign(ctx, cam, dx, dy, sgn, foot, night, alpha, now = 0) {
+// `bake` paints only what's flat on the board (drawSignGL's picture): no solar panel and no lamp housings.
+function drawRoadSign(ctx, cam, dx, dy, sgn, foot, night, alpha, now = 0, bake = false) {
   // ⚠ THE HAND THE BOARD IS LETTERED IN, AND ON THIS SIGN IT IS A SIZE — see the ⚠ on `_signFace`.
   // The names below are baked `tight` (cropped to the ink) and the cap height every row shares is
   // `nameBoxW / widestA`, so the texture's ASPECT sets how big the lettering is. Inherited, that
@@ -63853,7 +64278,7 @@ function drawRoadSign(ctx, cam, dx, dy, sgn, foot, night, alpha, now = 0) {
   const rows = ((behind && sgn?.back) || sgn?.rows || []).slice(0, 4);
   if (!rows.length) return;
   const S = behind ? -1 : 1;
-  const half = foot * 1.12;
+  const half = foot * SIGN_HALF;
   const dn = night > 0.4 ? 1 : 0;
   // World point at (u across ∈ [−1,1], v down ∈ [0,1]) on the panel face — `u` measured to the
   // RIGHT of whoever is reading it, which is the whole of the fix above.
@@ -63862,6 +64287,8 @@ function drawRoadSign(ctx, cam, dx, dy, sgn, foot, night, alpha, now = 0) {
   const face = quad(-1, 1, 0, 1);
   if (face.some(p => p.f <= 0.12)) return;
   const poly = (q) => { ctx.beginPath(); ctx.moveTo(q[0].sx, q[0].sy); for (let i = 1; i < q.length; i++) ctx.lineTo(q[i].sx, q[i].sy); ctx.closePath(); };
+  // Every line's width was set for a board about 300 px wide, so a bigger picture of it takes thicker ones.
+  const lw = Math.max(1, Math.hypot(face[1].sx - face[0].sx, face[1].sy - face[0].sy) / 300);
   ctx.save();
   ctx.globalAlpha = alpha;
   // ── 1. THE LEGS ────────────────────────────────────────────────────────────
@@ -63903,12 +64330,12 @@ function drawRoadSign(ctx, cam, dx, dy, sgn, foot, night, alpha, now = 0) {
   ctx.fillStyle = dn ? 'rgb(9,26,20)' : 'rgb(16,44,34)'; poly(face); ctx.fill();
   // The bezel: a dark frame, then a thin bright inner line — the housing, and the glass in it.
   ctx.strokeStyle = dn ? 'rgba(14,18,20,0.95)' : 'rgba(26,32,34,0.9)';
-  ctx.lineWidth = 3.2; poly(face); ctx.stroke();
+  ctx.lineWidth = 3.2 * lw; poly(face); ctx.stroke();
   // The inner line is CYAN rather than the board's own green, which is the cheapest cyberpunk tell
   // there is: a second colour that belongs to the machine and not to the highway. It reads as the
   // edge of a screen sitting inside a housing rather than as a painted border.
   ctx.strokeStyle = dn ? 'rgba(96,246,255,0.62)' : 'rgba(120,208,220,0.42)';
-  ctx.lineWidth = 1; poly(quad(-0.97, 0.97, 0.015, 0.985)); ctx.stroke();
+  ctx.lineWidth = lw; poly(quad(-0.97, 0.97, 0.015, 0.985)); ctx.stroke();
   const ink = dn ? '#9dffc8' : '#d8ffe6';
   // A LIVE PANEL, said in the two cheapest ways available. A refresh sweep — one band a shade
   // brighter, crawling down the face on a slow cycle, which is what a display does and a board
@@ -63928,7 +64355,7 @@ function drawRoadSign(ctx, cam, dx, dy, sgn, foot, night, alpha, now = 0) {
     }
     const led = P(0.93, 0.06);
     if (led.f > 0.12) {
-      const rr = Math.max(0.8, 2.4 / led.f);
+      const rr = Math.max(0.8, 2.4 / led.f) * lw;
       ctx.fillStyle = dn ? 'rgba(120,255,210,0.95)' : 'rgba(150,240,205,0.75)';
       ctx.beginPath(); ctx.arc(led.sx, led.sy, rr, 0, 7); ctx.fill();
     }
@@ -63991,7 +64418,7 @@ function drawRoadSign(ctx, cam, dx, dy, sgn, foot, night, alpha, now = 0) {
       const dw = 0.085, gap = 0.026, right = 0.70;
       for (let k = 0; k < digits.length; k++) {
         const u = right - (digits.length - k) * (dw + gap);
-        drawSegDigit(ctx, P, digits[k], u, dv, dw, dh, ink, dn ? 'rgba(40,96,70,0.85)' : 'rgba(46,86,68,0.7)', alpha);
+        drawSegDigit(ctx, P, digits[k], u, dv, dw, dh, ink, dn ? 'rgba(40,96,70,0.85)' : 'rgba(46,86,68,0.7)', alpha, lw);
       }
     }
     // 3. The arrow, rotated in the board's own plane. y is DOWN in panel space, so a clockwise turn
@@ -64062,7 +64489,7 @@ function drawRoadSign(ctx, cam, dx, dy, sgn, foot, night, alpha, now = 0) {
                                      dy - E[0] * half * u * S - E[1] * depth * back,
                                      zT + lift * back);
     const panel = [pt(-pw, 0), pt(pw, 0), pt(pw, 1), pt(-pw, 1)];
-    if (!panel.some((p) => p.f <= 0.12)) {
+    if (!bake && !panel.some((p) => p.f <= 0.12)) {
       ctx.fillStyle = dn ? 'rgb(12,18,34)' : 'rgb(26,38,72)'; poly(panel); ctx.fill();
       // Cell lines across it, and a cold sky highlight along the leading edge — enough that a
       // silhouette at distance still reads as glass rather than as a lid.
@@ -64087,7 +64514,7 @@ function drawRoadSign(ctx, cam, dx, dy, sgn, foot, night, alpha, now = 0) {
       if (c0.f <= 0.12) continue;
       const r = Math.max(1, 3.2 / c0.f);
       ctx.fillStyle = dn ? 'rgb(26,30,34)' : 'rgb(52,58,64)';
-      ctx.beginPath(); ctx.ellipse(c0.sx, c0.sy, r * 1.5, r * 0.8, 0, 0, 7); ctx.fill();
+      if (!bake) { ctx.beginPath(); ctx.ellipse(c0.sx, c0.sy, r * 1.5, r * 0.8, 0, 0, 7); ctx.fill(); }
       if (!dn) continue;
       // The wash: a wedge of light off each fitting onto the panel above it, and a hot lens. It is
       // additive so three overlapping washes build one lit board rather than three bright patches.
@@ -64102,14 +64529,196 @@ function drawRoadSign(ctx, cam, dx, dy, sgn, foot, night, alpha, now = 0) {
         g.addColorStop(1, 'rgba(120,210,170,0)');
         ctx.fillStyle = g; poly(w); ctx.fill();
       }
-      const lens = ctx.createRadialGradient(c0.sx, c0.sy, 0, c0.sx, c0.sy, r * 2.6);
-      lens.addColorStop(0, `rgba(226,255,238,${0.85 * alpha})`);
-      lens.addColorStop(1, 'rgba(160,240,200,0)');
-      ctx.fillStyle = lens; ctx.beginPath(); ctx.arc(c0.sx, c0.sy, r * 2.6, 0, 7); ctx.fill();
+      if (!bake) {
+        const lens = ctx.createRadialGradient(c0.sx, c0.sy, 0, c0.sx, c0.sy, r * 2.6);
+        lens.addColorStop(0, `rgba(226,255,238,${0.85 * alpha})`);
+        lens.addColorStop(1, 'rgba(160,240,200,0)');
+        ctx.fillStyle = lens; ctx.beginPath(); ctx.arc(c0.sx, c0.sy, r * 2.6, 0, 7); ctx.fill();
+      }
       ctx.restore();
     }
   }
   ctx.restore();
+}
+
+// ── THE HIGHWAY'S SIGNS ON THE DEPTH BUFFER ─────────────────────────────────────────────────────
+//
+// A board's legs, box, bezel, solar panel and lamps, and a post's leg and plates, are solid faces
+// (glass/road-signs.js), kept on the GPU as a mark's static pass. What the sign says is one picture, painted by
+// drawRoadSign or drawKmPost through a flat camera that looks square at it, and laid on the side the eye is on.
+//
+// ⚠ THE PICTURE COMES IN SIZES, because the decal pages have no mips: painted once at full size a board shimmered
+// from the road, where it's forty pixels wide. The size drawn is the next one up from the sign's width on screen.
+// ⚠ THE BAKE SETS THE TIER AND THE POWER ITSELF. Both are left over from the last building drawn, and a picture
+// painted under a cheap tier or a blacked-out tile would be kept with no lettering or no light. The solar panel
+// is what runs it.
+const SIGN_SIZES = [32, 64, 128, 256, 512, 1024];
+const SIGN_BUILT = new WeakMap();   // a sign's solid pieces and its words, by its cell's `sgn`
+function signBuilt(sgn, foot) {
+  let b = SIGN_BUILT.get(sgn);
+  if (!b || b.foot !== foot) {
+    const post = sgn.kind === 'post', rows = (r) => (r || []).slice(0, 4).map((q) => [q.n, q.m, q.a].join('~')).join(';');
+    SIGN_BUILT.set(sgn, b = { foot, post, ...(post ? kmPost : roadBoard)(sgn, foot),
+      says: { 1: post ? sgn.km + '|' + sgn.num : rows(sgn.rows), [-1]: post ? sgn.km + '|' + sgn.num : rows(sgn.back || sgn.rows) } });
+  }
+  return b;
+}
+// The flat camera: `x0`..`x1` across and `z1`..`z0` down fill the picture, seen from the front (`s` 1) or the back.
+const signFlatCam = (s, x0, x1, z1, z0, W, H) => ({ ex: 0, ey: s, proj: (x, y, z) => ({ sx: (x * s - x0) / (x1 - x0) * W, sy: (z1 - z) / (z1 - z0) * H, f: 1 }) });
+function signPicture(key, W, H, paint) {
+  return bakeQuadTex(key, W, H, (g) => {
+    const tier = ADORN_TIER, duty = POWER_DUTY, face = _signFace;
+    ADORN_TIER = Math.max(tier, ADORN_RICH); POWER_DUTY = 1;
+    try { paint(g); } finally { ADORN_TIER = tier; POWER_DUTY = duty; _signFace = face; }
+  });
+}
+function drawSignGL(cam, dx, dy, sgn, night, alpha, now, part) {
+  const foot = BUILDING_FOOT * RENDER_TUNE.bldgFoot, b = signBuilt(sgn, foot);
+  if (part === 'static') { markFacesGL(b.faces, dx, dy, cam, alpha); return; }
+  if (markOffScreen(cam, dx, dy, 0.7)) return;
+  const ex = cam.fx - cam.back * cam.sinh, ey = cam.fy + cam.back * cam.cosh;   // the eye, in the tiles' own frame
+  const s = (ex - dx) * b.V[0] + (ey - dy) * b.V[1] >= 0 ? 1 : -1, dn = night > 0.4 ? 1 : 0, flat = { ...sgn, face: 0 };
+  const half = foot * (b.post ? KM_HALF : SIGN_HALF), away = Math.max(0.2, Math.hypot(ex - dx, ey - dy));
+  const px = 2 * half * cam.FL / away * _frameDpr, W = SIGN_SIZES.find((n) => n >= px) || SIGN_SIZES[SIGN_SIZES.length - 1];
+  const lay = (q, key, img, a) => {
+    if (!img) return;
+    const w = q.map((c) => [c[0] + dx, c[1] + dy, c[2]]);
+    DECAL_SINK.push({ key, img, alpha: a, p: w, smooth: true, solid: TUNE.glSignDepth !== 0, rp: w, rc: w, rn: 4, pl: PULL_OFF ? 0 : FACE_EPS });
+  };
+  const side = s > 0 ? b.art.front : b.art.back, key = (b.post ? 'kmp|' : 'rsg|') + [W, dn, s, b.says[s]].join('|');
+  if (b.post) {
+    const H = Math.round(W * (b.art.top - KM_Z0) / (2 * half));
+    lay(side, key, signPicture(key, W, H, (g) => drawKmPost(g, signFlatCam(s, -half, half, b.art.top, KM_Z0, W, H), 0, 0, flat, foot, night, 1)), alpha);
+    return;
+  }
+  const H = Math.round(W * (SIGN_Z1 - SIGN_Z0) / (2 * half));
+  lay(side, key, signPicture(key, W, H, (g) => drawRoadSign(g, signFlatCam(s, -half, half, SIGN_Z1, SIGN_Z0, W, H), 0, 0, flat, foot, night, 1, 0, true)), alpha);
+  // The exit's number, on its tab, for the traffic it leads off.
+  if (b.art.tab && s > 0) {
+    const [u0, u1, k] = EXIT_TAB, tw = Math.max(16, Math.round(W * (u1 - u0) / 2)), th = Math.max(8, Math.round(H * k)), tk = 'rsx|' + [tw, dn, sgn.ex].join('|');
+    lay(b.art.tab, tk, signPicture(tk, tw, th, (g) => drawRoadSign(g, signFlatCam(1, half * u0, half * u1, SIGN_Z1 + (SIGN_Z1 - SIGN_Z0) * k, SIGN_Z1, tw, th), 0, 0, flat, foot, night, 1, 0, true)), alpha);
+  }
+  // The refresh sweep: one paler band crawling down the screen every four seconds. Pushed after the picture it's on.
+  const t = ((now || 0) % 4200) / 4200 * 1.13 - 0.13, a0 = Math.max(0.02, t), a1 = Math.min(0.98, t + 0.13);
+  if (a1 > a0 && px > 60) {
+    // (weaker than the canvas's, because the GPU blends in linear light, and inside the painted border)
+    const css = `rgba(120,255,190,${dn ? 0.028 : 0.018})`, [A, B, , D] = side;
+    const at = (u, k) => [0, 1, 2].map((i) => A[i] + (B[i] - A[i]) * u + (D[i] - A[i]) * k + b.V[i] * s * 0.0006);
+    lay([at(0.018, a0), at(0.982, a0), at(0.982, a1), at(0.018, a1)], 'solid|' + css, solidTex(css), alpha);
+  }
+  // The lamps, lit after dark, on the side you're on.
+  if (dn) markLights(() => { for (const L of b.art.lamps(s)) glowPool(null, cam, L[0] + dx, L[1] + dy, L[2], '198,255,222', 8, 0.7 * alpha); });
+}
+
+// ── THE MARKS BUILT FROM PLAIN PIECES (glass/mark-solids.js) ────────────────────────────────────
+//
+// Whether this frame has everywhere such a mark sends its parts: the solids, the decals, the wires.
+const marksSolid = () => RENDER_TUNE.marksGPU > 0 && !!BAY_SINK && TUNE.glBay !== 0 && !!DECAL_SINK && !!SPRITE_SINK && !!STROKE_SINK && !!TUNE.glDeco;
+// Their faces, in their static pass. A 'lit' face carries no normal, which the shader reads as its own light.
+function markFacesGL(faces, dx, dy, cam, alpha) {
+  for (const f of faces) {
+    const p = f.p.map((q) => [q[0] + dx, q[1] + dy, q[2]]);
+    if (f.mat === 'lit') BAY_SINK.push({ p: camShiftPts(p, cam), rgb: f.rgb, a: alpha });
+    else markFaceGL(p, cam, f.rgb, alpha, f.n, f.mat === 'metal' ? -3 : -2, f.mat === 'stone' ? f.p.map((q) => q.map((c) => c * TILE_M)) : undefined);
+  }
+}
+// ⚠ THEIR LIGHTS SET THE TIER AND THE POWER THEMSELVES, for signPicture's reason: both are left over from the
+// last building drawn, so a lamp went out when you turned your head. None of these is on the city's grid.
+function markLights(draw) {
+  const tier = ADORN_TIER, duty = POWER_DUTY;
+  ADORN_TIER = Math.max(tier, ADORN_RICH); POWER_DUTY = 1;
+  try { draw(); } finally { ADORN_TIER = tier; POWER_DUTY = duty; }
+}
+
+// The South Gate (glass/south-gate.js): its machinery, then the fields, lamps and glows, which move.
+const GATE_BUILT = new Map();
+function drawSouthGateGL(cam, dx, dy, axis, down, seed, night, alpha, now, part) {
+  const ew = axis.indexOf('e') >= 0 || axis.indexOf('w') >= 0, foot = BUILDING_FOOT * RENDER_TUNE.bldgFoot, key = ew + '|' + down + '|' + foot;
+  let b = GATE_BUILT.get(key);
+  if (!b) { if (GATE_BUILT.size > 8) GATE_BUILT.clear(); GATE_BUILT.set(key, b = southGate(ew, foot, down, CURTAIN_H)); }
+  if (part === 'static') { markFacesGL(b.faces, dx, dy, cam, alpha); return; }
+  // In lockdown every lamp swells with the wall.
+  const sw = down ? curtainSwell(now) : 1, k = alpha * (down ? 1.5 * sw : 1), clock = down ? now * 1.6 : now;
+  for (const f of b.fields) {
+    CURTAIN_SINK.push({ ax: dx + f.a[0], ay: dy + f.a[1], bx: dx + f.b[0], by: dy + f.b[1], z0: f.z0, h: f.z1, alpha: alpha * f.gain, red: down, bands: f.bands, rain: f.rain, hot: f.hot });
+  }
+  for (const l of b.lit) CURTAIN_SINK.push({ q: l.q.map((c) => [c[0] + dx, c[1] + dy, c[2]]), rgb: l.rgb, alpha: (l.swell ? alpha * sw : k) * (l.day + l.night * night) });
+  markLights(() => {
+    for (const g of b.glows) { const a = k * (g.day + g.night * night); if (a > 0.01) glowPool(null, cam, dx + g.at[0], dy + g.at[1], g.at[2], g.rgb, g.size, a); }
+    for (const l of b.lamps) blinkLight(null, cam, dx + l.at[0], dy + l.at[1], l.at[2], l.rgb, clock, seed + l.seed, alpha, l.r);
+    for (const m of b.masts) mast(null, cam, dx + m.at[0], dy + m.at[1], m.z0, m.z1, alpha, now, seed + m.seed);
+  });
+}
+
+// The inspection plaza (glass/weigh-station.js): the steel, then what moves, all of it light. See drawPlazaPart.
+const PLAZA_BUILT = new Map();
+function drawPlazaGL(cam, dx, dy, plz, seed, night, alpha, now, part) {
+  const foot = BUILDING_FOOT * RENDER_TUNE.bldgFoot, key = [plz.k, plz.open ? 1 : 0, plz.deg, foot].join('|');
+  let b = PLAZA_BUILT.get(key);
+  if (!b) { if (PLAZA_BUILT.size > 64) PLAZA_BUILT.clear(); PLAZA_BUILT.set(key, b = weighPiece(plz, foot)); }
+  if (part === 'static') { markFacesGL(b.faces, dx, dy, cam, alpha); return; }
+  if (markOffScreen(cam, dx, dy, 1.0)) return;
+  const F = b.F, W = (u, v, z) => { const q = F.at(u, v, z); return [dx + q[0], dy + q[1], z]; };
+  const lit = (0.42 + 0.58 * night) * alpha;   // a signal is a signal at noon, only dimmer against the sun
+  const shine = (q, rgb, a) => { if (a > 0.004) CURTAIN_SINK.push({ q: q.map((c) => [c[0] + dx, c[1] + dy, c[2]]), rgb, alpha: a }); };
+  const glow = (u, v, z, rgb, s0, a, max) => { const p = W(u, v, z); glowPool(null, cam, p[0], p[1], z, rgb.join(','), s0, a, { add: true, max }); };
+  markLights(() => {
+    if (b.k === 'signal') {
+      for (const [a, c] of b.web) emitWire(null, cam, [a[0] + dx, a[1] + dy, a[2]], [c[0] + dx, c[1] + dy, c[2]], 1.2, night > 0.4 ? 'rgb(58,66,76)' : 'rgb(118,128,142)', alpha, { pull: DECO_PULL });
+      const ex = cam.fx - cam.back * cam.sinh, ey = cam.fy + cam.back * cam.cosh;
+      const s = (ex - dx) * F.V[0] + (ey - dy) * F.V[1] <= 0 ? 1 : -1, dn = night > 0.4 ? 1 : 0;   // 1: going the plaza's way
+      const px = 2 * b.pw * cam.FL / Math.max(0.2, Math.hypot(ex - dx, ey - dy)) * _frameDpr, w = SIGN_SIZES.find((n) => n >= px) || SIGN_SIZES[SIGN_SIZES.length - 1];
+      const h = Math.max(8, Math.round(w * b.H / (2 * b.pw))), pk = 'plz|' + [w, dn, b.open ? 1 : 0, s].join('|');
+      const img = signPicture(pk, w, h, (g) => {
+        g.fillStyle = dn ? 'rgb(8,10,13)' : 'rgb(19,23,28)'; g.fillRect(0, 0, w, h);
+        g.strokeStyle = `rgba(${PLZ_CYAN},${dn ? 0.5 : 0.3})`; g.lineWidth = Math.max(1, w / 256); g.strokeRect(g.lineWidth * 2, g.lineWidth * 2, w - g.lineWidth * 4, h - g.lineWidth * 4);
+        _signFace = 'mono';
+        const tex = bakeSignText(b.open ? 'ALL RIGS EXIT' : 'BYPASS', b.open ? '#ffcc7a' : '#9df5bd', dn, false, false, true);
+        if (!tex) return;
+        // fitted to the words, never stretched to the panel; open, the chevrons have the ramp's end of it
+        const x0 = b.open && s < 0 ? 0.30 : 0.05, x1 = b.open && s > 0 ? 0.70 : 0.95, th = Math.min(h * 0.52, (x1 - x0) * w * tex.height / tex.width), tw = th * tex.width / tex.height;
+        g.drawImage(tex, (x0 + x1) / 2 * w - tw / 2, (h - th) / 2, tw, th);
+      });
+      const q = (s > 0 ? b.art.front : b.art.back).map((c) => [c[0] + dx, c[1] + dy, c[2]]);
+      const lay = (p, key, im, a) => DECAL_SINK.push({ key, img: im, alpha: a, p, smooth: true, solid: TUNE.glSignDepth !== 0, rp: p, rc: p, rn: 4, pl: PULL_OFF ? 0 : FACE_EPS });
+      if (img) lay(q, pk, img, alpha);
+      // the chevrons, chasing toward the ramp, on the side you're on: pushed after the picture they're on
+      if (b.open) {
+        const t = (now % 900) / 900, css = 'rgb(255,176,64)', im = solidTex(css);
+        b.chev.forEach((c, i) => { const a = (0.7 + 0.3 * night) * alpha * (0.22 + 0.72 * Math.max(0, 1 - Math.abs(((i / 3) - t + 1) % 1) * 3)); for (const v of (s > 0 ? c.slice(0, 2) : c.slice(2))) lay(v.map((k) => [k[0] + dx, k[1] + dy, k[2]]), 'solid|' + css, im, a); });
+      }
+      for (const [u, k] of [[-b.half, 0], [b.half, 2]]) { const p = W(u, 0, b.zb + 0.05); blinkLight(null, cam, p[0], p[1], p[2], '255,86,74', now, seed + k, alpha, 1.5); }
+      glow(0, 0, 0.02, b.open ? PLZ_RGB.amber : PLZ_RGB.green, 46 * (0.35 + 0.65 * night), lit * 0.5, 96);
+    } else if (b.k === 'lead' && b.open) {
+      const d = Math.abs((Number(plz.u) || 0) - 0.5) * 2, a = 0.22 + 0.78 * Math.max(0, 1 - (((now % 1100) / 1100 + d) % 1) * 2.6);
+      glow(0, 0, 0.03, PLZ_RGB.amber, 15, lit * a * 0.8, 34);
+    } else if (b.k === 'deck' && b.open) {
+      for (const q of b.edges) shine(q, PLZ_RGB.amber, lit * 0.8);
+      shine(b.stop, PLZ_RGB.white, lit * 0.55 * (0.55 + 0.45 * Math.sin((now || 0) * 0.0032)));
+      glow(0, 0, 0.02, PLZ_RGB.amber, 40, lit * 0.45, 84);
+      for (const s of [-1, 1]) { glow(b.um * s, 0, b.h - 0.01, PLZ_RGB.white, 26, lit * 0.6, 54); glow(b.um * s * 0.4, 0, 0.02, PLZ_RGB.white, 34, lit * 0.22, 70); }
+    } else if (b.k === 'arch' && b.open) {
+      // ⚠ NO STROBE: a dim standing field, and a band crossing it on a smooth 2.2-second ramp (see drawPlazaPart).
+      // It thins out as you come up to it: a yard off, it would wash the whole screen as you drive through.
+      const z = b.z, t = (now % 2200) / 2200, band = 0.16, v1 = z * (1 - (t * (1 + band) - band)), v0 = v1 - z * band;
+      const fa = lit * clamp((Math.hypot((cam.ex || 0) - (cam.ox || 0) - dx, (cam.ey || 0) - (cam.oy || 0) - dy) - 0.1) / 0.6, 0, 1);
+      shine(archField(b, 0.02, z), PLZ_RGB.cyan, fa * 0.10);
+      if (v1 > 0.02) shine(archField(b, Math.max(0.02, v0), Math.min(z, v1)), PLZ_RGB.cyan, fa * 0.30);
+      if (v0 > 0.02 && v0 + 0.022 < z) shine(archField(b, v0, v0 + 0.022), PLZ_RGB.white, fa * 0.5);
+      glow(0, 0, 0.02, PLZ_RGB.cyan, 34, lit * 0.35, 74);
+      for (const s of [-1, 1]) glow(b.half * s, 0, z * 0.5, PLZ_RGB.cyan, 16, lit * 0.4, 36);
+    }
+  });
+}
+
+// A no-fly block: the concrete stub, and the searchlight drawSearchlights sweeps on the canvas, standing on it.
+const NOFLY_FACES = [];
+function drawNoFlyGL(cam, dx, dy, seed, night, alpha, now, part) {
+  if (!NOFLY_FACES.length) markBox(NOFLY_FACES, markFrame([1, 0], [0, 1]), -0.3, 0.3, -0.3, 0.3, 0, 0.55, WALL_COL.__nofly, 'stone', 'z-');
+  if (part === 'static') { markFacesGL(NOFLY_FACES, dx, dy, cam, alpha); return; }
+  if (night <= 0.35) return;
+  const lean = Math.sin(now * 0.0011 + seed) * 0.5, top = 1.6 + 0.6 * (0.5 + 0.5 * Math.sin(now * 0.002 + seed));
+  markLights(() => lightBeam(null, cam, [dx, dy, 0.56], [dx + lean, dy, top + 0.9], 0.045, 0.17, '150,205,255', 0.5 * alpha, { fall: 0.9, spacing: 0.8 }));
 }
 
 // ── THE SOUTH GATE: THE MACHINE THAT MAKES THE WALL ─────────────────────────
@@ -64121,9 +64730,11 @@ function drawRoadSign(ctx, cam, dx, dy, sgn, foot, night, alpha, now = 0) {
 // SHARED EDGE at ±0.5, but the pylons stand at ±0.34, leaving 0.16 tiles of open sky each side. The
 // root spans that gap at the wall's height.
 // ⚠ EVERY FIELD USES THE WALL'S OWN COLOURS (`CURTAIN_STOP`), or two blues meet at a join.
-// ⚠ NOTHING HERE MAY REACH A SINK: the gate is a MARK, so past 2.1 tiles `markBillboard` bakes it
-// with sinks nulled, and `emitMarked` queues it to FLUSH, where they're nulled again. So fine detail
-// is plain `ctx` work, not `emitWire`/`emitDecoFill`, which would silently draw nothing.
+// ⚠ ONLY A FRAME WITH NO SOLID LAYER GETS THIS DRAWING. On GL the gate is drawSouthGateGL's, from
+// glass/south-gate.js, so a change to its shape is made there first.
+// ⚠ NOTHING HERE MAY REACH A SINK: past 2.1 tiles `markBillboard` bakes it with sinks nulled, and
+// `emitMarked` queues it to FLUSH, where they're nulled again. So fine detail is plain `ctx` work,
+// not `emitWire`/`emitDecoFill`, which would silently draw nothing.
 function drawSouthGate(ctx, cam, dx, dy, foot, axis, seed, night, alpha, now, lockdown = false) {
   const ew = axis.indexOf('e') >= 0 || axis.indexOf('w') >= 0;
   const wx = ew ? 1 : 0, wy = ew ? 0 : 1;          // unit ALONG the wall (where the pylons sit)
@@ -64524,755 +65135,24 @@ function drawCurtainBastion(cam, dx, dy, cur, night, alpha, now, red = false) {
   { const c = T(0.08, 0, zh0 + 0.014); glowPool(null, cam, c[0], c[1], c[2], '255,70,56', 8, 0.4 * blink * alpha, { add: true, max: 20 }); }
 }
 
-// The Echelon: a long, low, mirror-black superyacht on open water, bow north, with a lit helipad aft
-// (the VTOL tile). A real triangulated hull: stations (beam + sheer curves) swept fore→aft with a
-// chine knuckle, cambered deck, transom, two-tier glass deckhouse, radar arch and railings. Every
-// face has a world normal: depth-sorted (painter, far→near), backface-culled and lit by `sun` like
-// the aircraft, top-lit at night. Shared by the flight sim and the Helm chase view. heading 0 = bow
-// north (−y), matching drawAircraftModel; no heading renders bow-north.
-// ── ⚠ AND SHE HAS TWO HALVES NOW, BECAUSE THE HULL IS A SOLID AND THE FITTINGS ARE NOT ──────────
-//
-// `collect` hands the HULL to gl/solids.js and paints nothing; `fittings` draws everything else. A
-// GLASS 2 frame calls both; GLASS 1 passes neither and is the shipped function line for line. She's
-// in MASS_EXCEPT and the canvas paints after the composite with no probe, so she drew over the Basin.
-// ⚠ COLLECTED BEFORE THE CULL AND NEAR CLIP (the bay gate's rule): culling first makes the stored
-// shape depend on the camera. The depth buffer clips against the real frustum.
-// ⚠ THE FITTINGS (pad ring, railings, mast, beacons, sidelights, wake) RUN INLINE during the sweep, so
-// each reaches its layer; an `emitFace` closure runs after the sinks are torn down. `worldresidue`'s
-// allow-list is empty again.
-const YACHT_FACES = [null, null];   // her faces in her own frame, by day [0] and night [1]; see drawYacht
-function drawYacht(ctx, cam, dx, dy, fh, seed, night, alpha, now, wake, heading, sun, opts = {}) {
-  const hr = (heading || 0) * Math.PI / 180, shr = Math.sin(hr), chr = Math.cos(hr);
-  const isNight = night > 0.35;
-  // Size exaggeration: SZ lifts her HEIGHT (freeboard + superstructure) so she isn't flat and dwarfs a
-  // helicopter on her pad; SB widens her beam a touch for bulk. Fore-aft (oy) is LEFT ALONE so her
-  // length + pad position — and the deck-landing capture math keyed off them — are unchanged.
-  // SZ = height exaggeration, SB = beam widen. Both ride on YACHT_SCALE so shrinking her keeps her
-  // proportions exactly (uniform scale of the whole local frame — see YACHT_SCALE). ox/oy are scaled
-  // in W(), so every part of the hull, superstructure and pad shrinks together.
-  const SZ = YACHT_H * YACHT_SCALE, SB = YACHT_SB;
-  const W = (ox, oy) => { const sx = ox * YACHT_SCALE, sy = oy * YACHT_SCALE; return [dx - sy * shr + sx * SB * chr, dy + sy * chr + sx * SB * shr]; };    // local (beam,fore-aft) → world tile
-
-  // ── SHE RIDES IT ────────────────────────────────────────────────────────────────────────────
-  //
-  // Heave, pitch and roll, from the same swell the water mesh is standing up out of. Three samples
-  // under the hull — the bow and the two quarters — which is the fewest that can define a plane and
-  // therefore the fewest that can give an attitude rather than just a height.
-  //
-  // ⚠ THE SAMPLES GO THROUGH W(), not through dx/dy plus a guess. Her local frame is rotated by her
-  // heading and scaled by YACHT_SCALE, so a sample taken in world units would be reading the sea
-  // some other length up the hull — and would silently stop matching if she were ever rescaled.
-  //
-  // ⚠ AND THE ATTITUDE IS FITTED, NOT READ OFF THE SLOPE AT ONE POINT. A 60-metre hull spans a good
-  // fraction of an 8.6-tile swell, so the gradient under her bow is not the angle she sits at; a
-  // boat bridges a wave rather than lying tangent to it, and the difference is most of what reads
-  // as a ship in a seaway rather than a decal on a curve.
-  const RIDE = yachtRide(dx, dy, hr, now);
-
-  // Local (beam, fore-aft, up) → world 3-vector, with her attitude folded in. ⚠ ONE CHOKEPOINT:
-  // `proj` and `wv` are the only two ways any part of this ship reaches the world, so putting the
-  // ride here is what makes the hull, the superstructure, the pad, the rails, the mast and the
-  // lights move together instead of nine of them moving and the tenth staying behind.
-  const RSIN = RIDE ? Math.sin(RIDE.roll) : 0, PSIN = RIDE ? Math.sin(RIDE.pitch) : 0;
-  const lift = (ox, oy, z) => {
-    if (!RIDE) return z * SZ;
-    // Small angles: a tilt raises a point by (its offset along the axis) times the sine. Written as
-    // a full rotation it would also move the point sideways, which at these angles is under a pixel
-    // and would cost the hull its own local frame.
-    return z * SZ + RIDE.heave + (ox * YACHT_SCALE * SB) * RSIN - (oy * YACHT_SCALE) * PSIN;
-  };
-  const proj = (ox, oy, z) => { const w = W(ox, oy); return cam.proj(w[0], w[1], lift(ox, oy, z)); };
-  const wv = (ox, oy, z) => { const w = W(ox, oy); return [w[0], w[1], lift(ox, oy, z)]; };         // local → world 3-vector (for normals)
-
-  // 0. Wake — carried ONLY when under way (the Helm view / a just-sailed yacht set cell.wake.spd);
-  //    a moored Echelon passes none, so ordinary fly-bys are unchanged. Drawn first, on the water.
-  // ⚠ NOT ON THE COLLECTING PASS, which builds hull geometry and nothing else — a frame calls her
-  // twice and a wake drawn on both is a wake drawn twice. It goes with the FITTINGS, which is where
-  // it belongs now that it is quads and lamps rather than screen fills.
-  if (!opts.collect && wake && wake.spd > 0.02) drawYachtWake(ctx, cam, dx, dy, hr, night, alpha, now, Math.min(1.2, wake.spd), wake.turn || 0);
-
-  // ── Palette — MIRROR BLACK ──
-  // Near-black everywhere; the gloss is not in the base colour but in a tight sun SPECULAR + a cool
-  // sky RIM added at shade time (below), the way a polished black hull flashes bright highlights over
-  // an almost-black body. Only the sun-pads (PALE) and pool stay light, to read against the black.
-  const HULL_LO = [5, 7, 10], HULL_HI = [11, 14, 20], TRANSOM = [4, 6, 9], DECK = [13, 16, 22],
-        HOUSE = [7, 10, 15], ROOF = [13, 16, 23], GLASS = [16, 27, 44], PAD = [15, 19, 27],
-        LOUNGE = [19, 23, 32], POOL = [22, 50, 76], PALE = [118, 126, 140], DOME = [8, 11, 17];
-  const EDGE = isNight ? 'rgba(120,150,185,0.16)' : 'rgba(0,0,0,0.30)';
-  const GEDGE = isNight ? 'rgba(150,190,230,0.30)' : 'rgba(150,175,205,0.24)';
-
-  // ── Hull geometry: cross-section stations [t (0=bow→1=stern), half-beam, sheer height] ──
-  // NEEDLE hull (Black-Swan blade): a razor bow drawn to a fine point right at the waterline, a very
-  // long low foredeck, a low near-flat sheer (barely any freeboard), a narrow beam carried well aft,
-  // and a tapered transom — a blade lying on the water, not a beamy motoryacht. The forward stations
-  // grow the beam SLOWLY so the entry is a long fine spike. [t (0=bow→1=stern), half-beam, sheer].
-  // Raised freeboard: the sheer (3rd value) is ~1.85× the old blade so much more of the black hull SIDE
-  // stands off the sea — she reads as a big ship with real topside, and the helipad sits deeper in her
-  // deck (the heli nestles further down the recess).
-  const ST = YACHT_ST;
-  const N = ST.length, BOW = -1.24, LEN = 2.08, OY = (t) => BOW + t * LEN;   // ~2.1 tiles of blade: a longer spike bow forward, transom well aft (transom oy 0.84 unchanged — pad-capture frame untouched)
-  const hbsz = (oy) => { const t = clamp((oy - BOW) / LEN, 0, 1); let i = 0; while (i < N - 2 && ST[i + 1][0] < t) i++; const a = ST[i], b = ST[i + 1], u = b[0] > a[0] ? (t - a[0]) / (b[0] - a[0]) : 0; return [a[1] + (b[1] - a[1]) * u, a[2] + (b[2] - a[2]) * u]; };
-
-  // ⚠ HER FACES ARE BUILT ONCE PER LIGHT (YACHT_FACES): they're in her own frame and read nothing but
-  // the constants and the edge colours, so rebuilding them twice a frame (collect, then fittings) was
-  // pure garbage. The scalars between them stay live, because the fittings below read them.
-  const NK = isNight ? 1 : 0, BUILD = !YACHT_FACES[NK], faces = YACHT_FACES[NK] || [];
-  const F = (p, col, o) => faces.push(Object.assign({ p, col }, o));
-
-  // Topsides — two bands per side (waterline→chine knuckle, chine→sheer) swept between stations, so
-  // the flank is a curved surface with a real knuckle line, not a flat slab. Deck panels (port/star,
-  // cambered to a centreline crown) cap each bay. The bow station (hb≈0) closes the surface to a point.
-  if (BUILD) for (let i = 0; i < N - 1; i++) {
-    const [t0, hb0, sz0] = ST[i], [t1, hb1, sz1] = ST[i + 1], oy0 = OY(t0), oy1 = OY(t1);
-    const wb0 = hb0 * 0.70, wb1 = hb1 * 0.70, cb0 = hb0 * 0.99, cb1 = hb1 * 0.99, cz0 = sz0 * 0.42, cz1 = sz1 * 0.42;
-    for (const s of [-1, 1]) {
-      F([[s * wb0, oy0, 0], [s * wb1, oy1, 0], [s * cb1, oy1, cz1], [s * cb0, oy0, cz0]], HULL_LO, { edge: EDGE });
-      F([[s * cb0, oy0, cz0], [s * cb1, oy1, cz1], [s * hb1, oy1, sz1], [s * hb0, oy0, sz0]], HULL_HI, { edge: EDGE });
-    }
-    const cam0 = 0.004, cam1 = 0.004;
-    F([[-hb0, oy0, sz0], [0, oy0, sz0 + cam0], [0, oy1, sz1 + cam1], [-hb1, oy1, sz1]], DECK, { matte: 1 });
-    F([[hb0, oy0, sz0], [0, oy0, sz0 + cam0], [0, oy1, sz1 + cam1], [hb1, oy1, sz1]], DECK, { matte: 1 });
-  }
-  if (BUILD) { const [, hb, sz] = ST[N - 1], oy = OY(1), wb = hb * 0.70;   // transom
-    F([[-wb, oy, 0], [wb, oy, 0], [hb, oy, sz], [-hb, oy, sz]], TRANSOM, { edge: EDGE }); }
-
-  // Smoked-glass window band down the topside — the long lit strip of a superyacht flank, running the
-  // length of her black hull.
-  if (BUILD) for (let i = 2; i < N - 1; i++) {
-    const [, hb0, sz0] = ST[i], [, hb1, sz1] = ST[i + 1], oy0 = OY(ST[i][0]), oy1 = OY(ST[i + 1][0]);
-    for (const s of [-1, 1]) F([[s * hb0 * 0.992, oy0, sz0 * 0.60], [s * hb1 * 0.992, oy1, sz1 * 0.60], [s * hb1 * 0.992, oy1, sz1 * 0.90], [s * hb0 * 0.992, oy0, sz0 * 0.90]], GLASS, { glass: 1 });
-  }
-
-  // ── THE DECKHOUSE — FOUR LEVELS THAT YOU CAN COUNT ────────────────────────────────────────
-  //
-  // A layered deckhouse rising in three set-back tiers (main saloon → upper saloon → bridge), each
-  // with a raked dark-glass windshield and inward-leaning glass flanks, and each standing on a
-  // WALK-AROUND DECK that reaches out past the glass above it.
-  //
-  // ⚠ THE OVERHANG IS WHAT MAKES A LEVEL READABLE, AND IT IS THE THING THAT WAS MISSING. The old
-  // shape stepped back in plan and stacked roof straight onto floor, so from any distance the flanks
-  // ran together into one dark wedge and the tiers could only be told apart where the silhouette
-  // happened to break against the sky. What a real ship has at every level is a lip: the deck plate
-  // stands proud of the house it carries, so there is a bright horizontal top, a dark fascia under
-  // it and a shadow beneath that — a band, at every deck, from any angle, in any light. Three per
-  // ship, and they cost nine faces each.
-  //
-  // ⚠ AND THE HEIGHTS ARE IN THE TABLE, NOT HERE. See YACHT_TIERS — the rails below and the camera
-  // that stands on her top deck read the same rows, so a deck that moves takes its handrail and its
-  // eye height with it.
-  const DECKZ = YACHT_DECKZ;
-  const RAKE = YACHT_RAKE;        // windshield rake: the top front sits back from the base front
-  const OVER = 0.010;       // how far the deck plate stands proud of the house above it, in z
-  const tier = (t) => {
-    const { fore, aft, hw, hwT, z0, z1, deck } = t, foreT = fore + RAKE;
-    for (const s of [-1, 1])
-      F([[s * hw, fore, z0], [s * hw, aft, z0], [s * hwT, aft, z1], [s * hwT, foreT, z1]], GLASS, { glass: 1, edge: GEDGE });   // inward-leaning glass flank
-    F([[-hw, fore, z0], [hw, fore, z0], [hwT, foreT, z1], [-hwT, foreT, z1]], GLASS, { glass: 1, edge: GEDGE });                 // raked windshield
-    F([[-hw, aft, z0], [hw, aft, z0], [hwT, aft, z1], [-hwT, aft, z1]], HOUSE, { edge: EDGE });                                  // aft face
-    // The deck plate: the tier's roof, carried out to `deck` on both flanks and a little past each
-    // end, so the level above sits inboard of a walkway instead of on the edge of a cliff.
-    const dFore = foreT - 0.012, dAft = aft + 0.018, zb = z1 - OVER;
-    F([[-deck, dFore, z1], [deck, dFore, z1], [deck, dAft, z1], [-deck, dAft, z1]], ROOF, { matte: 1, edge: EDGE });                        // the open deck itself
-    // The fascia under it — the dark band that IS the shadow line. Four sides, because a lip you can
-    // only see from abeam is a lip that vanishes as you cross her bow.
-    for (const s of [-1, 1]) F([[s * deck, dFore, z1], [s * deck, dAft, z1], [s * deck, dAft, zb], [s * deck, dFore, zb]], HOUSE, { edge: EDGE });
-    F([[-deck, dFore, z1], [deck, dFore, z1], [deck, dFore, zb], [-deck, dFore, zb]], HOUSE, { edge: EDGE });
-    F([[-deck, dAft, z1], [deck, dAft, z1], [deck, dAft, zb], [-deck, dAft, zb]], HOUSE, { edge: EDGE });
-  };
-  if (BUILD) for (const t of YACHT_TIERS) tier(t);
-  const SUNZ = YACHT_SUNZ;    // top-tier roof: the mast, the antennas and the telescope ride here
-  // Aft sun deck on the main-deck roof, between the upper saloon and the helipad — a couple of
-  // loungers, the light dressing that reads against the long black superstructure. Sits on the
-  // first tier's own deck plate, so it follows the table rather than a literal that used to agree.
-  if (BUILD) { const z = YACHT_TIERS[0].z1 + 0.002;
-    for (const oy of [0.150, 0.172]) F([[-0.05, oy, z], [0.05, oy, z], [0.05, oy + 0.018, z], [-0.05, oy + 0.018, z]], PALE, { matte: 1 }); }   // aft sun-loungers
-
-  // ── THE SUN DECK — A ROOM YOU CAN STAND IN ────────────────────────────────────────────────
-  //
-  // `zone_echelon_sundeck` has said what is up here since it was written: pale teak underfoot, a
-  // long curved run of cushioned loungers, a sunken jacuzzi lit turquoise from below. The model
-  // had a flat dark plate with a mast on it, so the prose and the picture were two different
-  // places — and now that the telescope puts a camera ON this deck, which of them is true is a
-  // question somebody standing here asks immediately.
-  //
-  // ⚠ IT IS ALWAYS DRAWN, AT EVERY DISTANCE, AND THAT IS DELIBERATE. The obvious shape for this is
-  // a near-LOD, and `yacht.mjs` is right to forbid one: it compares the hull collected from two
-  // seats and demands the coordinates be identical, because geometry that is a function of the
-  // camera hands the depth buffer a different ship from every angle. The Echelon is ONE object in
-  // a world of forty thousand faces, so the whole terrace costs about thirty — cheaper than the
-  // argument. What IS near-only is the fine stroke work below, which is a fitting rather than a
-  // hull and is re-collected every frame anyway.
-  //
-  // ⚠ AND IT READS FROM THE AIR AS WELL AS FROM THE DECK, which is the other half of putting it in
-  // at range: pale teak and a turquoise pool are the only two light things on a mirror-black ship,
-  // so from a cockpit they are what says which end is the top.
-  const TEAK = [126, 112, 92], CUSH = [214, 210, 198], HATCH = [16, 20, 27];
-  const sunFore = YACHT_TIERS[2].fore + RAKE - 0.012, sunAft = YACHT_TIERS[2].aft + 0.018, sunHW = YACHT_TIERS[2].deck;
-  if (BUILD) { const dz = SUNZ + 0.0015;
-    F([[-sunHW, sunFore, dz], [sunHW, sunFore, dz], [sunHW, sunAft, dz], [-sunHW, sunAft, dz]], TEAK, { matte: 1 });   // the teak terrace itself
-
-    // The jacuzzi at her heart. `glass` lifts a cool reflection into the water the same way the
-    // saloon glazing gets one, which is what makes it read as water rather than as a painted panel.
-    //
-    // ⚠ IT IS RAISED, AND IT HAD TO BE. A SUNKEN pool is a hole in the deck, and this renderer sorts
-    // faces far→near and fills them — so water below the plate is simply painted over by the plate,
-    // and the first cut of this deck had a jacuzzi that could not be seen from any angle at all.
-    // Punching a real hole means splitting the teak into four panels round it, four more faces and a
-    // seam to get right at every scale. A raised spa on a tiled surround is a real thing and a
-    // superyacht sun deck is exactly where you would find one.
-    // ⚠ AND THE SURROUND IS A FRAME OF FOUR, NOT A PLATE WITH THE WATER ON IT. Same rule one step
-    // in: a full lip plate is painted over the water exactly as the teak was painted over the pool,
-    // so nothing here may overlap anything else in the horizontal. Four quads round a hole, and the
-    // water fills the hole at the same height.
-    const jx = 0.030, jy = 0.026, jr = dz + 0.007, ix = jx * 0.72, iy = jy * 0.72, jc = 0.010;
-    const LIP = [96, 92, 82], LIPS = [78, 74, 66];
-    for (const s of [-1, 1]) {
-      F([[s * ix, jy + jc, jr], [s * jx, jy + jc, jr], [s * jx, -jy + jc, jr], [s * ix, -jy + jc, jr]], LIP, { matte: 1 });
-      F([[-ix, s * jy + jc, jr], [ix, s * jy + jc, jr], [ix, s * iy + jc, jr], [-ix, s * iy + jc, jr]], LIP, { matte: 1 });
-      F([[s * jx, -jy + jc, dz], [s * jx, jy + jc, dz], [s * jx, jy + jc, jr], [s * jx, -jy + jc, jr]], LIPS, { matte: 1, edge: EDGE });
-      F([[-jx, s * jy + jc, dz], [jx, s * jy + jc, dz], [jx, s * jy + jc, jr], [-jx, s * jy + jc, jr]], LIPS, { matte: 1, edge: EDGE });
-    }
-    F([[-ix, -iy + jc, jr - 0.002], [ix, -iy + jc, jr - 0.002], [ix, iy + jc, jr - 0.002], [-ix, iy + jc, jr - 0.002]], POOL, { glass: 1 });
-
-    // The curved run of loungers, sweeping down the port side and round the after end — the shape
-    // the room description has always claimed. Each pad is a cushion with a raised backrest at its
-    // head, which is the one detail that stops a row of pale rectangles reading as floor markings.
-    for (const [lx, ly, rot] of [[-0.056, -0.10, 0], [-0.058, -0.055, 0.06], [-0.054, -0.010, 0.14], [-0.042, 0.033, 0.30], [-0.022, 0.066, 0.55]]) {
-      const c = Math.cos(rot), s = Math.sin(rot), hw2 = 0.013, hl = 0.017;
-      const P = (u, v) => [lx + u * c - v * s, ly + u * s + v * c];
-      const a = P(-hw2, -hl), b = P(hw2, -hl), d2 = P(hw2, hl), e = P(-hw2, hl);
-      F([[a[0], a[1], dz + 0.004], [b[0], b[1], dz + 0.004], [d2[0], d2[1], dz + 0.004], [e[0], e[1], dz + 0.004]], CUSH, { matte: 1 });
-      F([[a[0], a[1], dz + 0.004], [b[0], b[1], dz + 0.004], [b[0], b[1], dz + 0.014], [a[0], a[1], dz + 0.014]], CUSH, { matte: 1, edge: EDGE });   // the backrest, at the head
-    }
-
-    // The companionway down to the landing — the stair the room says descends, as a dark opening
-    // with a coaming round it. From up here it is the way out; from the air it is the one dark
-    // notch in the teak.
-    // ⚠ AND IT IS A RAISED COAMING FOR THE JACUZZI'S OWN REASON: the way down cannot be a hole in a
-    // plate this renderer paints over. A hatch inside a low curb is what a deck actually has anyway
-    // — you step over the coaming — and it is the one dark thing on the terrace from the air.
-    const hy = sunAft - 0.046, hc = dz + 0.006;   // the companionway: scripts/content/echelon-fit.mjs stands the stair here
-    for (const s of [-1, 1]) F([[s * 0.020, hy - 0.014, dz], [s * 0.020, hy + 0.014, dz], [s * 0.020, hy + 0.014, hc], [s * 0.020, hy - 0.014, hc]], HOUSE, { edge: EDGE });
-    for (const s of [-1, 1]) F([[-0.020, hy + s * 0.014, dz], [0.020, hy + s * 0.014, dz], [0.020, hy + s * 0.014, hc], [-0.020, hy + s * 0.014, hc]], HOUSE, { edge: EDGE });
-    F([[-0.020, hy - 0.014, hc], [0.020, hy - 0.014, hc], [0.020, hy + 0.014, hc], [-0.020, hy + 0.014, hc]], HATCH, { matte: 1 });   // the opening, at the top of the curb
-  }
-
-  // ── THE TELESCOPE, ON HER SUN DECK ────────────────────────────────────────────────────────
-  //
-  // A real instrument on a real pedestal at the forward edge of the top deck, and the one thing up
-  // there that breaks the horizontal: everything else she carries — loungers, domes, sun-pads — lies
-  // flat. It stands against the sky from every angle she is ever seen from, which is what a verb
-  // needs if anybody is going to find it by looking.
-  //
-  // ⚠ IT IS MASS, AND SO IT MAY NOT MOVE. These faces are collected into the depth buffer once per
-  // frame like the rest of the hull, which is fine — but a slewing telescope would be a part that
-  // reads the clock in a list that is also handed to the shape capture, and that captures at a
-  // frozen `now`. The radar bar below is a stroke for exactly that reason. So it is bolted on a
-  // fixed bearing, pointing out over her port bow, and the player's own camera does the turning.
-  //
-  // ⚠ AND IT STANDS WHERE `YACHT_SCOPE` SAYS, never at a literal — see yachtScopeMount.
-  if (BUILD) { const sx = YACHT_SCOPE.ox, sy = YACHT_SCOPE.oy, base = SUNZ;
-    const TUBE = [148, 156, 170], MOUNT = [26, 31, 40];
-    // Pedestal — a short tapered column, the thing that makes it read as fitted rather than left there.
-    const pr = 0.009, pt = 0.006, pz = base + 0.024;
-    F([[sx - pr, sy - pr, base], [sx + pr, sy - pr, base], [sx + pt, sy - pt, pz], [sx - pt, sy - pt, pz]], MOUNT, { edge: EDGE });
-    F([[sx - pr, sy + pr, base], [sx + pr, sy + pr, base], [sx + pt, sy + pt, pz], [sx - pt, sy + pt, pz]], MOUNT, { edge: EDGE });
-    for (const s of [-1, 1]) F([[sx + s * pr, sy - pr, base], [sx + s * pr, sy + pr, base], [sx + s * pt, sy + pt, pz], [sx + s * pt, sy - pt, pz]], MOUNT, { edge: EDGE });
-    F([[sx - pt, sy - pt, pz], [sx + pt, sy - pt, pz], [sx + pt, sy + pt, pz], [sx - pt, sy + pt, pz]], MOUNT);                          // head of the column
-    // The yoke, and then the tube: a four-sided barrel raked up and trained on YACHT_SCOPE.bearing.
-    // ⚠ THE BEARING AND THE ELEVATION ARE CONVERTED INTO HER FRAME HERE AND NOWHERE ELSE. Her beam
-    // axis is stretched by SB and her z by YACHT_H, so a direction written straight into local
-    // units points somewhere else on the compass than the number says — and the camera reads that
-    // same number as a compass angle. Divide the beam term by SB and the rise by YACHT_H and the
-    // two agree by construction.
-    const yz = pz + 0.008, tr = 0.008, K = 0.075;
-    for (const s of [-1, 1]) F([[sx + s * 0.010, sy - 0.004, pz], [sx + s * 0.010, sy + 0.004, pz], [sx + s * 0.007, sy + 0.004, yz], [sx + s * 0.007, sy - 0.004, yz]], MOUNT, { edge: EDGE });
-    const br = YACHT_SCOPE.bearing * Math.PI / 180, el = YACHT_SCOPE.elev * Math.PI / 180;
-    const hx = Math.sin(br) / 1.72 * K, hy = -Math.cos(br) * K, hz = Math.tan(el) * K / YACHT_H;
-    // The barrel is hung a third back from its objective, which is where a yoke goes.
-    const A = [sx - hx * 0.35, sy - hy * 0.35, yz - hz * 0.35], B = [sx + hx * 0.65, sy + hy * 0.65, yz + hz * 0.65];   // breech → objective
-    // ⚠ THE BARREL IS ROUND, WHICH MEANS ITS Z HALF-THICKNESS IS NOT ITS X ONE. Every local z in
-    // this frame is exaggerated by YACHT_H against the horizontal, so a tube built square in local
-    // units renders 1.7 times taller than it is wide — and what that looks like at any distance is
-    // a white card standing on the sun deck rather than an instrument.
-    const tz = tr / YACHT_H;
-    const ax = B[0] - A[0], ay = B[1] - A[1];
-    const pxn = -ay / (Math.hypot(ax, ay) || 1) * tr, pyn = ax / (Math.hypot(ax, ay) || 1) * tr;
-    for (const dz of [tz, -tz])
-      F([[A[0] - pxn, A[1] - pyn, A[2] + dz], [A[0] + pxn, A[1] + pyn, A[2] + dz], [B[0] + pxn, B[1] + pyn, B[2] + dz], [B[0] - pxn, B[1] - pyn, B[2] + dz]], TUBE, { edge: EDGE });
-    for (const s of [-1, 1])
-      F([[A[0] + s * pxn, A[1] + s * pyn, A[2] - tz], [A[0] + s * pxn, A[1] + s * pyn, A[2] + tz], [B[0] + s * pxn, B[1] + s * pyn, B[2] + tz], [B[0] + s * pxn, B[1] + s * pyn, B[2] - tz]], TUBE, { edge: EDGE });
-    F([[B[0] - pxn, B[1] - pyn, B[2] - tz], [B[0] + pxn, B[1] + pyn, B[2] - tz], [B[0] + pxn, B[1] + pyn, B[2] + tz], [B[0] - pxn, B[1] - pyn, B[2] + tz]], GLASS, { glass: 1, edge: GEDGE });   // the objective, catching the sky
-  }
-
-  // Sunken forward lounge — a recessed cockpit with pale sun-pads + a plunge pool: the signature
-  // light patch on the long foredeck, glowing against the black hull.
-  if (BUILD) { const lz = DECKZ - 0.006;
-    F([[-0.066, -0.66, lz], [0.066, -0.66, lz], [0.066, -0.46, lz], [-0.066, -0.46, lz]], LOUNGE, { matte: 1 });                                   // recessed sole
-    F([[-0.044, -0.58, lz + 0.002], [0.044, -0.58, lz + 0.002], [0.044, -0.49, lz + 0.002], [-0.044, -0.49, lz + 0.002]], POOL, { glass: 1 });   // plunge pool
-    for (const oy of [-0.64, -0.60]) F([[-0.05, oy, lz + 0.006], [0.05, oy, lz + 0.006], [0.05, oy + 0.026, lz + 0.006], [-0.05, oy + 0.026, lz + 0.006]], PALE, { matte: 1 });   // sun-pads
-  }
-
-  // Aft deck fittings — low faceted domes (tenders / tech) dressing the long after deck between the
-  // pad and the transom, catching the light off her flanks.
-  if (BUILD) for (const [ox, oy, r] of [[-0.05, 0.50, 0.026], [0.05, 0.50, 0.026], [0, 0.60, 0.032], [-0.045, 0.70, 0.024], [0.045, 0.70, 0.024]]) {
-    const zt = DECKZ + 0.022, rc = r * 0.5;
-    F([[ox - r, oy - r, DECKZ], [ox + r, oy - r, DECKZ], [ox + rc, oy - rc, zt], [ox - rc, oy - rc, zt]], DOME, { edge: EDGE });
-    F([[ox - r, oy + r, DECKZ], [ox + r, oy + r, DECKZ], [ox + rc, oy + rc, zt], [ox - rc, oy + rc, zt]], DOME, { edge: EDGE });
-    for (const s of [-1, 1]) F([[ox + s * r, oy - r, DECKZ], [ox + s * r, oy + r, DECKZ], [ox + s * rc, oy + rc, zt], [ox + s * rc, oy - rc, zt]], DOME, { edge: EDGE });
-    F([[ox - rc, oy - rc, zt], [ox + rc, oy - rc, zt], [ox + rc, oy + rc, zt], [ox - rc, oy + rc, zt]], DOME);   // cap
-  }
-
-  // Fold-down beach/swim platform stepping off the transom to the water — the aftmost flourish.
-  if (BUILD) { const oy = OY(1), hb = ST[N - 1][1], pw = hb * 0.72;
-    F([[-pw, oy, 0.006], [pw, oy, 0.006], [pw, oy + 0.06, 0.001], [-pw, oy + 0.06, 0.001]], DECK, { matte: 1, edge: EDGE }); }
-
-  // Helipad — a pad FLUSH with the main deck (pZ1 = DECKZ) so a parked helicopter rests ON the deck, not
-  // sunk into a well. A very low coaming lip (rimZ) rings it — a proper helideck edge, not a pit. The
-  // painted ring + "H" are stroked in the overlay pass. pZ1 is the world-z the auto-land / deck-cam meet.
-  const padOY = YACHT_PAD_OY, padR = YACHT_PAD_R, padRx = YACHT_PAD_RX, pO0 = padOY - padR - 0.012, pO1 = padOY + padR + 0.012, pHW = padRx + 0.008, pZ0 = DECKZ, pZ1 = DECKZ, rimZ = DECKZ + 0.004;
-  if (BUILD) F([[-pHW, pO0, pZ1], [pHW, pO0, pZ1], [pHW, pO1, pZ1], [-pHW, pO1, pZ1]], PAD, { matte: 1 });   // flush pad floor
-  // Low coaming lip (deck up to rimZ) on all four sides — the helideck edge.
-  if (BUILD) F([[-pHW, pO0, rimZ], [pHW, pO0, rimZ], [pHW, pO0, pZ1], [-pHW, pO0, pZ1]], HOUSE, { edge: EDGE });   // forward
-  if (BUILD) F([[-pHW, pO1, rimZ], [pHW, pO1, rimZ], [pHW, pO1, pZ1], [-pHW, pO1, pZ1]], HOUSE, { edge: EDGE });   // aft
-  if (BUILD) for (const s of [-1, 1]) F([[s * pHW, pO0, rimZ], [s * pHW, pO1, rimZ], [s * pHW, pO1, pZ1], [s * pHW, pO0, pZ1]], HOUSE, { edge: EDGE });   // port / starboard
-
-  // ── Lighting: directional sun (as the aircraft use), else a top-lit key at night ──
-  if (BUILD) YACHT_FACES[NK] = faces;
-  let toSun = null;
-  if (sun && sun.elev > 0.02 && !isNight) {
-    const e = clamp(sun.elev, 0, 1), hz = Math.sqrt(Math.max(0, 1 - e * e)), m = Math.hypot(sun.dir[0] * hz, sun.dir[1] * hz, e) || 1;
-    toSun = [sun.dir[0] * hz / m, sun.dir[1] * hz / m, e / m];
-  }
-  const camPos = [cam.ex || 0, cam.ey || 0, cam.EH];   // eye position in world
-  const ctr = [dx, dy, 0.04 * SZ];   // hull centre — used to orient every face's normal outward
-  // Which flank faces the camera (+ = starboard near). Railings/edge-lights on the FAR side would draw
-  // over the opaque hull + superstructure, so we only draw the near side — the far rail no longer shows
-  // through the ship. ⚠ STILL NEEDED, and only on one of the two renderers: with the hull in the depth
-  // buffer a far-side rail is hidden per pixel for nothing, and on the canvas there is no depth test at
-  // all and this is the whole of what stands in for one. Kept because the fallback is a renderer.
-  const beamDot = chr * (camPos[0] - ctr[0]) + shr * (camPos[1] - ctr[1]);
-
-  // ── Project, backface-cull, NEAR-PLANE CLIP, depth-sort (far→near), shade, fill ──
-  // Faces crossing the camera near plane are CLIPPED to it, not dropped — otherwise, with the deck-cam
-  // sitting right on the pad, the close hull/deck faces vanish and you see straight through the ship.
-  //
-  // ⚠ 0.065, AND THE WALL IS `cam.proj`'s OWN CLAMP AT 0.06. This was 0.12, which is nearly a fifth
-  // of her whole beam at YACHT_SCALE — fine for a helicopter looking at her from a pad and wrong the
-  // moment somebody STANDS on her, because the deck under a vantage is entirely inside it: the sun
-  // deck simply is not drawn, and what a telescope on her forward rail showed was the Basin and the
-  // ship's own after end with a hole where the terrace should be. The clipping is what the comment
-  // above is about and it is unchanged; only the margin moved, and it can only ever ADD geometry
-  // that was being cut. Below 0.06 `proj` saturates and the projection stops meaning anything, so
-  // that is the floor rather than a taste.
-  //
-  // ⚠ IT IS A CANVAS-PATH NUMBER ONLY. The collecting pass returns before this (see the ⚠ over
-  // drawYacht), so the hull GLASS 2 puts in the depth buffer has never been near-clipped at all —
-  // which is why the deck draws correctly there whatever this is, and why `yacht.mjs`'s
-  // camera-independence check is not affected by it.
-  const NEARF = 0.065;
-  const camF = (w) => (w[0] - (cam.ex || 0)) * cam.sinh - (w[1] - (cam.ey || 0)) * cam.cosh;   // camera-forward depth of a world point
-  const clipNearF = (wp) => {   // Sutherland–Hodgman clip against f >= NEARF, in world space
-    const out = [];
-    for (let i = 0; i < wp.length; i++) {
-      const A = wp[i], B = wp[(i + 1) % wp.length], fa = camF(A), fb = camF(B), ina = fa >= NEARF, inb = fb >= NEARF;
-      if (ina) out.push(A);
-      if (ina !== inb) { const t = (NEARF - fa) / (fb - fa); out.push([A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t, A[2] + (B[2] - A[2]) * t]); }
-    }
-    return out;
-  };
-  const draw = [];
-  // The hull's shade, as a plain triple. Pulled out of the fill loop below because the solids layer
-  // needs the same three numbers the canvas fills with — one shading model, the rule the own ship's
-  // `rv` already states — and computed from the normal and the eye rather than from the projection,
-  // so it is available before anything is culled or clipped.
-  // ── ⚠ AND NOT EVERYTHING ON HER IS MIRROR-BLACK ─────────────────────────────────────────────
-  //
-  // The whole shading model here is a polished hull: a low dark diffuse plus a TIGHT specular and a
-  // sky rim ADDED on top, so a near-black facet can flash bright. That is right for lacquer and
-  // steel, and it is badly wrong for laid teak, canvas cushions and a towel. Those are already pale
-  // — at noon the diffuse alone has them near 200 — so the same +175/182/192 of specular takes them
-  // straight to white: the sun deck rendered as a sheet of blank paper with a lounger-shaped sheet
-  // of blank paper on it, which is exactly what a camera standing on it showed.
-  //
-  // `matte` is the opt-out, and it keeps a TENTH rather than none: a deck in the sun does have a
-  // sheen, it simply is not a mirror. Nothing that was drawn before this carries the flag, so the
-  // ship that always shipped is unchanged face for face.
-  // ⚠ AND THE DECKS TAKE IT TOO, WHICH IS THE SAME TRAP THE GL MATERIAL PASS RECORDS ONE LAYER
-  // UP: a specular lobe on a FLAT face is not a highlight. n·h is constant over a plane, so a deck
-  // either flashes in its entirety or not at all — and with the sun high and an eye above her, every
-  // horizontal surface on the ship went to (175, 182, 192) at once. At a fly-past that never showed,
-  // because the eye is near the deck plane and the lobe is nowhere near it; from a camera standing on
-  // her sun deck it is the whole picture, and what it looks like is a black yacht with white plastic
-  // decks. A deck is non-slip anyway. The FLANKS, the transom, the glass and the domes keep the full
-  // gloss, which is the read the mirror-black palette was written for and the one a fly-past sees.
-  const MATTE = 0.1;
-  const hullRgb = (fc, lm, spec, rim) => {
-    let r = fc.col[0] * lm, g = fc.col[1] * lm, b = fc.col[2] * lm;
-    if (fc.glass) { r += 14; g += 22; b += 36; }
-    const k = fc.matte ? MATTE : 1;
-    return [clamp(r + spec * 175 * k + rim * 24 * k, 0, 255) | 0,
-            clamp(g + spec * 182 * k + rim * 38 * k, 0, 255) | 0,
-            clamp(b + spec * 192 * k + rim * 60 * k, 0, 255) | 0];
-  };
-  const gox = cam.ox || 0, goy = cam.oy || 0;   // camera-relative → the map-window frame the GL pass is handed
-  // `fittings` is the fittings-only pass: the hull is already in the depth buffer, so building,
-  // culling, clipping, projecting and sorting it a second time would cost the frame twice for a
-  // picture nobody sees.
-  for (let fi = 0, FN = opts.fittings ? 0 : faces.length; fi < FN; fi++) {
-    const fc = faces[fi];
-    // ⚠ SCALARS, NOT VECTORS, as in drawFreighter: per face per frame, and the edge, normal,
-    // centre and half-vector arrays were a sizeable share of a cockpit frame's garbage.
-    const fp = fc.p, wp = new Array(fp.length);
-    for (let i = 0; i < fp.length; i++) wp[i] = wv(fp[i][0], fp[i][1], fp[i][2]);
-    const w0 = wp[0], w1 = wp[1], w2 = wp[2];
-    const e1x = w1[0] - w0[0], e1y = w1[1] - w0[1], e1z = w1[2] - w0[2];
-    const e2x = w2[0] - w0[0], e2y = w2[1] - w0[1], e2z = w2[2] - w0[2];
-    let nx = e1y * e2z - e1z * e2y, ny = e1z * e2x - e1x * e2z, nz = e1x * e2y - e1y * e2x;
-    const nm = Math.hypot(nx, ny, nz) || 1; nx /= nm; ny /= nm; nz /= nm;
-    const cenx = (w0[0] + w1[0] + w2[0]) / 3, ceny = (w0[1] + w1[1] + w2[1]) / 3, cenz = (w0[2] + w1[2] + w2[2]) / 3;
-    if (nx * (cenx - ctr[0]) + ny * (ceny - ctr[1]) + nz * (cenz - ctr[2]) < 0) { nx = -nx; ny = -ny; nz = -nz; }   // orient outward from the hull centre
-    // Mirror-black shading: a LOW dark diffuse (so the body stays near-black) + a tight sun SPECULAR
-    // (Blinn half-vector, high exponent → a small bright glossy flash) + a cool sky RIM at grazing
-    // angles (fresnel). The last two are added, not multiplied, so they light black facets up.
-    // ⚠ COMPUTED BEFORE THE CULL NOW, because the solids pass needs it for faces the canvas drops.
-    // It reads the normal and the eye and nothing that has been clipped, so moving it up changes no
-    // value the fill below receives.
-    const lm = toSun ? clamp(0.30 + 0.5 * Math.max(0, nx * toSun[0] + ny * toSun[1] + nz * toSun[2]) + 0.06 * Math.max(0, nz), 0.14, 1.05)
-                     : clamp(0.22 + 0.34 * Math.max(0, nz), 0.14, 0.85);
-    const cdx = camPos[0] - cenx, cdy = camPos[1] - ceny, cdz = camPos[2] - cenz, cdm = Math.hypot(cdx, cdy, cdz) || 1;
-    const vx = cdx / cdm, vy = cdy / cdm, vz = cdz / cdm;
-    let spec = 0;
-    if (toSun) { const hx = toSun[0] + vx, hy = toSun[1] + vy, hz = toSun[2] + vz, hm = Math.hypot(hx, hy, hz) || 1; spec = Math.pow(Math.max(0, (nx * hx + ny * hy + nz * hz) / hm), 26); }
-    const rim = Math.pow(1 - Math.max(0, nx * vx + ny * vy + nz * vz), 3);
-    if (opts.collect) {
-      // The whole polygon, unculled and unclipped — see the ⚠ at the top of this function. `wp`
-      // is this face's own, so it moves into the window frame in place.
-      for (let wi = 0; wi < wp.length; wi++) { const w = wp[wi]; w[0] += gox; w[1] += goy; }
-      OWNSHIP_SINK.push({ p: wp, rgb: hullRgb(fc, lm, spec, rim), a: alpha });
-      continue;
-    }
-    if (nx * cdx + ny * cdy + nz * cdz <= 0) continue;                // backface → skip
-    const cw = clipNearF(wp); if (cw.length < 3) continue;      // fully behind the near plane → gone
-    const sp = cw.map((w) => cam.proj(w[0], w[1], w[2]));
-    let af = 0; for (let qi = 0; qi < sp.length; qi++) af += sp[qi].f; af /= sp.length;
-    draw.push({ sp, col: fc.col, glass: fc.glass, matte: fc.matte, edge: fc.edge, lm, spec, rim, af });
-  }
-  // ⚠ THE COLLECTING PASS STOPS HERE. The sort and the fill below are canvas, and this pass runs
-  // BEFORE the world is composited, so painting them would put the ship under the city instead of
-  // over it. The hull is drawn by the second call (`fittings`), which skips this loop entirely.
-  if (opts.collect) return;
-  draw.sort((a, b) => b.af - a.af);
-  // ⚠ AND THE FITTINGS PASS TOUCHES NO CONTEXT STATE. It runs INLINE, in the middle of the world
-  // sweep, so a `globalAlpha` left behind here is a global alpha for whatever the sweep draws next.
-  if (draw.length) ctx.globalAlpha = 1;
-  for (const it of draw) {
-    let r = it.col[0] * it.lm, g = it.col[1] * it.lm, b = it.col[2] * it.lm;
-    if (it.glass) { r += 14; g += 22; b += 36; }                       // smoked glass lifts a cool sky reflection
-    const mk = it.matte ? MATTE : 1;   // see hullRgb — teak and canvas are not lacquer
-    r += (it.spec * 175 + it.rim * 24) * mk; g += (it.spec * 182 + it.rim * 38) * mk; b += (it.spec * 192 + it.rim * 60) * mk;   // glossy sun glint + sky rim
-    ctx.beginPath(); it.sp.forEach((q, i) => (i ? ctx.lineTo(q.sx, q.sy) : ctx.moveTo(q.sx, q.sy))); ctx.closePath();
-    ctx.fillStyle = `rgba(${clamp(r, 0, 255) | 0},${clamp(g, 0, 255) | 0},${clamp(b, 0, 255) | 0},${alpha})`; ctx.fill();
-    if (it.edge) { ctx.strokeStyle = it.edge; ctx.lineWidth = 1; ctx.stroke(); }
-  }
-
-  // ── ⚠ THE FITTINGS GO WHERE THE HULL WENT ───────────────────────────────────────────────────
-  //
-  // The hull is triangles in the depth buffer and everything bolted to it is not: a pad ring, a
-  // handrail, a mast, a row of deck lamps, two sidelights. Every one of them was painted on the
-  // canvas AFTER the city was composited, with no probe on this branch at all — so the Echelon's
-  // lights drew across the front of a tenement standing between her and the camera, which is
-  // exactly how it was reported. The last painter the world pass had left on the canvas.
-  //
-  // Three primitives carry all of it, the same three the signal mast went to: a STROKE (`emitWire`,
-  // a quad expanded in a vertex shader), a LAMP (a hard sprite disc) and a soft GLOW (`glowPool`,
-  // which has been depth-aware the whole time and was simply being called too late to reach a sink
-  // — the fittings ran inside an `emitFace` closure, and a closure runs at FLUSH, after the pass has
-  // gone to the GPU and every sink is null. The Curtain's own trap, one deck up).
-  //
-  // ⚠ AND THE PULL IS A TIE-BREAKER, NEVER A STAND-OFF. `emitWire` spends `DECO_LIFT` — 0.6 tiles —
-  // by default, which is more than this whole ship has to give: at YACHT_SCALE her half-beam is
-  // 0.083 tiles, so the default would pull a rail on the FAR flank out in front of her own near
-  // side. These sit ON a hull that is in the depth buffer and want FACE_EPS and nothing more.
-  const FIT = { lift: FACE_EPS, pull: FACE_EPS };
-  const yWire = (a, b, wPx, css, al) => emitWire(ctx, cam, wv(a[0], a[1], a[2]), wv(b[0], b[1], b[2]), wPx, css, al, FIT);
-  const yLine = (pts, wPx, css, al) => { for (let i = 1; i < pts.length; i++) yWire(pts[i - 1], pts[i], wPx, css, al); };
-  // A LAMP: a small solid disc around a projected point — a deck light, a sidelight, a beacon.
-  // ⚠ NOT `glowPool`, WHICH FLOORS ITS DISC AT 3 PIXELS. That floor is right for a wash off a
-  // surface and four times too big for a 0.8px sidelight, so the radius stays the caller's own
-  // clamp and the disc goes over as the hard-profiled sprite a lamp is.
-  const yLamp = (ox, oy, z, rgb, al, rAt) => {
-    const w = W(ox, oy), wz = z * SZ, p = cam.proj(w[0], w[1], wz);
-    if (p.f <= 0.1) return;
-    const r = rAt(p.f);
-    if (SPRITE_SINK) { pushLight(w[0], w[1], wz, r, rgb, al, true, false); return; }
-    emitDeco([p], () => { ctx.save(); ctx.globalAlpha = al; ctx.fillStyle = `rgba(${rgb},1)`; ctx.beginPath(); ctx.arc(p.sx, p.sy, r, 0, 7); ctx.fill(); ctx.restore(); }, FACE_EPS, r);
-  };
-
-  // ── Overlays: helipad ring + "H", railings, radar arch, mast beacon ──
-  // ⚠ THE RING IS A RUN OF SEGMENTS, NOT ONE CLOSED PATH, and it sheds per segment rather than
-  // whole. A stroke is two world points; there is no such thing as a 21-point one in a vertex
-  // buffer, and an all-or-nothing near-plane test on the ring was only ever a way of saying "one
-  // path" to a canvas.
-  { const RC = isNight ? 'rgba(255,210,120,0.9)' : 'rgba(236,239,243,0.9)';
-    const rp = (i) => { const a = i / 20 * Math.PI * 2; return [Math.cos(a) * padRx, padOY + Math.sin(a) * padR, pZ1 + 0.002]; };
-    for (let i = 0; i < 20; i++) yWire(rp(i), rp(i + 1), 1.4, RC, alpha);
-    const HP = (ox, oy) => [ox * padRx, padOY + oy * padR, pZ1 + 0.003];
-    yWire(HP(-0.34, -0.42), HP(-0.34, 0.42), 2.2, RC, alpha);
-    yWire(HP(0.34, -0.42), HP(0.34, 0.42), 2.2, RC, alpha);
-    yWire(HP(-0.34, 0), HP(0.34, 0), 2.2, RC, alpha);
-  }
-  // Railings — a top rail tracing the sheer with stanchions, on the OPEN FOREDECK ONLY (bow → the
-  // deckhouse front at oy −0.44). Kept forward of the superstructure so the rail never overlaps the tall
-  // black tiers behind it — that overlap read as "railings through the boat". Near flank only (beamDot).
-  const RAIL_AFT = -0.44;   // stop the rail at the deckhouse front
-  { const RAILC = isNight ? 'rgba(205,214,228,0.55)' : 'rgba(176,188,204,0.72)';
-    for (const s of [-1, 1]) {
-      if (s * beamDot < 0) continue;   // far-side rail would show THROUGH the hull — draw only the near flank
-      const line = [];
-      for (let oy = -1.20; oy <= RAIL_AFT; oy += 0.04) { const [hb, sz] = hbsz(oy); line.push([s * hb, oy, sz + 0.017]); }
-      yLine(line, 1, RAILC, alpha);
-      for (let oy = -1.18; oy <= RAIL_AFT; oy += 0.08) { const [hb, sz] = hbsz(oy); yWire([s * hb, oy, sz], [s * hb, oy, sz + 0.017], 1, RAILC, alpha); }
-    }
-    // ── AND A HANDRAIL ROUND EVERY DECK, WHICH IS THE OTHER HALF OF COUNTING HER LEVELS ─────
-    //
-    // The lip gives each level a band; the rail gives it a line of light standing a hand's breadth
-    // clear of that band, and the two together are what a real ship's profile is made of. It rides
-    // YACHT_TIERS, so a deck that moves takes its rail with it.
-    //
-    // ⚠ NEAR FLANK ONLY, and for the reason the sheer rail is: on the canvas there is no depth test
-    // at all, so a rail on the far side of a deck draws straight through the deckhouse between it
-    // and the eye. `beamDot` is the whole of what stands in for one there.
-    //
-    // ⚠ AND IT IS A STROKE, SO IT IS THE ONE THING HERE THAT IS NOT MASS. A rail is a screen width
-    // — there is no world thickness to hand a triangle list — which is exactly what `emitWire` is
-    // for, and it is why these are drawn in the fittings pass rather than pushed into `faces`.
-    for (const t of YACHT_TIERS) {
-      const dFore = t.fore + RAKE - 0.012, dAft = t.aft + 0.018, rz = t.z1 + 0.014;
-      for (const s of [-1, 1]) {
-        if (s * beamDot < 0) continue;
-        yWire([s * t.deck, dFore, rz], [s * t.deck, dAft, rz], 1, RAILC, alpha);
-        for (let oy = dFore; oy <= dAft; oy += 0.07) yWire([s * t.deck, oy, t.z1], [s * t.deck, oy, rz], 1, RAILC, alpha);
-      }
-      yWire([-t.deck, dAft, rz], [t.deck, dAft, rz], 1, RAILC, alpha);   // the aft rail closes the deck off
-    }
-  }
-  // A short mast off the sun deck with a slow radar sweep + blinking beacon — kept LOW so it accents
-  // the profile instead of towering over it (the old tall radar arch broke the knife silhouette).
-  // ⚠ THE RADAR BAR SWEEPS, SO IT MAY NEVER BE MASS: it reads the clock, and both the shape capture
-  // and the per-model mesh are taken ONCE at a frozen `now`. A stroke is collected fresh every
-  // frame, which is why this one is allowed to move at all.
-  // ⚠ IT MOVED OFF THE CENTRELINE, because the centreline is now the jacuzzi. A real yacht puts her
-  // radar aft on the arch anyway; a mast growing out of the middle of the pool was only ever
-  // survivable while the sun deck was a bare plate.
-  const MAST_OX = 0.046, MAST_OY = 0.062;
-  { const sunZ = SUNZ + 0.008, mastZ = SUNZ + 0.066;   // mast rides on the (now taller) sun deck
-    const MASTC = isNight ? 'rgba(180,190,205,0.75)' : 'rgba(70,78,90,0.9)';
-    yWire([MAST_OX, MAST_OY, sunZ], [MAST_OX, MAST_OY, mastZ], 1.4, MASTC, alpha);
-    yWire([MAST_OX, MAST_OY, mastZ], [MAST_OX + Math.cos(now * 0.004) * 0.045, MAST_OY, mastZ - 0.004], 1.4, MASTC, alpha);
-    if (0.5 + 0.5 * Math.sin(now * 0.006) > 0.5) yLamp(MAST_OX, MAST_OY, mastZ, '255,90,80', alpha * 0.95, () => 2);
-  }
-
-  // ── AND THE FINE WORK ON THE SUN DECK, WHICH IS NEAR-ONLY ─────────────────────────────────
-  //
-  // Everything above is hull: always collected, at every range, because a shape that changes with
-  // the camera hands the depth buffer a different ship from every seat (see the ⚠ over the sun
-  // deck). This is the other kind — strokes and a lamp, re-collected fresh every frame and never
-  // part of the hull — so it CAN be a near tier, and it is exactly the detail nobody can resolve
-  // from more than a ship's length away: the planking, the grab rail round the pool, the stanchions
-  // at the spacing a hand actually meets them.
-  //
-  // ⚠ IT IS FOR THE PERSON STANDING ON IT. `ADORN_NEAR`'s own argument, one deck up: a cockpit
-  // almost never sees this, and a camera bolted to the forward rail of this deck sees nothing else.
-  // The threshold is a ship's length and a bit, so it is on for a vantage and off for a fly-by.
-  const scopeNear = Math.hypot(camPos[0] - dx, camPos[1] - dy) < 1.1;
-  if (scopeNear) {
-    const DECKC = isNight ? 'rgba(150,138,118,0.30)' : 'rgba(84,72,56,0.40)';
-    const RAILC2 = isNight ? 'rgba(205,214,228,0.55)' : 'rgba(176,188,204,0.72)';
-    const dz = SUNZ + 0.002;
-    // Teak planking — fore-and-aft seams, which is the one pattern that says "deck" rather than
-    // "pale rectangle". Every third plank, because at this scale every plank is a grey wash.
-    for (let ox = -sunHW + 0.010; ox < sunHW; ox += 0.013) yWire([ox, sunFore + 0.004, dz], [ox, sunAft - 0.004, dz], 1, DECKC, alpha);
-    // The margin plank that runs round the whole terrace, which is what a laid deck does at its edge.
-    const mg = sunHW - 0.006;
-    yLine([[-mg, sunFore + 0.006, dz], [mg, sunFore + 0.006, dz], [mg, sunAft - 0.006, dz], [-mg, sunAft - 0.006, dz], [-mg, sunFore + 0.006, dz]], 1, DECKC, alpha);
-    // A grab rail round the pool, and the stanchions at half spacing — the top rails themselves are
-    // already drawn for every deck off YACHT_TIERS; this is the infill a hand would find.
-    { const jx = 0.030, jy = 0.026, jc = 0.010, r = SUNZ + 0.020;
-      yLine([[-jx, -jy + jc, r], [jx, -jy + jc, r], [jx, jy + jc, r], [-jx, jy + jc, r], [-jx, -jy + jc, r]], 1, RAILC2, alpha * 0.8);
-      for (const [gx, gy] of [[-jx, -jy + jc], [jx, -jy + jc], [jx, jy + jc], [-jx, jy + jc]]) yWire([gx, gy, SUNZ + 0.009], [gx, gy, r], 1, RAILC2, alpha * 0.8);
-    }
-    for (const s of [-1, 1]) {
-      if (s * beamDot < 0) continue;
-      for (let oy = sunFore; oy <= sunAft; oy += 0.035) yWire([s * sunHW, oy, SUNZ], [s * sunHW, oy, SUNZ + 0.014], 1, RAILC2, alpha * 0.7);
-    }
-    // The pool lit from below, by day as well — the description says turquoise from beneath, and a
-    // glow that only existed after dark would make the one warm thing on this deck disappear at noon.
-    { const w = W(0, 0.010); glowPool(ctx, cam, w[0], w[1], (SUNZ + 0.008) * SZ, '90,200,235', 7, alpha * (isNight ? 0.55 : 0.28)); }
-  }
-
-  // ── AND THE SAME FINE WORK ON EVERY DECK YOU CAN WALK ──────────────────────────────────
-  //
-  // The sun-deck block above was written for the telescope, which stands in one place. A camera on
-  // its feet walks the foredeck, the after deck and every tier's walk-around, and those were bare
-  // dark plates at arm's length. Same rules as above: strokes and lamps only, so it is a near tier
-  // that never touches the hull the depth buffer holds, and the same ship-length threshold.
-  if (scopeNear) {
-    const SEAM = isNight ? 'rgba(150,138,118,0.28)' : 'rgba(118,104,84,0.45)';
-    const RC3 = isNight ? 'rgba(205,214,228,0.55)' : 'rgba(176,188,204,0.72)';
-    const STEEL = isNight ? 'rgba(170,178,190,0.65)' : 'rgba(58,64,74,0.9)';
-    // Planking down the open main deck, fore and aft of the deckhouse: seams that follow the hull's
-    // own taper, so they close in toward the bow the way a laid deck does.
-    const run = (a, b, frac, z) => { const line = []; for (let oy = a; oy <= b + 1e-6; oy += 0.03) { const [hb, sz] = hbsz(oy); line.push([frac * hb * 0.92, oy, sz + z]); } return line; };
-    for (let k = -6; k <= 6; k++) {
-      const frac = k / 6.5;
-      yLine(run(-1.10, RAIL_AFT - 0.01, frac, 0.001), 1, SEAM, alpha);
-      yLine(run(0.20, 0.78, frac, 0.001), 1, SEAM, alpha);
-    }
-    // The covering board at the deck edge, both sides — a margin plank tracing the sheer.
-    for (const sd of [-1, 1]) { yLine(run(-1.16, RAIL_AFT, sd, 0.0015), 1, SEAM, alpha); yLine(run(0.18, 0.80, sd, 0.0015), 1, SEAM, alpha); }
-    // Planking on every tier's roof, which is the next tier's walk-around.
-    for (let i = 0; i < YACHT_TIERS.length - 1; i++) {
-      const t = YACHT_TIERS[i], z = t.z1 + 0.001, a = t.fore + RAKE - 0.010, b = t.aft + 0.016;
-      for (let ox = -t.deck + 0.008; ox < t.deck; ox += 0.012) yWire([ox, a, z], [ox, b, z], 1, SEAM, alpha);
-    }
-    // Close-spaced stanchions and a mid rail on the foredeck, where you actually walk up to it.
-    for (const sd of [-1, 1]) {
-      if (sd * beamDot < 0) continue;
-      const mid = []; for (let oy = -1.18; oy <= RAIL_AFT; oy += 0.03) { const [hb, sz] = hbsz(oy); mid.push([sd * hb, oy, sz + 0.009]); }
-      yLine(mid, 1, RC3, alpha * 0.8);
-      for (let oy = -1.14; oy <= RAIL_AFT; oy += 0.04) { const [hb, sz] = hbsz(oy); yWire([sd * hb, oy, sz], [sd * hb, oy, sz + 0.017], 1, RC3, alpha * 0.75); }
-      // And the after-deck rail, which the far rule above never drew at all.
-      const aft = []; for (let oy = 0.18; oy <= 0.80; oy += 0.04) { const [hb, sz] = hbsz(oy); aft.push([sd * hb, oy, sz + 0.017]); }
-      yLine(aft, 1, RC3, alpha);
-      for (let oy = 0.18; oy <= 0.80; oy += 0.06) { const [hb, sz] = hbsz(oy); yWire([sd * hb, oy, sz], [sd * hb, oy, sz + 0.017], 1, RC3, alpha * 0.75); }
-    }
-    // Deck hardware: mooring bollards and cleats at bow and stern, the anchor windlass and its chain
-    // run to the hawse, and a pair of hatches on the foredeck. Short strokes, which is all they are
-    // at this scale and all a stroke can be.
-    const post = (ox, oy, h) => { const [, sz] = hbsz(oy); yWire([ox, oy, sz], [ox, oy, sz + h], 2.2, STEEL, alpha); };
-    for (const sd of [-1, 1]) {
-      for (const oy of [-0.98, -0.62, 0.36, 0.74]) { const [hb] = hbsz(oy); post(sd * hb * 0.78, oy, 0.006); post(sd * hb * 0.78, oy + 0.012, 0.006); }
-    }
-    { const [, sz] = hbsz(-1.02), wz = sz + 0.006;
-      yWire([-0.012, -1.02, wz], [0.012, -1.02, wz], 3, STEEL, alpha);          // windlass drum
-      yLine([[0, -1.02, sz + 0.002], [0, -1.08, sz + 0.001], [0, -1.15, hbsz(-1.15)[1] + 0.001]], 1.6, STEEL, alpha);   // chain to the hawse
-    }
-    for (const oy of [-0.86, -0.72]) {
-      const [, sz] = hbsz(oy), z = sz + 0.002, hx = 0.018, hy = 0.014;
-      yLine([[-hx, oy - hy, z], [hx, oy - hy, z], [hx, oy + hy, z], [-hx, oy + hy, z], [-hx, oy - hy, z]], 1.2, STEEL, alpha);
-    }
-    // Deck lights set into every walk-around so a person on her after dark can see the edge.
-    if (isNight) {
-      for (const t of YACHT_TIERS) for (const sd of [-1, 1]) {
-        if (sd * beamDot < 0) continue;
-        for (let oy = t.fore + RAKE; oy <= t.aft; oy += 0.09) yLamp(sd * (t.deck - 0.004), oy, t.z1 + 0.002, '255,220,170', alpha * 0.8, (f) => clamp(1.2 / f, 0.4, 2));
-      }
-    }
-  }
-
-  // ── Alongside: her boarding door, the accommodation ladder down to the pier, fenders and lines ──
-  // `opts.gw` is the way to the pier the gangway is lowered to (plugins/yacht dockTo, flags.entrance, sent on her cell
-  // as `gw`). Only alongside a beam: a pier off her bow or stern gets the lines and no ladder. The ladder's foot and the
-  // lines' far ends are on the pier, so they're placed in the world and don't ride the swell with her; their tops do.
-  // ⚠ STROKES AND FLAT QUADS ONLY, as every fitting here is: nothing a collision should meet, and no face in YACHT_FACES,
-  //   which is built once and would keep a gangway after she sailed.
-  const GW = opts.gw ? yachtGangway(heading, opts.gw) : null;   // yacht-hull.js: the one sum the walker climbs too
-  if (GW) {
-    const { s, abeam, toPier } = GW;
-    const QZ = QUAY_Z;   // the quay deck over the water, world z (waterfront.js lays its nosing there)
-    const onPier = (ox, oy, z = QZ) => { const w = W(ox, oy); return [w[0], w[1], z]; };
-    const rope = 'rgba(222,212,186,0.95)', white = 'rgba(244,246,248,0.98)', teak = 'rgba(150,104,62,1)', chrome = 'rgba(214,222,230,0.98)';
-    const pull = { lift: FACE_EPS, pull: FACE_EPS };
-    // the lines: bow and stern lines out ahead and astern, and two springs crossing to the door, each sagging a little
-    const line = (a, b) => {
-      const m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, Math.min(a[2], b[2]) + (Math.abs(a[2] - b[2]) * 0.2)];
-      emitWire(ctx, cam, a, m, 1.6, rope, alpha, pull); emitWire(ctx, cam, m, b, 1.6, rope, alpha, pull);
-    };
-    const bit = (oy) => { const [hb, sz] = hbsz(oy); return wv(s * hb * 0.78, oy, sz + 0.006); };
-    line(bit(-0.98), onPier(s * (toPier + 0.06), -1.32));
-    line(bit(0.74), onPier(s * (toPier + 0.06), 1.06));
-    line(bit(-0.62), onPier(s * (toPier + 0.04), YACHT_GANGWAY_OY + 0.12));
-    line(bit(0.36), onPier(s * (toPier + 0.04), YACHT_GANGWAY_OY - 0.12));
-    // the fenders: fat white cylinders hung over her side on short lines, where she lies against the pier
-    for (const oy of [-0.7, -0.35, 0.05, 0.4, 0.7]) {
-      const [hb, sz] = hbsz(oy), x = s * (hb + 0.006);
-      yWire([s * hb * 0.95, oy, sz], [x, oy, 0.045], 0.8, rope, alpha);
-      yWire([x, oy, 0.045], [x, oy, 0.014], 7, white, alpha);
-    }
-    if (abeam) {
-      const oy0 = YACHT_GANGWAY_OY, hw = YACHT_GANGWAY_W / 2, t0 = YACHT_TIERS[0], [hbD, szD] = hbsz(oy0);
-      // the door: a lit opening in the deckhouse's side, framed in chrome
-      const dz0 = t0.z0, dz1 = t0.z0 + 2.2 / M_Z, dx0 = s * (t0.hw + 0.001);
-      const door = [wv(dx0, oy0 - hw, dz0), wv(dx0, oy0 + hw, dz0), wv(dx0, oy0 + hw, dz1), wv(dx0, oy0 - hw, dz1)];
-      emitDecoFill(ctx, cam, door, isNight ? 'rgba(255,214,160,0.95)' : 'rgba(40,46,54,0.9)', alpha, FACE_EPS, 'yacht');
-      yLine([[dx0, oy0 - hw, dz0], [dx0, oy0 - hw, dz1], [dx0, oy0 + hw, dz1], [dx0, oy0 + hw, dz0]], 1.6, chrome, alpha);
-      // the ladder: from her rail at the door down to a landing on the pier, a tread every 22 cm of its slope
-      const top = [GW.topOx, GW.topZ], foot = [GW.footOx, QZ];
-      const T = (k, side) => {   // a point on the ladder, k 0 at the top to 1 at the foot, on one stringer
-        const ox = top[0] + (foot[0] - top[0]) * k, oy = oy0 + side * hw;
-        const w = W(ox, oy), zTop = lift(top[0], oy, top[1]), z = zTop + (foot[1] - zTop) * k;
-        return [w[0], w[1], z];
-      };
-      const n = 18;
-      for (let i = 0; i <= n; i++) {
-        const k0 = i / n, k1 = Math.min(1, k0 + 0.35 / n);
-        emitDecoFill(ctx, cam, [T(k0, -0.9), T(k0, 0.9), T(k1, 0.9), T(k1, -0.9)], teak, alpha, FACE_EPS, 'yacht');
-      }
-      for (const side of [-1, 1]) {
-        emitWire(ctx, cam, T(0, side), T(1, side), 2.4, 'rgba(60,64,70,1)', alpha, pull);   // the stringer
-        // the handrail on stanchions, a hand's height over the treads, lit along its foot at night
-        const up = (p) => [p[0], p[1], p[2] + 0.95 / M_Z * SZ];
-        emitWire(ctx, cam, up(T(0, side)), up(T(1, side)), 1.6, chrome, alpha, pull);
-        for (let k = 0; k <= 1.0001; k += 0.25) emitWire(ctx, cam, T(k, side), up(T(k, side)), 1.1, chrome, alpha, pull);
-      }
-      // a lamp over the door, and its light on the treads, so the way aboard is lit after dark
-      if (isNight) {
-        yLamp(dx0 + s * 0.002, oy0, dz1 + 0.004, '255,226,180', alpha, (f) => clamp(1.4 / f, 0.5, 2.4));
-        const mid = T(0.5, 0);
-        glowPool(ctx, cam, mid[0], mid[1], mid[2], '255,214,160', 8, alpha * 0.45);
-      }
-      // the landing at its foot, on the pier, and the gap in her rail where it comes aboard
-      const L0 = s * (toPier + 0.07), L1 = s * (toPier + 0.11);
-      emitDecoFill(ctx, cam, [onPier(L0, oy0 - hw, QZ + 0.002), onPier(L1, oy0 - hw, QZ + 0.002), onPier(L1, oy0 + hw, QZ + 0.002), onPier(L0, oy0 + hw, QZ + 0.002)], teak, alpha, FACE_EPS, 'yacht');
-    }
-  }
-
-  // ── Night dressing — cabin glow through the glass, helipad wash, running lights, sidelights ──
-  if (isNight) {
-    const gp = (ox, oy, z, col, r, a) => { const w = W(ox, oy); glowPool(ctx, cam, w[0], w[1], z * SZ, col, r, a); };
-    // ⚠ ONE GLOW PER LEVEL, OFF THE TABLE — these were three literals that agreed with the old tier
-    // heights, and a deckhouse that grew would have left its own windows lit at the height the old
-    // one was: a stack of lights hanging below a dark ship. Half way up each tier's own glass.
-    for (let i = 0; i < YACHT_TIERS.length; i++) {
-      const t = YACHT_TIERS[i], mid = (t.z0 + t.z1) / 2, oy = (t.fore + t.aft) / 2;
-      gp(0, oy, mid, i ? '255,214,166' : '255,206,150', 15 - i * 2, alpha * (0.5 - i * 0.06));
-    }
-    gp(0, 0.03, SUNZ + 0.006, '200,220,255', 10, alpha * 0.34);   // the open sun deck itself, lit from its own coaming
-    gp(0, -0.55, 0.082, '150,205,255', 12, alpha * 0.4);   // sunken forward lounge + plunge pool glow
-    gp(0, padOY, pZ1 + 0.004, '255,200,110', 16, alpha * 0.4);   // helipad wash
-    // Reactive helipad perimeter lights — a ring of green landing lights around the pad that come on
-    // ONLY at night (this whole block is night-gated, so they're dark by day) + a slow amber beacon
-    // at the aft rim. They give the deck a live, powered "come and land" read after dark.
-    {
-      const nP = 12;
-      for (let i = 0; i < nP; i++) {
-        const a = i / nP * Math.PI * 2, lx = Math.cos(a) * padRx * 1.02, ly = padOY + Math.sin(a) * padR * 1.02;
-        gp(lx, ly, pZ1 + 0.004, '110,240,150', 3.4, alpha * 0.45);   // green edge-light wash
-        yLamp(lx, ly, pZ1 + 0.004, '150,255,190', alpha * 0.95, (f) => clamp(1.5 / f, 0.5, 2.2));
-      }
-      if (0.5 + 0.5 * Math.sin(now * 0.005) > 0.35) {   // amber landing beacon, aft rim, slow pulse
-        gp(0, padOY + padR * 1.06, pZ1 + 0.02, '255,190,90', 8, alpha * 0.6);
-        yLamp(0, padOY + padR * 1.06, pZ1 + 0.02, '255,210,130', alpha * 0.98, (f) => clamp(2.2 / f, 0.8, 3));
-      }
-    }
-    for (const s of [-1, 1]) { if (s * beamDot < 0) continue; for (let oy = -1.18; oy <= 0.78; oy += 0.09) { const [hb, sz] = hbsz(oy); yLamp(s * hb, oy, sz + 0.012, '245,248,252', alpha * 0.95, (f) => clamp(2.0 / f, 0.6, 3.0)); } }
-    gp(0, -1.20, 0.05, '245,248,252', 8, alpha * 0.5);   // bow steaming lamp, out at the needle tip
-    for (const [s, glow, dotc] of [[-1, '255,74,64', '255,96,86'], [1, '70,232,126', '96,240,150']]) {
-      const [hb, sz] = hbsz(-0.34); gp(s * hb, -0.34, sz + 0.012, glow, 7, alpha * 0.55);   // port red / starboard green
-      yLamp(s * hb, -0.34, sz + 0.012, dotc, alpha * 0.98, (f) => clamp(2.2 / f, 0.8, 3.2));
-    }
-  }
+// THE ECHELON: glass/echelon.js builds her once off client/shared/yacht-hull.js and she's kept on the GPU, so a frame is
+// one matrix a part. This hands it where she is, how she rides (yachtRide), the helpers it draws her lights and her
+// ladder with, and which of her rooms the frame draws as rooms, whose glass and decking she then leaves out.
+// ⚠ OFF THIS FRAME'S OWN LIST (interiorUpload), never a switch set from the page: a worker's frame has a list of its own,
+// and a room that's still a box is no reason to take her windows away.
+const YACHT_LAMP = { lift: FACE_EPS, pull: FACE_EPS };
+function drawYacht(ctx, cam, v, dx, dy, hr, cell, night, alpha, now) {
+  const RIDE = yachtRide(dx, dy, hr, now), list = v.interiorRooms ? interiorUpload(v, cam) : null;
+  let rooms = null;
+  if (list) for (const r of list) { const k = !r.lod && ROOM_BY_ZONE[r.zone]; if (k) (rooms || (rooms = new Set())).add(k); }
+  const back = cam.back || 0, eye = [(cam.fx || 0) - back * cam.sinh, (cam.fy || 0) + back * cam.cosh, cam.EH];
+  drawEchelon({
+    bayGroup,
+    wire: (a, b, w, css, al) => emitWire(ctx, cam, a, b, w, css, al, YACHT_LAMP),
+    fill: (pts, css, al) => emitDecoFill(ctx, cam, pts, css, al, FACE_EPS),
+    glow: (p, rgb, r, al) => glowPool(ctx, cam, p[0], p[1], p[2], rgb, r, al),
+    lamp: (p, size, rgb, al) => { const f = cam.proj(p[0], p[1], p[2]).f; if (SPRITE_SINK && f > 0.1) pushLightSized(p[0], p[1], p[2], size * 34, 0.7, 3.4, 0, f, rgb, al, true, false); },
+  }, { x: dx, y: dy, hr, ride: RIDE, now, night, alpha, eye, rooms, gw: cell.gw, heading: cell.heading || 0, dark: !!cell.dk });
 }
 
 // Auto-land CATCH VOLUME — a holographic aiming target over the Echelon's aft helipad that shows a
@@ -65414,15 +65294,18 @@ function drawYachtWake(ctx, cam, dx, dy, hr, night, alpha, now, spd, turn) {
   const sternOY = 0.86;                          // just aft of the transom
   const len = 0.55 + spd * 1.3;                  // how far the wake streams astern (local units) — ~half the old reach
   const edgeR = 0.06 + spd * 0.10, edgeF = 0.14 + spd * 0.42;   // half-width at stern / far end
-  // 1. Translucent turbulence fill inside the V.
+  // 1. The churned water inside the V, as a painted foam decal (glass/ship-wake.js). The V widens in the picture, so
+  // the quad is a rectangle the width of its far end, and only leans for a turn.
   // ⚠ THE THROTTLE RIDES ON THE INSTANCE ALPHA, NEVER IN THE COLOUR. A decal is keyed on its css
   // string and `spd` is a continuous float off the wire, so baking it into the fill would mint a
   // fresh 8px texture every time the throttle moved a hair — an unbounded canvas leak here and, on
   // the GPU side, a texture cache turning over in seconds and evicting the entries the current frame
   // is still holding. That is the bug that drew a gate as a hovering bush. Two keys, day and night.
-  emitDecoFill(ctx, cam, [wpt(-edgeR, sternOY, 0.003), wpt(edgeR, sternOY, 0.003),
+  const foamKey = night ? 'wakefoam|n' : 'wakefoam|d';
+  emitDecoFill(ctx, cam, [wpt(-edgeF, sternOY, 0.003), wpt(edgeF, sternOY, 0.003),
     wpt(edgeF + cOX(1), sternOY + len, 0.003), wpt(-edgeF + cOX(1), sternOY + len, 0.003)],
-    rgb(foam), alpha * (0.12 + 0.20 * spd), DECO_PULL, 'wake');
+    rgb(foam), alpha * Math.min(1, 0.45 + 0.5 * spd), DECO_PULL, 'wake', false, null,
+    { key: foamKey, img: bakeQuadTex(foamKey, 128, 256, (g, w, h) => paintWakeFoam(g, w, h, night)), lit: false });
   // 2. Foam speckle streaming astern, drifting with time.
   const drift = (now * 0.00035 * (0.5 + spd)) % 1;
   const N = 34;
@@ -66057,7 +65940,8 @@ function shadowPlan(cls) {
   const polys = [];
   let R = 0;
   let faces = [];
-  try { faces = aircraftFaces(cls, 1) || []; } catch { faces = []; }
+  const [id, variant] = cls.split('~');   // 'column~bike': a class whose variants are different sizes says which (drawContactShadow)
+  try { faces = aircraftFaces(id, 1, false, variant || '') || []; } catch { faces = []; }
   for (const face of faces) {
     if (face.role === 'rotor' || !face.p || face.p.length < 3) continue;   // a rotor throws its disc below, not its blades
     const pts = face.p.map((p) => [p[0], p[1]]);
@@ -66221,14 +66105,15 @@ function drawContactShadows(ctx, cam, contacts, sun, worldBlend) {
   finally { SHADOW_RIDE = false; }
 }
 function drawContactShadow(ctx, cam, c, sun, worldBlend) {
-  if (!c || c.cls === 'podracer' || !(c.dx * c.dx + c.dy * c.dy < VISIBLE_FAR_F * VISIBLE_FAR_F)) return;
+  if (!c || c.noShade || c.cls === 'podracer' || !(c.dx * c.dx + c.dy * c.dy < VISIBLE_FAR_F * VISIBLE_FAR_F)) return;
   const baseWz = contactBaseWz(cam, c);   // poses a hull on the sea, so ask before the afloat test
   if (isBoatClass(c.cls) && hullSurfGain(c.dx + (cam.ox || 0), c.dy + (cam.oy || 0), 1, 1) > 0.05) return;
   const k = (CONTACT_SIZE[c.cls] || 0.11) * (c.sizeMul || 1);
-  const hr = (c.hdg || 0) * Math.PI / 180, L = shadowScale(c.cls, k);
-  const fade = contactFade(Math.hypot(c.dx, c.dy));
+  const who = c.cls === 'column' && c.variant ? c.cls + '~' + c.variant : c.cls;   // or the scout on his bike throws the Howl's shadow
+  const hr = (c.hdg || 0) * Math.PI / 180, L = shadowScale(who, k);
+  const fade = contactFade(Math.hypot(c.dx, c.dy), c);
   if (c.groundZ != null && !((c.altDiff || 0) > 0)) {
-    paintShadowSilhouette(ctx, cam, c.dx, c.dy, hr, L, 0.36 * fade, c.cls, 0.14);
+    paintShadowSilhouette(ctx, cam, c.dx, c.dy, hr, L, 0.36 * fade, who, 0.14);
     return;
   }
   if (!(sun.elev > 0.02)) return;
@@ -66262,6 +66147,13 @@ function drawGroundContactShadow(ctx, cam, heading, cls, cue) {
 // (podracer-model.js podracerPose): each turbine's offset from the pod in tiles, and its heading.
 const PODRACER_SHADOW_BAKE = 64;
 let _podShadowImg = null;
+// A boot's print in ash, laid flat on the ground (glass/camp-trail.js). `p`: four corners in the window's frame.
+let _printImg = null;
+function campPrint(p, a) {
+  if (!_printImg) { const c = document.createElement('canvas'); c.width = 32; c.height = 88; paintPrint(c.getContext('2d'), 32, 88); _printImg = c; }
+  DECAL_SINK.push({ key: 'camp:print', img: _printImg, alpha: a, p: p.map((q) => [q[0] - _printOX, q[1] - _printOY, q[2]]) });
+}
+let _printOX = 0, _printOY = 0;
 function podShadowSprite() {
   if (_podShadowImg) return _podShadowImg;
   const c = document.createElement('canvas'); c.width = c.height = PODRACER_SHADOW_BAKE;
@@ -66522,7 +66414,7 @@ function drawHoloAd(ctx, cam, dx, dy, fh, h, seed, now, alpha, ad = null) {
 // that leans as it sweeps, doubling as a "keep out" telegraph. Capped so a dense border of
 // no-fly tiles can't spam beams.
 function drawSearchlights(ctx, cam, v, now, worldBlend) {
-  const map = v.map; if (!map || !map.length) return; const R = cam.R;
+  const map = v.map; if (!map || !map.length || NOFLY_GL) return; const R = cam.R;
   ctx.save(); ctx.lineCap = 'round'; let n = 0;
   for (let ry = 0; ry < map.length && n < 6; ry++) for (let rx = 0; rx < map[ry].length && n < 6; rx++) {
     const c = map[ry][rx]; if (!c || c.kind !== 'nofly') continue;

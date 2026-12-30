@@ -19,7 +19,9 @@
 //          ([[start, length]] in the recording's seconds) gives them instead, each faded out.
 //   shot   one sound, trimmed to its level and faded out.
 //   horn   its short presses as slices (`cuts`), and `hold`, a blast that can be held for any length: the attack as it
-//          was recorded, then a loop out of its steady part (loop points where the wave matches itself, crossfaded).
+//          was recorded out of its steady part (loop points where the wave matches itself, crossfaded).
+//   engine a vehicle's engine as loops at several revs (engine-loops.mjs), each one steady note, and its start as a slice
+//          (`cuts`). `revs` in the table is [loop start, loop end, firing Hz, LUFS], lowest first.
 //
 // Everything comes out mono, 22,050 Hz, 48 kbps MP3, levelled (beds to an RMS, calls and shots to a
 // peak). `snes_bits: 0`, so the sampler plays it as it is. Slices and loop points are measured by
@@ -32,6 +34,7 @@ import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { kWeight, blocks, lufs, momentaryMax } from './loudness-lib.mjs';
+import { engineLoops } from './engine-loops.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../..');
 const CACHE = join(ROOT, '.cache/field-recordings');
@@ -274,6 +277,42 @@ export const SOURCES = [
   { key: 'horn_small', user: 'tm1000', id: 94868, title: 'small horn.wav', kind: 'horn', cuts: [[0.21, 0.36], [1.11, 0.42], [2.41, 0.4]], hold: [1.11, 1.19, 1.44] },
   { key: 'horn_high', user: 'FartMuffin', id: 721413, title: 'Honk Honk High Pitched Car Horn', kind: 'horn', cuts: [[0.05, 0.24], [0.47, 0.22]], hold: [0.05, 0.1, 0.22] },
   { key: 'horn_beep', user: 'MicktheMicGuy', id: 434878, title: 'Car Honking', kind: 'horn', cuts: [[0, 0.17], [0.235, 0.17]] },
+  // the hover bikes' engines (client/game/js/panels/bike-engine.js). `revs`: [from, to, [[seconds, firing Hz], ...]] read off
+  // a spectrogram; `cyl` firings to a four-stroke cycle.
+  { key: 'bike_four', user: 'Heigh-hoo', id: 49326, title: 'hayabusa1.aif', kind: 'engine', cyl: 4, cuts: [[5.05, 2.4]], revs: [
+    [6, 10.6, [[6, 37]]], [12.5, 13.6, [[12.5, 44], [13.5, 95]]], [13.1, 14.2, [[12.5, 44], [13.5, 95], [14.2, 140]]],
+    [13.9, 15.1, [[13.5, 95], [14.2, 140], [14.9, 185], [15.45, 217]]], [15.75, 17.05, [[15.65, 161], [17.1, 212]]] ] },
+  { key: 'bike_vtwin', user: 'demodave', id: 502690, title: 'Harley Davidson Sportster - Idling with Engine Revs', kind: 'engine', cyl: 2, revs: [
+    [10, 16.2, [[10, 17]]], [55.3, 56.5, [[55, 37], [55.7, 43], [56.4, 51], [57, 54.6]]], [57.4, 63, [[57, 54.6]]] ] },
+  { key: 'bike_twin', user: 'AlexanderChe', id: 641223, title: 'bike, ignition, start, idle, working, rev, bmw f800gs', kind: 'engine', cyl: 2, cuts: [[25.1, 2.6]], revs: [
+    [29, 36.5, [[29, 22]]], [203.2, 206, [[203, 46]]], [38.6, 42.6, [[38.5, 62], [42.6, 65]]], [189.8, 195.8, [[189.8, 78], [195.8, 80]]],
+    [43.4, 44.4, [[43.4, 97], [43.9, 101], [44.4, 97]]] ] },
+  { key: 'bike_pops', user: 'mudflea2', id: 705363, title: 'Large backfiring motorbike passes by.', kind: 'calls', cuts: [[3.28, 0.22], [10.58, 0.24], [10.86, 0.26]] },
+  // BOOST: the nitrous going in, its hiss, the lines venting after, the flame lighting and the flame held
+  { key: 'nitro_hit', user: 'strexet', id: 404333, title: 'Nitro Activation', kind: 'shot', max: 2.6 },
+  { key: 'nitro_hiss', user: 'pawsound', id: 154841, title: 'compressed air.wav', kind: 'bed', len: 6, at: 14, rms: -20 },
+  { key: 'nitro_vent', user: 'mcpable', id: 131934, title: 'Slips air release v1', kind: 'calls', cuts: [[0.31, 2.2]] },
+  { key: 'burner_light', user: 'JSK_Productions', id: 829068, title: 'Afterburner (Close, Screamer, Quick Onset)', kind: 'calls', cuts: [[0.75, 4.4]] },
+  { key: 'burner_roar', user: 'NickPeeters', id: 243763, title: 'gas vuur dakwerken gasbrander luchtballon.wav', kind: 'bed', len: 7, at: 0.8, rms: -18 },
+  // Mount Cinder (client/game/js/panels/mountain-audio.js). The first three are a real volcano, Mount Yasur in Vanuatu, from its rim:
+  // the lake boiling before a burst, the long roar of one, and bursts cut at their onsets.
+  { key: 'volcano_lake', user: 'Hendrik', id: 176589, title: 'YasurVolcanoe-Vanuatu-TannaIsland-SmallEruption.wav', kind: 'bed', len: 22, at: 2, rms: -22, tame: true },
+  { key: 'volcano_roar', user: 'Hendrik', id: 176589, title: 'YasurVolcanoe-Vanuatu-TannaIsland-SmallEruption.wav', kind: 'bed', len: 18, at: 46, rms: -18 },
+  { key: 'volcano_blast', user: 'Hendrik', id: 176589, title: 'YasurVolcanoe-Vanuatu-TannaIsland-SmallEruption.wav', kind: 'calls', cuts: [[28.9, 9]] },
+  { key: 'volcano_burst', user: 'pwigger0029', id: 710561, title: '661147__felixblume__volcano-mount-yasur-tanna-island-short', kind: 'calls', cuts: [[7.55, 3.6], [11.85, 8]] },
+  { key: 'lava_flow', user: 'Fission9', id: 474852, title: 'Lava Loop 4', kind: 'bed', len: 24, rms: -23, tame: true },
+  { key: 'rockfall', user: 'gfrog', id: 190505, title: 'Rocks falling over rocks, over a steep hill, like a cliff.flac', kind: 'calls', cuts: [[13.9, 2], [17.9, 2.4], [21.8, 2.8]] },
+  { key: 'rockslide', user: 'betchkal', id: 500638, title: '20120808_064004 Cathedral Mountain rock slide, slow blocky chunks.wav', kind: 'calls', cuts: [[2.5, 9.5]] },
+  // the wildlands (plugins/audio/soundscape.js): Yellowstone's mud pots, coyotes near and a pack far off, a raven
+  { key: 'mud_pots', user: 'ProductionNow', id: 352904, title: 'Bubbling Mud with Steam', kind: 'bed', len: 11.5, at: 0.5, rms: -23, tame: true },
+  { key: 'coyote', user: 'dkaufman', id: 256533, title: 'coyote barks and howls', kind: 'calls', cuts: [[0.15, 2.2], [12.7, 3], [16.6, 2.4], [31.1, 1.7], [35.1, 1.8], [41.5, 2.6]] },
+  { key: 'coyote_pack', user: 'SamsterBirdies', id: 640060, title: 'coyotes howling', kind: 'calls', cuts: [[0.05, 9.7], [10.1, 9.5], [25, 9], [36, 8]] },
+  { key: 'raven', user: 'TRP', id: 572720, title: 'Common Raven croaks overhead 77mel 9am B 181117.mp3', kind: 'calls', cuts: [[0.68, 0.5], [1.63, 0.5], [2.52, 0.85], [3.53, 0.55], [4.58, 0.5]] },
+  // the Thornwarren: a big fire, a hung sign creaking, sheeting in the wind, scrap hung up to chime
+  { key: 'bonfire', user: 'florianreichelt', id: 563764, title: 'bonfire flames sizzling', kind: 'bed', len: 24, rms: -24, tame: true },
+  { key: 'sign_creak', user: 'Fenfright', id: 759692, title: 'weathervane:  A metal weathervane or pub sign creaking in the wind. Foley', kind: 'calls', cuts: [[0.84, 0.9], [2.38, 1.3], [3.97, 1], [6.9, 1.1], [10.1, 0.6]] },
+  { key: 'sheet_flap', user: 'GeorgeHopkins', id: 448975, title: 'flag.wav', kind: 'calls', cuts: [[0.1, 2.6], [6.2, 3], [9.4, 3], [14.45, 2.2], [18, 3.4]] },
+  { key: 'scrap_chime', user: 'SpliceSound', id: 218313, title: 'Dull metal windchimes.wav', kind: 'calls', cuts: [[2.35, 5], [7.4, 5], [18.4, 5], [26.7, 4.6]] },
 ];
 export const pageOf = (s) => `https://freesound.org/people/${s.user}/sounds/${s.id}/`;
 export const sampleId = (key) => `smp_field_${key}`;
@@ -502,13 +541,17 @@ async function buildOne(s) {
   const src = join(CACHE, s.key + '.mp3');
   if (!existsSync(src)) throw new Error(`${s.key}: no ${src}; run with --fetch first`);
   const d = await decode(readFileSync(src));
-  let x = highpass(resample(d.x, d.rate, RATE), RATE);
+  // only the stretch a source asks for is resampled: some originals run minutes (`t0` puts its times back)
+  const spans = s.kind === 'engine' ? [...s.revs, ...(s.cuts || []).map(([t, n]) => [t, t + n])] : s.kind === 'bed' && s.at != null ? [[s.at, s.at + s.len + 1.6]] : null;
+  const c0 = spans ? Math.floor(Math.max(0, Math.min(...spans.map((r) => r[0])) - 1) * d.rate) : 0, t0 = c0 / d.rate;
+  const cut = spans ? d.x.subarray(c0, Math.ceil((Math.max(...spans.map((r) => r[1])) + 1) * d.rate)) : d.x;
+  let x = highpass(resample(cut, d.rate, RATE), RATE);
   let out, meta = {};
   if (s.kind === 'bed') {
     const xf = Math.round(1.5 * RATE), pad = Math.round(0.25 * RATE);
     const want = Math.round(s.len * RATE);
     // a bed cut by hand: only the stretch from `at`, the loop and its crossfade
-    if (s.at != null) x = x.slice(Math.round(s.at * RATE), Math.round((s.at + s.len + 1.5 + 0.1) * RATE));
+    if (s.at != null) x = x.slice(Math.round((s.at - t0) * RATE), Math.round((s.at - t0 + s.len + 1.5 + 0.1) * RATE));
     const [w0, wl] = pickWindow(x, RATE, s.len + 1.5 + 0.1, s.steady);
     const len = Math.min(want, wl - xf - 4);
     const B = loopBody(x, w0, len, xf);
@@ -542,6 +585,20 @@ async function buildOne(s) {
     let p = gap; for (const seg of parts) { out.set(seg, p); p += seg.length + gap; }
     scale(out, 0.89 / (peakOf(out) || 1));
     meta = { slices };
+  } else if (s.kind === 'engine') {
+    const gap = Math.round(0.25 * RATE), parts = [], slices = [], revs = [];
+    let at = gap;
+    for (const [t, d] of s.cuts || []) { const seg = fadeEdges(x.slice(Math.round((t - t0) * RATE), Math.round((t - t0 + d) * RATE)), RATE, 0.01, 0.5); scale(seg, 0.89 / (peakOf(seg) || 1)); parts.push(seg); slices.push([at / RATE, seg.length / RATE]); at += seg.length + gap; }
+    for (const { loop, hz, match } of engineLoops(x, RATE, s, t0)) {
+      // the loop with a little of itself either side, as a bed's: a decoder's delay moves both points together
+      const pad = Math.round(0.12 * RATE), L = loop.length, seg = new Float32Array(L + 2 * pad).map((_, i) => loop[(((i - pad) % L) + L) % L]);
+      scale(seg, Math.pow(10, (-15 - rmsDb(seg)) / 20)); const pk = peakOf(seg); if (pk > 0.92) scale(seg, 0.92 / pk);
+      parts.push(seg); revs.push([(at + pad) / RATE, (at + pad + L) / RATE, hz]); at += seg.length + gap;
+      console.log(`  ${s.key}: ${hz.toFixed(1)} Hz firing, ${(L / RATE).toFixed(2)} s, ends match ${match.toFixed(2)}`);
+    }
+    out = new Float32Array(at);
+    let p = gap; for (const seg of parts) { out.set(seg, p); p += seg.length + gap; }
+    meta = { ...(slices.length ? { slices } : {}), revs };
   } else if (s.kind === 'horn') {
     const gap = Math.round(0.25 * RATE), parts = [], slices = [];
     let at = gap;
@@ -575,6 +632,12 @@ async function buildOne(s) {
     // (its loudness as it's held, a second and a half of it: a loop can be shorter than the meter's window)
     const a = Math.round(meta.hold[1] * RATE), n = Math.round(meta.hold[2] * RATE) - a, held = new Float32Array(Math.round(1.5 * RATE)).map((_, i) => back[a + (i % n)]);
     meta.hold.push(r1(integrated(held, RATE))); }
+  // (as the horns: to the sample)
+  if (meta.revs) meta.revs = meta.revs.map(([a, b, hz]) => {
+    a += dly; b += dly;
+    const i = Math.round(a * RATE), n = Math.round(b * RATE) - i, held = new Float32Array(Math.round(3 * RATE)).map((_, k) => back[i + (k % n)]);
+    return [+a.toFixed(6), +b.toFixed(6), r1(hz), r1(integrated(held, RATE))];
+  });
   // a slice 10 LU under the loudest is a distant bird or the room, and levelled up it's mostly hiss
   if (meta.slices?.length > 1) { const top = Math.max(...meta.slices.map((s) => s[2])); meta.slices = meta.slices.filter((s) => s[2] >= top - 10); }
   return { mp3, meta, dur: r3(back.length / RATE), dly };
@@ -608,14 +671,14 @@ async function build(only = null) {
     writeFileSync(join(ROOT, 'content/audio_samples', id + '.json'), JSON.stringify(row, null, 2) + '\n');
     table[s.key] = { id, kind: s.kind, dur, ...meta };
     total += mp3.length;
-    console.log(`${s.key.padEnd(14)} ${s.kind.padEnd(5)} ${String(mp3.length >> 10).padStart(4)} KB  ${dur.toFixed(1).padStart(5)} s  delay ${(dly * 1000).toFixed(0)} ms  ${meta.slices ? meta.slices.length + ' slices' : 'loop ' + meta.loop.join('..')}`);
+    console.log(`${s.key.padEnd(14)} ${s.kind.padEnd(5)} ${String(mp3.length >> 10).padStart(4)} KB  ${dur.toFixed(1).padStart(5)} s  delay ${(dly * 1000).toFixed(0)} ms  ${[meta.slices && meta.slices.length + ' slices', meta.revs && meta.revs.length + ' revs', meta.loop && 'loop ' + meta.loop.join('..')].filter(Boolean).join(', ')}`);
   }
   const js = `// GENERATED by scripts/audio/build-field-recordings.mjs. Don't edit; change the script and re-run it.
 //
 // The field recordings SIREN plays as \`sample\` layers: CC0 recordings from Freesound, credited in
 // docs/reference/bibliography.md. \`loop\` is a bed's loop [start, end] and \`slices\` a recording's
 // separate calls as [start, length], both in seconds of the decoded file. \`hold\` is a blast that can be held: where it
-// starts, its loop's two ends, and how loud the loop is.
+// starts, its loop's two ends, and how loud the loop is. \`revs\` is an engine's loops, lowest first: [start, end, firing Hz, LUFS].
 
 export const FIELD = ${JSON.stringify(table, null, 1).replace(/\n\s+(?=[\d\]])/g, ' ')};
 

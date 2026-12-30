@@ -167,7 +167,7 @@ All of it is a pure function of world position, the wall clock and the weather f
 
 - **Grass.** From the air: a travelling brightness band on `prairie` texels in the floor shader, running downwind with gusts, which is how wind over grass reads from height. Up close: instanced grass clumps in the near ring with a vertex sway on the same gust field. Phones get the floor wave only.
 - **Tumbleweeds.** Rolling actors on lanes seeded per 64-tile cell in `redrock`, `scrub` and `hardpan`. They roll and bounce downwind when the wind is up, follow the slope, pile against a cliff foot (they read the tier) and stay put on a still day. The static tumbleweed billboard stays as the one that's stopped.
-- **Dust.** Low drifting dust sheets along the wind on dry ground, and dust devils on hot, dry, windy afternoons in the red rock, keyed to the weather field's temperature and dryness.
+- **Dust.** Dust blowing along dry ground on the wind, and dust devils on hot, dry afternoons in the red rock. *Built:* [glass-notes.md](../reference/glass-notes.md#dust-on-the-wind-render_tunedust-dusthalf); the sheets this first asked for were cards and are gone.
 - **Sound (optional).** A SIREN wind bed that rustles over grass and whistles over rock.
 
 ## Text: the walker's side

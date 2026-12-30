@@ -1,0 +1,111 @@
+{
+  "ambient_events": [
+    "The extractor hums on its lowest setting.",
+    "A pan on a rail swings a little and touches the next one.",
+    "Something in a cold store clicks on."
+  ],
+  "ambient_theme": "indoors",
+  "bg_color": "#101416",
+  "color": "#eef4f4",
+  "description": "The ship's galley, to port on the lower deck: steel counters, an induction range and a double fridge, all with rails so nothing slides. Three small windows look over the sink. The service lift by the door goes up to the dining room. The engineering corridor is EAST.",
+  "exits": {
+    "east": "zone_echelon_engineering"
+  },
+  "flags": {
+    "always_lit": true,
+    "building_name": "The Echelon",
+    "echelon": true,
+    "floor": "tile",
+    "is_building": true,
+    "is_interior": true,
+    "needs_power": true,
+    "room": {
+      "balcony": false,
+      "cover": {
+        "wall": "steel"
+      },
+      "d": 3.3,
+      "decor": {
+        "ceiling": {
+          "band": 0.25,
+          "drop": 0.1,
+          "hex": "#eef1f2",
+          "kind": "panels",
+          "trim": "#9aa6ad"
+        },
+        "rug": false,
+        "strips": [
+          {
+            "along": "u",
+            "at": [
+              -1.45,
+              1.65
+            ],
+            "len": 1.9
+          },
+          {
+            "along": "u",
+            "at": [
+              1.35,
+              1.65
+            ],
+            "len": 1.9
+          }
+        ]
+      },
+      "doors": {
+        "east": 2.21
+      },
+      "face": 270,
+      "finish": "plain",
+      "ground": "tile",
+      "h": 3,
+      "mood": {
+        "air": 0.1,
+        "bounce": 1.4,
+        "fill": 1.49,
+        "gain": 1.7
+      },
+      "panes": [
+        {
+          "a": -2.37,
+          "b": -1.57,
+          "wall": "front",
+          "y0": 1.2,
+          "y1": 1.9
+        },
+        {
+          "a": -0.4,
+          "b": 0.4,
+          "wall": "front",
+          "y0": 1.2,
+          "y1": 1.9
+        },
+        {
+          "a": 1.57,
+          "b": 2.37,
+          "wall": "front",
+          "y0": 1.2,
+          "y1": 1.9
+        }
+      ],
+      "studio": false,
+      "tone": {
+        "accent": "#9aa6ad",
+        "ceiling": "#dfe5e7",
+        "trim": "#8d979c",
+        "wall": "#cfd6da"
+      },
+      "w": 5.92
+    },
+    "world_exit_zone": "zone_echelon_exterior",
+    "yacht": true
+  },
+  "grid_x": -1,
+  "grid_y": 1,
+  "grid_z": 0,
+  "id": "zone_echelon_galley",
+  "map_id": "map_echelon",
+  "name": "Echelon: Galley",
+  "parent_zone": "zone_echelon_exterior"
+}

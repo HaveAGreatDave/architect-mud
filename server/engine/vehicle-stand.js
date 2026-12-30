@@ -18,7 +18,8 @@
 // for it. A room is a bay of a kind when its spec says so (`flags.room.stand.kind`), or when the kind's
 // own `isBay` does (a truck shed is any `truck_depot` room). The Stage reads the stand through the sync
 // `room.vehicles` gather, which each plugin answers with `standVehicles` for its own kind, and is told of
-// a change by `room.vehiclesChanged`.
+// a change by `room.vehiclesChanged`, which also says `moving`, 'up' or 'down', as one starts to come out or go back
+// (a roof pad's lift is watched from the street: plugins/flight/hangars.js).
 import { emit } from './events.js';
 import { getZone } from './world.js';
 
@@ -39,7 +40,8 @@ const hands = new Map();   // player id -> { bay, list: [{ id, name }] }: their 
  * - `board(id)`: the verb that seats you in it
  * - `call(player, words, zone)`: optional, a kind's own `callup` (trucking's `hoist`)
  * - `busy(player)`: optional, a line if this player can't call one up now (already in a seat)
- * - `moveMs`, `from` ('below' a lift, or the wall it comes through: 'back', 'front', 'left', 'right'),
+ * - `moveMs`, `from` ('below' a lift, or the wall it comes through: 'back', 'front', 'left', 'right'; a room's own
+ *   `stand.from` may say 'deck', where nothing brings it out: it's there, or it isn't),
  *   `label` (the panel's title: LIFT, TUG, SLIP, DOLLY)
  * - `words`: `{ up(name), down(name), none, noun }`, what the room says
  */
@@ -65,8 +67,9 @@ export function standAt(bayId) {
 }
 
 // What else a kind's `list` may say of one, for the display: `away` and `go`, waiting somewhere else and the way there;
-// `where`, where she is here; `how`, how to get to her, in a sentence; `below`, put away under a pad; `move`, { label, cmd }, the verb that does or undoes that
-const HAND_KEYS = ['away', 'go', 'where', 'how', 'below', 'move'];
+// `where`, where she is here; `how`, how to get to her, in a sentence; `below`, put away under a pad; `move`, { label, cmd }, the verb that does or undoes that;
+// `ticket`, a public garage's, which only that verb moves (and `hold`, not kept: what `callup` says instead of raising her)
+const HAND_KEYS = ['away', 'go', 'where', 'how', 'below', 'move', 'ticket'];
 /**
  * The vehicles this player has in this bay, as last listed (by the counter or by `callup`). With no `shop`, what's for
  * sale stays as it was last read here: a display showing it mustn't empty because something of yours was listed again.
@@ -89,20 +92,24 @@ export async function relistStandHand(player) {
   emit('room.vehiclesChanged', { zoneId: zone.id });
 }
 
-// `settled`: it was already standing there when you came in (a car waiting on its pad), so its move is over
-export function raiseStand(bayId, ownerId, v, { settled = false } = {}) {
+// `settled`: it was already standing there when you came in (a car waiting on its pad), so its move is over. `ms`: how long
+// this move takes, when something else sets the time (a car park's ride, plugins/flight/hangars.js); the kind's own otherwise
+export function raiseStand(bayId, ownerId, v, { settled = false, ms = 0 } = {}) {
+  settled ||= atOnce(bayId);
   const back = settled ? (KINDS.get(v.kind)?.moveMs || MOVE_MS) + 1000 : 0;
-  stands.set(bayId, { kind: v.kind, id: v.id, name: v.name, look: v.look || null, ownerId, since: Date.now() - back });
-  emit('room.vehiclesChanged', { zoneId: bayId });
+  stands.set(bayId, { kind: v.kind, id: v.id, name: v.name, look: v.look || null, ownerId, since: Date.now() - back, ...(ms && !settled ? { ms } : {}) });
+  emit('room.vehiclesChanged', { zoneId: bayId, ...(settled ? {} : { moving: 'up', ...(ms ? { ms } : {}) }) });
 }
 
-export function lowerStand(bayId) {
+const atOnce = (bayId) => getZone(bayId)?.flags?.room?.stand?.from === 'deck';
+export function lowerStand(bayId, { ms = 0 } = {}) {
   const S = stands.get(bayId);
   if (!S || S.down) return;
+  if (atOnce(bayId)) { stands.delete(bayId); emit('room.vehiclesChanged', { zoneId: bayId }); return; }
   S.down = Date.now();
-  emit('room.vehiclesChanged', { zoneId: bayId });
-  const ms = KINDS.get(S.kind)?.moveMs || MOVE_MS;
-  setTimeout(() => { if (stands.get(bayId) === S) { stands.delete(bayId); emit('room.vehiclesChanged', { zoneId: bayId }); } }, ms).unref?.();
+  if (ms) S.ms = ms; else delete S.ms;
+  emit('room.vehiclesChanged', { zoneId: bayId, moving: 'down', ...(ms ? { ms } : {}) });
+  setTimeout(() => { if (stands.get(bayId) === S) { stands.delete(bayId); emit('room.vehiclesChanged', { zoneId: bayId }); } }, ms || KINDS.get(S.kind)?.moveMs || MOVE_MS).unref?.();
 }
 
 /** Taken out (driven, flown, cast off): the floor is empty at once, nothing to watch go back. */
@@ -131,9 +138,9 @@ export function standVehicles(zoneId, player, kind) {
   if (!zone || bayKindOf(zone) !== kind) return undefined;
   const def = KINDS.get(kind);
   const S = standAt(zoneId), now = Date.now();
-  const h = hands.get(player?.id);
+  const h = hands.get(player?.id), moveMs = S?.ms || def.moveMs;
   return {
-    kind, moveMs: def.moveMs, hoistMs: def.moveMs, from: zone.flags?.room?.stand?.from || def.from, label: def.label,
+    kind, moveMs, hoistMs: moveMs, from: zone.flags?.room?.stand?.from || def.from, label: def.label,
     noun: def.words?.noun || 'vehicle', call: 'callup', back: 'callup back',
     lift: S ? { id: S.id, name: S.name, look: S.look, ...(S.look?.legacy || {}),
       mine: String(S.ownerId) === String(player?.id), board: def.board(S.id),
@@ -183,7 +190,9 @@ export async function callUp(player, words = []) {
     noteStandHand(player.id, zone.id, list, shop);
     emit('room.vehiclesChanged', { zoneId: zone.id });
     const names = list.map((x, i) => `${i + 1}. ${x.name}`).join('\n  ');
-    return say(list.length ? `Yours here:\n  ${names}\n${dim('callup <name> brings one out')}` : (def.words?.none || `Nothing of yours is kept here.`));
+    const out = standAt(zone.id), hint = out && !out.down && String(out.ownerId) === String(player.id) ? `The ${out.name} is out. Walk up to it and climb in.`
+      : (list.length && list.every((x) => x.hold) && list[0].hold) || 'callup <name> brings one out';
+    return say(list.length ? `Yours here:\n  ${names}\n${dim(hint)}` : (def.words?.none || `Nothing of yours is kept here.`));
   }
   if (def.call) return def.call(player, words, zone);
   const busy = def.busy?.(player);
@@ -210,6 +219,7 @@ export async function callUp(player, words = []) {
     const names = list.map((x, i) => `${i + 1}. ${x.name} ${dim('(' + x.id + ')')}`).join('\n  ');
     return say(want ? `You've no ${noun} here called "${want}". Yours here:\n  ${names}` : `Which ${noun}? ${dim('callup <name>')}\n  ${names}`);
   }
+  if (v.hold) return say(v.hold);
   raiseStand(zone.id, player.id, { kind, id: v.id, name: v.name, look: v.look });
   noteCalled(player, zone.id);
   return say(`<span class="text-amber">${def.words?.up?.(v.name, zone) || `The ${v.name} is brought out onto the floor.`}</span>`);

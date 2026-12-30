@@ -1,0 +1,25 @@
+{
+  "ambient_theme": "wasteland",
+  "description": "In front of the Lookout's door, a sheet of plate on a rail with a weight on a chain. There's a brass speaking tube beside it with its cap on. The door isn't locked, which doesn't mean nobody's watching it.",
+  "exits": {
+    "east": "zone_bd_787_1030",
+    "north": "zone_bd_786_1029",
+    "south": "zone_bd_786_1031",
+    "west": "zone_bd_785_1030"
+  },
+  "flags": {
+    "ambient_pool": "blackdamp_camp",
+    "emp_shadow": true,
+    "lawless": true,
+    "no_spawn": true,
+    "region_id": "region_blackdamp",
+    "terrain": "ash"
+  },
+  "grid_x": 786,
+  "grid_y": 1030,
+  "grid_z": 0,
+  "id": "zone_bd_786_1030",
+  "map_id": "map_world",
+  "name": "The Lookout's Door",
+  "parent_zone": null
+}

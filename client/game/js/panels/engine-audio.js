@@ -13,6 +13,7 @@
 
 import { TRUCK_HORNS } from '../../../shared/truck-horns.js';
 import { THUNDER_NEAR, THUNDER_FAR, THUNDER_NEAR_TILES } from '../../../shared/strike-feed.js';
+import { bikeReady, bikeStart, stopBikeEngine } from './bike-engine.js';
 function AE() { return window.AudioEngine; }
 
 // Per-class engine character.
@@ -28,7 +29,8 @@ const CLASS_AUDIO = {
   wreck:      { idle: [47, 73],  power: [100, 150], wave: 'sawtooth', nm: 0.6, wind: 1.0, detune: 1 },
 };
 // A class with no voice of its own yet borrows one: the Hedgehog runs the Wolverine's Brakk freight
-// motors and the Swift the Merlin's Corvane fans until their own (docs/proposals/hover-bikes.md, phase 4).
+// motors and the Swift the Merlin's Corvane fans. On a bike that's the lifters: its engine is a recorded
+// motorcycle (bike-engine.js), and what's here plays the piston layers only until that has loaded.
 const VOICE_BORROW = { hedgehog: 'wolverine', swift: 'merlin' };
 const voiceCls = (cls) => VOICE_BORROW[cls] || cls;
 const prof = (cls) => CLASS_AUDIO[voiceCls(cls)] || CLASS_AUDIO.prop;
@@ -362,14 +364,16 @@ function updateFlightEngine(s) {
   const highsMul = ext ? 1.0 : (cabin ? 0.18 : 0.5);
   const lowsMul = ext ? 1.0 : (cabin ? 1.45 : 1.2);   // lows come THROUGH the airframe — lean on them
   const dist = _c01(s.distance || 0);
+  // A bike whose recorded engine is running keeps the fans, low, the wind and the ground, and nothing that fires.
+  const rec = bikeReady(N.voiceCls), fires = rec ? 0 : 1;
 
   set(N.core.osc.frequency, (V.coreB + rpm * V.coreS) * dop, 0.12);
   set(N.core.lp.frequency, Math.max(120, V.lpB + rpm * V.lpS - load * 260), 0.15);   // prop-load darkens
-  set(N.core.gain.gain, 0.09 + rpm * 0.05, 0.10);
+  set(N.core.gain.gain, (0.09 + rpm * 0.05) * fires, 0.10);
   set(N.core.pulseLFO.frequency, V.pulseB + rpm * V.pulseS, 0.12);                 // blade-pulse rate ∝ prop RPM
-  set(N.core.pulseDepth.gain, V.pDep[0] + load * V.pDep[1], 0.20);                 // deeper "whomp" under load
+  set(N.core.pulseDepth.gain, (V.pDep[0] + load * V.pDep[1]) * fires, 0.20);                 // deeper "whomp" under load
   set(N.sub.osc.frequency, (V.subB + rpm * 6) * dop, 0.20);
-  set(N.sub.gain.gain, (0.04 + load * 0.05) * lowsMul * V.subM, 0.20);
+  set(N.sub.gain.gain, (0.04 + load * 0.05) * lowsMul * V.subM * (rec ? 0.4 : 1), 0.20);
   set(N.bite.carrier.frequency, (V.biteB + rpm * V.biteS) * dop, 0.15);
   set(N.bite.modGain.gain, 40 + rpm * 120, 0.15);                                 // prop-tip whine brightens w/ RPM
   set(N.bite.bp.frequency, 1200 + rpm * 1400, 0.15);
@@ -411,10 +415,10 @@ function updateFlightEngine(s) {
   }
   // Enrichment layers
   set(N.core2.frequency, (V.coreB + rpm * V.coreS) * dop * V.det, 0.12);          // detuned unison beats against the core
-  set(N.crackle.level.gain, rpm * 0.03 * V.crk * (ext ? 1.6 : 1), 0.15);          // exhaust crackle louder at power / outside
+  set(N.crackle.level.gain, rpm * 0.03 * V.crk * (ext ? 1.6 : 1) * fires, 0.15);          // exhaust crackle louder at power / outside
   set(N.buffet.level.gain, (s.airborne && !s.onGround) ? _c01(1 - (s.stallMargin ?? 1)) * 0.1 : 0, 0.15);   // stall buffet
   set(N.gref.gain.gain, s.onGround ? 0.05 : 0.008, 0.20);                          // reflected lows thin at liftoff
-  if (N.fan) { N.fan.boost = !!s.boost; updateFans(N, V, rpm, thr, load, dop, highsMul, lowsMul, ext, set); }
+  if (N.fan) { N.fan.boost = !!s.boost; updateFans(N, V, rpm, thr, load, dop, highsMul, lowsMul, ext, set, rec ? 0.35 : 1); }
   // Throttle-chop backfire — a short pop scheduled on a sharp throttle reduction at power.
   // A fan-lift craft has nothing to backfire.
   if (!N.fan && (N._thrPrev - thr) > 0.28 && rpm > 0.25) {
@@ -426,7 +430,8 @@ function updateFlightEngine(s) {
 // The fans. Their speed follows the motors with a quick attack and a slow fall, plus a blip: a rise
 // in the collective kicks the fans past where they'll settle and lets them come back, so a paddle
 // pull is heard as a rev before it's felt as a climb. Everything that sounds is keyed off that speed.
-function updateFans(N, V, rpm, thr, load, dop, highsMul, lowsMul, ext, set) {
+// `lvl` turns them down under a bike's recorded engine, which does its own backfiring.
+function updateFans(N, V, rpm, thr, load, dop, highsMul, lowsMul, ext, set, lvl = 1) {
   const F = N.fan, Fv = V.fan, now = N.ctx.currentTime;
   const kick = Math.max(0, thr - N._thrPrev);
   if (kick > 0.04 && rpm > 0.1) F.blip = Math.min(1, (F.blip || 0) + kick * 4);
@@ -434,7 +439,7 @@ function updateFans(N, V, rpm, thr, load, dop, highsMul, lowsMul, ext, set) {
   // BOOST: the fans run past their governed speed while it's held, the note climbs and the roar opens.
   const target = rpm * (0.82 + 0.18 * thr) + (F.blip || 0) * Fv.rev + (F.boost ? 0.24 : 0);
   F.spd += (target - F.spd) * (target > F.spd ? 0.35 : 0.12);
-  const sp = F.spd, on = rpm > 0.01 ? 1 : 0;
+  const sp = F.spd, on = rpm > 0.01 ? lvl : 0;
   for (const t of F.tones) {
     // Each fan works a little differently: the front pair carry the nose, the rear the pusher's wake.
     const f = (Fv.bpfB + sp * Fv.bpfS) * t.k * (1 + (t.i < 2 ? 0.004 : -0.003) * load) * dop;
@@ -450,7 +455,7 @@ function updateFans(N, V, rpm, thr, load, dop, highsMul, lowsMul, ext, set) {
   set(F.roarBP.frequency, 500 + sp * 1400, 0.1);
   set(F.roarG.gain, on * (0.01 + sp * sp * 0.07) * Fv.roar * (0.7 + load * 0.6) * (F.boost ? 1.6 : 1), 0.1);
   set(F.roarLowG.gain, on * (0.02 + sp * 0.05) * lowsMul, 0.12);
-  if (F.bf) backfire(F, Fv.backfire, thr, sp, now, ext);
+  if (F.bf && lvl === 1) backfire(F, Fv.backfire, thr, sp, now, ext);
   F.boostWas = F.boost;
 }
 
@@ -632,7 +637,7 @@ function killLoops(fast) {
 // continuous fixed-wing path where `running` is never set. Gating it on `running`
 // leaked those: a stall horn sounding on a fixed-wing flight would drone on forever
 // (ambient bus, survives every mute) after close. So call it unconditionally.
-export function stopEngineAudio() { killLoops(false); stopFlightEngine(false); }
+export function stopEngineAudio() { killLoops(false); stopFlightEngine(false); stopBikeEngine(); }
 
 // Ride the engine sound off the live HUD state. Called every cockpit update (~4/s).
 export function updateEngineAudio(s) {
@@ -779,7 +784,7 @@ const SPOOL_UP = {
     { waveform: 'sawtooth', freq: 24, delay: 1.0, pitchBend: { to: 118, time: 1.0 }, tremolo: { rate: 6, depth: 0.4 }, filter: { type: 'lowpass', freq: 600, q: 1 }, adsr: { a: 0.06, d: 0.9, s: 0.4, r: 0.3 }, gain: 0.11 },  // rough catch
     { waveform: 'noise', noiseMix: 1, delay: 1.0, filter: { type: 'bandpass', freq: 240, q: 1 }, adsr: { a: 0.05, d: 0.9, s: 0.2, r: 0.2 }, gain: 0.05 } ] },
 };
-export function spoolUp(cls) { const ae = AE(); const d = SPOOL_UP[voiceCls(cls)] || SPOOL_UP.prop; try { ae?.init?.(); ae?.playSfx?.({ config: d }); } catch {} }
+export function spoolUp(cls) { if (bikeStart(cls)) return; const ae = AE(); const d = SPOOL_UP[voiceCls(cls)] || SPOOL_UP.prop; try { ae?.init?.(); ae?.playSfx?.({ config: d }); } catch {} }
 
 // ── LIGHTING THE LIFTERS ──────────────────────────────────────────────────────
 // A truck asking for `spoolUp` got the piston single's row, because there was no truck row and
@@ -941,6 +946,7 @@ export function airHornOff() {
   try { AE()?.stopLoop?.(HORN_LOOP_ID); } catch { /* never load-bearing */ }
 }
 export function spoolDown(cls) {
+  if (bikeReady(cls)) return;   // the recording runs itself down
   const p = prof(cls); const ae = AE();
   const d = { duration: 1.2, layers: [
     { waveform: p.wave, freq: p.idle[1], pitchBend: { to: 22, time: 1.1 }, filter: { type: 'lowpass', freq: 500, q: 1 }, adsr: { a: 0.02, d: 1.0, s: 0.2, r: 0.2 }, gain: 0.11 },

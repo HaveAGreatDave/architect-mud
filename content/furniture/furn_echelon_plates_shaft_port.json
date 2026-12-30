@@ -1,0 +1,36 @@
+{
+  "description": "The port propeller shaft, polished steel as thick as a thigh, running aft through its bearings and out of the hull. The white stripe is there so you can see it turn.",
+  "flags": {
+    "aliases": [
+      "shaft",
+      "port shaft",
+      "propeller shaft"
+    ],
+    "interactions": [
+      "examine"
+    ],
+    "look": {
+      "arche": "prop",
+      "dress": "port",
+      "form": "shaftline",
+      "wear": 0.04
+    },
+    "spot": {
+      "at": [
+        2.4,
+        1.87
+      ],
+      "turn": 0
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_echelon_plates_shaft_port",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "the port shaft",
+  "object_type": "fixture",
+  "power_draw_kw": null,
+  "price": null,
+  "zone_id": "zone_echelon_plates"
+}

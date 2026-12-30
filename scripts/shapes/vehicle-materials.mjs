@@ -14,6 +14,9 @@
 //   5. The print can fail: a Drake with one slot nudged must not hash to DRAKE_PRINT.
 //   6. Every face that isn't glass has a surface to take its relief from (skinTexOf, MESH_TEX), and both places a
 //      vehicle's face goes to the GPU ask for it (faceTexRec in windshield.js).
+//   7. A smooth part (a loft's `smooth`) is smooth: two faces that share a corner and its normal send the same lit
+//      colour there, under every finish. One shade a face, and its facets show again.
+//   8. A `plated` slot is metal from the factory and takes the booth's finish once an owner paints it.
 import { readFileSync, readdirSync } from 'node:fs';
 
 const A = await import('../../client/game/js/panels/aircraft3d.js');
@@ -112,9 +115,35 @@ const ws = readFileSync(new URL('../../client/game/js/panels/windshield.js', imp
 const asks = ws.split('...faceTexRec(face, srcFace,').length - 1;
 if (asks !== 2) problems.push('windshield.js asks faceTexRec for a surface in ' + asks + ' places, expected 2 (your own craft, and everybody else\'s)');
 
+// 7: on the paint as the factory sprays it, since a pattern is allowed to end at a face's edge.
+let smooth = 0;
+for (const [cls, armed] of CLASSES) {
+  const faces = A.aircraftFaces(cls, 1, armed, '').filter((f) => f.vn);
+  for (const finish of faces.length ? ['gloss', 'metallic', 'flake', 'pearl', 'candy', 'chameleon', 'satin', 'matte', 'weathered'] : []) {
+    const pal = A.liveryPalette({ base: '#334455', trim: '#ddccbb', pattern: 'factory', finish }, cls), at = new Map();
+    let worst = 0;
+    for (const f of faces) for (let i = 0; i < f.p.length; i++) {
+      const n = f.vn[i], c = A.faceBaseRgb(f, pal, i).map((v) => v * f.vsh[i]); smooth++;
+      if (Math.abs(Math.hypot(...n) - 1) > 1e-6 || !c.every(Number.isFinite)) { problems.push(cls + ': a smooth corner has a bad normal or colour'); break; }
+      const k = [f.paint && f.paint.name, ...f.p[i].map((v) => v.toFixed(5)), ...n.map((v) => v.toFixed(3))].join(), e = at.get(k);
+      if (!e) at.set(k, c); else worst = Math.max(worst, ...c.map((v, j) => Math.abs(v - e[j])));
+    }
+    if (worst > 1) problems.push(cls + ': a smooth part steps ' + worst.toFixed(1) + ' of 255 between two faces at one corner under ' + finish);
+  }
+}
+if (!smooth) problems.push('no vehicle has a smooth part, so claim 7 checked nothing (the Courser\'s wings should be)');
+
+// 8
+const hull = A.aircraftFaces('courser', 1, false, 'racing').find((f) => f.paint && f.paint.plated);
+if (!hull) problems.push('the Courser has no plated slot, so claim 8 checked nothing');
+else for (const [lv, want] of [[{ pattern: 'factory', finish: 'metallic', base: '#163e2c', trim: '#ece2cc' }, (k) => k > 0], [{ pattern: 'solid', finish: 'matte', base: '#7a2a10', trim: '#e0d0a0' }, (k) => !(k > 0)], [{ pattern: 'solid', finish: 'candy', base: '#7a2a10', trim: '#e0d0a0' }, (k) => k < 0]]) {
+  const k = metalKOf(hull, A.liveryPalette(lv, 'courser'));
+  if (!want(k)) problems.push('a plated slot is ' + k + ' under ' + JSON.stringify(lv));
+}
+
 if (problems.length) {
   console.log('vehicle-materials: ' + problems.length + ' problem(s)');
   for (const p of problems) console.log('  ✗ ' + p);
   process.exit(1);
 }
-console.log('vehicle-materials: Drake unchanged; ' + CLASSES.length + ' classes, ' + checked + ' face materials in range; ' + skinned + ' with a surface for their relief');
+console.log('vehicle-materials: Drake unchanged; ' + CLASSES.length + ' classes, ' + checked + ' face materials in range; ' + skinned + ' with a surface for their relief; ' + smooth + ' smooth corners agree');

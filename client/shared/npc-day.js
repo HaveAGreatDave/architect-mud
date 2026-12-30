@@ -79,18 +79,18 @@ export function npcDay(id, now, hour, manner = '') {
 const RATE = { busy: 0.12, idle: 0.22, restless: 0.4, tired: 0.25 };
 // which move, by humour (actor-moments.js MOMENT_MOVES), and what the phase adds
 const MOVES = {
-  busy: { look: 3, watch: 1.5, neck: 1, pat: 1, roll: 0.6, scratch: 0.6, cough: 0.4, cuff: 0.8, smooth: 0.6, nose: 0.4, sigh: 0.5 },
-  idle: { look: 3, phone: 2.5, scratch: 1, roll: 1, pat: 0.8, watch: 1, stretch: 0.6, cough: 0.5, shake: 0.4, chin: 1, nod: 1, ear: 0.6, nose: 0.5, cuff: 0.4 },
-  restless: { watch: 2.5, look: 2, pat: 2, shake: 1.5, roll: 1.2, phone: 1.5, scratch: 1, neck: 0.8, nod: 1.2, ear: 0.8, cuff: 0.8, sigh: 1 },
-  tired: { yawn: 3, eyes: 2.5, neck: 2, roll: 1.5, stretch: 1, look: 0.8, back: 1.5, sigh: 1.5 },
+  busy: { look: 3, watch: 1.5, neck: 1, pat: 1, roll: 0.6, scratch: 0.6, cough: 0.4, cuff: 0.8, smooth: 0.6, nose: 0.4, sigh: 0.5, pace: 0.8, dust: 0.5, behind: 0.6, shoulder: 0.5 },
+  idle: { look: 3, phone: 2.5, scratch: 1, roll: 1, pat: 0.8, watch: 1, stretch: 0.6, cough: 0.5, shake: 0.4, chin: 1, nod: 1, ear: 0.6, nose: 0.5, cuff: 0.4, pace: 2, toes: 0.6, ankle: 0.8, behind: 0.9, leg: 0.3, dust: 0.5, lace: 0.25, laugh: 0.35, shoulder: 0.5 },
+  restless: { watch: 2.5, look: 2, pat: 2, shake: 1.5, roll: 1.2, phone: 1.5, scratch: 1, neck: 0.8, nod: 1.2, ear: 0.8, cuff: 0.8, sigh: 1, pace: 3, toes: 1.6, ankle: 1.2, behind: 1.4, leg: 0.9, twist: 0.7, lace: 0.3 },
+  tired: { yawn: 3, eyes: 2.5, neck: 2, roll: 1.5, stretch: 1, look: 0.8, back: 1.5, sigh: 1.5, shoulder: 1.6, leg: 0.8, twist: 0.6, pace: 0.8 },
 };
 const PHASE_ADDS = {
-  waking: { stretch: 2.5, yawn: 2, eyes: 1.5 }, small: { yawn: 1.5, eyes: 1 }, late: { yawn: 1.2, eyes: 0.8, watch: 0.8, back: 0.6 },
+  waking: { stretch: 2.5, yawn: 2, eyes: 1.5, twist: 1 }, small: { yawn: 1.5, eyes: 1 }, late: { yawn: 1.2, eyes: 0.8, watch: 0.8, back: 0.6 },
   working: { neck: 0.6, watch: 0.4, back: 0.6 }, morning: { stretch: 0.5, smooth: 0.6 }, afternoon: { yawn: 0.5, sigh: 0.4 },
-  evening: { nod: 0.6 },
+  evening: { nod: 0.6, laugh: 0.8 },
 };
 // tidy people straighten themselves; untidy ones scratch
-const TRAIT_ADDS = (t) => ({ smooth: 1.2 * t.tidy, cuff: 0.8 * t.tidy, scratch: 0.8 * (1 - t.tidy), nose: 0.4 * (1 - t.tidy) });
+const TRAIT_ADDS = (t) => ({ smooth: 1.2 * t.tidy, dust: 0.7 * t.tidy, cuff: 0.8 * t.tidy, scratch: 0.8 * (1 - t.tidy), nose: 0.4 * (1 - t.tidy) });
 
 /** How fast somebody moves through a moment: slower when tired (0.7) to brisk (1.15). */
 export const momentSpeed = (day) => 0.7 + 0.45 * day.energy;

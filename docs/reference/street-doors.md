@@ -128,13 +128,41 @@ revolving doors stay as they are. It's the hololock's steel pair made mostly of 
 rail and a kick plate, and five bands of laminated glass in steel rails. Each band ends in a steel tongue with the lock's
 light let into it (red locked, teal not, as `LOCK_HUE` indoors), and the bands step past the middle in turn, the left
 leaf's on the even bands and the right's on the odd, so shut the leaves interleave like fingers. An amber band at hand
-height stands for the steel pair's hazard band. From the street it's `glassLockPair` in `glass/street-doors.js`; inside,
+height stands for the steel pair's hazard band. A fixed steel rail fills the doorway from the leaves' tops to its head, unless there's a
+fanlight; the strip was open to the room until 2026-12-29. From the street it's `glassLockPair` in `glass/street-doors.js`; inside,
 `slideLeaves` in `gl/room-mesh.js` draws the same pair, and its panes go on the renderer's see-through `doorGlass`
 layer (`setDoorGlass`) so they're glass and slide with the leaves.
 
 `crest: 'solenne'` on the street door (the Solenne's lobby) is the fancy one: black lacquer and gold, the Solenne's
 sunrise etched across the pair (a gilt half sun on a stepped horizon, gilt and frosted rays, a ring) split down the
 seam so each leaf takes its half as it opens, and a gilt plate lettered SOLENNE in place of the amber band.
+
+## Styles by place (2026-12-30)
+
+What a sliding door is made of goes by where its building stands, on the street and on every door inside it. The table is
+`client/shared/door-styles.js`, read by the street's leaves (`styledLeaves` in `glass/street-doors.js`), the pair in each
+doorway indoors (`gl/room-lock.js`) and the frame round a street door from inside (`gl/room-mesh.js`).
+
+| Style | What it is | How it opens | Where |
+|---|---|---|---|
+| `steel` | the hololock and the glass hololock below | parts | anywhere that says nothing |
+| `timber` | planks and strap iron; glazed, six lights over a planked foot | parts | the Reach, Jolene's |
+| `scrap` | welded plate with teeth that mesh | parts | the Scarletwastes |
+| `bulkhead` | a pressure door in two halves | up and down | Terminus |
+| `plate` | one leaf of bolted plate on brass | to one side | Deadwater |
+| `deco` | black lacquer and brass | parts | Halcyon Fields, the glasshouse district |
+| `shutter` | a roller shutter with a hazard foot | up, into its box | Ashway and the slums |
+
+- **Which one.** `flags.door_style` on the room or anything it stands in, nearest first; then its region's `regions.doors`,
+  `{ style, districts: { <district id>: style } }`; then `steel`. `specOf` in `plugins/roomstage` puts it on the room's
+  spec as `door_style`, and a cell carries it as `ds` for the people's doors. A `crest`, a `vault`, a `grille` and a
+  revolving door keep their own look.
+- ⚠ **Nothing swings.** A leaf goes along its own plane (`way`, `dist`), and `slid` holds it at the edge of its doorway as
+  it goes, so it never shows past the opening. A part stands under 4 cm proud, or it comes out through the plaster.
+- **A new style** is a row in `DOOR_STYLES` and a function in `BUILD`. `street-doors.mjs` draws every one glazed and not,
+  shut, half and open, day and night, and `interiors-smoke.mjs` fails a leaf that leaves its doorway, a hinge, and a
+  region or zone that names a style there isn't.
+- **See one** in the Modelshop: `__interiors({ zone, locks: 0 })` draws a room's inner doors, 0 open to 1 shut.
 
 **A new kind** is a row in `DOOR_KINDS` (`leaves`, `glass`, `auto`, `move`) and, if its `move` is new, a function in
 `street-doors.js` beside `slidingPair`, `hingedGlass`, `foldingGate` and `revolving`. Draw every quad through `Q`,
@@ -161,7 +189,8 @@ A door is still decals, but every part of it is now solid:
 - **A threshold** under every door: a metal sill plate a couple of centimetres proud, from just inside the leaves to the face of the reveal.
 
 - **From inside, the lobby's doorway frames it (2026-12-08).** The cull for a far or behind-the-eye door measures from the doorway, not the tile's middle, which is behind you in the lobby: every street door had gone from inside. Seen from the room side, the leaves aren't pulled toward the eye, stand 7 cm out into the wall's depth (`IN_BACK`) and run down to the street, so the lobby's own wall and floor frame them where the model's doorway differs from the room's (the Clone Facility's is 1.87 m wide on a 0.57 m plinth, its lobby's 1.4 m at street level). What's past the room's own opening is cut away on the line of sight (`sightSides`), since the decal pass's slope-scaled bias brought thin tops and sills out through the wall as lines.
-- **And cuts it, at the jambs and the head (2026-12-26).** The leaves fill the doorway the model drew, which can be far bigger than the room's: 7 m high at the Coliseum's gates C and D against 2.05 m inside. The plaster hid all of a leaf but its thin bars, which the decal pass let through as lines on the wall. So from inside each quad is cut on the line of sight past the room's own opening, `w` wide and `headZ` high (`frontHeadOf` in `gl/room-mesh.js`: the door's head, its fanlight, or the glass over it). `street-doors.mjs` check 4 holds it.
+- **From inside, the leaves are the room's own size (2026-12-30).** They used to be the model's, so a pair wider than the room's opening ran on behind the plaster and met the frame half way across a stile. Now `streetDoorOf` hands over the room's opening (`w`, `headZ`) and where its own leaves would stand (`leafZ`, `frontLeafOf` in `gl/room-mesh.js`), and the pair is drawn to that with 6 cm under each jamb (`IN_LAP`). The frame round it is the mesh's: a jamb 7.5 cm wide each side and a slim head over the opening and no wider. It was a box that ran half the door's width out along the wall each side, over the windows. `interiors-smoke.mjs` measures the head.
+- **And cuts it, at the jambs and the head (2026-12-26).** The leaves filled the doorway the model drew, which can be far bigger than the room's: 7 m high at the Coliseum's gates C and D against 2.05 m inside. The plaster hid all of a leaf but its thin bars, which the decal pass let through as lines on the wall. So from inside each quad is cut on the line of sight past the room's own opening, `w` wide and `headZ` high (`frontHeadOf` in `gl/room-mesh.js`: the door's head, its fanlight, or the glass over it). `street-doors.mjs` check 4 holds it.
 - **A gate off its tile's middle has to record itself.** The Coliseum's main gate and its Bleachers gate recorded nothing, so their doors stood at the tile's middle: the Bleachers' on a blank corner 5 m along from its gate, the main one half across its portal. A door fitted by `mass` passes the gate even so, so look at a new one from the street.
 
 - **Whole in the last stride (2026-12-27).** The leaves and the room behind them are drawn pulled toward the eye, and with your own body not drawn, as on a phone, the near plane stood 30 cm out and cut both away: the doorway was the model's bare wall until the server had let you in. Within 1.5 m of a street door it comes in to 5 cm (`DOOR_EYE` in freelook-view.js), as it always has with your body drawn. `door-sight.mjs` holds the distances.
@@ -266,6 +295,9 @@ wall, with a STAIRS sign that shows which ways it goes. Before it, 86 ways in 64
 **One door a room.** It serves the way up and the way down, so there are never two doors side by side for one stairwell.
 The card lists each way by the name of where it goes ("Up: Floor 4 Landing"), F takes the first and 2 the second.
 
+**It can lead into another building.** Blackdamp's Listening Hall has a ladder door up into the Mast House, which is a building
+of its own. The door carries where it goes and that room's name, and the 3-D view follows you there.
+
 **It isn't a doorway.** Its opening has `kind: 'stairwell'`, which `doorwaysOf` leaves out: the wall isn't cut, nobody
 walks through it, and the next room isn't seen through it. The leaf swings away from you into a dark panel.
 
@@ -292,7 +324,7 @@ runs in the content gates, so a new room with an undrawn `up` or `down` fails th
   hinged pair or sliding pair.
 - The doors a model can't record yet are fitted to the room (`fit: 'room'`) and listed with their reasons in
   `ROOM_FIT_OK` in `street-doors.mjs`; any other fails the gate on it.
-- The open fronts (the truck yards, the Threshold and Outskirts hangars, the Reach hangar and the Long Stay pound) have
+- The open fronts (the truck yards, the Threshold and Outskirts hangars, the Reach hangar and the impound lot) have
   no street door: there's no wall to hang one in. Their rollers are `bayWalk`'s
   (above). The Echelon has none either; you board her up her ladder from the pier, by swimming to the stern or by
   helicopter.

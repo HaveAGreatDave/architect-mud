@@ -356,6 +356,7 @@ uniform vec3 uStormLit;
 uniform sampler2D uGlow;
 uniform float uGlowStr;
 uniform vec3 uGlowCol;
+uniform vec4 uFire;             // an eruption under the deck: where, from the eye, how bright, and its reach squared (gl/mountain-light.js)
 uniform vec2 uGlowOff;          // the map is baked about the whole tile; this is the eye's fraction off it
 // Temporal accumulation: last frame's march result, the matrix it was drawn with, and how far the
 // camera-relative origin moved since (the frame is camera-relative, so a world point's coordinates
@@ -567,6 +568,7 @@ void main() {
         float up = 1.0 - hf;
         col += uGlowCol * (g * uGlowStr * up * up * up);
       }
+      if (uFire.z > 0.0) { vec2 fr = p.xy - uFire.xy; col += vec3(1.0, 0.38, 0.12) * (uFire.z * exp(-dot(fr, fr) / uFire.w) * (1.0 - hf) * (1.0 - hf)); }
       float a = 1.0 - exp(-dn * dt * 1.4);
       float w = T * a;
       acc += w * col; wsum += w; tsum += w * t; haloAcc += w * iceW;
@@ -779,7 +781,7 @@ export function createCloudVolume(gl) {
     far: U(march, 'uFar'), time: U(march, 'uTime'), frame: U(march, 'uFrame'), cum: U(march, 'uCum'), steps: U(march, 'uSteps'),
     sun: U(march, 'uSun'), sunStr: U(march, 'uSunStr'), baseCol: U(march, 'uBaseCol'), litCol: U(march, 'uLitCol'),
     stormBase: U(march, 'uStormBase'), stormLit: U(march, 'uStormLit'), wind: U(march, 'uWind'), sheet: U(march, 'uSheet'), sheetOld: U(march, 'uSheetOld'), sheetFront: U(march, 'uSheetFront'),
-    glow: U(march, 'uGlow'), glowStr: U(march, 'uGlowStr'), glowCol: U(march, 'uGlowCol'), glowOff: U(march, 'uGlowOff'),
+    glow: U(march, 'uGlow'), glowStr: U(march, 'uGlowStr'), glowCol: U(march, 'uGlowCol'), glowOff: U(march, 'uGlowOff'), fire: U(march, 'uFire'),
     phaseG: U(march, 'uPhaseG'), ms: U(march, 'uMs'), powder: U(march, 'uPowder'), sunCol: U(march, 'uSunCol'),
     flash: U(march, 'uFlash'), flashCol: U(march, 'uFlashCol'), ...upperU(march), night: nightLocs(gl, march), skyLit: U(march, 'uSkyLit'),
     shMap: U(march, 'uShMap'), air: U(march, 'uAir'), shOn: U(march, 'uShOn'),
@@ -1141,6 +1143,8 @@ export function createCloudVolume(gl) {
     gl.uniform3f(um.glowCol, GLOW_COL[0], GLOW_COL[1], GLOW_COL[2]);
     const go = vol.glowOff || [0, 0];
     gl.uniform2f(um.glowOff, go[0], go[1]);
+    const fi = vol.fire || [0, 0, 0, 1];
+    gl.uniform4f(um.fire, fi[0], fi[1], fi[2], fi[3]);
     gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, hist); gl.uniform1i(um.hist, 2);
     gl.uniformMatrix4fv(um.prevVP, false, new Float32Array(prevVP || vp));
     gl.uniform2f(um.shift, ox - prevOx, oy - prevOy);

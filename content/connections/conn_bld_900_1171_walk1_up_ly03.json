@@ -1,0 +1,9 @@
+{
+  "a": "zone_bld_900_1171_walk1",
+  "b": "zone_bld_900_1171_walk2",
+  "blocked": false,
+  "dir": "up",
+  "id": "conn_bld_900_1171_walk1_up_ly03",
+  "lockable": false,
+  "one_way": false
+}

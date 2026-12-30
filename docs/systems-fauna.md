@@ -1413,10 +1413,10 @@ and the second kind in `FAUNA_KINDS`: `quadruped`, with the one row `hound`
 (`content/fauna_models/quadruped_hound.json`, baked into `QUADRUPED_ROWS` by `npm run fauna:bake`).
 A kind is a builder, so a later dog or rat is another id under `quadruped`, never a new kind.
 
-**The pack is arithmetic, like a flock.** `houndsAt(nowMs)` in
+**The pack is arithmetic, like a flock.** `houndsAt(nowMs, out, way)` in
 [column-route.js](../client/shared/column-route.js) answers every hound's place, heading, state
-(`run`, `walk` while it waits at a stop, `lie` while the column stands) and stride phase from the
-column's own timetable and a fixed seed. There's no anchor tile and no habitat: the dogs are where the
+(`run`, `walk` while it waits at a stop, `lie` while the column stands) and stride phase from a fixed
+seed and the stretch of road the Howl's contact carries (`way`). With no `way` there are no hounds. There's no anchor tile and no habitat: the dogs are where the
 Howl is. ⚠ They are never vehicle contacts, for the reason a goose isn't one.
 
 **The model** is `buildHound` in [fauna3d.js](../client/game/js/panels/fauna3d.js), beside

@@ -53,6 +53,7 @@ import { floorsFor } from '../../client/shared/skyline-scale.js';
 // The Room Lab's building: the same plans and payload the roomstage plugin sends (docs/proposals/building-stage.md).
 import { walkPlans, buildingView, zoneSpecOf, placeFrom, streetDoorAt } from '../../client/shared/building-graph.js';
 import { roomSpecOf } from '../../client/shared/room-layout.js';
+import { doorStyleFor } from '../../client/shared/door-styles.js';
 import { npcFigure } from '../../client/shared/figure-text.js';
 import { labCatalog, labArrange, stampsOf } from './room-files.mjs';
 // The Item Forge: a local model reads a description and drafts an item recipe and its item file (item-forge.mjs).
@@ -223,11 +224,21 @@ function bindables() {
 
 // What the Room Lab opens. Zones and furniture are read once per request off content/: it's a tool,
 // and a room you've just edited should open as it now is.
+// ROOMS NOT IN content/ YET: tools/modelshop/drafts/<name>.json, { zones, maps, furniture } as content/ would hold them (and
+// `cells`, its tiles as the flight world has them), for a
+// building being shown for approval. Only the Room Lab reads them, so nothing in one can reach the game or a deploy.
+function drafts() {
+  const out = { zones: [], maps: [], furniture: [], cells: {} }, dir = join(HERE, 'drafts');
+  let files = []; try { files = readdirSync(dir).filter((f) => f.endsWith('.json')); } catch { return out; }
+  for (const f of files) try { const d = JSON.parse(readFileSync(join(dir, f), 'utf8')); for (const k of ['zones', 'maps', 'furniture']) out[k].push(...(d[k] || [])); Object.assign(out.cells, d.cells || {}); } catch (e) { console.warn('draft', f, e.message); }
+  return out;
+}
 function roomLab(zoneId, parked = null) {
   const zdir = join(ROOT, 'content', 'zones'), fdir = join(ROOT, 'content', 'furniture');
-  const read = (dir, f) => { try { return JSON.parse(readFileSync(join(dir, f), 'utf8')); } catch { return null; } };
+  const DR = drafts(), drafted = new Map(DR.zones.map((z) => [z.id + '.json', z]));
+  const read = (dir, f) => { try { return JSON.parse(readFileSync(join(dir, f), 'utf8')); } catch { return (dir === zdir && drafted.get(f)) || null; } };
   if (!zoneId) {
-    const out = [];
+    const out = DR.zones.filter((z) => z.flags?.room).map((z) => ({ id: z.id, name: z.name }));
     for (const f of readdirSync(zdir)) {
       const z = f.endsWith('.json') ? read(zdir, f) : null;
       if (z?.flags?.is_apartment || z?.flags?.room) out.push({ id: z.id, name: z.name });
@@ -241,7 +252,7 @@ function roomLab(zoneId, parked = null) {
   // a room on a building's walk: its doorways and the rooms past them, as the plugin sends them, with
   // each one's furniture rows (`nextRows`) for the page to lay out as the plugin does
   const plans = labPlans(), bld = plans.zones && plans.map.get(zone.id);
-  const building = bld ? buildingView(bld, zone.id, zoneSpecOf(plans.zones, zone), { specOf: labSpecOf, nameOf: (id) => plans.zones.get(id)?.name || '', parked }) : null;
+  const building = bld ? buildingView(bld, zone.id, labStyled(zoneSpecOf(plans.zones, zone), zone), { specOf: labSpecOf, nameOf: (id) => plans.zones.get(id)?.name || '', parked }) : null;
   // a lift car: its panel, the floors it stops at with the lobby as 1, lit where it's parked
   const fl = zone.flags?.elevator && Array.isArray(zone.flags.elevator_floors) ? zone.flags.elevator_floors : null;
   const lift = fl ? { floors: [{ n: 1, label: 'Lobby' }, ...fl.map((f) => ({ n: Number(f.n), label: f.label }))].sort((a, b) => a.n - b.n), at: Number(fl.find((f) => f.zone === parked)?.n) || 1 } : null;
@@ -252,8 +263,8 @@ function roomLab(zoneId, parked = null) {
   // pieces it has once you're in it, which is what lets the Stage keep a room it built ahead (room-stage.js bakedMesh)
   const nextSpecs = Object.fromEntries((building?.building.neighbours || []).map((n) => [n.zone, buildingView(bld, n.zone, labSpecOf(n.zone), { specOf: labSpecOf }).spec]));
   const rows = [], annexRows = [];
-  for (const f of readdirSync(fdir)) {
-    const r = f.endsWith('.json') ? read(fdir, f) : null;
+  for (const f of [...readdirSync(fdir), ...DR.furniture]) {
+    const r = typeof f !== 'string' ? f : f.endsWith('.json') ? read(fdir, f) : null;
     if (r?.zone_id === zone.id) rows.push(r);
     else if (annex && r?.zone_id === annex.id) annexRows.push(r);
     else if (r && next.has(r.zone_id)) (nextRows[r.zone_id] ||= []).push(r);
@@ -274,9 +285,9 @@ function buildingRooms(zoneId) {
   if (!bld) return { rooms: null };
   const ids = Object.keys(bld.plan.rooms), want = new Set(ids), rows = {};
   const fdir = join(ROOT, 'content', 'furniture');
-  for (const f of readdirSync(fdir)) {
-    if (!f.endsWith('.json')) continue;
-    let r = null; try { r = JSON.parse(readFileSync(join(fdir, f), 'utf8')); } catch { continue; }
+  for (const f of [...readdirSync(fdir), ...drafts().furniture]) {
+    if (typeof f === 'string' && !f.endsWith('.json')) continue;
+    let r = null; try { r = typeof f === 'string' ? JSON.parse(readFileSync(join(fdir, f), 'utf8')) : f; } catch { continue; }
     if (r && want.has(r.zone_id)) (rows[r.zone_id] ||= []).push(r);
   }
   let t = plans.zones.get(bld.b.entry);
@@ -287,7 +298,9 @@ function buildingRooms(zoneId) {
   for (const id of ids) {
     const R = bld.plan.rooms[id], entry = placeFrom(bld.plan, id, bld.b.entry);
     if (!entry) continue;
-    const frameAt = (floor) => ({ entry: entry.at, front: bld.plan.rooms[bld.b.entry].face, side, floor, face: R.face, door: streetDoorAt(bld.plan, bld.b.entry), ...(along ? { along } : {}) });
+    // a vessel's rooms (the Echelon's) stand in her own frame, not on a street: plugins/roomstage buildingRoomsNear
+    const vp = t.flags?.vessel ? t.flags.vessel_plan || {} : null;
+    const frameAt = (floor) => (vp ? { vessel: { sx: R.at[0], fz: +(R.at[1] + (Number(vp.fz) || 0)).toFixed(3), face: R.face, floor, deck: Number(vp.deck_m) || 0 } } : { entry: entry.at, front: bld.plan.rooms[bld.b.entry].face, side, floor, face: R.face, door: streetDoorAt(bld.plan, bld.b.entry), ...(along ? { along } : {}) });
     // A lift car comes once for each landing it stops at, parked there, keyed `car@landing`, the ground floor's first:
     // plugins/roomstage buildingRoomsNear does the same for the street view, and frameOf puts the car on that stop's floor.
     const car = bld.plan.lifts?.[id];
@@ -308,18 +321,23 @@ function buildingRooms(zoneId) {
   const sd = plans.zones.get(bld.b.entry)?.flags?.room?.street_door || null, edge = String(t.flags?.entrance || '').toLowerCase();
   const front = (rooms.find((r) => r.zone === bld.b.entry)?.spec.openings || []).find((o) => o.kind === 'front');
   const door = front && LAB_BEARING[edge] !== undefined ? { gx: t.grid_x, gy: t.grid_y, edge, w: +Math.abs(front.b - front.a).toFixed(2), kind: front.slide ? (front.swing ? 'swing' : 'sliding') : 'hololock', slide: !!front.slide, ...(front.swing ? { swing: true } : {}) } : null;
-  return { tile: { x: t.grid_x, y: t.grid_y }, rooms, street_door: sd, door, facade: t.id };
+  return { tile: { x: t.grid_x, y: t.grid_y }, rooms, street_door: sd, door, facade: t.id, ...(t.flags?.vessel ? { vessel: true, ship: t.id } : {}) };
 }
 // Every zone and map in content/, read once (17,000 files, a few seconds) the first time a room on a
 // building is asked for. Restart the Modelshop to see an edited building.
 let labCache = null;
 // with its en-suite, as the roomstage plugin builds it, so the lab draws the plan the game does
-const labSpecOf = (id) => { const z = labCache?.zones.get(id); return z ? zoneSpecOf(labCache.zones, z) : null; };
+const labSpecOf = (id) => { const z = labCache?.zones.get(id); return z ? labStyled(zoneSpecOf(labCache.zones, z), z) : null; };
+// ...and the look of its doors, by the place it stands in (client/shared/door-styles.js)
+const labStyled = (spec, z) => {
+  const s = spec && doorStyleFor(z, (id) => labCache.zones.get(id), (id) => labCache.regions.get(id));
+  return s && s !== 'steel' ? { ...spec, door_style: s } : spec;
+};
 function labPlans() {
   if (labCache) return labCache;
   const read = (dir) => readdirSync(dir).filter((f) => f.endsWith('.json')).map((f) => { try { return JSON.parse(readFileSync(join(dir, f), 'utf8')); } catch { return null; } }).filter(Boolean);
-  const zones = new Map(read(join(ROOT, 'content', 'zones')).map((z) => [z.id, z]));
-  labCache = { zones, map: walkPlans({ zones, maps: read(join(ROOT, 'content', 'maps')), specOf: (z) => zoneSpecOf(zones, z) }) };
+  const DR = drafts(), zones = new Map([...read(join(ROOT, 'content', 'zones')), ...DR.zones].map((z) => [z.id, z]));
+  labCache = { zones, regions: new Map(read(join(ROOT, 'content', 'regions')).map((r) => [r.id, r])), map: walkPlans({ zones, maps: [...read(join(ROOT, 'content', 'maps')), ...DR.maps], specOf: (z) => zoneSpecOf(zones, z) }) };
   return labCache;
 }
 
@@ -581,7 +599,10 @@ const server = createServer(async (req, res) => {
     // real street without this process growing a second opinion about what a tile is.
     if (req.method === 'GET' && path === '/api/world') {
       try {
-        return send(res, 200, await readFile(join(ROOT, 'client', 'game', 'flightsim-world.json')), 'application/json; charset=utf-8');
+        const world = await readFile(join(ROOT, 'client', 'game', 'flightsim-world.json')), { cells } = drafts();
+        if (!Object.keys(cells).length) return send(res, 200, world, 'application/json; charset=utf-8');
+        const W = JSON.parse(world); Object.assign(W.cells, cells);
+        return json(res, 200, W);
       } catch { return json(res, 404, { error: 'no baked flight world — run npm run snapshot:flight' }); }
     }
 

@@ -1,0 +1,20 @@
+{
+  "blurb": "Red rock and dry lakebed around one walled town. The gate is kept nearly shut.",
+  "color": "#d2b79a",
+  "id": "terminus",
+  "landmark": null,
+  "name": "Terminus",
+  "prefixes": [],
+  "regions": [
+    "region_terminus"
+  ],
+  "signature": [
+    "Loose sand hisses along the ground in the wind.",
+    "The air is dry and tastes of salt.",
+    "The wind drops and it goes very quiet.",
+    "Dry mud cracks underfoot."
+  ],
+  "skyline": null,
+  "sort": 240,
+  "wealth": "poor"
+}

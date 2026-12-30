@@ -13,6 +13,8 @@
 //
 // Pure: a pose is a function of the clip, the phase, the way and the stride. docs/proposals/mocap-clips.md.
 
+import { strideStyle, styleBody } from './actor-gait-style.js';
+
 export const HARM = 10, N_ST = 16, N_SW = 20;      // as scripts/mocap/gait.mjs bakes them
 export const N_COEF = 38 * (2 * HARM + 1), N_FOOT = 5 + N_ST + 6 * N_SW;
 const Q = 1 / 10000, DEG = Math.PI / 180, TAU = 2 * Math.PI, NC = 2 * HARM + 1;
@@ -41,7 +43,10 @@ export function readGait(c, a) {
     feet[s] = { at: a[o] * Q, d: a[o + 1] * Q, x: a[o + 2] * Q, z: a[o + 3] * Q, h: a[o + 4] * Q, st: o + 5, sw: o + 5 + N_ST };
     o += N_FOOT;
   }
-  return { a, feet, stride: c.stride, sx: Math.sin(c.way), sz: Math.cos(c.way), way: c.way };
+  // the highest the hips get: what a shorter step's lesser drop is taken from
+  let top = -Infinity;
+  for (let i = 0; i < 48; i++) { let v = a[34 * NC]; for (let n = 1; n <= HARM; n++) v += a[34 * NC + 2 * n - 1] * Math.cos((TAU * n * i) / 48) + a[34 * NC + 2 * n] * Math.sin((TAU * n * i) / 48); if (v > top) top = v; }
+  return { a, feet, top: top * Q, stride: c.stride, sx: Math.sin(c.way), sz: Math.cos(c.way), way: c.way };
 }
 
 // a value along an evenly spaced row, on a Catmull-Rom curve held at its ends
@@ -68,12 +73,20 @@ export function gaitPoser(K) {
     for (const [g, w] of mix) for (let j = 0; j < 38; j++) { let v = 0; const at = j * NC; for (let n = 0; n < NC; n++) v += g.a[at + n] * cs[n]; ch[j] += v * Q * w; }
     for (let b = 0; b < UPPER.length; b++) { const i = B[UPPER[b]] * 3; for (let k = 0; k < 3; k++) P.r[i + k] = ch[b * 3 + k]; }
     const ct = Math.cos(turn), st = Math.sin(turn);
+    // how this person walks it, and this stride of theirs (actor-gait-style.js): before the feet, so the legs are solved to it.
+    // (`at`: the phase uncut, which says which stride this is)
+    const own = o.style ? strideStyle(o.at == null ? { ...o.style, loose: 0 } : o.style, o.seed || 0, o.at ?? p) : null, X = [0, 0];
     if (turn) {
       // the hips turned toward the way they go, and the trunk back against them, so the chest stays where they face
       P.r[B.pelvis * 3 + 1] += turn; P.r[B.spine * 3 + 1] -= 0.55 * turn; P.r[B.chest * 3 + 1] -= 0.45 * turn;
     }
     // (a longer step carries the hips further with it, and a shorter one less)
-    P.root[0] = ch[33] * ct + ch[35] * sk * st; P.root[1] = ch[34]; P.root[2] = -ch[33] * st + ch[35] * sk * ct;
+    // (and between steps they drop by the square of it, as anything on two legs does)
+    let top = 0;
+    if (sk < 1 && !o.run) for (const [g, w] of mix) top += g.top * w;
+    P.root[0] = ch[33] * ct + ch[35] * sk * st; P.root[1] = sk < 1 && !o.run ? top - (top - ch[34]) * sk * sk : ch[34]; P.root[2] = -ch[33] * st + ch[35] * sk * ct;
+
+    if (own) styleBody(P, ph, own, (b, k) => B[b] * 3 + k, (b) => { let v = 0; for (const [g, w] of mix) v += g.a[UPPER.indexOf(b) * 3 * NC] * Q * w; return v; });
 
     // the feet
     const F = {};
@@ -81,6 +94,11 @@ export function gaitPoser(K) {
       let at = 0, d = 0;
       for (const [g, w] of mix) { at += g.feet[s].at * w; d += g.feet[s].d * w * dk; }
       const q = (((ph - at) % 1) + 1) % 1, down = q < d, u = down ? q / d : (q - d) / (1 - d);
+      // where they put this foot, a little off the last one: kept while it's down, and changed for the next in the air
+      if (own) {
+        const n = Math.round((o.at ?? p) - at - q), sg = s === 'L' ? 1 : -1, A = own.foot(s, n), Z = down ? A : own.foot(s, n + 1), w = down ? 0 : smooth(u);
+        X[0] = sg * own.width + A[0] + (Z[0] - A[0]) * w; X[1] = sg * own.toe + A[1] + (Z[1] - A[1]) * w;
+      }
       // where it stands at the ends of its stance, for the swing to leave and meet
       let e = 0, h = 0, r = 0, x = 0, z = 0, y = 0, e0 = 0, e1 = 0, hs = 0, fx = 0, fz = 0, bx = 0, bz = 0;
       for (const [g, w] of mix) {
@@ -100,10 +118,12 @@ export function gaitPoser(K) {
       let toe = 0;
       if (down) {
         const [ay, dz] = ankleAt(e);
+        fx += X[0]; hs += X[1];
         h = hs; y = ay; x = fx + bx * (0.5 - u) + Math.sin(h) * dz; z = fz + bz * (0.5 - u) + Math.cos(h) * dz;
         toe = e > 0 ? -e : 0;
       } else {
         // (the ends are the mixed stance's own, whatever the mix did to them: eased on, nothing at all for one gait as captured)
+        fx += X[0]; hs += X[1]; h += X[1];
         const end = (E, b) => { const [ay, dz] = ankleAt(E); return [bx * b + Math.sin(hs) * dz, ay, bz * b + Math.cos(hs) * dz]; };
         const a0 = end(e0, -0.5), a1 = end(e1, 0.5), w = smooth(u);
         let s0x = 0, s0y = 0, s0z = 0, s1x = 0, s1y = 0, s1z = 0;
@@ -124,11 +144,13 @@ export function gaitPoser(K) {
     // the air let off, a leg locked straight for the last third of its swing and the foot dropped onto the floor at the
     // strike, and the knee let go of straight at three times a person's speed.
     let W = fk(P);
-    const reach = LEG * 0.997, need = (s) => {
+    // (`kk` is how soft. Where both legs just reach, the hips give up kk·ln 3 for nothing: at a centimetre that was ten degrees
+    // of knee in every walk, all the way round. A run's knees are bent and turn faster, and keep it.)
+    const kk = o.run ? 0.01 : 0.0035, reach = LEG * (o.run ? 0.997 : 0.9985), need = (s) => {
       const f = F[s], T = W[B['thigh' + s]], dx = f.x - T[12], dz = f.z - T[14];
       return f.y + Math.sqrt(Math.max(0.01, reach * reach - dx * dx - dz * dz)) - T[13];
     };
-    const kk = 0.01, a = need('L'), b = need('R'), over = -kk * Math.log(Math.exp(-a / kk) + Math.exp(-b / kk) + 1);
+    const a = need('L'), b = need('R'), over = -kk * Math.log(Math.exp(-a / kk) + Math.exp(-b / kk) + 1);
     P.root[1] += over;
     W = fk(P);
     for (const s of ['L', 'R']) {

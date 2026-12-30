@@ -2,7 +2,6 @@
   "ambient_theme": "wasteland",
   "description": "The red ground here is heavily tracked by people and dogs, back and forth along two lines. A dark line lies across the southern horizon.",
   "exits": {
-    "east": "zone_scw_1052_964",
     "north": "zone_scw_1051_963",
     "south": "zone_scw_1051_965",
     "west": "zone_scw_1050_964"

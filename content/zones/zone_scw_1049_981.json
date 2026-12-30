@@ -1,14 +1,13 @@
 {
+  "ambient_events": [],
   "ambient_theme": "wasteland",
-  "description": "Grey water, soap, and the smell of wet stone. Two people are unblocking a channel with a rod and are enjoying it far more than the job warrants.",
-  "exits": {
-    "east": "zone_scw_1050_981",
-    "north": "zone_scw_1049_980",
-    "south": "zone_scw_1049_982",
-    "west": "zone_scw_1048_981"
-  },
+  "description": "A flatbed trailer that won't roll again, roofed in hide stretched over a ridge pole. The hide is patched with smaller hide, very neatly.",
+  "exits": {},
   "flags": {
-    "ambient_pool": "scarletwastes_tank_row",
+    "building_name": "Scrap Shanty",
+    "building_type": "ruins",
+    "entrance": "south",
+    "floors": 2,
     "no_spawn": true,
     "radiation": 12,
     "region_id": "region_scarletwastes",
@@ -19,6 +18,6 @@
   "grid_z": 0,
   "id": "zone_scw_1049_981",
   "map_id": "map_world",
-  "name": "The Sink",
+  "name": "Scrap Shanty",
   "parent_zone": null
 }

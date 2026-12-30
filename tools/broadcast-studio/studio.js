@@ -11,6 +11,7 @@ import { setClubs } from '/client/game/js/panels/club-crest.js';
 import { voiceDelivery, effortFromLine, MOOD_I } from '/client/shared/delivery.js';
 import { moodSpec } from '/client/shared/expressions.js';
 import { createSceneEditor } from '/scene.js';
+import { createActionDesk } from '/action.js';
 
 globalThis.__houseComic = true;
 window.AudioEngine?.applyVolumeSettings({ sibyl: true });   // the voices players hear; the engine's own default is ORACLE
@@ -181,7 +182,7 @@ const deliveryOf = (it) => {
 };
 const speak = (it, trace) => {
   if (!$('voice').checked || !window.AudioEngine?.speak) return null;
-  return window.AudioEngine.speak(it.text, { channel: 'npc', seed: it.data.speaker?.name || it.role || 'studio', trace, ...(it.excite ? { excite: it.excite } : {}), ...((d) => (d ? { delivery: d } : {}))(deliveryOf(it)) });
+  return window.AudioEngine.speak(it.text, { channel: 'npc', seed: it.data.speaker?.name || it.role || 'studio', ...(it.data.speaker?.sex ? { sex: it.data.speaker.sex } : {}), trace, ...(it.excite ? { excite: it.excite } : {}), ...((d) => (d ? { delivery: d } : {}))(deliveryOf(it)) });
 };
 function ensurePlayer() {
   if (player) return player;
@@ -199,7 +200,7 @@ function ensurePlayer() {
 }
 const lookOf = (id, role, set) => {
   if (castToken(id)) { const name = fill(id, dataNow()).trim(), l = set?.looks?.[name.toLowerCase()]; return { id: `viewer:${name}`, name: name && name !== id ? name : role, ...(l ? { sex: l.sex || null, figure: l.figure || null } : {}) }; }
-  return S.npcs.find((n) => n.id === id) || { id: id || `studio-${role}`, name: role };
+  return S.npcs.find((n) => n.id === id) || { id: id || `studio-${role}`, name: role, ...((l) => (l?.sex ? { sex: l.sex } : {}))(set?.looks?.[String(role).toLowerCase()]) };
 };
 function castFor(seq) {
   const show = showNow() || docsOf('show').find((s) => (s.slots || []).some((x) => x.sequence === seq.id));
@@ -250,7 +251,7 @@ function load() {
   const seq = seqNow(), set = setNow();
   if (!seq || !set) return;
   p.pause();
-  p.load({ seq, set, cast: castFor(seq), data: dataNow(), seed: 'studio' });
+  p.load(action.staged(seq) ? { seq, set: action.setOf(seq.set) || set, sets: action.setsOf(seq), cast: action.castOf(seq), data: dataNow(), seed: 'studio' } : { seq, set, cast: castFor(seq), data: dataNow(), seed: 'studio' });
   p.seekBeat(S.beat);
   $('clock').textContent = fmt(p.time) + ' / ' + fmt(p.length);
   if (S.tab === 'sequence') queueThumbs();
@@ -265,20 +266,22 @@ function sceneOn(on) {
 const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
 let thumbTimer = 0;
-function queueThumbs() {
+function queueThumbs(wait = 1300) {
   clearTimeout(thumbTimer);
   const seq = seqNow();
   if (!seq) return;
-  const todo = [...document.querySelectorAll('#board canvas')];
-  let n = 0;
+  // only the cards in sight: a film has hundreds
+  const board = $('board').getBoundingClientRect(), todo = [...document.querySelectorAll('#board canvas')].filter((c) => { const r = c.getBoundingClientRect(); return r.right > board.left - 160 && r.left < board.right + 160; });
+  let n = 0, tries = 0;
   const step = () => {
     if (player?.playing || n >= todo.length) { if (!player?.playing) player?.seekBeat(S.beat); return; }
-    const c = todo[n++];
-    player.thumb(+c.dataset.i, c);
+    const c = todo[n++], whole = player.thumb(+c.dataset.i, c);
+    // a film's card is taken again once everybody in it is built, for up to two minutes
+    if (!whole && player.staged && tries < 240) { tries++; todo.push(c); thumbTimer = setTimeout(step, 500); return; }
     thumbTimer = setTimeout(step, 30);
   };
   // the figures are built a beat after the room
-  thumbTimer = setTimeout(step, 1300);
+  thumbTimer = setTimeout(step, wait);
 }
 
 function paintNow(i) {
@@ -396,6 +399,15 @@ function newSkin(base) {
 async function fromScript(file) {
   const text = await fetch(`/api/script?name=${encodeURIComponent(file)}`).then((r) => r.text());
   const compiled = window.compileBsm(text), sets = docsOf('set');
+  // a film brings its own sets, action and shots
+  if (Object.values(compiled.broadcastGraph?.nodes || {}).some((n) => n.type === 'staging' && n.action)) {
+    const stem = file.replace(/\.bsm$/, ''), { seq, problems } = action.fromFilm(compiled, { id: freshId('seq', stem), name: compiled.meta?.name || stem });
+    if (!seq.beats.length) { status(`Nothing airs in ${file}`, 'bad'); return; }
+    addDoc(seq);
+    openSequence(seq.id);
+    status(problems.length ? `${seq.beats.length} beats from ${file}. ${problems.length} problems, the first: ${problems[0]}` : `${seq.beats.length} beats from ${file}`, problems.length ? 'bad' : '');
+    return;
+  }
   // a script that dresses its own stage (SCENE lines) goes on the volume stage; otherwise the set made for
   // its broadcast's name, else the first
   const dresses = Object.values(compiled.broadcastGraph?.nodes || {}).some((n) => n.scene);
@@ -478,10 +490,12 @@ function renderBoard() {
   const seq = seqNow(), board = $('board');
   board.replaceChildren();
   if (!seq) return;
+  const cast = castFor(seq), data = dataNow();
+  S.boardOf = `${S.seq}|${seq.beats.map((b) => b.id)}`;
   seq.beats.forEach((b, i) => {
     const c = h('canvas', { width: 256, height: 144, dataset: { i: String(i) } });
     // a beat whose conditions fail this game is greyed, and a line it can't fill the same
-    const live = !!timeline({ beats: [b] }, dataNow(), { cast: castFor(seq), seed: 'studio' }).length;
+    const live = !!timeline({ beats: [b] }, data, { cast, seed: 'studio' }).length;
     board.append(h('div', { class: `beat${i === S.beat ? ' on' : ''}${live ? '' : ' off'}${b.if?.length ? ' if' : ''}`, title: live ? '' : 'Left out of this game', dataset: { i: String(i) }, onclick: () => selectBeat(i) }, c,
       h('div', { class: 'cap' }, `${i + 1}. ${beatCaption(b)}`, b.dress?.length ? h('span', { class: 'dressed', title: dressSummary(b) }, ' ◆') : null),
       h('div', { class: 'line', title: (b.say?.lines || []).join('\n') }, lineOf(seq, b))));
@@ -492,7 +506,7 @@ function renderBoard() {
 const dressSummary = (b) => (b.dress || []).map((c) => (c.scene ? `SCENE ${c.scene}${c.time ? ` ${c.time}` : ''}${c.weather ? ` ${c.weather}` : ''}` : c.prop ? `PROP ${c.prop.id} ${c.prop.kind}${typeof c.prop.at === 'string' ? ` at ${c.prop.at}` : ''}${c.prop.keep ? ' KEEP' : ''}` : `STRIKE ${c.strike}`)).join('\n');
 function selectBeat(i) {
   S.beat = i;
-  document.querySelectorAll('.beat').forEach((b) => b.classList.toggle('on', +b.dataset.i === i));
+  document.querySelectorAll('.beat').forEach((b) => { const on = +b.dataset.i === i; b.classList.toggle('on', on); if (on) b.scrollIntoView({ block: 'nearest', inline: 'nearest' }); });
   player?.pause();
   $('play').textContent = '▶';
   player?.seekBeat(i);
@@ -512,9 +526,10 @@ function renderInspector() {
   const seq = seqNow(), box = $('inspector');
   box.replaceChildren();
   if (!seq) return;
-  const set = setNow(), b = seq.beats[S.beat];
-  const after = () => { refresh(); const c = document.querySelector(`.beat[data-i="${S.beat}"]`); if (c) { c.querySelector('.cap').textContent = `${S.beat + 1}. ${beatCaption(b)}`; } };
-  const problems = checkSequence(seq, set);
+  const isFilm = action.staged(seq), set = action.setAt(seq, S.beat) || setNow(), b = seq.beats[S.beat];
+  const after = () => { action.retime(seq); refresh(); const c = document.querySelector(`.beat[data-i="${S.beat}"]`); if (c) { c.querySelector('.cap').textContent = `${S.beat + 1}. ${beatCaption(b)}`; } };
+  const problems = isFilm ? checkSequence(seq, action.setOf(seq.set), action.setsOf(seq)) : checkSequence(seq, set);
+  if (isFilm && seq.reel) box.append(h('p', { class: 'hint' }, 'A film is made from its script by scripts/content/build-film.mjs, which writes over what is changed here. Copy the lines you want to keep back into the script.'));
   if (problems.length) box.append(h('div', { class: 'group' }, h('h4', {}, 'Problems'), h('ul', { class: 'problems' }, problems.map((p) => h('li', {}, p)))));
   if (b) {
     b.shot = b.shot || {};
@@ -531,7 +546,15 @@ function renderInspector() {
       field('Framing', selectInput(b.shot, 'frame', Object.entries(FRAMES).map(([k, v]) => [k, v.label]), after, seq)),
       field('Move', selectInput(b.shot, 'move', Object.entries(MOVES).map(([k, v]) => [k, v.label]), after, seq)),
       field('Cut in', selectInput(b.shot, 'cut', Object.entries(CUTS).map(([k, v]) => [k, v.label]), after, seq))),
-    field('On', h('div', {}, subjects.map(([k, label]) => h('label', { style: 'margin-right:8px;white-space:nowrap' }, h('input', { type: 'checkbox', checked: on.includes(k), onchange: (e) => { const cur = new Set(Array.isArray(b.shot.on) ? b.shot.on : b.shot.on ? [b.shot.on] : []); if (e.target.checked) cur.add(k); else cur.delete(k); b.shot.on = [...cur]; touch(seq); after(); } }), ` ${label}`))))));
+    field('On', (() => {
+      const tick = ([k, label]) => h('label', { style: 'margin-right:8px;white-space:nowrap' }, h('input', { type: 'checkbox', checked: on.includes(k), onchange: (e) => { const cur = new Set(Array.isArray(b.shot.on) ? b.shot.on : b.shot.on ? [b.shot.on] : []); if (e.target.checked) cur.add(k); else cur.delete(k); b.shot.on = [...cur]; touch(seq); after(); if (isFilm) redraw({ inspector: true }); } }), ` ${label}`);
+      // a film's sets have dozens of marks: whoever's here first, the rest folded away
+      const near = isFilm ? subjects.filter(([k]) => on.includes(k) || action.hereNow(seq, S.beat).has(k)) : subjects, rest = subjects.filter((s) => !near.includes(s));
+      return h('div', {}, near.map(tick), rest.length ? h('details', {}, h('summary', {}, `${rest.length} more: people who aren't here, and marks`), rest.map(tick)) : null);
+    })()),
+    isFilm ? action.shotFields(seq, b, subjects, after) : null, isFilm ? action.view(seq, b, S.beat) : null,
+    isFilm ? action.setField(seq, b, () => { redraw(); }) : null));
+    box.append(...action.groups(seq, b, S.beat, after));
 
     if (b.talk) box.append(h('div', { class: 'group' }, h('h4', {}, 'Conversations'),
       h('p', { class: 'hint' }, 'A blank line starts another; a broadcast picks one that fits. "if tied = true" above one says when. Each line is who (how): words, where how is a number for excitement, a mood, an act, or col=laugh for what somebody else does.'),
@@ -548,7 +571,7 @@ function renderInspector() {
     box.append(h('div', { class: 'group' }, h('h4', {}, 'Plays when'), h('p', { class: 'hint' }, 'Leave it empty and this beat always plays.'), condEditor(b, conds, seq)));
 
     box.append(h('div', { class: 'group' }, h('h4', {}, 'People'),
-      Object.keys(seq.roles || {}).map((r) => h('div', { class: 'two' }, field(seq.roles[r].label || r, selectInput(b.act = b.act || {}, r, Object.entries(ACTS), after, seq)), field('Face', faceInput(b, r, after, seq))))));
+      Object.keys(seq.roles || {}).filter((r) => !isFilm || action.hereNow(seq, S.beat).has(r)).map((r) => h('div', { class: 'two' }, field(seq.roles[r].label || r, selectInput(b.act = b.act || {}, r, Object.entries(ACTS), after, seq)), field('Face', faceInput(b, r, after, seq))))));
 
     box.append(h('div', { class: 'group' }, h('h4', {}, 'Stage'),
       b.dress?.length ? h('pre', { class: 'dress-lines' }, dressSummary(b)) : h('p', { class: 'hint' }, 'This beat leaves the stage as it was.'),
@@ -578,12 +601,23 @@ function renderInspector() {
     field('Set', selectInput(seq, 'set', docsOf('set').map((s) => [s.id, s.name]), () => { renderInspector(); refresh({ now: true }); }, seq)),
     h('label', {}, h('input', { type: 'checkbox', checked: !!seq.clear, onchange: (e) => { if (e.target.checked) seq.clear = true; else delete seq.clear; touch(seq); renderInspector(); refresh({ now: true }); } }), ' Graphics never cover anybody'),
     h('div', { class: 'row-actions' }, h('button', { onclick: () => newSequence(seq) }, 'Copy'), h('button', { onclick: () => removeDoc(seq) }, 'Delete')),
-    field('Roles', h('div', {}, Object.keys(seq.roles || {}).map((r) => h('div', { class: 'two' }, textInput(seq.roles[r], 'label', null, seq), selectInput(seq.roles[r], 'mark', Object.entries(set?.marks || {}).map(([k, m]) => [k, m.label || k]), () => refresh(), seq)))))));
+    isFilm ? null : field('Roles', h('div', {}, Object.keys(seq.roles || {}).map((r) => h('div', { class: 'two' }, textInput(seq.roles[r], 'label', null, seq), selectInput(seq.roles[r], 'mark', Object.entries(set?.marks || {}).map(([k, m]) => [k, m.label || k]), () => refresh(), seq)))))));
+  if (isFilm) box.append(action.castGroup(seq));
 }
+// After an edit from the action desk: the inspector where it was scrolled to, and the storyboard only when its beats
+// aren't the ones it has (a film has hundreds).
+function redraw({ inspector = false } = {}) {
+  const box = $('inspector'), y = box.scrollTop, seq = seqNow(), ids = [...document.querySelectorAll('.beat[data-i]')].length;
+  if (!inspector) { if (ids !== seq?.beats.length || S.boardOf !== `${S.seq}|${seq.beats.map((b) => b.id)}`) renderBoard(); else { selectCard(); renderBoardLine(seq.beats[S.beat]); } }
+  renderInspector();
+  box.scrollTop = y;
+  if (!inspector) refresh();
+}
+const selectCard = () => document.querySelectorAll('.beat[data-i]').forEach((b) => b.classList.toggle('on', +b.dataset.i === S.beat));
 // A beat's card: its first line, or how its first conversation opens and how many there are.
 function lineOf(seq, b) {
   const u = b.talk?.[0]?.turns?.[0], role = u ? u.role : b.say?.role, text = u ? u.text : b.say?.lines?.[0];
-  if (!text) return `Silent, ${b.hold || 3}s`;
+  if (!text) return b.note || `Silent, ${b.secs || b.hold || 3}s`;
   return `${b.talk?.length > 1 ? `(${b.talk.length}) ` : ''}${role ? `${seq.roles?.[role]?.label || role}: ` : ''}${text}`;
 }
 // The conversations a beat picks from, as text (sequence.js talkFromText). A tag it doesn't know is said under it.
@@ -791,7 +825,7 @@ async function save() {
 // A show takes its sequences and their sets with it, and a skin its template, so the file stands on its own.
 function withBase(docs, set) { for (let s = set, n = 0; s && n < 4; s = S.docs.get(s.base), n++) docs.set(s.id, s); }
 function bundle() {
-  const docs = new Map(), addSeq = (id) => { const q = S.docs.get(id); if (!q) return; docs.set(q.id, q); withBase(docs, S.docs.get(q.set)); };
+  const docs = new Map(), addSeq = (id) => { const q = S.docs.get(id); if (!q) return; docs.set(q.id, q); for (const s of new Set([q.set, ...(q.beats || []).map((b) => b.set)])) withBase(docs, S.docs.get(s)); };
   if (S.tab === 'show' && showNow()) { const s = showNow(); docs.set(s.id, s); for (const x of s.slots || []) addSeq(x.sequence); return { name: s.id, docs }; }
   if (S.tab === 'set' && setNow()) { withBase(docs, rawSet()); return { name: rawSet().id, docs }; }
   if (seqNow()) { addSeq(seqNow().id); return { name: seqNow().id, docs }; }
@@ -816,6 +850,11 @@ async function importFile(file) {
   renderRail();
   status(`${docs.length} imported. Save to keep them.`);
 }
+
+// ── The action desk (action.js): a staged sequence's people, cues, set pieces and films ──
+const action = createActionDesk({ S, h, field, selectInput, numberInput, textInput, touch, history, status, uid, docsOf, redraw, refresh: () => refresh() });
+// (the cards in sight get their pictures as the storyboard is scrolled to them)
+$('board').addEventListener('scroll', () => { if (!player?.playing) queueThumbs(400); });
 
 // ── The scene editor (scene.js): the Scene tab's picture, outliner, library and dressing ─────────
 const scene = createSceneEditor({

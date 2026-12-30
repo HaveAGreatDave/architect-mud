@@ -2,7 +2,6 @@
   "ambient_theme": "wasteland",
   "description": "Growing beds under stretched mesh, sloped to shed the rain off sideways. The soil in them was carried here. All of it, by hand, from somewhere else.",
   "exits": {
-    "east": "zone_scw_1040_982",
     "north": "zone_scw_1039_981",
     "south": "zone_scw_1039_983"
   },

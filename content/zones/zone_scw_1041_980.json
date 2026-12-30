@@ -1,14 +1,13 @@
 {
+  "ambient_events": [],
   "ambient_theme": "wasteland",
-  "description": "Water butts and a hand pump, and a rota nailed to the post beside it with everybody's name on it and a great many ticks.",
-  "exits": {
-    "east": "zone_scw_1042_980",
-    "north": "zone_scw_1041_979",
-    "south": "zone_scw_1041_981",
-    "west": "zone_scw_1040_980"
-  },
+  "description": "Half an aircraft, set down at an angle and shored up with cars. There's hide laced across the open end, and a lamp behind the hide.",
+  "exits": {},
   "flags": {
-    "ambient_pool": "scarletwastes_tank_row",
+    "building_name": "Scrap Shanty",
+    "building_type": "ruins",
+    "entrance": "west",
+    "floors": 2,
     "no_spawn": true,
     "radiation": 12,
     "region_id": "region_scarletwastes",
@@ -19,6 +18,6 @@
   "grid_z": 0,
   "id": "zone_scw_1041_980",
   "map_id": "map_world",
-  "name": "The Damp",
+  "name": "Scrap Shanty",
   "parent_zone": null
 }

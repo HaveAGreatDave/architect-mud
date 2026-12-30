@@ -1,0 +1,9 @@
+{
+  "a": "zone_echelon_cabin_port",
+  "b": "zone_echelon_galley",
+  "blocked": true,
+  "dir": "south",
+  "id": "conn_echelon_cabin_port_south_galley_wall",
+  "lockable": false,
+  "one_way": false
+}

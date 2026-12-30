@@ -27,7 +27,7 @@ export const SEATS = [
   S('dragonfly', 'heli'), S('dragonfly-2076', 'heli', { trim: '2076' }),
   S('viper', 'heli', { armed: true }), S('viper-2076', 'heli', { armed: true, trim: '2076' }),
   S('hydro', 'hydro'), S('gamecock', 'gamecock'), S('spur', 'spur'), S('skiff', 'skiff'),
-  S('bridge', 'bridge'), S('podracer', 'podracer'), S('hedgehog', 'hedgehog'), S('swift', 'swift'), S('courser', 'courser'),
+  S('podracer', 'podracer'), S('hedgehog', 'hedgehog'), S('swift', 'swift'), S('courser', 'courser'),
 ];
 export const seatById = (id) => SEATS.find((s) => s.id === id) || null;
 // The paintWindshield fields a seat's trim travels in: the Drake's cabin trim in `drakeCab`, else `variant`.

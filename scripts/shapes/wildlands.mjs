@@ -14,7 +14,8 @@
 import { execFileSync } from 'child_process';
 import { readFileSync } from 'fs';
 import { BIOME_GROUND } from '../../client/shared/ground-palette.js';
-import { wildlandsAt, wildlandsRect, landforms, landformHeight, coneAt, flowAt, landformTile, reliefAt, groundZ } from '../../client/shared/wildlands.js';
+import { wildlandsAt, wildlandsRect, landforms, landformHeight, coneAt, flowAt, landformTile, reliefAt, groundZ, rangeHeight, decodeCarve, BAND_Z } from '../../client/shared/wildlands.js';
+import { buildRange } from '../../client/game/js/panels/gl/volcano.js';
 import { WILDLANDS_FIELD as F } from '../../client/shared/wildlands-field.js';
 
 const fails = [];
@@ -72,6 +73,30 @@ for (const l of landforms().filter((q) => q.kind === 'range')) {
   check(`${l.name}: nothing outside its box`, !coneAt(l.box.x0 - 1, l.y) || coneAt(l.box.x0 - 1, l.y).id !== l.id);
   const [sx, sy] = l.spine[Math.floor(l.spine.length / 2)];
   check(`${l.name}: the map calls it by name`, !!wildlandsAt(sx, sy).landform);
+  // It's been carved (scripts/content/range-carve.mjs), and the carving kept inside the outline the highways are clear of.
+  const c = F.carve?.[l.id];
+  check(`${l.name}: it's been carved`, !!c);
+  if (c) {
+    const grew = [];
+    for (let y = Math.floor(l.box.y0); y <= l.box.y1; y++) for (let x = Math.floor(l.box.x0); x <= l.box.x1; x++) if (coneAt(x, y)?.id === l.id && !(rangeHeight(x, y) > 0)) grew.push(`${x},${y}`);
+    check(`${l.name}: no tile of it stands outside its outline`, !grew.length, `${grew.length} do: ${grew.slice(0, 4).join(' ')}`);
+    // Water runs off it: a hollow with no way out is a pit the erosion never makes.
+    const v = decodeCarve(c); let pits = 0, on = 0;
+    for (let y = 1; y < c.h - 1; y++) for (let x = 1; x < c.w - 1; x++) {
+      const k = y * c.w + x; if (!v[k]) continue; on++;
+      if ([1, -1, c.w, -c.w, c.w + 1, c.w - 1, 1 - c.w, -c.w - 1].every((d) => v[k + d] > v[k])) pits++;
+    }
+    check(`${l.name}: its valleys drain`, on > 5000 && pits / on < 0.01, `${pits} pits in ${on} cells`);
+    // What's drawn is what's hit: the mesh against coneAt, between its points as well as on them.
+    const g = buildRange(l, coneAt, BAND_Z); let r; do r = g.next(); while (!r.done);
+    const { verts, idx } = r.value, S = 10; let worst = 0, at = '';   // 10 is volcano.js STRIDE
+    for (let t = 0; t < idx.length; t += 3 * 7) {
+      const m = [0, 1, 2].map((q) => (verts[idx[t] * S + q] + verts[idx[t + 1] * S + q] + verts[idx[t + 2] * S + q]) / 3), k = coneAt(m[0], m[1]);
+      if (!k || k.id !== l.id || k.bands * BAND_Z < 1) continue;   // the foot goes under the ground, and Cinder stands over some of it
+      const d = Math.abs(m[2] - k.bands * BAND_Z); if (d > worst) { worst = d; at = `${m[0].toFixed(1)},${m[1].toFixed(1)}`; }
+    }
+    check(`${l.name}: the mesh is the ground you hit`, worst < 0.5, `${worst.toFixed(2)} off at ${at}`);
+  }
 }
 for (const l of landforms()) if (l.kind === 'volcano') {
   if (l.runs && l.peakTiers) {
@@ -106,15 +131,35 @@ for (const l of landforms()) if (l.kind === 'volcano') {
     check(`${l.name}: its flows are whole`, v.every(Number.isFinite));
   }
   if (l.eruption) {
-    const { eruptionAt, eruptionSlot, eruptionShape } = await import('../../client/shared/eruption.js');
-    const e = l.eruption, bad = [];
-    for (let n = 1e6; n < 1e6 + 400; n++) {
+    const { eruptionAt, eruptionSlot, eruptionShape, moodAt, quakesIn, KINDS, BUILD, SLIDES, SLIDE_RUN } = await import('../../client/shared/eruption.js');
+    const e = l.eruption, bad = [], kinds = {}, great = [];
+    for (let n = 1996800; n < 1996800 + 2400; n++) {
       const q = eruptionSlot(e, n), t0 = q.start / 1000 - n * e.every;
-      if (t0 < 0 || t0 + e.last > e.every || !(q.size >= 0.65 && q.size <= 1)) bad.push(n);
-      if (eruptionAt(e, q.start + 40000).power < 0.4 || eruptionAt(e, q.start - 1000).power > 0) bad.push(n);
+      kinds[q.kind] = (kinds[q.kind] || 0) + 1; if (q.kind === 'blast' && q.size === 1) great.push(q.start / 1000 + BUILD);
+      if (t0 < 0 || t0 + q.last + 95 > e.every + 0.01 || !(q.size >= 0.65 && q.size <= 1)) bad.push(n);
+      if (eruptionAt(e, q.start + (BUILD + 5) * 1000).power < 0.3 * KINDS[q.kind].loud || eruptionAt(e, q.start - 1000).power > 0) bad.push(n);
     }
     check(`${l.name}: every eruption fits its slot, and goes off when it says`, !bad.length, `${bad.length} don't`);
     check(`${l.name}: an eruption starts and ends at nothing`, eruptionShape(e, 0).power === 0 && eruptionShape(e, e.last).power < 1e-6);
+    // Every part of every kind is at nothing at both ends, and none of them steps in between.
+    const jump = [];
+    for (const kind of Object.keys(KINDS)) { let p = eruptionShape(e, 0, 1, kind); for (let t = 0; t <= e.last * KINDS[kind].last + 96; t += 0.1) { const s = eruptionShape(e, t, 1, kind); for (const k of ['power', 'fire', 'ash', 'steam', 'lake']) if (Math.abs(s[k] - p[k]) > 0.25 || !(s[k] >= 0)) jump.push(`${kind} ${k} at ${t.toFixed(1)}`); p = s; } }
+    // What it does to people: the bombs the server hurts them with are the ones drawn, as bits of one int.
+    const F = await import('../../client/shared/fallout.js'), all = Array.from({ length: F.BOMBS }, (_, i) => F.bombOf(l, i)), camp = l.camp;
+    check(`${l.name}: every bomb leaves inside its round and comes down on the mountain`, F.BOMBS < 31 && all.every((b) => b.late >= 0 && b.late < F.ROUND && Math.hypot(b.x - l.x, b.y - l.y) < (l.solidRadius || l.radius)));
+    if (camp) check(`${l.name}: and none on the camp at its foot`, all.every((b) => Math.hypot(b.x - camp.x, b.y - camp.y) > camp.r + F.BOMB_HIT));
+    const wind = { dir: 90, kph: 20 }, D = F.driftOf(wind, l), cloud = (t) => [{ t, size: 1, reach: F.ashReach(1) }], at = (a, o, t = 200 + a / D.u) => F.ashFrom(l, cloud(t), l.x + a, l.y + o, D);
+    check(`${l.name}: its ash thins down the wind and to the sides, and none goes up it`, at(20, 0) > at(80, 0) && at(80, 0) > at(180, 0) && at(80, 0) > at(80, 15) && at(-30, 0) === 0 && at(80, 60) === 0, [20, 80, 180].map((a) => at(a, 0).toFixed(2)).join(' '));
+    check(`${l.name}: ash gets there when the wind has carried it`, at(100, 0, BUILD + 100 / D.u - 5) === 0 && at(100, 0, BUILD + 100 / D.u + 200) > 0.2);
+    check(`${l.name}: no kind of eruption steps`, !jump.length, jump.slice(0, 3).join('; '));
+    check(`${l.name}: a blast's avalanches are down before it's over`, SLIDES.every((s) => BUILD + s + SLIDE_RUN < e.last * KINDS.blast.last + 95));
+    if (e.cycle) {
+      check(`${l.name}: all four kinds happen, and a great blast each cycle`, Object.keys(KINDS).every((k) => kinds[k] > 100) && Math.abs(great.length - 2400 / e.cycle) <= 1, `${JSON.stringify(kinds)}, ${great.length} great`);
+      const at = (s) => moodAt(e, s * 1000), near = great.slice(1, 40), quakes = (a, b) => near.reduce((n, g) => n + quakesIn(e, (g + a) * 1000, (g + b) * 1000).length, 0) / near.length;
+      check(`${l.name}: it's restless before a great blast and quiet after`, near.every((g) => at(g - 300).unrest > 0.8 && at(g - 7200).unrest < at(g - 3600).unrest && at(g + 3600).unrest < 0.05));
+      check(`${l.name}: with quakes in the hour before and none in the hour after the next`, quakes(-3600, 0) > 5 && quakes(3600, 7200) < 0.5, `${quakes(-3600, 0)} and ${quakes(3600, 7200)}`);
+      check(`${l.name}: ash lies after it, and is gone by the next`, near.every((g) => at(g + 600).fall > 0.7 && at(g - 60).fall < 0.01));
+    }
   }
   if (l.breach && l.peakTiers) {
     // The breach shows the lake: down its middle nothing stands above the crater's floor.

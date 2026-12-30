@@ -328,9 +328,12 @@ if (glslSrc) {
     else if (!/yachtPadZ\(/.test(cockpit)) fail.push('cockpit.js: the deck landing no longer asks yachtPadZ where the pad is');
     else ok.push('cockpit.js: the deck landing asks for the pad height rather than restating it');
     // And drawYacht must place the whole ship through the ride, not just some of it.
-    if (!/const RIDE = yachtRide\(/.test(wsSrc)) fail.push('windshield.js: drawYacht no longer computes a ride');
-    else if (!/const lift = \(ox, oy, z\)/.test(wsSrc)) fail.push('windshield.js: the ride is not applied at the hull’s one chokepoint');
-    else ok.push('windshield.js: drawYacht places every part of her through one lift');
+    // (she's one matrix: glass/echelon.js shipXf. Its deck point has to be where yachtRide says the deck you walk is.)
+    const { shipXf } = await import('../../client/game/js/panels/glass/echelon.js'), M = shipXf(3, 4, 0.7, { heave: 0.02, roll: 0.05, pitch: -0.03 });
+    const p = [0.2, 0.9], z = M[2] * p[0] + M[6] * p[1] + 0.1 + M[14], want = 0.1 + 0.02 + p[0] * Math.sin(0.05) + p[1] * -Math.sin(-0.03);
+    if (!/const RIDE = yachtRide\(/.test(wsSrc) || !/ride: RIDE/.test(wsSrc)) fail.push('windshield.js: drawYacht no longer computes a ride, or never hands it over');
+    else if (Math.abs(z - want) > 1e-6) fail.push(`echelon.js: her matrix lifts a deck point to ${z.toFixed(4)}, and the ride says ${want.toFixed(4)}`);
+    else ok.push('echelon.js: every part of her is placed by one matrix, with the ride in it');
     // ⚠ AND THE FOAM LIES ON THE WATER. Every wake point was handed a flat z, which on a displaced
     // sea is a wake hanging over a trough and buried under the next crest.
     const wake = wsSrc.match(/const wpt = \(ox, oy, z\) => \{[\s\S]*?\n  \};/);

@@ -43,7 +43,9 @@ const W = 640, H = 360;
 const NEIGHBOURS = ['none', 'bar', 'assay', 'diner', 'hotel', 'shop'];
 
 const DEPOT = 'BONDED & BOTHERED';
-const ROAD_ROWS = [{ n: 'COLDWATER', m: 240, a: 0 }, { n: 'THE REACH', m: 98, a: 1 }];
+// ⚠ A BOARD'S FACE IS PAINTED ONCE AND KEPT (drawSignGL), so each arrangement gets its own distances, and with them a
+// face that has to be painted afresh. With one set of rows only the first arrangement would letter a board at all.
+const roadRows = (neigh) => { const m = 200 + NEIGHBOURS.indexOf(neigh); return [{ n: 'COLDWATER', m, a: 0 }, { n: 'THE REACH', m: 98, a: 1 }]; };
 // A label a mark owns outright, so the census can be filtered without knowing which painter queued
 // what. Nothing else in the scene is called any of these.
 const MARK_LABELS = new Map([
@@ -59,7 +61,7 @@ function scene(neigh) {
     // The depot ahead, and the road board on the verge a little short of it. Both are marks, and
     // both are the subject.
     if (x === R && y === R - 3) return { kind: 'land', biome: 'freight', mark: 'bay', bn: DEPOT, bt: 'truck_depot', ent: 'south', flr: 1 };
-    if (x === R + 1 && y === R - 2) return { kind: 'land', biome: 'freight', mark: 'sign', flr: 0, sgn: { face: 0, rows: ROAD_ROWS, back: ROAD_ROWS } };
+    if (x === R + 1 && y === R - 2) return { kind: 'land', biome: 'freight', mark: 'sign', flr: 0, sgn: { face: 0, rows: roadRows(neigh), back: roadRows(neigh) } };
     // ⚠ THE NEIGHBOUR HAS TO BE DRAWN BEFORE THE MARKS, WHICH MEANS FURTHER AWAY. The list is
     // sorted back to front, so a building level with the depot may sort either side of it and the
     // arrangement stops being an arrangement.
@@ -94,9 +96,9 @@ for (const neigh of NEIGHBOURS) {
   const view = { cls: 'truck', phase: 'ground', height: 0, worldBlend: 1, variant: 'rigid',
     map, heading: 0, hour: 12, weather: 'clear', speed: 0, resFloor: 1, eyeH: 0.12,
     mapCenter: { x: 100, y: 100 } };
-  // The first frame settles every lazy cache; the census is the second.
-  ws.paintWindshield(id, view);
+  // Both frames are counted: the board is lettered in the first and kept, and the rest in either.
   globalThis.window.__signHandsStart();
+  ws.paintWindshield(id, view);
   ws.paintWindshield(id, view);
   const rows = globalThis.window.__signHands();
   runs.set(neigh, Array.isArray(rows) ? rows : null);

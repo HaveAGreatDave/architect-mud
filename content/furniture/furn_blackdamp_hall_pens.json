@@ -1,0 +1,250 @@
+{
+  "description": "Forty pens on forty strips of paper, all moving. Each has a small brass label. One follows the lightning, a few follow the mountain, and most follow how much power each part of Coldwater is using. You can see people put the kettle on.",
+  "flags": {
+    "aliases": [
+      "pens",
+      "pen",
+      "paper",
+      "strips",
+      "recorder",
+      "recorders"
+    ],
+    "interactions": [
+      "examine"
+    ],
+    "look": {
+      "arche": "prop",
+      "dims": [
+        9.6,
+        0.6,
+        3.2
+      ],
+      "form": "penboard"
+    },
+    "pens": [
+      [
+        "MARROW",
+        "power",
+        "marrow"
+      ],
+      [
+        "MARQUEE",
+        "power",
+        "nightlife"
+      ],
+      [
+        "UNDER",
+        "power",
+        "sewer"
+      ],
+      [
+        "HAWKERS",
+        "power",
+        "commercial"
+      ],
+      [
+        "WASTES",
+        "power",
+        "wasteland"
+      ],
+      [
+        "FAR SIDE",
+        "power",
+        "wilds"
+      ],
+      [
+        "FILAMENTS",
+        "power",
+        "filaments"
+      ],
+      [
+        "HALCYON",
+        "power",
+        "halcyon_fields"
+      ],
+      [
+        "NINE ELMS",
+        "power",
+        "residential"
+      ],
+      [
+        "OLD CW",
+        "power",
+        "slum"
+      ],
+      [
+        "IRONSIDE",
+        "power",
+        "industrial"
+      ],
+      [
+        "YARDS",
+        "power",
+        "yards"
+      ],
+      [
+        "DOCKS",
+        "power",
+        "docks"
+      ],
+      [
+        "ASHWAY",
+        "power",
+        "ashway"
+      ],
+      [
+        "GLASS HSE",
+        "power",
+        "glasshouse"
+      ],
+      [
+        "LONGWATCH",
+        "power",
+        "longwatch"
+      ],
+      [
+        "REACH",
+        "power",
+        "reach"
+      ],
+      [
+        "TERMINUS",
+        "power",
+        "terminus"
+      ],
+      [
+        "SCARLET",
+        "power",
+        "scarletwastes"
+      ],
+      [
+        "HOME",
+        "power",
+        "deadband"
+      ],
+      [
+        "STORM N",
+        "storm",
+        "north"
+      ],
+      [
+        "STORM E",
+        "storm",
+        "east"
+      ],
+      [
+        "STORM S",
+        "storm",
+        "south"
+      ],
+      [
+        "STORM W",
+        "storm",
+        "west"
+      ],
+      [
+        "MTN",
+        "mountain",
+        "shake"
+      ],
+      [
+        "MTN LAKE",
+        "mountain",
+        "lake"
+      ],
+      [
+        "MTN FLOWS",
+        "mountain",
+        "flows"
+      ],
+      [
+        "ASH",
+        "ash",
+        null
+      ],
+      [
+        "WIND HERE",
+        "wind",
+        null
+      ],
+      [
+        "WIND CITY",
+        "wind",
+        [
+          910,
+          910
+        ]
+      ],
+      [
+        "WIND DAM",
+        "wind",
+        [
+          770,
+          975
+        ]
+      ],
+      [
+        "WIND EAST",
+        "wind",
+        [
+          1048,
+          976
+        ]
+      ],
+      [
+        "STATIONS",
+        "air",
+        null
+      ],
+      [
+        "WARMTH",
+        "heat",
+        null
+      ],
+      [
+        "THE HOUR",
+        "clock",
+        null
+      ],
+      [
+        "ENGINE",
+        "own",
+        null
+      ],
+      [
+        "TRAY",
+        "cloak",
+        null
+      ],
+      [
+        "STAIRS",
+        "room",
+        null
+      ],
+      [
+        "HER",
+        "power",
+        "water"
+      ],
+      [
+        "SPARE",
+        "none",
+        null
+      ]
+    ],
+    "spot": {
+      "at": [
+        -1.5,
+        21.55
+      ],
+      "turn": 0
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_blackdamp_hall_pens",
+  "name": "the pens",
+  "object_type": "fixture",
+  "price": 0,
+  "zone_id": "zone_blackdamp_hall"
+}

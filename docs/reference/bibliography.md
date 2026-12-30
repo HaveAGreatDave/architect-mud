@@ -32,8 +32,11 @@ The rule that runs through the list is the one [house-voice.md](house-voice.md) 
 | Work | What Architect takes | Where |
 |---|---|---|
 | Spider-Man: Into the Spider-Verse | Animation on twos: a fight's poses held for two frames each, so each drawing reads. | [fight-timeline.md](../proposals/fight-timeline.md) |
+| Die Hard (1988) | The shape of Hard Landing: one off-duty officer with no shoes loose in a tower full of thieves, a voice on the radio who believes them, a siege told floor by floor. The characters, lines and plot turns are ours. | [bsm-format.md](../bsm-format.md#action-films-as-built) |
 | South Park | The simple comic faces on the broadcast stage. | [broadcast-3d.md](../proposals/broadcast-3d.md) |
 | The Fifth Element (1997) | The close-up figure's strap-wrap underwear: pale bands round the body with skin between, and bright braces. The idea only, not the costume. | [hd-figure.md](../proposals/hd-figure.md) |
+| Mad Max | The Scarletwastes: a town and a war party built out of wrecks, and the road gear its people wear. | [scarletwastes-rebuild.md](../proposals/scarletwastes-rebuild.md), [thornwarren-twelve.md](../proposals/thornwarren-twelve.md) |
+| X-Men | One unforgettable change per person, which shapes their life and their job. The characters are ours. | [thornwarren-twelve.md](../proposals/thornwarren-twelve.md) |
 | Preston Blair, *Cartoon Animation* | The animator's mouth chart: a handful of shapes standing for all the sounds, which is what lip sync's `MOUTHS` are. | [sculpted-figure.md](../proposals/sculpted-figure.md) |
 | The Outer Limits (1963) | The Quiet Hour: an unseen voice that takes your set over and gives it back, a black-and-white picture, a story with a monster in it each night and a moral read over the end. The Horizontal and the Vertical are named for the two holds it claimed to control. | [The Quiet Hour's set](../../tools/broadcast-studio/README.md) |
 | The FoxTrax puck | The glowing puck halo and the tail that turns red at speed. | [systems-broadcast.md](../systems-broadcast.md) |
@@ -189,6 +192,16 @@ In [pets.md](../proposals/pets.md) and [cat-kit.js](../../client/game/js/panels/
 | Carnegie Mellon University Graphics Lab, [Motion Capture Database](http://mocap.cs.cmu.edu/) (created with funding from NSF EIA-0196217; BVH conversion by Bruce Hahne) | The Cherry Pit's captured dances: takes from subjects 49, 55 and 60, retargeted, looped and slowed. The credit is in the baked file. The files aren't in the repo. | [mocap-clips.md](../proposals/mocap-clips.md), [mocap-dances.js](../../client/game/js/panels/mocap-dances.js) |
 | Ian Mason, the 100STYLE dataset (2022, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), [ianxmason.com/100style](https://www.ianxmason.com/100style/)); Mason, Starke and Komura, "Real-Time Style Modelling of Human Locomotion via Feature-Wise Transformations and Local Motion Phases" (ACM TOG, 2022) | The motion-captured clips. 21 more files give the run, the walks back and sideways and the mood walks (each baked clip's `src` names its file); Neutral_FW gives `walkMocap`, one cycle of its walk, and Neutral_ID gives `idleMocap` and `idleMocapB`, two ten-second stretches of its idle. Retargeted, trimmed and looped; the credit is in the baked file. The files aren't in the repo. | [mocap-clips.md](../proposals/mocap-clips.md), [mocap-clips.js](../../client/game/js/panels/mocap-clips.js) |
 | Miller and Allen, "GraspIt!" (IEEE Robotics & Automation Magazine, 2004) | The grasp closed on contact: every joint of a finger folds together, and as each link meets the object the joints behind it stop while the ones past it go on. How a figure's fingers close round a bottle, a phone or a deck. | [figure-grips.js](../../client/game/js/panels/gl/figure-grips.js), [hd-figure.md](../proposals/hd-figure.md#holding-things) |
+| D. A. Winter, *The Biomechanics and Motor Control of Human Gait* (1991), and J. Perry, *Gait Analysis* (1992), as summarised in the University of Missouri's [“Normal Gait”](https://medicine.missouri.edu/sites/default/files/pm-r/Normal_Gait.pdf) | The knee through a step: 5 to 20 degrees as the leg carries the body, about 60 in the swing. | [gait.mjs](../../scripts/mocap/gait.mjs), [gait-style.mjs](../../scripts/shapes/gait-style.mjs) |
+| J. E. Cutting and L. T. Kozlowski, [“Recognizing friends by their walk”](https://doi.org/10.3758/bf03337021) (Bulletin of the Psychonomic Society 9, 1977) | People know their friends by lights on their joints alone, so a crowd needs more than one walk. | [actor-gait-style.js](../../client/game/js/panels/actor-gait-style.js) |
+| N. F. Troje, “Decomposing biological motion” (Journal of Vision 2, 2002), with the [BioMotionLab walker](https://www.biomotionlab.ca/walking/) | What a walk says about who’s walking is mostly how the hips and shoulders move, and it can be turned up and down as numbers. | [actor-gait-style.js](../../client/game/js/panels/actor-gait-style.js) |
+| Smith, Lelas and Kerrigan, “Gender differences in pelvic motions and center of mass displacement during walking” (Journal of Women’s Health & Gender-Based Medicine 11, 2002) | How far the hips drop side to side: 9.4 degrees in women, 7.4 in men. | [actor-gait-style.js](../../client/game/js/panels/actor-gait-style.js) |
+| Bruening et al., [“Sex differences in whole body gait kinematics at preferred speeds”](https://scholarsarchive.byu.edu/facpub/1622) (Gait & Posture, 2015), and [the 2020 follow-up](https://pmc.ncbi.nlm.nih.gov/articles/PMC7440644) | Women turn the hips and trunk more and swing their arms further, and people differ more than the sexes do. | [actor-gait-style.js](../../client/game/js/panels/actor-gait-style.js) |
+| Kuhtz-Buschbeck et al., [“Asymmetry of arm-swing not related to handedness”](https://katalog.lib.cas.cz/KNAV/EdsRecord/edselp,S0966636207001361) (Gait & Posture 27, 2008) | The left arm swings further than the right on average, in left-handers too. | [actor-gait-style.js](../../client/game/js/panels/actor-gait-style.js) |
+| J. M. Hausdorff et al., [“Is walking a random walk?”](https://ntrs.nasa.gov/citations/19950051784) (Journal of Applied Physiology 78, 1995), and Hausdorff, [“Gait variability”](https://pmc.ncbi.nlm.nih.gov/articles/PMC1185560) (2005) | Strides vary by a few percent, and slowly: a long one is followed by long ones. | [actor-gait-style.js](../../client/game/js/panels/actor-gait-style.js) `wander` |
+| McDonnell et al., “Clone Attack! Perception of Crowd Variety” (ACM TOG 27, 2008), and Vyas and O’Sullivan, [a 2024 study of crowds](https://arxiv.org/abs/2412.16151v1) | What makes people in a crowd look copied, and why the timing, the gait and the idles all have to differ. | [animation-blending.md](../proposals/animation-blending.md) steps 10 and 11 |
+| Toiviainen, Luck and Thompson, “Embodied Meter: Hierarchical Eigenmodes in Music-Induced Movement” (Music Perception 28, 2010), and Toiviainen and Carlson, [“Embodied Meter Revisited”](https://jyx.jyu.fi/jyx/Record/jyx_123456789_79777) (2022) | People dance at several speeds at once: a bounce every beat, the arms over two, the whole body over four. | [actor-club.js](../../client/game/js/panels/actor-club.js) |
+| Neave et al., “Male dance moves that catch a woman’s eye” (Biology Letters 7, 2011), and McCarty et al., [“Optimal asymmetry and other motion parameters that characterise high-quality female dance”](https://www.nature.com/articles/srep42435) (Scientific Reports 7, 2017) | Good dancing is large and varied movement of the trunk and neck, and arms and legs that don’t mirror each other. | [actor-club.js](../../client/game/js/panels/actor-club.js) |
 | Cohen and Massaro, "Modeling Coarticulation in Synthetic Visual Speech" (Models and Techniques in Computer Animation, 1993) | The dominance model: each sound pulls each part of the mouth toward its shape by how much it cares, falling off with time either side, and the mouth is the weighted mean. Why an M shuts the lips and an S takes the next vowel's rounding. | [lip-sync.js](../../client/shared/lip-sync.js), [systems-expressions.md](../systems-expressions.md#lips) |
 
 ### Hands and bodies
@@ -257,6 +270,15 @@ Code: [sea-swell.js](../../client/shared/sea-swell.js), [water.js](../../client/
 | [Jensen, Legakis and Dorsey 1999](https://graphics.stanford.edu/~henrik/papers/egwr99) | Wet ground is darker than dry. The damp strip along the shore. |
 | [NVIDIA and Gaijin, CGDC 2015](https://developer.download.nvidia.com/assets/gameworks/downloads/regular/events/cgdc15/CGDC2015_ocean_simulation_en.pdf) | Shore waves timed by the distance to the waterline, so they come in square to any coast. Ours is much simpler: light and foam, not the mesh. |
 
+### Blowing sand and dust
+
+Code: [dust.js](../../client/game/js/panels/gl/dust.js). Doc: [glass-notes.md](glass-notes.md).
+
+| Source | What it gives |
+|---|---|
+| Baas and Sherman 2005, *Formation and behavior of aeolian streamers*, JGR Earth Surface 110 | Sand blows in streaks about 0.2 m wide and a metre apart whatever the wind, and they follow the gusts that reach the ground. |
+| [Kok, Parteli, Michaels and Bou Karam 2012](https://arxiv.org/abs/1201.4353), *The physics of wind-blown sand and dust* | Nothing moves under a threshold wind, the sand hops in a thin layer at the ground, and the finer dust it knocks loose is what stays up. The 9 kt threshold and the heights are ours, set by eye. |
+
 ### Rendering
 
 | Source | What it gives | Where |
@@ -273,7 +295,8 @@ Code: [sea-swell.js](../../client/shared/sea-swell.js), [water.js](../../client/
 | Helland's colour-temperature fit; UCSB dragonfish data | The burn family's blackbody ramp and the deep family's blue-green and far-red. | [bestiary-art-direction.md](../proposals/bestiary-art-direction.md) |
 | Catster's cat paw anatomy (catster.com, "Cat Paw Facts") | A cat's paw: four toes in an arc with a bean under each, the big pad behind them, the carpal pad up the back of the wrist and the dewclaw on the inside, on the forepaws only. | [beast-legs.js](../../client/game/js/panels/gl/beast-legs.js) |
 | Chris Wilson, "How to Draw Cat Paws" and "How to Draw a Cat Face" (chriswilsonstudio.com) | The paw wider than the leg, its outline running on from it, the middle toes forward; the face's eyes one eye's width apart and the nose lower than you'd think. | [beast-legs.js](../../client/game/js/panels/gl/beast-legs.js), [bestiary-art-direction.md](../proposals/bestiary-art-direction.md) |
-| Shell fur (Lengyel et al., "Real-Time Fur over Arbitrary Surfaces", 2001) | Fur drawn as layers over the skin, each cut down to the strands that reach it. | [beast-light.js](../../client/game/js/panels/gl/beast-light.js) |
+| Shell fur (Lengyel et al., "Real-Time Fur over Arbitrary Surfaces", 2001) | Fur drawn as layers over the skin, each cut down to the strands that reach it. | [beast-light.js](../../client/game/js/panels/gl/beast-light.js), [soft-materials.md](../proposals/soft-materials.md) |
+| Estevez and Kulla, "Production Friendly Microfacet Sheen BRDF" (Sony Pictures Imageworks, 2017) | Cloth is brightest at its edges, from fibres standing out of it, and that light is laid over the diffuse. | [soft-materials.md](../proposals/soft-materials.md) |
 | Epic's Pivot Painter (Unreal Engine); Sousa, "Vegetation Procedural Animation and Shading in Crysis" (GPU Gems 3, ch. 16) | A tree bent in the vertex shader about each branch's pivot, its own first and its parent's after, read from a texture; a leaf's flutter on top. | [park-trees.md](../proposals/park-trees.md) |
 | Klüver 1926, *Mescal*; Bressloff, Cowan, Golubitsky, Thomas and Wiener 2001, "Geometric visual hallucinations, Euclidean symmetry and the functional architecture of striate cortex" | What a psychedelic draws over the world: tunnels, spirals, lattices and cobwebs, made as stripes and hexagons on the cortex and mapped back to the eye. | [altered.js](../../client/game/js/panels/gl/altered.js), [altered-states.md](../proposals/altered-states.md) |
 
@@ -305,6 +328,9 @@ All in [systems-library.md](../systems-library.md) unless noted.
 | Yamagishi, Veaux and MacDonald 2019, CSTR VCTK Corpus (CC BY 4.0) | 110 speakers' recordings to pre-train ORACLE's controller on ([oracle-teacher.md](../proposals/oracle-teacher.md)), and its North West and Southern English readers to fit the nw and rp accents' vowels, tune and clear L ([systems-procedural-audio.md](../systems-procedural-audio.md#the-british-accents-against-vctk-2026-12-08)). |
 | Siuzdak 2023, Vocos (arXiv 2306.00814) | The sound half of SIBYL, ORACLE's neural voice: a vocoder that predicts a spectrum and inverts it ([README](../../tools/voice-fit/neural/README.md)) |
 | Ren et al. 2020, FastSpeech 2 (arXiv 2006.04558) | Its other half: a decoder told each sound's length and pitch, which ORACLE supplies ([README](../../tools/voice-fit/neural/README.md)) |
+| Yang et al. 2021, "GANSpeech: Adversarial Training for High-Fidelity Multi-Speaker Speech Synthesis" (Interspeech 2021) | Critics on the spectrum for SIBYL's acoustic half, so a raised voice isn't smoothed to the average, and the scaling that keeps them in proportion ([README](../../tools/voice-fit/neural/README.md#marked-by-critics-and-asked-for-effort-2026-12-29)) |
+| Lipman et al. 2023, "Flow Matching for Generative Modeling" (arXiv 2210.02747) | SIBYL's timing and tune: walked from noise to one person-like reading, so it isn't everybody's average ([README](../../tools/voice-fit/neural/README.md#pitch-and-timing-learned-from-people)) |
+| Liu et al. 2022, "Flow Straight and Fast" (arXiv 2209.03003); Salimans and Ho 2022, "Progressive Distillation" (arXiv 2202.00512) | Teaching a small network to make that walk in one pass, for the game ([README](../../tools/voice-fit/neural/README.md#the-same-in-the-game)) |
 | Zuluaga-Gomez et al. 2023, CommonAccent (the ECAPA accent classifier on Common Voice) | Checking whether a render sounds English or American ([accent-id.py](../../tools/voice-fit/ddsp/accent-id.py)). |
 | Wells 1982, Accents of English | The lexical sets the accents are sorted and checked by ([lexical-sets.py](../../tools/voice-fit/ddsp/lexical-sets.py)). |
 | Mehta et al. 2024, Matcha-TTS; Lyth and King 2024, Parler-TTS; Li et al. 2023, StyleTTS 2 | Candidate teachers for the game's register, a later step ([oracle-teacher.md](../proposals/oracle-teacher.md)). |
@@ -503,6 +529,28 @@ Every recording the game plays from [field-recordings.js](../../client/shared/fi
 | [small horn.wav](https://freesound.org/people/tm1000/sounds/94868/) | tm1000 | `horn_small`, a car horn: 3 presses and a held blast |
 | [Honk Honk High Pitched Car Horn](https://freesound.org/people/FartMuffin/sounds/721413/) | FartMuffin | `horn_high`, a car horn: 2 presses and a held blast |
 | [Car Honking](https://freesound.org/people/MicktheMicGuy/sounds/434878/) | MicktheMicGuy | `horn_beep`, a car horn: 2 presses |
+| [hayabusa1.aif](https://freesound.org/people/Heigh-hoo/sounds/49326/) | Heigh-hoo | `bike_four`, the Swift's engine: a start and loops at five revs off one pull |
+| [Harley Davidson Sportster - Idling with Engine Revs](https://freesound.org/people/demodave/sounds/502690/) | demodave | `bike_vtwin`, the Courser's engine: loops at three revs |
+| [bike, ignition, start, idle, working, rev, bmw f800gs](https://freesound.org/people/AlexanderChe/sounds/641223/) | AlexanderChe | `bike_twin`, the Hedgehog's engine: a start and loops at five revs |
+| [Large backfiring motorbike passes by.](https://freesound.org/people/mudflea2/sounds/705363/) | mudflea2 | `bike_pops`, calls |
+| [Nitro Activation](https://freesound.org/people/strexet/sounds/404333/) | strexet | `nitro_hit`, a one-shot |
+| [compressed air.wav](https://freesound.org/people/pawsound/sounds/154841/) | pawsound | `nitro_hiss`, a loop |
+| [Slips air release v1](https://freesound.org/people/mcpable/sounds/131934/) | mcpable | `nitro_vent`, a call |
+| [Afterburner (Close, Screamer, Quick Onset)](https://freesound.org/people/JSK_Productions/sounds/829068/) | JSK_Productions | `burner_light`, a call |
+| [gas vuur dakwerken gasbrander luchtballon.wav](https://freesound.org/people/NickPeeters/sounds/243763/) | NickPeeters | `burner_roar`, a roofer's gas burner as a loop |
+| [YasurVolcanoe-Vanuatu-TannaIsland-SmallEruption.wav](https://freesound.org/people/Hendrik/sounds/176589/) | Hendrik | `volcano_lake`, a loop: the crater boiling, for Mount Cinder at rest. The same recording is also `volcano_roar`, the loop under an eruption, and `volcano_blast`, one burst |
+| [661147__felixblume__volcano-mount-yasur-tanna-island-short](https://freesound.org/people/pwigger0029/sounds/710561/) | pwigger0029 | `volcano_burst`, two bursts |
+| [Lava Loop 4](https://freesound.org/people/Fission9/sounds/474852/) | Fission9 | `lava_flow`, a loop beside a lava flow |
+| [Rocks falling over rocks, over a steep hill, like a cliff.flac](https://freesound.org/people/gfrog/sounds/190505/) | gfrog | `rockfall`, three falls of stones |
+| [20120808_064004 Cathedral Mountain rock slide, slow blocky chunks.wav](https://freesound.org/people/betchkal/sounds/500638/) | betchkal | `rockslide`, one long slide |
+| [Bubbling Mud with Steam](https://freesound.org/people/ProductionNow/sounds/352904/) | ProductionNow | `mud_pots`, a loop, Yellowstone's mud pots, for the white flats by the Deadwater |
+| [coyote barks and howls](https://freesound.org/people/dkaufman/sounds/256533/) | dkaufman | `coyote`, calls |
+| [coyotes howling](https://freesound.org/people/SamsterBirdies/sounds/640060/) | SamsterBirdies | `coyote_pack`, calls, a pack far off |
+| [Common Raven croaks overhead 77mel 9am B 181117.mp3](https://freesound.org/people/TRP/sounds/572720/) | TRP | `raven`, calls |
+| [bonfire flames sizzling](https://freesound.org/people/florianreichelt/sounds/563764/) | florianreichelt | `bonfire`, a loop, for the Thornwarren |
+| [weathervane:  A metal weathervane or pub sign creaking in the wind. Foley](https://freesound.org/people/Fenfright/sounds/759692/) | Fenfright | `sign_creak`, calls, a hung sign |
+| [flag.wav](https://freesound.org/people/GeorgeHopkins/sounds/448975/) | GeorgeHopkins | `sheet_flap`, calls, sheeting in the wind |
+| [Dull metal windchimes.wav](https://freesound.org/people/SpliceSound/sounds/218313/) | SpliceSound | `scrap_chime`, calls, scrap hung up to ring |
 
 ### Crowd recordings
 
@@ -538,6 +586,8 @@ The recordings the CPhL's and Deadball's crowd patches were fitted to: each patc
 | Allen 2006, NASA | The thermal's strength by height. | [systems-flight.md](../systems-flight.md) |
 | Knacke, *Parachute Recovery Systems Design Manual* | A canopy fills over a distance, so an opening at speed is quick and hard and a slow one takes longer. | [skydiving.md](../proposals/skydiving.md) |
 | USPA, *Skydiver's Information Manual* | How fast people fall by the way they lie, and the glide and sink of a ram-air canopy. | [skydiving.md](../proposals/skydiving.md) |
+| IMO resolution MSC.137(76), *Standards for Ship Manoeuvrability* | The most room a ship may take to turn, answer the wheel, check a swing and stop. The Echelon's trials are held to it. | [echelon-superyacht.md](../proposals/echelon-superyacht.md) |
+| Amels 180 (55 m), published specification | The Echelon's size, weight, engines and speeds: 49.85 m on the waterline, 740 tonnes, two of 1,050 kW, 15.5 knots. | [echelon-superyacht.md](../proposals/echelon-superyacht.md) |
 | Newton's law of cooling | Body heat and hypothermia. | [systems-survival.md](../systems-survival.md) |
 | The Magnus effect | The ball's curve. | [deadball-glass2.md](../proposals/deadball-glass2.md) |
 | Dijkstra | Road-preferring pathfinding. | [pathfinding.js](../../server/engine/pathfinding.js) |

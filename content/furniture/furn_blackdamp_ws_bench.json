@@ -1,0 +1,37 @@
+{
+  "description": "A field telephone in forty pieces, laid out in the order they'll go back. A saucer holds the one that won't.",
+  "flags": {
+    "aliases": [
+      "bench",
+      "telephone",
+      "saucer",
+      "long bench"
+    ],
+    "interactions": [
+      "examine"
+    ],
+    "look": {
+      "arche": "surface",
+      "dims": [
+        2.4,
+        0.76,
+        0.92
+      ],
+      "form": "fitbench"
+    },
+    "spot": {
+      "at": [
+        -0.9,
+        10.45
+      ],
+      "turn": 0
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_blackdamp_ws_bench",
+  "name": "the long bench",
+  "object_type": "fixture",
+  "price": 0,
+  "zone_id": "zone_blackdamp_workshop"
+}

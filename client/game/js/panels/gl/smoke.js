@@ -20,6 +20,8 @@ precision highp float; precision highp int;
 uniform mat4 uVP;
 uniform vec3 uEye, uAt;
 uniform vec4 uShape;   // rise, spread, r0 (tiles), puffs
+uniform vec2 uBend;    // how it bends over as it slows: 1.6 off a chimney, about 1 off something driving away from its smoke; and how
+                       // much of its climb is the jet off the lip: a quarter, or hardly any for a slow fat pall, which the jet pulled apart
 uniform vec4 uBlow;    // downwind, tiles over a life (x, y); how far it wanders; how far through the gap between puffs
 uniform int uK, uSeed; // the number of the youngest puff; the source's own roll
 out vec2 vQ; out float vAge; out float vRoll; out float vDist;
@@ -32,9 +34,9 @@ void main() {
   uint id = uint(uK - j) * 4u + uint(uSeed) * 2654435761u;
   float h0 = float(hsh(id) & 0xffffffu) / 16777216.0, h1 = float(hsh(id + 1u) & 0xffffffu) / 16777216.0, h2 = float(hsh(id + 2u) & 0xffffffu) / 16777216.0;
   // a jet off the lip, then a steady climb, bending over downwind as it slows
-  float h = uShape.x * (0.25 * (1.0 - exp(-8.0 * t)) / 0.99966 + 0.75 * t);
+  float h = uShape.x * (uBend.y * (1.0 - exp(-8.0 * t)) / 0.99966 + (1.0 - uBend.y) * t);
   float w = uBlow.z * t;
-  vec3 p = uAt + vec3(uBlow.xy * pow(t, 1.6), h)
+  vec3 p = uAt + vec3(uBlow.xy * pow(t, uBend.x), h)
     + vec3(sin(h0 * 6.2832 + t * 3.0), cos(h1 * 6.2832 + t * 2.4), 0.6 * sin(h2 * 6.2832 + t * 2.0)) * w;
   float r = (uShape.z + (uShape.y - uShape.z) * pow(t, 1.15)) * (0.8 + 0.4 * h2);
   vec3 e = normalize(uEye - p), rt = cross(e, vec3(0.0, 0.0, 1.0));
@@ -51,7 +53,7 @@ precision highp float;
 in vec2 vQ; in float vAge; in float vRoll; in float vDist;
 flat in vec3 vR; flat in vec3 vU; flat in vec3 vE;
 uniform vec3 uCol, uFar, uGlow, uSun;
-uniform float uA, uDay, uWisp;
+uniform float uA, uDay, uWisp, uRim;
 uniform vec4 uFog;                  // the air's colour, and how much of it a puff takes at uFogR
 uniform vec2 uFogR;
 uniform highp sampler2D uDepth;     // the scene's depth, for a soft edge against what a puff runs into
@@ -71,6 +73,7 @@ void main() {
   vec2 b = vQ * 2.0 + vRoll + vec2(vAge * 3.0, -vAge * 4.0);
   float n = vnoise(b) * 0.52 + vnoise(b * 2.13 + 17.1) * 0.30 + vnoise(b * 4.4 + 31.7) * 0.18;
   float a = smoothstep(1.0, mix(0.42, 0.10, uWisp), r + (n - 0.5) * mix(0.95, 1.5, uWisp));
+  a *= 1.0 - smoothstep(1.0 - max(uRim, 1e-3), 1.0, r) * step(1e-4, uRim);   // a big puff's lumps reach the disc's edge, and it showed as an arc
   a *= smoothstep(0.0, 0.05, vAge) * (1.0 - smoothstep(mix(0.45, 0.15, uWisp), 1.0, vAge)) * uA;
   a *= smoothstep(0.02, 0.22, vDist);   // a puff you walk through thins instead of filling the screen
   if (uSoft > 0.0) {
@@ -91,7 +94,7 @@ void main() {
   outColor = vec4(c * a, a);
 }`, 'outColor');
 
-const NAMES = ['uVP', 'uEye', 'uAt', 'uShape', 'uBlow', 'uK', 'uSeed', 'uCol', 'uFar', 'uGlow', 'uSun', 'uA', 'uDay', 'uWisp', 'uFog', 'uFogR', 'uDepth', 'uAB', 'uSoft'];
+const NAMES = ['uVP', 'uEye', 'uAt', 'uShape', 'uBend', 'uBlow', 'uK', 'uSeed', 'uCol', 'uFar', 'uGlow', 'uSun', 'uA', 'uDay', 'uWisp', 'uFog', 'uFogR', 'uDepth', 'uAB', 'uSoft', 'uRim'];
 
 // The sources in a frame's lights, moved from the camera's frame into the map window's by (ox, oy). A kept building's
 // lights are a run in the list (`groups`), in the frame they were kept in.
@@ -134,30 +137,36 @@ export function createSmokeLayer(gl) {
     gl.uniform3f(U.uSun, s[0] / sl, s[1] / sl, s[2] / sl);
     gl.uniform1f(U.uDay, day);
     gl.uniform2f(U.uAB, zr[0], zr[1]);
-    // (seven tenths of the street's fog: it's full by the draw distance, and a stack is what you see over it)
-    if (fog && fog.col) { gl.uniform4f(U.uFog, fog.col[0], fog.col[1], fog.col[2], 0.7 * Math.min(1, fog.amt || 0)); gl.uniform2f(U.uFogR, fog.near || 0, fog.far || 1); }
-    else { gl.uniform4f(U.uFog, 0, 0, 0, 0); gl.uniform2f(U.uFogR, 0, 1); }
+    // (seven tenths of the street's fog: it's full by the draw distance, and a stack is what you see over it. A source can
+    // take less again, `fogK`: a pall forty tiles off is there to be seen from forty tiles off.)
+    const fc = fog && fog.col ? fog.col : [0, 0, 0], fa = fog && fog.col ? 0.7 * Math.min(1, fog.amt || 0) : 0;
+    gl.uniform2f(U.uFogR, fa ? fog.near || 0 : 0, fa ? fog.far || 1 : 1);
     gl.uniform1i(U.uDepth, 7);
     gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D, o.depth || null); gl.activeTexture(gl.TEXTURE0);
     gl.enable(gl.DEPTH_TEST); gl.depthMask(false); gl.disable(gl.CULL_FACE);
     gl.enable(gl.BLEND); gl.blendFunc(o.cut ? gl.ZERO : gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.bindVertexArray(vao);
     // the far sources first
-    const by = list.map((r) => [(r.x - eye[0]) ** 2 + (r.y - eye[1]) ** 2, r]).sort((a, b) => b[0] - a[0]);
+    // ⚠ A SOURCE THAT DRIVES (`vx, vy`, tiles a ms, from `t0`): the list is the last build's, and on foot that's a few a second,
+    // so it's moved on to where it is now. Two seconds at most, or a build that stopped leaves smoke running off by itself.
+    const mv = (r) => (r.vx || r.vy ? Math.min(2000, Math.max(0, (o.now || 0) - (r.t0 || 0))) : 0);
+    const by = list.map((r) => { const m = mv(r), x = r.x + (r.vx || 0) * m, y = r.y + (r.vy || 0) * m; return [(x - eye[0]) ** 2 + (y - eye[1]) ** 2, r, x, y]; }).sort((a, b) => b[0] - a[0]);
     let puffs = 0;
-    for (const [d2, r] of by) {
+    for (const [d2, r, sx, sy] of by) {
       const d = Math.sqrt(d2);
       // fewer puffs far off, where the column is a few pixels wide: ⚠ steps with room between them, or a source at a step's
       // edge changes every puff it has as you shift your weight
-      const n = Math.max(5, d > 22 ? r.n >> 1 : r.n), C = smokeClock(o.now || 0, r.life, n), g = (r.lamp || 0) * (r.glow ? 1 : 0);
-      gl.uniform3f(U.uAt, r.x, r.y, r.z);
+      const n = Math.max(5, d > 22 && !r.whole ? r.n >> 1 : r.n), C = smokeClock(o.now || 0, r.life, n), g = (r.lamp || 0) * (r.glow ? 1 : 0);
+      gl.uniform3f(U.uAt, sx, sy, r.z);
+      gl.uniform2f(U.uBend, r.bend || 1.6, r.jet ?? 0.25);
+      gl.uniform4f(U.uFog, fc[0], fc[1], fc[2], fa * (r.fogK ?? 1));
       gl.uniform4f(U.uShape, r.rise, r.spread, r.r0, n);
       gl.uniform4f(U.uBlow, r.wx, r.wy, r.wander, C.f);
       gl.uniform1i(U.uK, C.k); gl.uniform1i(U.uSeed, r.seed | 0);
       gl.uniform3f(U.uCol, r.col[0] / 255, r.col[1] / 255, r.col[2] / 255);
       gl.uniform3f(U.uFar, r.far[0] / 255, r.far[1] / 255, r.far[2] / 255);
       if (g > 0) gl.uniform3f(U.uGlow, r.glow[0] / 255 * g, r.glow[1] / 255 * g, r.glow[2] / 255 * g); else gl.uniform3f(U.uGlow, 0, 0, 0);
-      gl.uniform1f(U.uA, r.a); gl.uniform1f(U.uWisp, r.wisp || 0);
+      gl.uniform1f(U.uA, r.a); gl.uniform1f(U.uWisp, r.wisp || 0); gl.uniform1f(U.uRim, r.rim || 0);
       gl.uniform1f(U.uSoft, o.depth ? Math.max(0.01, r.spread * 0.35) : 0);
       gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, n);
       puffs += n;

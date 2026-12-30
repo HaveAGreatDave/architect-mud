@@ -1,0 +1,35 @@
+{
+  "description": "Spare valves for the cloak set, in sawdust. There are forty slots and nine valves.",
+  "flags": {
+    "aliases": [
+      "crate",
+      "valves"
+    ],
+    "interactions": [
+      "examine"
+    ],
+    "look": {
+      "arche": "store",
+      "dims": [
+        0.8,
+        0.56,
+        0.5
+      ],
+      "form": "crate"
+    },
+    "spot": {
+      "at": [
+        -3.3,
+        3.9
+      ],
+      "turn": 90
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_blackdamp_mast_crate",
+  "name": "a crate",
+  "object_type": "fixture",
+  "price": 0,
+  "zone_id": "zone_blackdamp_mast"
+}

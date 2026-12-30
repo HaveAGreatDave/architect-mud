@@ -2,7 +2,6 @@
   "ambient_theme": "wasteland",
   "description": "The ground is one sheet of red stone, etched with the pale marks of standing rain. The wind moans across it and never drops.",
   "exits": {
-    "east": "zone_scw_1054_959",
     "north": "zone_scw_1053_958",
     "south": "zone_scw_1053_960",
     "west": "zone_scw_1052_959"

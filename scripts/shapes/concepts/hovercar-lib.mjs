@@ -13,6 +13,7 @@ import { writeFileSync } from 'node:fs';
 import { R, P3, skin, loft, pod, tube, mirror, group, poly as rawPoly, quad, DEG } from '../fw-meshes/lib.mjs';
 const { formatMesh, validateMesh, compileMesh, animFacePoints } = await import('../../../client/shared/vehicle-mesh.js');
 const { HOVER_EMBLEMS } = await import('../../../client/shared/hover-car-emblems.js');
+const { subtractConvex, intersectConvex } = await import('../../../client/shared/cabin-hovercar.js');
 
 export { R, P3, pod, tube, mirror, group, quad, DEG };
 export const FINE = { minDetail: 1 }, COARSE = { maxDetail: 0 };
@@ -96,6 +97,16 @@ export function hoverCarKit(C, { glassTint = SMOKED, doorPaint = () => 'hull' } 
     }
     return out;
   }
+  // A convex outline in (f, a) laid on the skin as small faces, `o` proud of it: a window that isn't in a door.
+  function patchIn(outline, A, extra, o = 0.003) {
+    const fs = outline.map((q) => q[0]), as = outline.map((q) => q[1]), f0 = Math.min(...fs), f1 = Math.max(...fs), a0 = Math.min(...as), a1 = Math.max(...as), out = [];
+    const nf = Math.ceil((f1 - f0) / 0.04), na = Math.ceil((a1 - a0) / 6), F = (i) => lerp(f0, f1, i / nf), Q = (j) => lerp(a0, a1, j / na);
+    for (let i = 0; i < nf; i++) for (let j = 0; j < na; j++) {
+      const P = intersectConvex([[F(i), Q(j)], [F(i + 1), Q(j)], [F(i + 1), Q(j + 1)], [F(i), Q(j + 1)]], outline);
+      if (P) out.push({ p: P3s(P.map(([f, a]) => at(f, A(a), o))), ...extra });
+    }
+    return out;
+  }
   const alongF = (fs, a, o = 0.004) => fs.map((f) => at(f, a, o));
   const roundF = (f, as, o = 0.004) => as.map((a) => at(f, a, o));
   // Both sides: fn(A, side, sg) with A mirroring an angle for the left.
@@ -109,7 +120,8 @@ export function hoverCarKit(C, { glassTint = SMOKED, doorPaint = () => 'hull' } 
     const reg = [];
     if (low) reg.push({ at: ST.map((s) => s.f).filter((f) => f < low.f[1] && f > low.f[0]), k: C.faceKs(low.a[0], low.a[1]), paint: 'carbon' });
     reg.push({ at: bandsIn(W.f[0], W.f[1]), k: C.faceKs(W.a[0], W.a[1]), role: 'glass', tint: glassTint });
-    reg.push({ at: bandsIn(SG.f[0], SG.f[1]), k: [...C.faceKs(SG.a[0], SG.a[1]), ...C.faceKs(180 - SG.a[1], 180 - SG.a[0])], role: 'glass', tint: glassTint });
+    // Glass with an outline is all on the door, which the body is cut away for.
+    if (!SG.outline) reg.push({ at: bandsIn(SG.f[0], SG.f[1]), k: [...C.faceKs(SG.a[0], SG.a[1]), ...C.faceKs(180 - SG.a[1], 180 - SG.a[0])], role: 'glass', tint: glassTint });
     if (RW) reg.push({ at: bandsIn(RW.f[0], RW.f[1]), k: C.faceKs(RW.a[0], RW.a[1]), role: 'glass', tint: glassTint });
     const cut = cutDoorways([...reg, ...regions]);
     return loft('body', C.sides, cut.stations, { ...FINE, paint: 'hull', note, capFore, capAft, regions: cut.regions, shade });
@@ -139,9 +151,11 @@ export function hoverCarKit(C, { glassTint = SMOKED, doorPaint = () => 'hull' } 
     out.push(...LR((A, side) => [
       FR('A-pillar (' + side + ')', alongF(range(W.f[0], W.f[1], 6), A(W.a[0]), 0.004), r + 0.001),
       // Round the door glass: whatever of it is on the door goes with the door.
+      ...(SG.outline ? onDoor('window frame', side, [...SG.outline, SG.outline[0]], r, 'frame') : [
       ...onDoor('roof rail', side, range(SG.f[0] - 0.006, Math.min(SG.f[1], W.f[0]), 10).map((f) => [f, SG.a[1] - 0.01]), r, 'frame'),
       ...onDoor('waist line', side, range(SG.f[0] - 0.006, SG.f[1] + 0.004, 10).map((f) => [f, SG.a[0]]), r - 0.0005, 'frame'),
       ...onDoor('B-pillar', side, range(SG.a[0], SG.a[1] - 0.01, 4).map((a) => [SG.f[0] - 0.005, a]), r + 0.0015, 'frame'),
+      ]),
     ]));
     if (RW) out.push(FR('rear screen header', roundF(RW.f[1] - 0.003, range(RW.a[0], RW.a[1], 10)), r), FR('rear screen foot', roundF(RW.f[0] + 0.003, range(RW.a[0], RW.a[1], 10)), r),
       ...LR((A, side) => [FR('C-pillar (' + side + ')', alongF(range(RW.f[0], RW.f[1], 4), A(RW.a[0]), 0.004), r)]));
@@ -244,6 +258,12 @@ export function hoverCarKit(C, { glassTint = SMOKED, doorPaint = () => 'hull' } 
   }
   // The door's own skin: the piece of body cut out of the hole, glazed where the body was glazed.
   function leaf(A, o = 0.0034) {
+    if (SG.outline) return holeCells(0.003).flatMap(([f0, f1, a0, a1]) => {
+      const c = [[f0, a0], [f1, a0], [f1, a1], [f0, a1]], G = intersectConvex(c, SG.outline), am = (a0 + a1) / 2;
+      const face = (P, extra) => ({ p: P3s(P.map(([f, a]) => at(f, A(a), o))), ...extra });
+      const hull = { paint: doorPaint(am), sh: R(0.6 + 0.38 * Math.max(0, Math.sin(am * DEG)), 2) };
+      return [...(G ? subtractConvex(c, SG.outline) : [c]).map((P) => face(P, hull)), ...(G ? [face(G, { role: 'glass', tint: glassTint, sh: 0.9 })] : [])];
+    });
     return holeCells(0.003).map(([f0, f1, a0, a1]) => {
       const am = (a0 + a1) / 2, glass = C.glassAt((f0 + f1) / 2, Math.min(am, WAY.a[1] - 0.5)) && !(WAY.roof && am > WAY.a[1]);
       const extra = glass ? { role: 'glass', tint: glassTint, sh: 0.9 } : { paint: doorPaint(am), sh: R(0.6 + 0.38 * Math.max(0, Math.sin(am * DEG)), 2) };
@@ -429,5 +449,5 @@ export function hoverCarKit(C, { glassTint = SMOKED, doorPaint = () => 'hull' } 
     console.log('mesh_' + doc.id + '.json:', near.length, 'faces near,', far.length, 'far;', C.lengthM.toFixed(2) + ' m long, ' + (2 * g1 * m).toFixed(2) + ' wide, ' + ((h1 - h0) * m).toFixed(2) + ' tall');
   }
 
-  return { onDoor, doorAnim, cutDoorways, at, bandsIn, patch, alongF, roundF, LR, FR, body, glassFrame, mirrors, doors, ductRing, ducts, rotors, pusherDuct, jets, feet, cabinInside, coarse, navLamps, finish };
+  return { onDoor, doorAnim, cutDoorways, at, bandsIn, patch, patchIn, alongF, roundF, LR, FR, body, glassFrame, mirrors, doors, ductRing, ducts, rotors, pusherDuct, jets, feet, cabinInside, coarse, navLamps, finish };
 }

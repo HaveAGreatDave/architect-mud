@@ -7,18 +7,144 @@
     "Wind runs the length of the walkway, turns the corner, and is gone."
   ],
   "ambient_theme": "indoors",
-  "description": "A covered concrete walkway runs the length of the motel, a strip of dead bug-zapper light buzzing overhead and a row of numbered doors down one side. Somebody's boots are drying on the mat.",
+  "description": "The covered walk along the front of the cabins, open down one side to the pool. The pool's full, lit, and shut, with a chain across to say so. Two numbered doors, a couple of tin chairs, an ice machine and a drinks machine that both work if you hit them. The stairs go up to the gallery.",
   "exits": {
-    "east": "zone_bld_900_1171_walk2",
-    "north": "zone_bld_900_1171_cabin_cass",
-    "south": "zone_bld_900_1171_cabin_marla",
+    "north": [
+      "zone_bld_900_1171_cabin_cass",
+      "zone_bld_900_1171_cabin_marla"
+    ],
+    "up": "zone_bld_900_1171_walk2",
     "west": "zone_bld_900_1171_lobby"
   },
   "flags": {
-    "floor": "metal",
+    "floor": "boards",
     "is_building": true,
     "is_interior": true,
     "lawless": true,
+    "room": {
+      "balcony": false,
+      "cut_front": 0.15,
+      "d": 3.26,
+      "decor": {
+        "rug": false,
+        "signs": [
+          {
+            "along": 4.32,
+            "h": 0.3,
+            "hex": "#38e4ff",
+            "lit": true,
+            "style": "neon",
+            "text": "1",
+            "wall": "back",
+            "y": 3.05
+          },
+          {
+            "along": 0.93,
+            "h": 0.3,
+            "hex": "#38e4ff",
+            "lit": false,
+            "style": "neon",
+            "text": "2",
+            "wall": "back",
+            "y": 3.05
+          },
+          {
+            "along": -2.54,
+            "h": 0.26,
+            "hex": "#38e4ff",
+            "lit": true,
+            "style": "neon",
+            "text": "ICE",
+            "wall": "back",
+            "y": 2.55
+          },
+          {
+            "along": 2.06,
+            "h": 0.17,
+            "hex": "#ff9526",
+            "lit": true,
+            "style": "neon",
+            "text": "OFFICE",
+            "wall": "right",
+            "y": 2.55
+          }
+        ],
+        "walls": {
+          "hex": "#8c7c62",
+          "kind": "walnut",
+          "over": true,
+          "pitch": 1.3,
+          "rail": 0.95,
+          "trim": "#3a2c1e",
+          "y1": 3.89
+        }
+      },
+      "doors": {
+        "north": {
+          "zone_bld_900_1171_cabin_cass": -4.32,
+          "zone_bld_900_1171_cabin_marla": -0.93
+        },
+        "west": 0.43
+      },
+      "face": 180,
+      "ground": "boards",
+      "h": 3.89,
+      "panes": [
+        {
+          "a": -4.83,
+          "b": 4.83,
+          "kind": "open",
+          "wall": "front",
+          "y0": 0,
+          "y1": 3
+        },
+        {
+          "a": 0.25,
+          "b": 3.01,
+          "kind": "open",
+          "wall": "left",
+          "y0": 1,
+          "y1": 3
+        }
+      ],
+      "stair": {
+        "at": [
+          1.29,
+          0.6
+        ],
+        "climb": "left",
+        "going": 0.25,
+        "headroom": 2.8,
+        "w": 1
+      },
+      "studio": false,
+      "tone": {
+        "ceiling": "#463a2e",
+        "trim": "#3a2a1c",
+        "wall": "#6e6254"
+      },
+      "twoway": [
+        {
+          "a": 2.17,
+          "b": 3.33,
+          "clear": true,
+          "to": "zone_bld_900_1171_cabin_cass",
+          "wall": "back",
+          "y0": 1.32,
+          "y1": 2.68
+        },
+        {
+          "a": -1.22,
+          "b": -0.07,
+          "clear": true,
+          "to": "zone_bld_900_1171_cabin_marla",
+          "wall": "back",
+          "y0": 1.32,
+          "y1": 2.68
+        }
+      ],
+      "w": 9.9
+    },
     "world_exit_zone": "zone_the_reach_873_1954"
   },
   "grid_x": 1,

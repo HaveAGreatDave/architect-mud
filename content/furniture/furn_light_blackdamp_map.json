@@ -1,0 +1,18 @@
+{
+  "description": "Two bulbs over the table, on flex that's been knotted to get them low enough.",
+  "flags": {
+    "interactions": [
+      "switch"
+    ]
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_light_blackdamp_map",
+  "light_type": "overhead",
+  "lumen_output": 520,
+  "name": "the table lamps",
+  "object_type": "light",
+  "power_draw_kw": 0.05,
+  "price": 0,
+  "zone_id": "zone_blackdamp_map"
+}

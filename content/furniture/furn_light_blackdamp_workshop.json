@@ -1,0 +1,18 @@
+{
+  "description": "Bulbs on long flex over the tables, so that people can drag them to where they want them.",
+  "flags": {
+    "interactions": [
+      "switch"
+    ]
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_light_blackdamp_workshop",
+  "light_type": "overhead",
+  "lumen_output": 820,
+  "name": "the bench lamps",
+  "object_type": "light",
+  "power_draw_kw": 0.1,
+  "price": 0,
+  "zone_id": "zone_blackdamp_workshop"
+}

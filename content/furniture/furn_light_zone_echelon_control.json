@@ -1,0 +1,18 @@
+{
+  "description": "Dimmed panels over the desk, set low so the gauges can be read.",
+  "flags": {
+    "interactions": [
+      "switch"
+    ]
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_light_zone_echelon_control",
+  "light_type": "overhead",
+  "lumen_output": 600,
+  "name": "the control room panels",
+  "object_type": "light",
+  "power_draw_kw": 6,
+  "price": 0,
+  "zone_id": "zone_echelon_control"
+}

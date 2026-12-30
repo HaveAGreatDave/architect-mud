@@ -107,7 +107,9 @@ export function roomKit(L, bake, { textures = {}, cell = 1.5, glow = MAT.EMISSIV
     for (let i = 0; i < sec.length; i++) {
       const p = sec[i], q = sec[(i + 1) % sec.length], seg = Math.hypot(q[0] - p[0], q[1] - p[1]);
       if (seg < 1e-4) continue;
-      const n = dir(0, (p[2] + q[2]) / 2, (p[3] + q[3]) / 2);
+      // something padded is lit smoothly round its edge (a normal a corner): one a facet made a cushion look planed out of wood
+      let n = dir(0, (p[2] + q[2]) / 2, (p[3] + q[3]) / 2);
+      if (surf === MAT.CLOTH || surf === MAT.LEATHER) { const np = dir(0, p[2], p[3]), nq = dir(0, q[2], q[3]); n = [np, np, nq, nq]; }
       quad(b, [to(a0, p[0], p[1]), to(a1, p[0], p[1]), to(a1, q[0], q[1]), to(a0, q[0], q[1])], n, col, surf,
         uv([[a0, run], [a1, run], [a1, run + seg], [a0, run + seg]]), k >= 1.25);
       run += seg;
@@ -117,6 +119,20 @@ export function roomKit(L, bake, { textures = {}, cell = 1.5, glow = MAT.EMISSIV
       const p = sec[i], q = sec[(i + 1) % sec.length], m = to(av, ms, mt);
       quad(b, sg > 0 ? [m, to(av, p[0], p[1]), to(av, q[0], q[1]), to(av, q[0], q[1])] : [m, to(av, q[0], q[1]), to(av, p[0], p[1]), to(av, p[0], p[1])],
         dir(sg, 0, 0), col, surf, uv([[ms, mt], [p[0], p[1]], [q[0], q[1]], [q[0], q[1]]]), k >= 1.25);
+    }
+  };
+  // A RUG, or a carpet's bound edge: a pile `y` thick lying on the floor, rounded over at its rim instead of stopping at a
+  // knife edge. `c` its four corners [u, v] in order (u0v0, u1v0, u1v1, u0v1, turned as you like), `uvAt` a room point's
+  // uv, `edge` its sides' colour. The rim takes the picture too, so the pattern runs over it
+  const rug = (b, c, y, col, uvAt, edge, surf = MAT.CLOTH) => {
+    const r = Math.min(0.014, y), at = (i, k) => c[(i + 4) % 4][k];
+    const unit = (a, d) => { const du = d[0] - a[0], dv = d[1] - a[1], l = Math.hypot(du, dv) || 1; return [du / l, dv / l]; };
+    const top = c.map((q, i) => { const n = unit(q, c[(i + 1) % 4]), p = unit(q, c[(i + 3) % 4]); return [q[0] + (n[0] + p[0]) * r, q[1] + (n[1] + p[1]) * r, y]; });
+    quad(b, top, [0, 1, 0], col, surf, top.map((q) => uvAt(q[0], q[1])));
+    for (let i = 0; i < 4; i++) {
+      const j = (i + 1) % 4, [du, dv] = unit(c[i], c[j]), out = nrmOf(dv, 0, -du), roll = nrmOf(dv * 0.8, 0.6, -du * 0.8), up = [0, 1, 0], m = y * 0.45;
+      quad(b, [[at(i, 0), at(i, 1), m], [at(j, 0), at(j, 1), m], top[j], top[i]], [roll, roll, up, up], col, surf, [c[i], c[j], top[j], top[i]].map((q) => uvAt(q[0], q[1])));
+      quad(solid, [[at(i, 0), at(i, 1), 0.001], [at(j, 0), at(j, 1), 0.001], [at(j, 0), at(j, 1), m], [at(i, 0), at(i, 1), m]], out, C(edge, 0.8), surf);
     }
   };
   // the room's own frames for rounded: along u with the section in (v, y), or along v with it in
@@ -171,5 +187,5 @@ export function roomKit(L, bake, { textures = {}, cell = 1.5, glow = MAT.EMISSIV
   };
   // a point in the room's frame, in the world, raised as what's drawn now is (gl/room-vat.js places a vat's fluid by it)
   const at = (u, v, y) => L.world(u, v, y + raised);
-  return { solid, screen, glass, textured, TB, E, C, nrmOf, lift, quad, tri, box, drop, rounded, onU, onV, leanV, lathe, ball, frame, at };
+  return { solid, screen, glass, textured, TB, E, C, nrmOf, lift, quad, tri, rug, box, drop, rounded, onU, onV, leanV, lathe, ball, frame, at };
 }

@@ -1,0 +1,33 @@
+{
+  "description": "A flywheel taller than you are, a crosshead as long as your leg and a governor with two brass balls going round on top. Three different makers' plates are still on it. It says chuff, and about a second later it says it again.",
+  "flags": {
+    "aliases": [
+      "engine",
+      "flywheel",
+      "governor",
+      "dynamo",
+      "belt"
+    ],
+    "interactions": [
+      "examine"
+    ],
+    "look": {
+      "arche": "prop",
+      "form": "steamengine"
+    },
+    "spot": {
+      "at": [
+        -0.5,
+        6.1
+      ],
+      "turn": 90
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_blackdamp_engine",
+  "name": "the engine",
+  "object_type": "fixture",
+  "price": 0,
+  "zone_id": "zone_blackdamp_steam"
+}

@@ -222,7 +222,11 @@ const KNOWN = new Map([
   // Solenne), and the airport's type:control_tower, type:arrivals and type:departures +11 between them.
   // 664 → 662 on 2026-11-25: the pier's tide line stopped taking drawRing's DECO_PULL (FACE_EPS now,
   // it hugs its column), and the lowered landing stage's deck seams took 2 at the new grazing angle.
-  ['stroke', { budget: 662, why:
+  // 662 → 665 on 2026-12-30, per model against HEAD: type:vehicle_pound 0 → 21 (the car carousel's ladder, its
+  // hoops and the rails round the top, all standing in the carousel's own solid), named:thelayover 8 → 15 and the
+  // bathhouse +6 a copy (string lights, rails and tank legs), named:buzzardfield 4. The Reach's rebuild gave
+  // back 34 elsewhere: The Dynamo 26 → 18, the dry goods 16 → 8 a copy, and four Thornwarren models at none.
+  ['stroke', { budget: 665, why:
    'masts, fire stairs, catwalk rails and guy wires are authored INSIDE the host they hang off — a '
    + 'mast at its tile centre is 0.44 tiles behind its own front wall — so `emitWire` still spends '
    + 'the full DECO_LIFT and they are pulled clear on purpose. The Dynamo lost its entire external '

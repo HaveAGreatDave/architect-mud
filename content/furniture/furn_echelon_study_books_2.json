@@ -1,0 +1,39 @@
+{
+  "description": "Sheet music, tour diaries and a long run of his own records in paper sleeves.",
+  "flags": {
+    "aliases": [
+      "music books",
+      "records",
+      "books",
+      "bookcase"
+    ],
+    "interactions": [
+      "examine"
+    ],
+    "look": {
+      "arche": "store",
+      "dims": [
+        1.5,
+        0.34,
+        2.2
+      ],
+      "form": "bookcase",
+      "wear": 0.04,
+      "wood": "#4a3020"
+    },
+    "spot": {
+      "along": 2.75,
+      "wall": "left"
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_echelon_study_books_2",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "the music books",
+  "object_type": "furniture",
+  "power_draw_kw": null,
+  "price": null,
+  "zone_id": "zone_echelon_study"
+}

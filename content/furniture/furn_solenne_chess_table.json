@@ -1,8 +1,8 @@
 {
-  "description": "A card table of quartered walnut with a board inlaid flush into the top: ebony and holly, each square a separate piece of wood, the grain running the same way across all sixty-four. The set beside it's weighted rosewood and boxwood, kings collared in tarnished silver. Worth more than the chairs.",
+  "description": "A card table of quartered walnut with a board inlaid flush into the top: walnut and maple, each square a separate piece of wood, the grain running the same way across all sixty-four. The set beside it's weighted ebony and boxwood, the kings' crosses in brass. Worth more than the chairs.",
   "flags": {
     "game_config": {
-      "minBet": 100,
+      "minBet": 0,
       "moveTimerSecs": 180,
       "rematchDelaySecs": 15
     },
@@ -12,12 +12,17 @@
     ],
     "look": {
       "arche": "table",
+      "dims": [
+        0.84,
+        0.84,
+        0.64
+      ],
       "form": "games"
     },
     "spot": {
       "at": [
-        3.05,
-        1.9
+        -5.2,
+        1.85
       ],
       "turn": 0
     }

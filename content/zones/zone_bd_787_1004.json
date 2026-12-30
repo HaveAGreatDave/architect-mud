@@ -1,0 +1,22 @@
+{
+  "ambient_theme": "wasteland",
+  "description": "Loose ash with a crust on it. It breaks underfoot like old snow, and the dust that comes up is warm.",
+  "exits": {
+    "south": "zone_bd_787_1005",
+    "west": "zone_bd_786_1004"
+  },
+  "flags": {
+    "ambient_pool": "blackdamp_trail",
+    "emp_shadow": true,
+    "lawless": true,
+    "no_spawn": true,
+    "region_id": "region_blackdamp",
+    "terrain": "ash"
+  },
+  "grid_x": 787,
+  "grid_y": 1004,
+  "grid_z": 0,
+  "id": "zone_bd_787_1004",
+  "map_id": "map_world",
+  "parent_zone": null
+}

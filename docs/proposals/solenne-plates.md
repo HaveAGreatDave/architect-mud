@@ -18,8 +18,8 @@ corners to a square room, which is what cost the spire most of its room. So each
 - **The slab** (the floor's edge and its glass rail) jogs. Each band of four storeys turns it up to 5 degrees and
   shifts it a little, white and charcoal in turn.
 
-`client/shared/solenne-plates.js` is the one table: the box, the bands, the storey height, the roof deck, the Lantern
-and the pad. The GLASS arm (`solenne` in glass/models/downtown.js) draws from it and nothing else; the rooms were
+`client/shared/solenne-plates.js` is the one table: the box, the bands, the storey height, the roof deck, the lift
+house and the pad. The GLASS arm (`solenne` in glass/models/downtown.js) draws from it and nothing else; the rooms were
 fitted to it by `scripts/content/solenne-plates-fit.mjs`. Change a number there and refit, or the two part.
 
 A slab's lip past the glass is 0.2 to 0.6 m on a turned band, too little to stand on, so it's the model's alone. The
@@ -40,7 +40,7 @@ those sides and may hang over Solenne Gardens to the north. `plateProblems()` ch
 | Storey | 3.6 m; lift floor n stands at (n - 1) × 3.6 m |
 | Podium | floors 1 to 3, 0 to 10.8 m, half-width 7.6 m |
 | Plates | floors 4 to 32, 10.8 to 114.5 m |
-| Roof deck | 114.51 m, square: the Lantern, the sky deck west of it and the pad east of it |
+| Roof deck | 114.51 m, square: the lift house in the middle, the pad north-east, the terrace south ([solenne-roof.md](solenne-roof.md)) |
 
 The lift is in the middle (x -1.1 to 1.1, n -1.61 to 0.59), entered from the back of the lobby, which is now 6.5 m
 deep instead of 11.5. Every landing is north of it.
@@ -57,8 +57,7 @@ deep instead of 11.5. Every landing is north of it.
 | 16, 18 | Residence 16 and 18, one flat a floor | the flat 5 × 11.3 m with its en-suite, its east room 5.1 × 14 m: about 130 m² |
 | 20 to 27 | Residence 20, 22, 24 (Cyd's) and 26, two storeys each | as 16, and a room 13 × 7.7 m up the stair: about 230 m² |
 | 28 to 31 | the Penthouse | as 16, and three rooms 13 × 7.7 m up its stair: about 430 m² |
-| 32 | the lift's top landing | the stair up to the Lantern |
-| roof | the Lantern, the sky deck, the pad | 4.6 × 4.6 m, 4.8 × 14.6 m, 4.8 × 14.6 m |
+| roof (the lift's stop 32) | the sky pad, the south terrace, a walk each side of the lift house | 15.3 × 8.4 m, 15.3 × 4.2 m, 6.3 × 2.2 m each |
 
 Floors 7, 9, 11 to 13, 15, 17 and 19 are drawn but have no rooms; the lift doesn't stop there.
 
@@ -91,12 +90,8 @@ panel. The flat's own front door keeps its hololock.
 
 ## The roof deck
 
-The sky deck runs down the west side of the Lantern and the pad down the east, both open rooms with
-`parapet: 1.1` (gl/room-mesh.js): a stone upstand, glass to 1.1 m and a bronze handrail round the deck,
-clear of the doorways. The pool is 6 m and the south end is a terrace: a striped awning in cream and
-cyan (the `awning` form, which things stand under), two teak and brass benches facing each other across a
-smoking table that gives out cigars and cigarettes, and a set on the east rail. At the north rail the
-observatory telescope is a vantage with `stars`: hold C for the constellations (plugins/freelook README).
+One open deck since 2026-12-28, with the lift house in the middle, the pad in the north-east and a terrace along the
+south: [solenne-roof.md](solenne-roof.md). The Lantern and its stair are gone.
 
 ## Building it again
 

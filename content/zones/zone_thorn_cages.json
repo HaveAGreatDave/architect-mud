@@ -1,0 +1,106 @@
+{
+  "ambient_events": [
+    "A cage turns a little on its chain, and turns back.",
+    "A tin cup goes up on a long pole and comes down empty.",
+    "The winch is greased. It didn't need it.",
+    "Straw is forked out of an empty cage and fresh straw is forked in."
+  ],
+  "ambient_theme": "indoors",
+  "description": "Iron cages hang on chains from the roof, each the height of a man, with a winch to let them down. There's fresh straw in every one and a clean blanket folded on the straw. The bars are filed smooth at shoulder height, where people lean. Soup comes round twice a day, and it's the soup everybody gets.",
+  "exits": {
+    "down": "zone_util_zone_thorn_cages",
+    "west": "zone_scw_1047_970"
+  },
+  "flags": {
+    "building_name": "The Cages",
+    "building_type": "cages",
+    "floor": "metal",
+    "is_building": true,
+    "is_interior": true,
+    "region_id": "region_scarletwastes",
+    "room": {
+      "balcony": false,
+      "d": 5.4,
+      "decor": {
+        "downlights": [],
+        "lamps": [
+          {
+            "along": -3.2,
+            "hex": "#ff9a3c",
+            "k": 0.75,
+            "tint": [
+              1.3,
+              0.78,
+              0.4
+            ],
+            "wall": "back",
+            "y": 2.1
+          },
+          {
+            "along": 0,
+            "hex": "#ff9a3c",
+            "k": 0.75,
+            "tint": [
+              1.3,
+              0.78,
+              0.4
+            ],
+            "wall": "back",
+            "y": 2.1
+          },
+          {
+            "along": 3.2,
+            "hex": "#ff9a3c",
+            "k": 0.75,
+            "tint": [
+              1.3,
+              0.78,
+              0.4
+            ],
+            "wall": "back",
+            "y": 2.1
+          }
+        ],
+        "rug": false,
+        "walls": [
+          {
+            "hex": "#6a4632",
+            "kind": "sheet",
+            "rib": "#7a5238",
+            "trim": "#2a1e16"
+          }
+        ]
+      },
+      "doors": {
+        "west": 0
+      },
+      "face": 270,
+      "finish": "plain",
+      "ground": "concrete",
+      "h": 3.2,
+      "stairwell": {
+        "at": 1.4,
+        "wall": "right"
+      },
+      "street_door": {
+        "kind": "grille",
+        "w": 1.3
+      },
+      "studio": false,
+      "tone": {
+        "ceiling": "#2c231d",
+        "trim": "#2a1e16",
+        "wall": "#5a3c2a"
+      },
+      "w": 10.4
+    },
+    "world_exit_zone": "zone_scw_1047_970"
+  },
+  "grid_x": 0,
+  "grid_y": 0,
+  "grid_z": 0,
+  "id": "zone_thorn_cages",
+  "map_id": "map_int_thorn_cages",
+  "name": "The Cages",
+  "parent_zone": "zone_scw_1047_970"
+}

@@ -371,7 +371,9 @@ export function bayCasterSplit(bay) {
   // and its matrix, and buildPropCasters moves each face as it writes it.
   // ⚠ A GROUP UNDER HALF ALPHA CASTS NOTHING, as `castable` drops a record under half: a fading signal mast is
   // its kept set at a group alpha (windshield.js signalMeshEmit), its records at 1.
+  // (and one whose records say so, `noCast`: rails, panes and lettering, moved face by face for a shadow nobody could see)
   const take = (g) => {
+    if (g.recs.noCast) return;
     if (g.ka != null && g.ka < 0.5) return;
     if (g.xf) loose.push({ placed: g.recs, M: g.xf });
     else kept.push(g.recs);

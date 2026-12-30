@@ -2,10 +2,8 @@
   "ambient_theme": "wasteland",
   "description": "The inside face of the wall, with a path worn smooth along it. The thorn is layered, pegged and cut back, thirty years deep, the old salvage lattice swallowed. A crew with hooks and heavy gloves is pruning a section.",
   "exits": {
-    "east": "zone_scw_1045_978",
     "north": "zone_scw_1044_977",
-    "south": "zone_scw_1044_979",
-    "west": "zone_scw_1043_978"
+    "south": "zone_scw_1044_979"
   },
   "flags": {
     "ambient_pool": "scarletwastes_tank_row",

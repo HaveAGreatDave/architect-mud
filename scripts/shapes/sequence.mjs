@@ -57,15 +57,18 @@ for (const set of of('set')) {
   for (const p of set.pieces || []) if (!SET_PIECES[p.type]) bad.push(`${set.id}: no piece called ${p.type}`);
   const hu = set.room.w / 2;
   for (const [id, c] of Object.entries(set.cameras || {})) if (Math.abs(c.at[0]) > hu || c.at[1] < -2 || c.at[1] > set.room.d) bad.push(`${set.id}: camera ${id} is outside the room`);
-  for (const [id, m] of Object.entries(set.marks || {})) if (Math.abs(m.at[0]) > hu || m.at[1] < 0 || m.at[1] > set.room.d) bad.push(`${set.id}: mark ${id} is outside the room`);
+  // (`off`: where a car or a helicopter waits, out of sight)
+  for (const [id, m] of Object.entries(set.marks || {})) if (!m.off && (Math.abs(m.at[0]) > hu || m.at[1] < 0 || m.at[1] > set.room.d)) bad.push(`${set.id}: mark ${id} is outside the room`);
 }
 
 for (const seq of of('sequence')) {
   const set = docs[seq.set];
-  bad.push(...checkSequence(seq, set));
+  bad.push(...checkSequence(seq, set, docs));
   if (!set) continue;
+  let here = set;   // (a film's beats go from set to set)
   for (const b of seq.beats) for (const k of [0, 0.5, 1]) {
-    const c = shotCamera(set, seq, b.shot, k, 1);
+    here = docs[b.set] || here;
+    const c = shotCamera(here, seq, b.shot, k, 1);
     if (![...c.eye, c.yaw, c.pitch, c.fov].every(Number.isFinite)) bad.push(`${seq.id} ${b.id}: a camera that isn't finite at ${k}`);
   }
 }

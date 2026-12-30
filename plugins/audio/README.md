@@ -1,6 +1,6 @@
 # audio
 
-**Purpose** — the procedural SNES-style audio layer: music, SFX and ambience generated rather than shipped as per-thing assets. **Entirely separate from the text-based Sound system** (the one that propagates a gunshot through a wall) — this is what your speakers do, that is what the room tells you.
+**Purpose** — the procedural SNES-style audio layer: music, SFX and ambience, mostly generated, with recordings layered in where they help. **Entirely separate from the text-based Sound system** (the one that propagates a gunshot through a wall) — this is what your speakers do, that is what the room tells you.
 
 ## Commands
 - `.createsound` / `.playsound` — authoring and inspection aids.

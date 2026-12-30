@@ -17,7 +17,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { buildingGraph, buildingDefects, buildingLayout, placeFrom, roomOpenings, buildingView, zoneSpecOf } from '../../client/shared/building-graph.js';
-import { roomLayout, stairsOf, doorwaysOf, openingInside, roomNearFree, roomPath } from '../../client/shared/room-layout.js';
+import { roomLayout, stairsOf, doorwaysOf, hallOf, openingInside, roomNearFree, roomPath } from '../../client/shared/room-layout.js';
 
 const C = path.resolve(process.cwd(), 'content');
 const read = (dir) => {
@@ -150,8 +150,12 @@ if (one) {
 // nothing is let off now.)
 // ⚠ AND EVERY DOORWAY, NOT ONLY A STAIR. Eight landings had a stairwell drawn over their front door and no stair a body
 // could walk, so nothing asked about them (2026-12-25). Each doorway needs room to stand in it, and a way on foot to it.
+// ⚠ AND THE HALL PAST IT. A door in the back wall of a room with an en-suite opens on a hall beside it (hallOf). The
+// Echelon's suite had its en-suite across its only way out: the hall came out less than nothing wide, so the wall was
+// drawn whole and nothing said so (2026-12-29).
 function shutStairs(spec, id) {
   const L = roomLayout(spec, []), S = L.spec, out = [];
+  for (const o of doorwaysOf(S)) { const h = hallOf(S, o); if (h && h.b - h.a < o.b - o.a - 0.05) out.push({ kind: 'doorway_walled', zone: id, dir: o.dir, to: o.to, note: `the en-suite leaves its hall ${(h.b - h.a).toFixed(2)} m of the ${(o.b - o.a).toFixed(2)} it needs` }); }
   const ways = [...stairsOf(S), ...doorwaysOf(S).filter((o) => !o.annex && o.dir)];
   const at = ways.map((o) => { const p = openingInside(L, o).at; return roomNearFree(L, p[0], p[1], 0.8); });
   ways.forEach((o, i) => {

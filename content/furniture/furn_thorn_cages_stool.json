@@ -1,0 +1,35 @@
+{
+  "description": "A short bench by the winch, with a cushion on it. The cushion has been re-covered at least twice.",
+  "flags": {
+    "aliases": "bench,cushion",
+    "interactions": [
+      "sit"
+    ],
+    "look": {
+      "arche": "bench",
+      "dims": [
+        1.1,
+        0.42,
+        0.46
+      ],
+      "form": "bench"
+    },
+    "spot": {
+      "at": [
+        -0.9,
+        4.2
+      ],
+      "turn": 0
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_thorn_cages_stool",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "a bench with a cushion",
+  "object_type": "furniture",
+  "power_draw_kw": null,
+  "price": 0,
+  "zone_id": "zone_thorn_cages"
+}

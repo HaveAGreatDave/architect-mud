@@ -1,0 +1,124 @@
+{
+  "ambient_events": [
+    "A line of light off the water wanders over the ceiling.",
+    "A rope creaks outside, takes the strain and goes quiet.",
+    "Air comes out of the grille cold, and smells of nothing."
+  ],
+  "ambient_theme": "indoors",
+  "bg_color": "#16100d",
+  "color": "#f0e0d0",
+  "description": "A guest cabin on the starboard side, panelled in dark walnut, with two single beds, a desk and a wardrobe. Two windows look out along the water, and at the quay when she's alongside. The engineering corridor is WEST.",
+  "exits": {
+    "west": "zone_echelon_engineering"
+  },
+  "flags": {
+    "allow_sleep": true,
+    "always_lit": true,
+    "building_name": "The Echelon",
+    "echelon": true,
+    "floor": "carpet",
+    "is_building": true,
+    "is_interior": true,
+    "needs_power": true,
+    "room": {
+      "balcony": false,
+      "cover": {
+        "wall": "cloth"
+      },
+      "d": 2.6,
+      "decor": {
+        "ceiling": {
+          "band": 0.4,
+          "drop": 0.15,
+          "hex": "#e0d3bf",
+          "kind": "panels",
+          "trim": "#b8913e"
+        },
+        "downlights": [
+          [
+            -0.3,
+            1.5,
+            0.9
+          ],
+          [
+            1.3,
+            1.5,
+            0.8
+          ],
+          [
+            -1.7,
+            1.3,
+            0.6
+          ]
+        ],
+        "edgelight": {
+          "hex": "#ffcf8a",
+          "k": 1.2
+        },
+        "rug": false,
+        "sconces": {
+          "points": [
+            [
+              "left",
+              1.3
+            ]
+          ],
+          "y": 1.2
+        },
+        "walls": {
+          "hex": "#76523a",
+          "kind": "walnut",
+          "on": [
+            "left",
+            "right",
+            "back"
+          ]
+        }
+      },
+      "face": 90,
+      "finish": "fine",
+      "ground": "carpet",
+      "h": 3,
+      "mood": {
+        "air": 0.2,
+        "bounce": 1.3,
+        "fill": 1.4,
+        "gain": 1.9
+      },
+      "panes": [
+        {
+          "a": 0.6,
+          "b": 2.1,
+          "wall": "front",
+          "y0": 0.95,
+          "y1": 1.95
+        },
+        {
+          "a": -2.11,
+          "b": -0.61,
+          "wall": "front",
+          "y0": 0.95,
+          "y1": 1.95
+        }
+      ],
+      "studio": false,
+      "tone": {
+        "accent": "#b8913e",
+        "ceiling": "#e0d3bf",
+        "floor": "#94605a",
+        "trim": "#0f0c0a",
+        "wall": "#6a5040"
+      },
+      "w": 5.42
+    },
+    "world_exit_zone": "zone_echelon_exterior",
+    "yacht": true
+  },
+  "grid_x": 1,
+  "grid_y": 0,
+  "grid_z": 0,
+  "id": "zone_echelon_cabin_starboard",
+  "map_id": "map_echelon",
+  "name": "Echelon: Starboard Guest Cabin",
+  "parent_zone": "zone_echelon_exterior"
+}

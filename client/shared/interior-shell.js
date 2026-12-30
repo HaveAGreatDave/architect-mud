@@ -126,7 +126,7 @@ import { courier2076Profile } from './interior-courier-2076.js';
 import { continental2076Profile } from './interior-continental-2076.js';
 import { drayman2076Profile } from './interior-drayman-2076.js';
 import { barrow2076Profile } from './interior-barrow-2076.js';
-import { truckRoom, truckFit, truckHotspots, planeFit, heliFit, boatFit, bridgeFit, bubbleRoom, grainRoomPush } from './interior-fit.js';
+import { truckRoom, truckFit, truckHotspots, planeFit, heliFit, boatFit, bubbleRoom, grainRoomPush } from './interior-fit.js';
 import { makeKit, C as KC } from './interior-kit.js';
 import { HY, hydroHotspots } from './interior-hydro.js';
 import { memoContext } from './interior-memo.js';
@@ -388,12 +388,6 @@ export const SHELL_PROFILES = {
     centrePost: 0,
     fit: 'heli',
   },
-  // ── THE ECHELON'S WHEELHOUSE ───────────────────────────────────────────────
-  //
-  // A yacht's enclosed bridge: wide, with big screens forward divided by mullions, a raked console
-  // under them, and a pedestal chair on the centreline. The room is the ordinary box — floor, roof,
-  // bulkhead, two side walls with windows — because a wheelhouse IS a box; everything that makes it
-  // a bridge rather than a shed is the fit-out (bridgeFit).
   // ── ONE PER AIRFRAME ───────────────────────────────────────────────────────
   //
   // Each of these is one aircraft's room, sized off the real type it is an analogue of (named on
@@ -429,28 +423,6 @@ export const SHELL_PROFILES = {
   // .json), so the seat did too. Side by side, the pilot on the left, a centre strip in the
   // windscreen, a door each side with the window in it; the fit-out is interior-mayfly.js.
   get mayfly() { return craftProfile('mayfly', mayflyProfile); },
-  bridge: {
-    label: 'wheelhouse',
-    xCentre: 0,
-    halfW: 1.85,
-    floor: -1.40,
-    roof: 0.78,
-    front: 1.25,
-    back: -2.20,
-    dashY: 0.78,
-    dashZ: -0.34,
-    headerZ: 0.48,
-    pillarW: 0.10,
-    winY: [-1.90, 0.95],
-    winZ: [-0.40, 0.42],
-    seatZ: -0.62,
-    seatHalf: 0.26,
-    seatY: [-0.34, 0.14],
-    backZ: 0.12,
-    seats: 1,
-    centrePost: 0,
-    fit: 'bridge',
-  },
 };
 
 // Panel floods for every aircraft that has none: small lamps under the glareshield lip, spread across
@@ -486,7 +458,6 @@ export const SHELL_CLASS = {
   wreck: 'carcass',
   hydro: 'boat',          // a race boat: lower, narrower, one seat, and its dials are geometry
   heli: 'heli',           // the Dragonfly's Mini 500 bubble (interior-dragonfly.js); armed → viper
-  bridge: 'bridge',       // the Echelon's wheelhouse — see helm-view, which sends it only from the bridge seat
   drake: 'drake',         // the inside of a duck's head, and you sit in the eye
   merlin: 'merlin',       // a supercar's tub with a race wheel (interior-merlin.js)
   hornet: 'hornet',       // a city car's open tray, one big dial and a row of keys (interior-hornet.js)
@@ -777,7 +748,6 @@ export function shellFaces(profile, live = null, opts = {}) {
   if (P.instruments) instrumentFaces(P, live, push);
   if (rich && P.fit === 'truck') truckFit(P, live, push);
   if (rich && P.fit === 'plane') planeFit(P, live, push);
-  if (rich && P.fit === 'bridge') bridgeFit(P, live, push);
 
   return out;
 }

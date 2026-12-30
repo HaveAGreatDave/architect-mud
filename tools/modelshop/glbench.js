@@ -6898,7 +6898,7 @@ if (typeof window !== 'undefined') window.__glStreetKit = runStreetKit;
  * tile it faces; `zoom` narrows the lens. Returns the file, the range's distance and the frame's ms.
  *   await __glMountain({ at: [772, 990], z: 0.3, look: [742, 1060], hour: 18 })
  */
-export async function runMountain({ at = [772, 990], z = 0.3, look = [742, 1060], up = 4, hour = 13, weather = 'clear', zoom = 1, W = 1280, H = 720, R = 30, t = 40, frames = 0, name = 'mountain', tune = {} } = {}) {
+export async function runMountain({ at = [772, 990], z = 0.3, look = [742, 1060], up = 4, hour = 13, weather = 'clear', zoom = 1, W = 1280, H = 720, R = 30, t = 40, frames = 0, name = 'mountain', field = null, tune = {} } = {}) {
   const N = R * 2 + 1, map = Array.from({ length: N }, () => Array.from({ length: N }, () => ({ kind: 'air' })));
   const cx = Math.round(at[0]), cy = Math.round(at[1]), dx = look[0] - at[0], dy = look[1] - at[1];
   let ms = 0, url = null;
@@ -6906,7 +6906,7 @@ export async function runMountain({ at = [772, 990], z = 0.3, look = [742, 1060]
   try { withBench(W, H, '__mountain', (el, T) => {
     Object.assign(T, tune);
     const view = { cls: 'prop', phase: 'cruise', worldBlend: 1, height: 0, hour, weather, speed: 0, resFloor: 1, map, heading: 0, mapCenter: { x: cx, y: cy },
-      mapOffset: { x: 0, y: 0 }, acX: cx, acY: cy, external: true, hideOwnShip: true,
+      mapOffset: { x: 0, y: 0 }, acX: cx, acY: cy, wxField: field, external: true, hideOwnShip: true,
       freeCam: { x: at[0] - cx, y: at[1] - cy, z, yaw: Math.atan2(dx, -dy) * 180 / Math.PI, pitch: Math.atan2(up - z, Math.hypot(dx, dy)), roll: 0, fov: zoom } };
     const real = performance.now.bind(performance);
     let k = 0;

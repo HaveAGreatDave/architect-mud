@@ -75,18 +75,32 @@ function build(B, emblem) {
   // ── THE ARCHES, FROM INSIDE. The room's windows are square-headed holes; these fill the corners, so an arch is an
   // arch from both sides, and hang the green joinery in it.
   for (const w of ['f', 'w']) for (const a of P.arches[w]) {
+    // the door's joinery stands 5 cm off the wall, flush with the casing round its leaves
+    const o1 = a.door ? 0.0030 : 1.2 * e, o2 = a.door ? 0.0036 : 2 * e;
     for (const q of archSpandrel(a, a.crown + 0.004, a.h + 0.004)) on(w, q, e, S.stone);
     // the same corners from the street: the arch's stone, and not the back of the plaster
     { const [at, n] = WALL[w]; for (const q of archSpandrel(a, a.crown + 0.004, a.h + 0.004, a.h, 4)) B.poly(q.map(([u, z]) => at(u, z, 0.0004)), n.map((v) => -v), S.reveal); }
-    for (const q of archBand(a, a.h - 0.0045, a.h + 0.0005)) on(w, q, 2 * e, S.green);
-    const bar = (u0, u1, za, zb) => pane(w, u0, u1, za, zb, 2 * e, S.green), zs = a.spring;
+    for (const q of archBand(a, a.h - 0.0045, a.h + 0.0005)) on(w, q, o2, S.green);
+    const bar = (u0, u1, za, zb) => pane(w, u0, u1, za, zb, o2, S.green), zs = a.spring;
     for (const s of [-1, 1]) bar(...(s < 0 ? [a.c - a.h, a.c - a.h + 0.0045] : [a.c + a.h - 0.0045, a.c + a.h]), z0, zs);
-    if (a.door) { bar(a.c - a.h, a.c + a.h, P.doorTop, P.doorTop + 0.006); }
+    // the door's arch is shut over its head, as it is on the street side (the arm's section 5): a panel up to the spring
+    // and frosted glass in the fan, over the clear glass the room has there
+    if (a.door) {
+      // the panel comes down to the head the room itself puts over a sliding street door (2.29 m, room-mesh.js), and that
+      // steel frame is cased in the house green out to the arch, with a brass line on its head
+      const M = 1 / P.tileM, hw = 0.81 * M, dh = z0 + 2.05 * M, zh = z0 + 2.29 * M, out = 0.025 * M;
+      const zt = zh + 0.006; bar(a.c - a.h, a.c + a.h, zh - 0.0005, zt);
+      for (const s of [-1, 1]) B.box([a.c + s * (hw + a.h) / 2, yF - out, (z0 + dh) / 2], [(a.h - hw) / 2, out, (dh - z0) / 2], S.green, 'f');
+      B.box([a.c, yF - out, (dh + zh) / 2], [a.h, out, (zh - dh) / 2], S.green, 'f');
+      pane(w, a.c - hw, a.c + hw, dh + 0.0058, dh + 0.0070, 2 * out + 0.0010, S.brass);
+      pane(w, a.c - a.h, a.c + a.h, zt, zs, o1, S.deep); pane(w, a.c - a.h + 0.009, a.c + a.h - 0.009, zt + 0.007, zs - 0.009, (o1 + o2) / 2, S.green);
+      for (const q of archBand(a, 0.0001, a.h, 10)) on(w, q.filter((p, i) => i !== 3), o1, S.cream);
+    }
     bar(a.c - a.h, a.c + a.h, zs - 0.0025, zs + 0.0025);                                   // the transom at the spring
     // the fan over it: three bars out of a half round
     const r0 = a.h * 0.30;
-    for (const q of archBand(a, r0 - 0.0014, r0 + 0.0014, 8)) on(w, q, 2 * e, S.green);
-    for (const k of [0.25, 0.5, 0.75]) { const c = Math.cos(k * Math.PI), s = Math.sin(k * Math.PI), t = 0.0013; on(w, [[a.c + c * r0 - s * t, zs + s * r0 + c * t], [a.c + c * r0 + s * t, zs + s * r0 - c * t], [a.c + c * a.h * 0.98 + s * t, zs + s * a.h * 0.98 - c * t], [a.c + c * a.h * 0.98 - s * t, zs + s * a.h * 0.98 + c * t]], 2 * e, S.green); }
+    for (const q of archBand(a, r0 - 0.0014, r0 + 0.0014, 8)) on(w, q, o2, S.green);
+    for (const k of [0.25, 0.5, 0.75]) { const c = Math.cos(k * Math.PI), s = Math.sin(k * Math.PI), t = 0.0013; on(w, [[a.c + c * r0 - s * t, zs + s * r0 + c * t], [a.c + c * r0 + s * t, zs + s * r0 - c * t], [a.c + c * a.h * 0.98 + s * t, zs + s * a.h * 0.98 - c * t], [a.c + c * a.h * 0.98 - s * t, zs + s * a.h * 0.98 + c * t]], o2, S.green); }
   }
 
   // ── THE PANELLING: green, 2.5 m high, a raised panel in each bay, a brass bead along the top.

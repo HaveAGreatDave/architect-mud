@@ -1,0 +1,32 @@
+{
+  "description": "A receiver in pieces under a lamp, with a notebook held open beside it. The screws were in the tin. The tea is still warm, which it always is down here.",
+  "flags": {
+    "aliases": [
+      "bench",
+      "vice",
+      "receiver",
+      "notebook"
+    ],
+    "interactions": [
+      "examine"
+    ],
+    "look": {
+      "arche": "surface",
+      "form": "fitbench"
+    },
+    "spot": {
+      "at": [
+        2.3,
+        11.9
+      ],
+      "turn": -90
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_blackdamp_lower_bench",
+  "name": "the fitter's bench",
+  "object_type": "fixture",
+  "price": 0,
+  "zone_id": "zone_blackdamp_lower"
+}

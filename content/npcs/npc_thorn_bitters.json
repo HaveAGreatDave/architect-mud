@@ -1,0 +1,660 @@
+{
+  "banter": [],
+  "behaviour_graph": {},
+  "chitchat": [
+    "\"Mind my right side. It catches.\"",
+    "\"Food's free if you live here. Sorry.\"",
+    "\"Has anyone seen my bucket?\"",
+    "\"That one's been in the barrel since spring. Go easy.\"",
+    "\"If you're on the gate later, have the tea.\""
+  ],
+  "description": "A lean man behind a plank bar at the end of the fire trench, in a leather vest with no sleeves. Black thorn vine grows out of both his shoulders and winds down his right arm to the wrist, where it's been cut back clean. There are dark red buds all along it. He's drying a glass with his left hand.",
+  "dialogue_tree": {
+    "asked": {
+      "actions": [
+        {
+          "action": "SET_MOOD",
+          "i": 0.6,
+          "mood": "thinking",
+          "secs": 45
+        }
+      ],
+      "options": [
+        {
+          "actions": [],
+          "conditions": [],
+          "enabled": true,
+          "label": "I like yours.",
+          "next": "like"
+        },
+        {
+          "actions": [],
+          "conditions": [],
+          "enabled": true,
+          "label": "Would you get rid of it?",
+          "next": "rid"
+        },
+        {
+          "actions": [],
+          "conditions": [],
+          "enabled": true,
+          "label": "What are you pouring?",
+          "next": "shop"
+        },
+        {
+          "actions": [],
+          "conditions": [],
+          "enabled": true,
+          "label": "Something else.",
+          "next": "more"
+        }
+      ],
+      "text": "\"No. I was born with it. My mum had it too, down her back.\"\n\nHe wipes the bar where it's already clean.\n\n\"People get to pick theirs now. I ask them all what they picked and why. I still don't know what I'd have said.\""
+    },
+    "board": {
+      "actions": [],
+      "options": [
+        {
+          "actions": [],
+          "conditions": [],
+          "enabled": true,
+          "label": "What are you pouring?",
+          "next": "shop"
+        },
+        {
+          "actions": [],
+          "conditions": [],
+          "enabled": true,
+          "label": "Something else.",
+          "next": "more"
+        }
+      ],
+      "text": "\"That's what the town owes people. Nobody who lives here pays for food, so if they bring something in or do a shift, it goes up there.\"\n\nHe looks at it.\n\n\"You'd have to pay, sorry. And everybody pays for gin, or there'd be nobody on the gate.\""
+    },
+    "bye": {
+      "actions": [],
+      "options": [],
+      "text": "\"See you.\""
+    },
+    "cut": {
+      "actions": [],
+      "options": [
+        {
+          "actions": [],
+          "conditions": [],
+          "enabled": true,
+          "label": "What are you pouring?",
+          "next": "shop"
+        },
+        {
+          "actions": [],
+          "conditions": [],
+          "enabled": true,
+          "label": "Something else.",
+          "next": "more"
+        }
+      ],
+      "text": "\"No, it's like cutting your nails. If I don't, it goes over my hand and I can't hold a glass.\""
+    },
+    "drinking": {
+      "actions": [
+        {
+          "action": "SET_MOOD",
+          "i": 0.7,
+          "mood": "amused",
+          "secs": 40
+        }
+      ],
+      "options": [
+        {
+          "actions": [],
+          "conditions": [],
+          "enabled": true,
+          "label": "What are you pouring?",
+          "next": "shop"
+        },
+        {
+          "actions": [],
+          "conditions": [],
+          "enabled": true,
+          "label": "Something else.",
+          "next": "more"
+        }
+      ],
+      "text": "\"A bit of me, yeah. Everybody here has. Nobody's complained about the taste.\""
+    },
+    "drinks": {
+      "actions": [],
+      "options": [
+        {
+          "actions": [],
+          "conditions": [],
+          "enabled": true,
+          "label": "So I'd be drinking you.",
+          "next": "drinking"
+        },
+        {
+          "actions": [],
+          "conditions": [],
+          "enabled": true,
+          "label": "What are you pouring?",
+          "next": "shop"
+        },
+        {
+          "actions": [],
+          "conditions": [],
+          "enabled": true,
+          "label": "Something else.",
+          "next": "more"
+        }
+      ],
+      "text": "\"Me, mostly.\" He taps the cut end at his wrist. \"New shoots go in the gin. Old wood goes in the tea. It's all washed.\""
+    },
+    "flowers": {
+      "actions": [
+        {
+          "action": "SET_MOOD",
+          "i": 0.7,
+          "mood": "happy",
+          "secs": 60
+        }
+      ],
+      "options": [
+        {
+          "actions": [],
+          "conditions": [],
+          "enabled": true,
+          "label": "So you're having a good time.",
+          "next": "goodtime"
+        },
+        {
+          "actions": [],
+          "conditions": [],
+          "enabled": true,
+          "label": "What are you pouring?",
+          "next": "shop"
+        },
+        {
+          "actions": [],
+          "conditions": [],
+          "enabled": true,
+          "label": "Something else.",
+          "next": "more"
+        }
+      ],
+      "text": "He looks down at his arm. Four of them are wide open.\n\n\"They do that when I'm having a good time. I can't stop them. It makes me terrible at cards.\""
+    },
+    "goodtime": {
+      "actions": [
+        {
+          "action": "SET_MOOD",
+          "i": 0.8,
+          "mood": "tender",
+          "secs": 90
+        },
+        {
+          "action": "RELATION_ADJUST",
+          "familiarity": 0,
+          "reason": "teased about the flowers",
+          "warmth": 2
+        }
+      ],
+      "options": [
+        {
+          "actions": [],
+          "conditions": [],
+          "enabled": true,
+          "label": "What are you pouring?",
+          "next": "shop"
+        },
+        {
+          "actions": [],
+          "conditions": [],
+          "enabled": true,
+          "label": "Something else.",
+          "next": "more"
+        }
+      ],
+      "text": "\"Well, I was.\" Another one opens. \"Oh, come on.\""
+    },
+    "late": {
+      "actions": [
+        {
+          "action": "SET_MOOD",
+          "i": 0.8,
+          "mood": "flirty",
+          "secs": 90
+        }
+      ],
+      "options": [
+        {
+          "actions": [],
+          "conditions": [],
+          "enabled": true,
+          "label": "I'll wait.",
+          "next": "wait"
+        },
+        {
+          "actions": [],
+          "conditions": [],
+          "enabled": true,
+          "label": "Not tonight.",
+          "next": "nottonight"
+        }
+      ],
+      "text": "\"When the fire's low. About an hour after everybody's gone home.\" He looks at you. \"You could wait, if you want. I'd like that. Sit on my left.\""
+    },
+    "like": {
+      "actions": [
+        {
+          "action": "SET_MOOD",
+          "i": 1,
+          "mood": "tender",
+          "secs": 120
+        },
+        {
+          "action": "RELATION_ADJUST",
+          "familiarity": 1,
+          "reason": "said they liked his thorn",
+          "warmth": 4
+        }
+      ],
+      "options": [
+        {
+          "actions": [],
+          "conditions": [],
+          "enabled": true,
+          "label": "What are you pouring?",
+          "next": "shop"
+        },
+        {
+          "actions": [],
+          "conditions": [],
+          "enabled": true,
+          "label": "Something else.",
+          "next": "more"
+        }
+      ],
+      "text": "He goes to say something and doesn't. Every bud down his arm opens.\n\n\"Thanks,\" he says. \"That's, yeah. Thank you.\""
+    },
+    "more": {
+      "actions": [],
+      "options": [
+        {
+          "actions": [],
+          "conditions": [],
+          "enabled": true,
+          "label": "What are you pouring?",
+          "next": "shop"
+        },
+        {
+          "actions": [],
+          "conditions": [],
+          "enabled": true,
+          "label": "Is that growing out of you?",
+          "next": "thorn"
+        },
+        {
+          "actions": [],
+          "conditions": [],
+          "enabled": true,
+          "label": "What's in the drinks?",
+          "next": "drinks"
+        },
+        {
+          "actions": [],
+          "conditions": [],
+          "enabled": true,
+          "label": "What's the board for?",
+          "next": "board"
+        },
+        {
+          "actions": [],
+          "conditions": [
+            {
+              "relation": "known"
+            }
+          ],
+          "enabled": true,
+          "label": "Your flowers are open.",
+          "next": "flowers"
+        },
+        {
+          "actions": [],
+          "conditions": [
+            {
+              "relation": "familiar"
+            }
+          ],
+          "enabled": true,
+          "label": "Did you ask for it? The thorn?",
+          "next": "asked"
+        },
+        {
+          "actions": [],
+          "conditions": [
+            {
+              "relation": "close"
+            }
+          ],
+          "enabled": true,
+          "label": "What time do you finish?",
+          "next": "late"
+        }
+      ],
+      "text": "\"Sure. What?\""
+    },
+    "nottonight": {
+      "actions": [
+        {
+          "action": "SET_MOOD",
+          "i": 0.5,
+          "mood": "happy",
+          "secs": 40
+        }
+      ],
+      "options": [],
+      "text": "\"Okay. Another night, then.\" He means it, and he pours you a water for the walk."
+    },
+    "rid": {
+      "actions": [
+        {
+          "action": "SET_MOOD",
+          "i": 0.6,
+          "mood": "amused",
+          "secs": 40
+        }
+      ],
+      "options": [
+        {
+          "actions": [],
+          "conditions": [],
+          "enabled": true,
+          "label": "What are you pouring?",
+          "next": "shop"
+        },
+        {
+          "actions": [],
+          "conditions": [],
+          "enabled": true,
+          "label": "Something else.",
+          "next": "more"
+        }
+      ],
+      "text": "\"No. I'd miss it. I'd like one day off, though. I'd wear a jumper.\""
+    },
+    "root": {
+      "actions": [],
+      "first": "\"Hi. You're new.\" He holds out his left hand to shake. \"Use this one, the other one's sharp. I'm Bitters. What can I get you?\"",
+      "options": [
+        {
+          "actions": [],
+          "conditions": [],
+          "enabled": true,
+          "label": "What are you pouring?",
+          "next": "shop"
+        },
+        {
+          "actions": [],
+          "conditions": [],
+          "enabled": true,
+          "label": "Is that growing out of you?",
+          "next": "thorn"
+        },
+        {
+          "actions": [],
+          "conditions": [],
+          "enabled": true,
+          "label": "What's in the drinks?",
+          "next": "drinks"
+        },
+        {
+          "actions": [],
+          "conditions": [],
+          "enabled": true,
+          "label": "What's the board for?",
+          "next": "board"
+        },
+        {
+          "actions": [],
+          "conditions": [
+            {
+              "relation": "known"
+            }
+          ],
+          "enabled": true,
+          "label": "Your flowers are open.",
+          "next": "flowers"
+        },
+        {
+          "actions": [],
+          "conditions": [
+            {
+              "relation": "familiar"
+            }
+          ],
+          "enabled": true,
+          "label": "Did you ask for it? The thorn?",
+          "next": "asked"
+        },
+        {
+          "actions": [],
+          "conditions": [
+            {
+              "relation": "close"
+            }
+          ],
+          "enabled": true,
+          "label": "What time do you finish?",
+          "next": "late"
+        }
+      ],
+      "text": "\"What can I get you?\"",
+      "text_by_relation": {
+        "close": "Two of the buds on his shoulder open while you're still crossing the room. \"Hi,\" he says. \"Ignore those.\"",
+        "familiar": "\"There you are.\" He's already reaching for a glass. \"Good day or bad day?\"",
+        "known": "\"Hey, you're back. Sit down.\""
+      }
+    },
+    "shop": {
+      "actions": [
+        {
+          "action": "OPEN_SHOP",
+          "params": {}
+        }
+      ],
+      "options": [],
+      "text": "\"Gin's good this week. Broth's always good.\""
+    },
+    "thorn": {
+      "actions": [],
+      "options": [
+        {
+          "actions": [],
+          "conditions": [],
+          "enabled": true,
+          "label": "Does it hurt when you cut it?",
+          "next": "cut"
+        },
+        {
+          "actions": [],
+          "conditions": [],
+          "enabled": true,
+          "label": "What are you pouring?",
+          "next": "shop"
+        },
+        {
+          "actions": [],
+          "conditions": [],
+          "enabled": true,
+          "label": "Something else.",
+          "next": "more"
+        }
+      ],
+      "text": "\"Yeah. It's rooted in my shoulders.\" He turns so you can see. \"It doesn't hurt. I have to drink about a bucket of water a day, and I can't wear sleeves.\""
+    },
+    "wait": {
+      "actions": [
+        {
+          "action": "SET_MOOD",
+          "i": 1,
+          "mood": "tender",
+          "secs": 240
+        },
+        {
+          "action": "RELATION_ADJUST",
+          "familiarity": 2,
+          "reason": "stayed after closing",
+          "warmth": 3
+        }
+      ],
+      "options": [],
+      "text": "He turns the lamps down and brings two glasses round to your side of the bar. You talk until the fire's nearly out. At some point his hand is on yours and neither of you mentions it.\n\nThere are red petals all over the bench in the morning."
+    }
+  },
+  "faction": "ideology_wildblood",
+  "flags": {
+    "clothing_layers": [
+      "a waist apron with a cloth tucked in it",
+      "a leather vest with no sleeves",
+      "canvas trousers",
+      "cotton boxers"
+    ],
+    "figure": {
+      "age": 0.25,
+      "apron": "waist",
+      "bottoms": "",
+      "build": "average",
+      "cut": "tank",
+      "fabric_legs": "canvas",
+      "fabric_top": "leather",
+      "facial": "stubble",
+      "gear": {
+        "belt": true,
+        "gloves": false,
+        "pads": false,
+        "pouch": false,
+        "strap": false
+      },
+      "grown": {
+        "thorn": true,
+        "vine": true
+      },
+      "hair": [
+        30,
+        24,
+        22
+      ],
+      "hair_style": 2,
+      "hat": false,
+      "height": 1.83,
+      "iris": [
+        92,
+        104,
+        58
+      ],
+      "legs": [
+        70,
+        66,
+        58
+      ],
+      "mass": 0.35,
+      "muscle": 0.55,
+      "scarf": false,
+      "shoes": [
+        40,
+        32,
+        27
+      ],
+      "skin": [
+        172,
+        128,
+        98
+      ],
+      "top": [
+        74,
+        52,
+        38
+      ]
+    },
+    "parley": {
+      "react": {
+        "ask_feeling": [
+          "He checks his arm. \"Pretty good, looks like.\""
+        ],
+        "deflect": [
+          "\"Sorry, say that again? The fire's loud.\"",
+          "\"Couldn't tell you. You want a drink?\""
+        ],
+        "flirt": {
+          "any": [
+            "\"Careful,\" he says, and three buds open. \"See? Now everybody knows.\""
+          ],
+          "close": [
+            "\"Keep going and I'll have to sweep up.\""
+          ]
+        },
+        "insult": [
+          "The buds shut all the way down his arm. \"Alright. Finish that and go.\""
+        ],
+        "praise": [
+          "\"Oh. Thanks.\" A bud opens by his elbow and he puts a cloth over it."
+        ]
+      }
+    },
+    "personality": "bartender"
+  },
+  "home_activities": [],
+  "home_zone": "zone_thorn_longfire",
+  "hp": 30,
+  "hp_max": 30,
+  "id": "npc_thorn_bitters",
+  "name": "Bitters",
+  "npc_type": "npc",
+  "sex": "male",
+  "studio_zone_id": null,
+  "vendor_inventory": [
+    {
+      "item_id": "item_wb_thorn_gin",
+      "min_trust": 0,
+      "price": 14
+    },
+    {
+      "item_id": "item_wb_bone_broth",
+      "min_trust": 0,
+      "price": 8
+    },
+    {
+      "item_id": "item_flat_bread",
+      "min_trust": 0,
+      "price": 3
+    },
+    {
+      "item_id": "item_soup_bowl",
+      "min_trust": 0,
+      "price": 6
+    },
+    {
+      "item_id": "item_wb_thorn_tea",
+      "min_trust": 0,
+      "price": 12
+    },
+    {
+      "item_id": "item_water_bottle",
+      "min_trust": 0,
+      "price": 4
+    },
+    {
+      "item_id": "item_bar_jerky",
+      "min_trust": 0,
+      "price": 12
+    }
+  ],
+  "vendor_restock_rate": 1,
+  "vendor_schedule": {},
+  "vendor_shop_name": "The Long Fire",
+  "vendor_stock_size": 8,
+  "wander_zones": [],
+  "wanders": 0,
+  "work_zone_id": "zone_thorn_longfire"
+}

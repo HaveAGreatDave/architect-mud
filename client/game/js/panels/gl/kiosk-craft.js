@@ -15,7 +15,7 @@ import { makeVertexStream } from './stream.js';
 import { linearOut, applyLinOut } from './colour.js';
 import { multiply } from './core/mat4.js';
 
-// a vertex: where it is (fore, right, up), its face's normal, and its paint with what it's made of in the fourth byte
+// a vertex: where it is (fore, right, up), its normal, and its paint with what it's made of in the fourth byte
 export const CRAFT_STRIDE = 7;
 export const CRAFT_KIND = { paint: 0, metal: 85, glass: 170, light: 255 };
 // added to a kind (never `light`): a layer built just under the skin, as the seams between the panels are. Thinned, it comes
@@ -36,8 +36,8 @@ uniform mat4 uMVP, uBox;
 uniform vec2 uTurn;
 uniform float uGrow;
 uniform vec4 uSink;
-flat out vec4 vCol;
-flat out vec3 vNor;
+out vec4 vCol;   // (the same at every corner of a flat face; a smooth part's differ)
+out vec3 vNor;
 out vec3 vP;
 out vec4 vBox;
 void main() {
@@ -52,8 +52,8 @@ void main() {
 }`;
 const FS = linearOut(`#version 300 es
 precision highp float;
-flat in vec4 vCol;
-flat in vec3 vNor;
+in vec4 vCol;
+in vec3 vNor;
 in vec3 vP;
 in vec4 vBox;
 uniform vec3 uEye;

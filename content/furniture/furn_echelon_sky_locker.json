@@ -1,0 +1,38 @@
+{
+  "description": "A walnut cabinet of rolled signal flags, each in its own numbered hole. Q has been put back in the hole for R.",
+  "flags": {
+    "aliases": [
+      "signal locker",
+      "flags",
+      "locker"
+    ],
+    "interactions": [
+      "examine"
+    ],
+    "look": {
+      "arche": "cabinet",
+      "dims": [
+        1.1,
+        0.4,
+        1.2
+      ],
+      "form": "humidor",
+      "wear": 0.04,
+      "wood": "#4a3020"
+    },
+    "spot": {
+      "along": 1.9,
+      "wall": "back"
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_echelon_sky_locker",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "the signal locker",
+  "object_type": "furniture",
+  "power_draw_kw": null,
+  "price": null,
+  "zone_id": "zone_echelon_sky"
+}

@@ -1,0 +1,44 @@
+{
+  "description": "Nine brass wheels, a dozen gauges and the red lever. The note on the lever says that pulling it stops the engine, that stopping the engine drops the cloak, and that dropping the cloak will be discussed with you afterwards.",
+  "flags": {
+    "aliases": [
+      "valves",
+      "valve wall",
+      "gauges",
+      "lever",
+      "red lever",
+      "note",
+      "wheels"
+    ],
+    "interactions": [
+      "examine"
+    ],
+    "look": {
+      "arche": "prop",
+      "dims": [
+        5.4,
+        0.5,
+        2.6
+      ],
+      "form": "valvewall"
+    },
+    "spot": {
+      "at": [
+        4.05,
+        5.8
+      ],
+      "turn": -90
+    },
+    "stop_lever": {
+      "cloak": "blackdamp",
+      "gen": "gen_region_region_blackdamp"
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_blackdamp_valves",
+  "name": "the valve wall",
+  "object_type": "fixture",
+  "price": 0,
+  "zone_id": "zone_blackdamp_steam"
+}

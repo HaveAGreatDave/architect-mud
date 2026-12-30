@@ -1,0 +1,9 @@
+{
+  "a": "zone_echelon_engineering",
+  "b": "zone_echelon_cabin_port",
+  "blocked": false,
+  "dir": "west",
+  "id": "conn_echelon_corridor_west_cabin_port",
+  "lockable": true,
+  "one_way": false
+}

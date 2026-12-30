@@ -7,7 +7,7 @@
     "A moth ticks against the office window, on the outside, wanting in."
   ],
   "ambient_theme": "indoors",
-  "description": "A cramped front office warm with lamplight: a check-in desk under a board of key hooks, a sagging couch, and a dead screen used as a shelf. People come here to ask Amos for a room, a name, or a way in, and mostly to find out whether he'll give them one.",
+  "description": "A front office in turquoise board, warm with lamplight: a check-in desk, a wall of pigeonholes with the keys in them, and a couch that gave up years ago. People come here to ask Amos for a room, a name or a way in, and mostly to find out whether he'll give them one. The side door goes out to the cabins.",
   "exits": {
     "down": "zone_util_zone_bld_900_1171_lobby",
     "east": "zone_bld_900_1171_walk1",
@@ -15,10 +15,139 @@
     "south": "zone_the_reach_873_1954"
   },
   "flags": {
-    "floor": "carpet",
+    "floor": "boards",
     "is_building": true,
     "is_interior": true,
     "lawless": true,
+    "room": {
+      "balcony": false,
+      "d": 7.36,
+      "decor": {
+        "fans": [
+          [
+            -0.4,
+            3,
+            0.65
+          ]
+        ],
+        "payphone": [
+          {
+            "at": -1.5,
+            "note": true,
+            "wall": "back",
+            "y": 1.45
+          }
+        ],
+        "pendants": [
+          {
+            "at": [
+              1,
+              4.6
+            ],
+            "k": 0.4,
+            "kind": "school",
+            "tint": [
+              1.15,
+              0.92,
+              0.7
+            ],
+            "y": 2.3
+          },
+          {
+            "at": [
+              1,
+              5.7
+            ],
+            "k": 0.4,
+            "kind": "school",
+            "tint": [
+              1.15,
+              0.92,
+              0.7
+            ],
+            "y": 2.3
+          }
+        ],
+        "signs": [
+          {
+            "along": 5.15,
+            "h": 0.2,
+            "hex": "#e8dcc0",
+            "style": "paint",
+            "sub": "BY THE WEEK. NO NAMES TAKEN.",
+            "text": "ROOMS",
+            "wall": "right",
+            "y": 2.62
+          },
+          {
+            "along": 6.16,
+            "h": 0.17,
+            "hex": "#ff9526",
+            "lit": true,
+            "style": "neon",
+            "text": "CABINS",
+            "wall": "left",
+            "y": 2.5
+          }
+        ],
+        "walls": {
+          "hex": "#46605a",
+          "kind": "walnut",
+          "rail": 0.95,
+          "trim": "#2e2216",
+          "y1": 1.05
+        }
+      },
+      "doors": {
+        "down": [
+          1.95,
+          6.6
+        ],
+        "east": 2.48
+      },
+      "face": 180,
+      "ground": "boards",
+      "h": 3.5,
+      "panes": [
+        {
+          "a": 1.05,
+          "b": 2.27,
+          "kind": "sash",
+          "wall": "front",
+          "y0": 1.11,
+          "y1": 2.89
+        },
+        {
+          "a": -2.27,
+          "b": -1.05,
+          "kind": "sash",
+          "wall": "front",
+          "y0": 1.11,
+          "y1": 2.89
+        },
+        {
+          "a": 2.82,
+          "b": 3.97,
+          "kind": "sash",
+          "wall": "right",
+          "y0": 1.29,
+          "y1": 2.86
+        }
+      ],
+      "street_door": {
+        "glass": "#a08a5a",
+        "kind": "glasslock",
+        "trim": "#5a3a22",
+        "w": 1.2
+      },
+      "studio": false,
+      "tone": {
+        "ceiling": "#5c5648",
+        "trim": "#3a2a1c",
+        "wall": "#86988c"
+      },
+      "w": 4.9
+    },
     "window": {
       "description": "A full-height pane onto the street, kept just clean enough to trade through. Whatever the weather is doing out there, it's doing it in plain view.",
       "light": 0.85,

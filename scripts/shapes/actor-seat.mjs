@@ -300,7 +300,8 @@ for (const up of [false, true]) {
     const sb0 = standBy(L, seat);
     if (!(sb0.z >= SEAT.z && sb0.z <= 0.7)) fail.push(`a sofa is stood ${sb0.z} m in front of`);
     const r = { path: [[1.2, 1.6], [2, 1]], len: 1, ms: 900, t0: 80000 }, routes = new Map([[who.id, r]]);
-    roomBodies(L, [sat], null, null, 79000, null, null);
+    // (sat down, frame by frame: somebody still on their way to the seat has nothing to get up from)
+    for (let ms = 66000; ms <= 79000; ms += 500) roomBodies(L, [sat], null, null, ms, null, null);
     const b0 = roomBodies(L, [{ ...who, at: [1.2, 1.6], yaw: 0, route: { path: r.path, ms: 900 } }], null, null, 80000, routes, null)[0];
     if (!b0?.settle?.up) fail.push('a room: sent somewhere while sat, they walk off without getting up');
     if (r.t0 < 80000 + SEAT.rise * 1000 - 1 || r.path.length !== 3) fail.push('a room: a route did not wait for them to stand, or does not start in front of the seat');

@@ -1,0 +1,22 @@
+{
+  "ambient_theme": "wasteland",
+  "description": "The back of the Mast House. The mast goes up from the end of it on wire stays, and when the wind is in the north they all hum a different note.",
+  "exits": {
+    "west": "zone_bd_787_1027"
+  },
+  "flags": {
+    "ambient_pool": "blackdamp_camp",
+    "emp_shadow": true,
+    "lawless": true,
+    "no_spawn": true,
+    "region_id": "region_blackdamp",
+    "terrain": "ash"
+  },
+  "grid_x": 788,
+  "grid_y": 1027,
+  "grid_z": 0,
+  "id": "zone_bd_788_1027",
+  "map_id": "map_world",
+  "name": "Behind the Mast House",
+  "parent_zone": null
+}

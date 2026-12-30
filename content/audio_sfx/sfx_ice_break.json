@@ -16,14 +16,14 @@
           "q": 0.6,
           "type": "bandpass"
         },
-        "gain": 0.4474,
+        "gain": 0.4678,
         "noise": "white",
         "noiseMix": 1,
         "noiseSeed": 274457,
         "waveform": "noise"
       },
       {
-        "gain": 0.3132,
+        "gain": 0.3275,
         "modes": {
           "hardness": 0.95,
           "partials": [
@@ -55,11 +55,11 @@
           ],
           "strike": 0.3
         },
-        "waveform": "sine"
+        "noiseSeed": 282376
       },
       {
         "delay": 0.03,
-        "gain": 0.1789,
+        "gain": 0.1871,
         "modes": {
           "hardness": 0.95,
           "partials": [
@@ -91,7 +91,7 @@
           ],
           "strike": 0.2
         },
-        "waveform": "sine"
+        "noiseSeed": 290295
       },
       {
         "adsr": {
@@ -107,7 +107,7 @@
           "q": 2,
           "type": "bandpass"
         },
-        "gain": 0.1697,
+        "gain": 0.1775,
         "noiseMix": 1,
         "noiseSeed": 298214,
         "waveform": "noise"
@@ -126,7 +126,7 @@
           "q": 2,
           "type": "bandpass"
         },
-        "gain": 0.1362,
+        "gain": 0.1425,
         "noiseMix": 1,
         "noiseSeed": 306133,
         "waveform": "noise"
@@ -145,7 +145,7 @@
           "q": 2,
           "type": "bandpass"
         },
-        "gain": 0.1248,
+        "gain": 0.1305,
         "noiseMix": 1,
         "noiseSeed": 314052,
         "waveform": "noise"
@@ -164,7 +164,7 @@
           "q": 2,
           "type": "bandpass"
         },
-        "gain": 0.1097,
+        "gain": 0.1148,
         "noiseMix": 1,
         "noiseSeed": 321971,
         "waveform": "noise"
@@ -183,7 +183,7 @@
           "q": 2,
           "type": "bandpass"
         },
-        "gain": 0.06998,
+        "gain": 0.07318,
         "noiseMix": 1,
         "noiseSeed": 329890,
         "waveform": "noise"
@@ -202,7 +202,7 @@
           "q": 2,
           "type": "bandpass"
         },
-        "gain": 0.05317,
+        "gain": 0.0556,
         "noiseMix": 1,
         "noiseSeed": 337809,
         "waveform": "noise"
@@ -221,7 +221,7 @@
           "q": 2,
           "type": "bandpass"
         },
-        "gain": 0.04393,
+        "gain": 0.04594,
         "noiseMix": 1,
         "noiseSeed": 345728,
         "waveform": "noise"
@@ -240,7 +240,7 @@
           "q": 2,
           "type": "bandpass"
         },
-        "gain": 0.03809,
+        "gain": 0.03983,
         "noiseMix": 1,
         "noiseSeed": 353647,
         "waveform": "noise"
@@ -259,7 +259,7 @@
           "type": "lowpass"
         },
         "freq": 2620.2,
-        "gain": 0.08187,
+        "gain": 0.08562,
         "waveform": "square"
       },
       {
@@ -276,7 +276,7 @@
           "type": "lowpass"
         },
         "freq": 2119.5,
-        "gain": 0.07593,
+        "gain": 0.07941,
         "waveform": "sawtooth"
       },
       {
@@ -293,7 +293,7 @@
           "type": "lowpass"
         },
         "freq": 1929.6,
-        "gain": 0.06148,
+        "gain": 0.06429,
         "waveform": "square"
       },
       {
@@ -310,7 +310,7 @@
           "type": "lowpass"
         },
         "freq": 2718.1,
-        "gain": 0.08421,
+        "gain": 0.08806,
         "waveform": "square"
       },
       {
@@ -327,7 +327,7 @@
           "type": "lowpass"
         },
         "freq": 3927.3,
-        "gain": 0.05619,
+        "gain": 0.05876,
         "waveform": "square"
       },
       {
@@ -344,7 +344,7 @@
           "type": "lowpass"
         },
         "freq": 2450.2,
-        "gain": 0.06249,
+        "gain": 0.06534,
         "waveform": "sawtooth"
       },
       {
@@ -356,7 +356,7 @@
           "s": 0
         },
         "freq": 180,
-        "gain": 0.3132,
+        "gain": 0.3275,
         "pitchBend": {
           "time": 0.03,
           "to": 90

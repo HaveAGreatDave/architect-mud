@@ -47,7 +47,7 @@
       "glove": { "rgb": [92, 60, 38], "livery": "fixed", "mat": "satin", "tex": "leather" },
       "glow": { "rgb": [84, 226, 208], "livery": "fixed", "mat": "matte" },
       "grip": { "rgb": [112, 74, 44], "livery": "fixed", "mat": "satin", "tex": "leather" },
-      "hull": { "rgb": [22, 62, 44], "livery": "base", "mat": "pearl", "tex": "flake" },
+      "hull": { "rgb": [22, 62, 44], "livery": "base", "mat": 0.5, "plated": 1, "tex": "paint" },
       "jacket": { "rgb": [74, 48, 32], "livery": "fixed", "mat": "satin", "tex": "leather" },
       "led": { "rgb": [255, 240, 214], "livery": "fixed", "mat": "matte" },
       "metal": { "rgb": [150, 152, 156], "livery": "fixed", "mat": "bare", "tex": "brushed" },
@@ -60,9 +60,9 @@
       "walnut": { "rgb": [44, 24, 13], "livery": "fixed", "mat": "gloss", "tex": "wood" }
     },
     "schemes": {
-      "claret": { "hull": { "rgb": [112, 18, 34] }, "seat": { "rgb": [58, 32, 24] }, "trim": { "rgb": [236, 226, 204] } },
-      "ivory": { "hull": { "rgb": [232, 224, 204] }, "seat": { "rgb": [26, 60, 44] }, "trim": { "rgb": [22, 62, 44] } },
-      "midnight": { "hull": { "rgb": [18, 26, 58] }, "seat": { "rgb": [150, 116, 78] }, "trim": { "rgb": [198, 204, 214] } },
+      "claret": { "hull": { "mat": "pearl", "rgb": [112, 18, 34], "tex": "flake" }, "seat": { "rgb": [58, 32, 24] }, "trim": { "rgb": [236, 226, 204] } },
+      "ivory": { "hull": { "mat": "pearl", "rgb": [232, 224, 204], "tex": "flake" }, "seat": { "rgb": [26, 60, 44] }, "trim": { "rgb": [22, 62, 44] } },
+      "midnight": { "hull": { "mat": "pearl", "rgb": [18, 26, 58], "tex": "flake" }, "seat": { "rgb": [150, 116, 78] }, "trim": { "rgb": [198, 204, 214] } },
       "racing": {  }
     },
     "parts": [
@@ -101,6 +101,7 @@
             ],
             "capFore": { "kind": "flat", "sh": 0.7 },
             "capAft": { "kind": "flat", "sh": 0.5 },
+            "smooth": 1,
             "paint": "hull"
           },
           {
@@ -338,6 +339,7 @@
             "sides": 5,
             "role": "nacelle",
             "sh": 0.85,
+            "smooth": 1,
             "paint": "chrome"
           },
           {
@@ -360,6 +362,7 @@
             "sides": 5,
             "role": "nacelle",
             "sh": 0.85,
+            "smooth": 1,
             "paint": "chrome"
           },
           {
@@ -509,6 +512,7 @@
             ],
             "capFore": { "kind": "flat", "sh": 0.7 },
             "capAft": { "kind": "flat", "sh": 0.5 },
+            "smooth": 1,
             "paint": "hull"
           },
           {
@@ -818,6 +822,7 @@
             "sides": 5,
             "role": "nacelle",
             "sh": 0.85,
+            "smooth": 1,
             "paint": "chrome"
           },
           {
@@ -840,6 +845,7 @@
             "sides": 5,
             "role": "nacelle",
             "sh": 0.85,
+            "smooth": 1,
             "paint": "chrome"
           },
           {
@@ -1075,6 +1081,7 @@
             ],
             "capFore": { "kind": "flat", "sh": 0.7 },
             "capAft": { "kind": "flat", "sh": 0.5 },
+            "smooth": 1,
             "paint": "hull"
           },
           {
@@ -2309,6 +2316,7 @@
             ],
             "capFore": { "kind": "flat", "sh": 0.7 },
             "capAft": { "kind": "flat", "sh": 0.5 },
+            "smooth": 1,
             "paint": "seat"
           },
           {
@@ -2815,6 +2823,7 @@
             "sides": 8,
             "role": "nacelle",
             "sh": 0.85,
+            "smooth": 1,
             "paint": "dark"
           },
           {
@@ -2825,6 +2834,7 @@
             "sides": 8,
             "role": "nacelle",
             "sh": 0.85,
+            "smooth": 1,
             "paint": "dark"
           },
           {
@@ -2835,6 +2845,7 @@
             "sides": 8,
             "role": "nacelle",
             "sh": 0.85,
+            "smooth": 1,
             "paint": "frame"
           },
           {
@@ -2845,6 +2856,7 @@
             "sides": 8,
             "role": "nacelle",
             "sh": 0.85,
+            "smooth": 1,
             "paint": "frame"
           },
           {
@@ -2855,6 +2867,7 @@
             "sides": 8,
             "role": "nacelle",
             "sh": 0.85,
+            "smooth": 1,
             "paint": "frame"
           },
           {
@@ -2865,6 +2878,7 @@
             "sides": 8,
             "role": "nacelle",
             "sh": 0.85,
+            "smooth": 1,
             "paint": "frame"
           },
           {
@@ -2875,6 +2889,7 @@
             "sides": 8,
             "role": "gear",
             "sh": 0.85,
+            "smooth": 1,
             "paint": "chrome"
           },
           {
@@ -2890,6 +2905,7 @@
             "sides": 8,
             "role": "gear",
             "sh": 0.85,
+            "smooth": 1,
             "paint": "chrome"
           },
           {
@@ -2900,6 +2916,7 @@
             "sides": 6,
             "role": "nacelle",
             "sh": 0.85,
+            "smooth": 1,
             "paint": "chrome",
             "minDetail": 1
           },
@@ -2911,6 +2928,7 @@
             "sides": 6,
             "role": "nacelle",
             "sh": 0.85,
+            "smooth": 1,
             "paint": "chrome",
             "minDetail": 1
           },
@@ -2922,6 +2940,7 @@
             "sides": 6,
             "role": "nacelle",
             "sh": 0.85,
+            "smooth": 1,
             "paint": "chrome",
             "minDetail": 1
           },
@@ -2933,6 +2952,7 @@
             "sides": 6,
             "role": "nacelle",
             "sh": 0.85,
+            "smooth": 1,
             "paint": "chrome",
             "minDetail": 1
           },
@@ -3048,7 +3068,8 @@
                 "p": [[-0.0062, 0.036, -0.0104], [-0.0043, 0.036, 0.0004], [-0.0043, -0.036, 0.0004], [-0.0062, -0.036, -0.0104]],
                 "paint": "hull"
               }
-            ]
+            ],
+            "smooth": 1
           },
           {
             "kind": "poly",
@@ -3418,7 +3439,8 @@
                 "p": [[-0.035, 0.0453, 0.0001], [-0.0349, 0.0453, 0.0004], [-0.018, 0.0446, 0.0004], [-0.0191, 0.0446, -0.0057]],
                 "paint": "chrome"
               }
-            ]
+            ],
+            "smooth": 1
           },
           {
             "kind": "poly",
@@ -3913,7 +3935,8 @@
                 ],
                 "paint": "chrome"
               }
-            ]
+            ],
+            "smooth": 1
           },
           {
             "kind": "poly",
@@ -4007,6 +4030,7 @@
             "sides": 12,
             "role": "nacelle",
             "sh": 0.85,
+            "smooth": 1,
             "paint": "cast"
           },
           {
@@ -4018,6 +4042,7 @@
             "role": "nacelle",
             "sh": 0.85,
             "caps": 1,
+            "smooth": 1,
             "paint": "alloy",
             "minDetail": 1
           },
@@ -4030,6 +4055,7 @@
             "role": "nacelle",
             "sh": 0.85,
             "caps": 1,
+            "smooth": 1,
             "paint": "alloy",
             "minDetail": 1
           },
@@ -4042,6 +4068,7 @@
             "role": "nacelle",
             "sh": 0.85,
             "caps": 1,
+            "smooth": 1,
             "paint": "alloy",
             "minDetail": 1
           },
@@ -4054,6 +4081,7 @@
             "role": "nacelle",
             "sh": 0.85,
             "caps": 1,
+            "smooth": 1,
             "paint": "alloy",
             "minDetail": 1
           },
@@ -4066,6 +4094,7 @@
             "role": "nacelle",
             "sh": 0.85,
             "caps": 1,
+            "smooth": 1,
             "paint": "alloy",
             "minDetail": 1
           },
@@ -4078,6 +4107,7 @@
             "role": "nacelle",
             "sh": 0.85,
             "caps": 1,
+            "smooth": 1,
             "paint": "alloy",
             "minDetail": 1
           },
@@ -4090,6 +4120,7 @@
             "role": "nacelle",
             "sh": 0.85,
             "caps": 1,
+            "smooth": 1,
             "paint": "alloy",
             "minDetail": 1
           },
@@ -4102,6 +4133,7 @@
             "role": "nacelle",
             "sh": 0.85,
             "caps": 1,
+            "smooth": 1,
             "paint": "chrome"
           },
           {
@@ -4113,6 +4145,7 @@
             "role": "nacelle",
             "sh": 0.85,
             "caps": 1,
+            "smooth": 1,
             "paint": "chrome"
           },
           {
@@ -4123,6 +4156,7 @@
             "sides": 6,
             "role": "nacelle",
             "sh": 0.85,
+            "smooth": 1,
             "paint": "chrome",
             "minDetail": 1
           },
@@ -4134,6 +4168,7 @@
             "sides": 6,
             "role": "nacelle",
             "sh": 0.85,
+            "smooth": 1,
             "paint": "chrome",
             "minDetail": 1
           },
@@ -4146,6 +4181,7 @@
             "role": "nacelle",
             "sh": 0.85,
             "caps": 1,
+            "smooth": 1,
             "paint": "metal",
             "minDetail": 1
           },
@@ -4158,6 +4194,7 @@
             "role": "nacelle",
             "sh": 0.85,
             "caps": 1,
+            "smooth": 1,
             "paint": "metal",
             "minDetail": 1
           },
@@ -4169,6 +4206,7 @@
             "sides": 12,
             "role": "nacelle",
             "sh": 0.85,
+            "smooth": 1,
             "paint": "cast"
           },
           {
@@ -4180,6 +4218,7 @@
             "role": "nacelle",
             "sh": 0.85,
             "caps": 1,
+            "smooth": 1,
             "paint": "alloy",
             "minDetail": 1
           },
@@ -4192,6 +4231,7 @@
             "role": "nacelle",
             "sh": 0.85,
             "caps": 1,
+            "smooth": 1,
             "paint": "alloy",
             "minDetail": 1
           },
@@ -4204,6 +4244,7 @@
             "role": "nacelle",
             "sh": 0.85,
             "caps": 1,
+            "smooth": 1,
             "paint": "alloy",
             "minDetail": 1
           },
@@ -4216,6 +4257,7 @@
             "role": "nacelle",
             "sh": 0.85,
             "caps": 1,
+            "smooth": 1,
             "paint": "alloy",
             "minDetail": 1
           },
@@ -4228,6 +4270,7 @@
             "role": "nacelle",
             "sh": 0.85,
             "caps": 1,
+            "smooth": 1,
             "paint": "alloy",
             "minDetail": 1
           },
@@ -4240,6 +4283,7 @@
             "role": "nacelle",
             "sh": 0.85,
             "caps": 1,
+            "smooth": 1,
             "paint": "alloy",
             "minDetail": 1
           },
@@ -4252,6 +4296,7 @@
             "role": "nacelle",
             "sh": 0.85,
             "caps": 1,
+            "smooth": 1,
             "paint": "alloy",
             "minDetail": 1
           },
@@ -4264,6 +4309,7 @@
             "role": "nacelle",
             "sh": 0.85,
             "caps": 1,
+            "smooth": 1,
             "paint": "chrome"
           },
           {
@@ -4275,6 +4321,7 @@
             "role": "nacelle",
             "sh": 0.85,
             "caps": 1,
+            "smooth": 1,
             "paint": "chrome"
           },
           {
@@ -4285,6 +4332,7 @@
             "sides": 6,
             "role": "nacelle",
             "sh": 0.85,
+            "smooth": 1,
             "paint": "chrome",
             "minDetail": 1
           },
@@ -4296,6 +4344,7 @@
             "sides": 6,
             "role": "nacelle",
             "sh": 0.85,
+            "smooth": 1,
             "paint": "chrome",
             "minDetail": 1
           },
@@ -4308,6 +4357,7 @@
             "role": "nacelle",
             "sh": 0.85,
             "caps": 1,
+            "smooth": 1,
             "paint": "metal",
             "minDetail": 1
           },
@@ -4320,6 +4370,7 @@
             "role": "nacelle",
             "sh": 0.85,
             "caps": 1,
+            "smooth": 1,
             "paint": "metal",
             "minDetail": 1
           },
@@ -4567,7 +4618,8 @@
                 "p": [[0.1045, 0.0475, -0.1247], [0.1058, 0.0475, -0.1165], [0.1108, 0.0439, -0.1165], [0.1092, 0.0439, -0.1263]],
                 "paint": "chrome"
               }
-            ]
+            ],
+            "smooth": 1
           },
           {
             "kind": "poly",
@@ -4890,7 +4942,8 @@
                 "p": [[0.0169, 0.0453, -0.119], [0.018, 0.0453, -0.1129], [0.0223, 0.0424, -0.1129], [0.021, 0.0424, -0.1205]],
                 "paint": "chrome"
               }
-            ]
+            ],
+            "smooth": 1
           },
           {
             "kind": "poly",
@@ -5432,7 +5485,8 @@
                 ],
                 "paint": "chrome"
               }
-            ]
+            ],
+            "smooth": 1
           },
           {
             "kind": "poly",
@@ -5855,7 +5909,8 @@
                 "p": [[0.021, -0.0424, -0.1205], [0.0223, -0.0424, -0.1129], [0.018, -0.0453, -0.1129], [0.0169, -0.0453, -0.119]],
                 "paint": "chrome"
               }
-            ]
+            ],
+            "smooth": 1
           },
           {
             "kind": "poly",
@@ -5981,6 +6036,7 @@
             "sides": 10,
             "role": "nacelle",
             "sh": 0.85,
+            "smooth": 1,
             "paint": "alloy",
             "minDetail": 1
           },
@@ -6133,6 +6189,7 @@
                 "paint": "chrome"
               }
             ],
+            "smooth": 1,
             "minDetail": 1
           },
           {
@@ -6189,6 +6246,7 @@
             "sides": 8,
             "role": "nacelle",
             "sh": 0.85,
+            "smooth": 1,
             "paint": "chrome"
           },
           {
@@ -6210,6 +6268,7 @@
                 ],
                 "capFore": { "kind": "flat", "sh": 0.6 },
                 "capAft": { "kind": "flat", "sh": 0.12, "paint": "dark" },
+                "smooth": 1,
                 "paint": "chrome"
               }
             ],
@@ -6243,6 +6302,7 @@
             "sides": 8,
             "role": "nacelle",
             "sh": 0.85,
+            "smooth": 1,
             "paint": "chrome"
           },
           {
@@ -6264,6 +6324,7 @@
                 ],
                 "capFore": { "kind": "flat", "sh": 0.6 },
                 "capAft": { "kind": "flat", "sh": 0.12, "paint": "dark" },
+                "smooth": 1,
                 "paint": "chrome"
               }
             ],
@@ -6278,6 +6339,7 @@
             "role": "nacelle",
             "sh": 0.85,
             "caps": 1,
+            "smooth": 1,
             "paint": "frame"
           },
           {
@@ -6288,6 +6350,7 @@
             "sides": 8,
             "role": "nacelle",
             "sh": 0.85,
+            "smooth": 1,
             "paint": "chrome"
           },
           {
@@ -6298,6 +6361,7 @@
             "sides": 6,
             "role": "nacelle",
             "sh": 0.85,
+            "smooth": 1,
             "paint": "chrome",
             "minDetail": 1
           },
@@ -6521,7 +6585,8 @@
                 "p": [[0.3627, 0.0741, -0.0862], [0.3637, 0.0741, -0.0805], [0.3701, 0.0691, -0.0805], [0.3688, 0.0691, -0.0884]],
                 "paint": "chrome"
               }
-            ]
+            ],
+            "smooth": 1
           },
           {
             "kind": "poly",
@@ -6581,6 +6646,7 @@
             "sides": 6,
             "role": "nacelle",
             "sh": 0.85,
+            "smooth": 1,
             "paint": "chrome",
             "minDetail": 1
           },
@@ -6592,6 +6658,7 @@
             "sides": 8,
             "role": "nacelle",
             "sh": 0.85,
+            "smooth": 1,
             "paint": "chrome"
           },
           {
@@ -6602,6 +6669,7 @@
             "sides": 6,
             "role": "nacelle",
             "sh": 0.85,
+            "smooth": 1,
             "paint": "chrome",
             "minDetail": 1
           },
@@ -6895,7 +6963,8 @@
                 ],
                 "paint": "chrome"
               }
-            ]
+            ],
+            "smooth": 1
           },
           {
             "kind": "poly",
@@ -6955,6 +7024,7 @@
             "sides": 6,
             "role": "nacelle",
             "sh": 0.85,
+            "smooth": 1,
             "paint": "chrome",
             "minDetail": 1
           },
@@ -6967,6 +7037,7 @@
             "role": "nacelle",
             "sh": 0.85,
             "caps": 1,
+            "smooth": 1,
             "paint": "alloy"
           },
           {
@@ -6978,6 +7049,7 @@
             "role": "nacelle",
             "sh": 0.85,
             "caps": 1,
+            "smooth": 1,
             "paint": "alloy"
           },
           {
@@ -7639,7 +7711,8 @@
                 "p": [[0.2392, 0.0014, 0.1133], [0.2392, 0.0014, 0.1137], [0.2446, 0.0091, 0.1137], [0.2446, 0.0086, 0.1109]],
                 "paint": "chrome"
               }
-            ]
+            ],
+            "smooth": 1
           },
           {
             "kind": "poly",
@@ -7885,7 +7958,8 @@
                 "p": [[0.3345, 0.0373, 0.1016], [0.3345, 0.0392, 0.1137], [0.3367, 0.0335, 0.1137], [0.3367, 0.0318, 0.1034]],
                 "paint": "chrome"
               }
-            ]
+            ],
+            "smooth": 1
           },
           {
             "kind": "poly",
@@ -8131,7 +8205,8 @@
                 "p": [[0.3396, 0.0216, 0.1067], [0.3396, 0.0227, 0.1137], [0.341, 0.0019, 0.1137], [0.341, 0.0018, 0.1132]],
                 "paint": "led"
               }
-            ]
+            ],
+            "smooth": 1
           },
           {
             "kind": "tube",
@@ -8152,6 +8227,7 @@
             "sides": 7,
             "role": "nacelle",
             "sh": 0.85,
+            "smooth": 1,
             "paint": "chrome"
           },
           {
@@ -8163,6 +8239,7 @@
             "role": "nacelle",
             "sh": 0.85,
             "caps": 1,
+            "smooth": 1,
             "paint": "grip"
           },
           {
@@ -8174,6 +8251,7 @@
             "role": "nacelle",
             "sh": 0.85,
             "caps": 1,
+            "smooth": 1,
             "paint": "chrome",
             "minDetail": 1
           },
@@ -8193,6 +8271,7 @@
             "sides": 5,
             "role": "nacelle",
             "sh": 0.85,
+            "smooth": 1,
             "paint": "chrome",
             "minDetail": 1
           },
@@ -8204,6 +8283,7 @@
             "sides": 6,
             "role": "nacelle",
             "sh": 0.85,
+            "smooth": 1,
             "paint": "chrome",
             "minDetail": 1
           },
@@ -8500,6 +8580,7 @@
                 "paint": "chrome"
               }
             ],
+            "smooth": 1,
             "minDetail": 1
           },
           {
@@ -8551,6 +8632,7 @@
             "sides": 7,
             "role": "nacelle",
             "sh": 0.85,
+            "smooth": 1,
             "paint": "chrome"
           },
           {
@@ -8562,6 +8644,7 @@
             "role": "nacelle",
             "sh": 0.85,
             "caps": 1,
+            "smooth": 1,
             "paint": "grip"
           },
           {
@@ -8573,6 +8656,7 @@
             "role": "nacelle",
             "sh": 0.85,
             "caps": 1,
+            "smooth": 1,
             "paint": "chrome",
             "minDetail": 1
           },
@@ -8592,6 +8676,7 @@
             "sides": 5,
             "role": "nacelle",
             "sh": 0.85,
+            "smooth": 1,
             "paint": "chrome",
             "minDetail": 1
           },
@@ -8603,6 +8688,7 @@
             "sides": 6,
             "role": "nacelle",
             "sh": 0.85,
+            "smooth": 1,
             "paint": "chrome",
             "minDetail": 1
           },
@@ -8899,6 +8985,7 @@
                 "paint": "chrome"
               }
             ],
+            "smooth": 1,
             "minDetail": 1
           },
           {
@@ -8940,6 +9027,7 @@
             "role": "nacelle",
             "sh": 0.85,
             "caps": 1,
+            "smooth": 1,
             "paint": "chrome",
             "minDetail": 1
           },
@@ -8984,6 +9072,7 @@
             "role": "nacelle",
             "sh": 0.85,
             "caps": 1,
+            "smooth": 1,
             "paint": "chrome",
             "minDetail": 1
           },
@@ -9191,6 +9280,7 @@
             "role": "nacelle",
             "sh": 0.85,
             "caps": 1,
+            "smooth": 1,
             "paint": "chrome"
           },
           {
@@ -9202,6 +9292,7 @@
             "role": "nacelle",
             "sh": 0.85,
             "caps": 1,
+            "smooth": 1,
             "paint": "rubber",
             "minDetail": 1
           },
@@ -9221,6 +9312,7 @@
             "sides": 5,
             "role": "nacelle",
             "sh": 0.85,
+            "smooth": 1,
             "paint": "chrome",
             "minDetail": 1
           },
@@ -9233,6 +9325,7 @@
             "role": "nacelle",
             "sh": 0.85,
             "caps": 1,
+            "smooth": 1,
             "paint": "chrome"
           },
           {
@@ -9244,6 +9337,7 @@
             "role": "nacelle",
             "sh": 0.85,
             "caps": 1,
+            "smooth": 1,
             "paint": "rubber",
             "minDetail": 1
           },
@@ -9263,6 +9357,7 @@
             "sides": 5,
             "role": "nacelle",
             "sh": 0.85,
+            "smooth": 1,
             "paint": "chrome",
             "minDetail": 1
           },
@@ -9707,7 +9802,8 @@
                 ],
                 "paint": "chrome"
               }
-            ]
+            ],
+            "smooth": 1
           },
           {
             "kind": "poly",
@@ -9971,7 +10067,8 @@
                 ],
                 "paint": "taillight"
               }
-            ]
+            ],
+            "smooth": 1
           }
         ],
         "minDetail": 1
@@ -9997,6 +10094,7 @@
         ],
         "capFore": { "kind": "flat", "sh": 0.7 },
         "capAft": { "kind": "flat", "sh": 0.5 },
+        "smooth": 1,
         "paint": "hull",
         "maxDetail": 0
       },
@@ -10021,6 +10119,7 @@
         ],
         "capFore": { "kind": "flat", "sh": 0.7 },
         "capAft": { "kind": "flat", "sh": 0.5 },
+        "smooth": 1,
         "paint": "hull",
         "maxDetail": 0
       },
@@ -10042,6 +10141,7 @@
         ],
         "capFore": { "kind": "flat", "sh": 0.7 },
         "capAft": { "kind": "flat", "sh": 0.5 },
+        "smooth": 1,
         "paint": "hull",
         "maxDetail": 0
       },

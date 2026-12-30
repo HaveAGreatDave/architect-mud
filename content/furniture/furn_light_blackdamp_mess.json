@@ -1,0 +1,18 @@
+{
+  "description": "Two bulbs over the long table. One has a paper shade with a burn in it.",
+  "flags": {
+    "interactions": [
+      "switch"
+    ]
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_light_blackdamp_mess",
+  "light_type": "overhead",
+  "lumen_output": 640,
+  "name": "the table bulbs",
+  "object_type": "light",
+  "power_draw_kw": 0.05,
+  "price": 0,
+  "zone_id": "zone_blackdamp_mess"
+}

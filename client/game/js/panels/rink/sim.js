@@ -17,6 +17,9 @@ import {
   insideRink, attackDir, panelAt, PANELS, PANEL_X0, PANEL_W,
 } from './geo.js';
 import { PLAN as ZPLAN, planAt, ZW, COND, AXLE, GATE_Y, GATE_OUT } from './zamboni.js';
+import { moveGoalie } from './goalie.js';
+import { flyPuck, goalieParts, skaterParts, setOf, GOALIE_PARTS, SKATER_PARTS } from './puck.js';
+import { shotPlanner, diceAt } from './shot.js';
 import { DT, G, skaterRig, skaterFeet, goalieRig, bladeWorld, bladeLocal, keepOut, makeRag, stepRag, makeLimb, stepLimb, SEVER, SHOTS, sweeps, cadence, releaseAt } from './rig.js';
 
 // ── stickhandling ─────────────────────────────────────────────────────────────
@@ -197,11 +200,15 @@ export function makeBody(kind, side, slot, seed) {
     accel: undefined, ampRate: undefined, hRate: undefined, turnRate: undefined, _va: undefined,
     bladeE: undefined, bladeM: undefined, bladeT: undefined, handE: undefined, handM: undefined, handT: undefined, lookE: undefined, lookT: undefined, feet: undefined, charging: undefined,
     protect: undefined, keep: undefined, defend: undefined, look: undefined, stopH: undefined, reachTo: undefined,
-    touchT: undefined, puckAt: undefined, puckV: undefined, turnSfxAt: undefined, inReachAt: undefined,
+    touchT: undefined, puckAt: undefined, puckV: undefined, turnSfxAt: undefined, inReachAt: undefined, bladeOnAt: undefined,
     simFace: undefined, through: undefined, ring: undefined, fetchPrev: undefined, outAt: undefined,
     meetPass: undefined, chkAt: undefined, chkN: undefined, tussle: null, hold: undefined, down: undefined,
     fountain: undefined, shatterNext: undefined, holdOff: undefined, plant: undefined, track: undefined,
     gloveHold: undefined, actHold: undefined, bfE: undefined, bfT: undefined, backing: false, bumpAt: undefined,
+    // (a goalie's answer to a shot, goalie.js, and his gear as the puck meets it, puck.js)
+    cues: undefined, reach: undefined, block: undefined, blockW: 0, blockTarget: undefined, soft: undefined, parts0: undefined, parts: undefined, partsN: undefined,
+    // (how he takes a shot, rig.js: his own way of it: `W.shotStyle`)
+    shotVar: undefined,
     rt: ratingsFor(seed), ctl: null, shaky: 0, lost: false, bobbleAt: undefined, tryAt: undefined, beaten: undefined, escAt: undefined, stam: 1,
     // HOW HEAVY HE IS, against a league-average man of 1: about 175 to 235 lb, heavier the
     // more of a hitter he is. Contact trades momentum by it (`separate`, `battles`), and a big
@@ -222,11 +229,18 @@ export function createWorld(ice, seedKey) {
   // snow thrown off a skate from `rand` would reshuffle everything after it. The snow is in
   // W.spray, off `fxRand`, and nothing in the sim reads it.
   const fxRand = rng(hash('fx:' + (seedKey || 'rink')));
+  // how a loose puck comes off what it hits: its own dice too, thrown again with each beat, so
+  // a bounce is the same on every screen and moves nothing else
+  let hops = rng(hash('hop:' + (seedKey || 'rink')));
   const W = {
     t: 0, rand, ice,
-    reseed(n) { dice = rng(n >>> 0); },
+    reseed(n) { dice = rng(n >>> 0); hops = rng((n ^ 0x5bd1e995) >>> 0); },
+    // (steps taken; and what the shots needed, for the gate: see shot.js)
+    n: 0, advice: { shots: 0, missed: 0, cleared: 0, again: 0, ghosts: 0, guards: 0, late: 0 },
     team: { a: [], h: [] }, goalie: { a: null, h: null }, officials: [], extras: [],
-    puck: { x: 100, y: MID_Y, z: 0, vx: 0, vy: 0, vz: 0, carrier: null, target: null, held: null, passT0: 0, inNet: null, owner: null, home: null, tail: null, drawn: null, drawn0: null, played: null },
+    puck: { x: 100, y: MID_Y, z: 0, vx: 0, vy: 0, vz: 0, carrier: null, target: null, held: null, passT0: 0, inNet: null, owner: null, home: null, tail: null, drawn: null, drawn0: null, played: null,
+      // (its turning, puck.js, and the shot it's on, if it's on one: `shoot`)
+      rot: 0, spin: 0, tilt: 0, tum: 0, ax: 0, drag: 0, flight: null, from: null, fromT: -9 },
     parts: [], spray: [], debris: [], limbs: [], stretcher: null, zamboni: null, dryLapse: 0,
     flex: new Float32Array(PANELS), cracks: [], glassBlood: [], broken: new Set(),
     crowd: 0.15, gate: 0.7, doors: [0, 0], shake: 0, boardShake: 0, hitstop: 0, lamp: 0, lampSide: null, mourning: 0, dim: 0,
@@ -295,7 +309,7 @@ export function createWorld(ice, seedKey) {
     // (a man who was on his way to get it, and someone else got there first, goes back to
     // whatever he was doing)
     if (pk.home && pk.home !== b) endFetch(pk.home);
-    pk.carrier = b; pk.target = null; pk.held = null; pk.inNet = null; pk.home = null; pk.played = null;
+    pk.carrier = b; pk.target = null; pk.held = null; pk.inNet = null; pk.home = null; pk.played = null; pk.flight = null;
     if (b) {
       unface(b);
       b.touchT = 0.06; b.puckAt = [pk.x, pk.y]; b.puckV = [pk.vx - (b.vx || 0), pk.vy - (b.vy || 0)]; b.reachTo = null; endFetch(b);
@@ -346,7 +360,7 @@ export function createWorld(ice, seedKey) {
     if (pk.carrier === b) return;
     pk.target = null; pk.held = null;
     if (pk.home && pk.home !== b) endFetch(pk.home);
-    pk.home = b; pk.homeT0 = W.t;
+    pk.home = b; pk.homeT0 = W.t; b.bladeOnAt = null;
     if (b.scripted && !b.fetchPrev) b.fetchPrev = { tx: b.tx, ty: b.ty, maxV: b.maxV };
   };
   // THE SIM'S FACINGS ARE LENT. A man closing on a loose puck turns to it, and one waiting on
@@ -366,7 +380,9 @@ export function createWorld(ice, seedKey) {
     if (pk.carrier) { pk.carrier.carrying = false; pk.carrier.puckAt = null; }
     if (pk.home) { endFetch(pk.home); pk.home = null; }
     if (pk.target) unface(pk.target);
-    pk.carrier = null; pk.target = null; pk.held = null; pk.vx = vx; pk.vy = vy; pk.vz = vz; pk.drag = 0; pk.played = null;
+    // (whoever had it has just let it go: it leaves his stick, or his glove, it doesn't hit them)
+    pk.from = pk.carrier || pk.held; pk.fromT = W.t;
+    pk.carrier = null; pk.target = null; pk.held = null; pk.vx = vx; pk.vy = vy; pk.vz = vz; pk.drag = 0; pk.played = null; pk.flight = null;
   };
   // WHO PLAYED IT, for icing (the linesman, below): set by a pass or a dump in the
   // between-plays game and cleared by anything that touches it (W.loose, W.give). A play the
@@ -387,7 +403,9 @@ export function createWorld(ice, seedKey) {
     // (to a man beside him, the goalie drops it at his feet, and he takes it off the ice)
     if (z0 > 1 && d0 < 4) { pk.vz = -2; W.collect(to); return true; }
     let tx = to.x, ty = to.y, hAt = to.h, slow = false;
-    for (let i = 0; i < 4; i++) {
+    // (until it settles: for a man turning, each look moves the spot a good way)
+    for (let i = 0; i < 8; i++) {
+      const tx0 = tx, ty0 = ty;
       // led to where he'll be when it gets there: a man skating to a spot is going there,
       // speeding up as he goes, not on along the line he happens to be on now; and it gets
       // there a little later than its speed says, slowing on the ice the whole way
@@ -407,6 +425,7 @@ export function createWorld(ice, seedKey) {
       }
       const b = bladeLocal(to, W.t + tt, true), ch = Math.cos(hAt), sn = Math.sin(hAt);
       tx = p[0] + b[0] * ch - b[1] * sn; ty = p[1] + b[0] * sn + b[1] * ch;
+      if (i > 2 && hyp(tx - tx0, ty - ty0) < 0.1) break;
     }
     const c = insideRink(tx, ty, 1.5); if (c) { tx = c.x; ty = c.y; }
     // Two men side by side: where his stick will be is about where the puck is, or the puck
@@ -431,10 +450,32 @@ export function createWorld(ice, seedKey) {
   // getting there from the speed he has at his acceleration, and easing up over the last
   // stretch as stepBody has him do (his speed 1.8 times what's left), unless he's going
   // through it. (A man with no spot to go to goes on as he's going.)
+  // (his way there a sixtieth at a time, kept while he and his spot are as they were: a pass asks
+  // for a couple of seconds of it at once)
+  const WALK = { m: null, k: new Float64Array(8), n: 0, xy: new Float64Array(2 * 181), vx: 0, vy: 0, carve: 0 };
+  function walkOut(m, t) {
+    const w = WALK, k = w.k, thr = m.through > W.t ? m.through - W.t : 0, h = 1 / 60;
+    if (w.m !== m || k[0] !== m.x || k[1] !== m.y || k[2] !== m.vx || k[3] !== m.vy || k[4] !== m.tx || k[5] !== m.ty || k[6] !== m.maxV || k[7] !== thr) {
+      w.m = m; k[0] = m.x; k[1] = m.y; k[2] = m.vx; k[3] = m.vy; k[4] = m.tx; k[5] = m.ty; k[6] = m.maxV; k[7] = thr;
+      w.n = 0; w.xy[0] = m.x; w.xy[1] = m.y; w.vx = m.vx || 0; w.vy = m.vy || 0; w.carve = m.carve || 0;
+    }
+    const f = clamp(t / h, 0, 180), last = Math.min(180, Math.ceil(f)), vm = m.maxV || 20;
+    while (w.n < last) {
+      const i = w.n * 2, x = w.xy[i], y = w.xy[i + 1], dx = m.tx - x, dy = m.ty - y, d = hyp(dx, dy);
+      skate(w.vx, w.vy, d > 0.01 ? dx / d : 0, d > 0.01 ? dy / d : 0, thr > 0 ? vm : Math.min(vm, d * 1.8), m.acc || 26, h, 1, 1, w.carve);
+      w.vx = SK[0]; w.vy = SK[1]; w.carve = SK[2]; w.xy[i + 2] = x + w.vx * h; w.xy[i + 3] = y + w.vy * h; w.n++;
+    }
+    const a = Math.floor(f), b = Math.min(last, a + 1), u = f - a;
+    return [lerp(w.xy[a * 2], w.xy[b * 2], u), lerp(w.xy[a * 2 + 1], w.xy[b * 2 + 1], u)];
+  }
   function whereIn(m, t) {
     const dx = m.tx - m.x, dy = m.ty - m.y, d = hyp(dx, dy);
     if (!Number.isFinite(d) || d < 0.5) return [m.x + (m.vx || 0) * t * 0.3, m.y + (m.vy || 0) * t * 0.3];
-    const v0 = Math.max(0, ((m.vx || 0) * dx + (m.vy || 0) * dy) / d), vm = Math.max(v0, m.maxV || 20), a = m.acc || 26;
+    const vp = ((m.vx || 0) * dx + (m.vy || 0) * dy) / d, v0 = Math.max(0, vp), vm = Math.max(v0, m.maxV || 20), a = m.acc || 26;
+    // Turning, slowing, going the other way or drifting across, he's walked there as stepBody skates him:
+    // reckoned as if he'd spin on the spot, he was up to seven feet from where a pass was led.
+    const lat = (-(m.vx || 0) * dy + (m.vy || 0) * dx) / d;
+    if (vp < -1 || lat > 2 || lat < -2 || vp > (m.maxV || 20) + 1) return walkOut(m, t);
     const rB = m.through > W.t ? 0 : Math.min(d, vm / 1.8), run = d - rB;
     const tUp = (vm - v0) / a, sUp = (v0 + vm) / 2 * tUp;
     // (the part at speed: up to his top speed and on at it, or not even that far)
@@ -454,16 +495,35 @@ export function createWorld(ice, seedKey) {
   }
   // A shot leaves a light tail behind it, brightest on a snap shot.
   const TAIL = { snap: 1, slap: 0.75, onetimer: 0.7, wrist: 0.5, tip: 0.45, backhand: 0.4, wrap: 0.35 };
-  W.shoot = (from, tgt, spd, type) => {
+  // A SHOT IS A RELEASE, AND THAT'S ALL IT IS: which way, how hard, how much lift and how it's
+  // spinning as it leaves the blade. `plan` (shot.js) is a release that was tried first in the
+  // same physics, and the goalie's answer to it (`cues`), set going on him here; without one it's
+  // struck at `tgt` and whatever's in the way is in the way. Returns how long it should take.
+  W.shoot = (from, tgt, spd, type, plan = null) => {
     const pk = W.puck;
     W.loose(0, 0);
+    pk.from = from; pk.z = Math.max(pk.z, 0.05);
     pk.tail = { t0: W.t, k: TAIL[type] ?? 0.5, pts: [] };
-    const d = hyp(tgt[0] - pk.x, tgt[1] - pk.y) || 1, tt = d / spd;
-    // (lifted no higher than a shot is: from a long way out, slowly, it would have to be lobbed
-    // over the glass to come down on its spot, so it comes in low and slides the rest)
-    pk.vx = (tgt[0] - pk.x) / d * spd; pk.vy = (tgt[1] - pk.y) / d * spd; pk.vz = Math.min(16, (tgt[2] - pk.z) / tt + (G / 2) * tt); pk.z = Math.max(pk.z, 0.05);
+    // (off the heel to the toe: it leaves flat and spinning hard, and a slapshot flutters)
+    pk.spin = (from && from.hand === 'R' ? -1 : 1) * (type === 'tip' ? 12 : type === 'backhand' ? -45 : 70); pk.tilt = 0; pk.tum = 0;
+    let tt;
+    if (plan) {
+      pk.vx = plan.v[0]; pk.vy = plan.v[1]; pk.vz = plan.v[2]; pk.tum = plan.tum || 0; tt = plan.tt;
+      const g = W.goalie[plan.def];
+      if (g && g.active && !g.rag) { g.scripted = true; g.tx = g.x; g.ty = g.y; g.cues = plan.cues.map((c) => ({ ...c })).sort((a, b) => a.t - b.t); g.soft = plan.soft; if (!g.cues.length) g.cues = null; }
+      pk.flight = { t0: W.t, by: from, type, def: plan.def, kind: plan.kind, seed: plan.seed, dice: diceAt(plan.seed), plan, contacts: plan.contacts, n: 0, ghosts: plan.ghosts || null, tries: 0, decided: false };
+    } else {
+      const d = hyp(tgt[0] - pk.x, tgt[1] - pk.y) || 1; tt = d / spd;
+      // (lifted no higher than a shot is: from a long way out, slowly, it would have to be lobbed
+      // over the glass to come down on its spot, so it comes in low and slides the rest)
+      pk.vx = (tgt[0] - pk.x) / d * spd; pk.vy = (tgt[1] - pk.y) / d * spd; pk.vz = Math.min(16, (tgt[2] - pk.z) / tt + (G / 2) * tt);
+      pk.flight = { t0: W.t, by: from, type, def: null, kind: null, seed: 0, dice: hops, plan: null, contacts: null, n: 0, ghosts: null, tries: 0, decided: false };
+    }
+    // the ice it takes with it, and the bang of it
+    const sp = hyp(pk.vx, pk.vy), hard = clamp((sp - 60) / 60, 0, 1);
     W.burst('spray', pk.x, pk.y, 0.2, 8, 5, [0, 0, 2]);
-    W.crowd = Math.max(W.crowd, 0.5);
+    if (type === 'slap' || type === 'onetimer') W.chips(pk.x, pk.y, pk.vx / sp, pk.vy / sp, 10 + Math.round(hard * 12));
+    W.crowd = Math.max(W.crowd, 0.5 + 0.2 * hard);
     return tt;
   };
   // A loose puck that should come to rest near (x, y): more drag on it until it does.
@@ -484,10 +544,27 @@ export function createWorld(ice, seedKey) {
     W.sfx('shot', { soft: true });
   };
 
-  // ── nets: a box behind each goal line. A puck can only come in through the mouth, and
-  //    only when the director has opened it for a goal the sim scored. ──────────────
+  // HOW HE TAKES IT. Every man has his own way of shooting (his seed) and no two shots are the
+  // same: how far he takes it back, how hard he leans on it, whether he goes down on a knee,
+  // kicks his back leg up or falls away from it (rig.js reads it off `shotVar`).
+  W.shotStyle = (b, T, r) => {
+    const own = ((b.seed >>> 3) % 97) / 97, q = r(), sp = hyp(b.vx, b.vy);
+    const big = T === 'slap' || T === 'onetimer';
+    b.shotVar = {
+      act: T, strike: null, load: 0.8 + 0.4 * own + 0.15 * (q - 0.5), drive: 0.75 + 0.5 * r(),
+      knee: T === 'onetimer' ? (q < 0.6 ? 1 : 0) : T === 'slap' ? (q < 0.22 ? 1 : 0) : 0,
+      kick: !big && sp > 5 && q < 0.6 ? 0.6 + 0.4 * r() : 0,
+      fade: !big && q > 0.8 ? 1 : 0, high: r(),
+    };
+  };
+
+  // ── nets, for a puck on somebody's stick: a box behind each goal line it's kept out of, or
+  //    drawn out of. A puck nobody has meets the posts and the twine themselves (puck.js), and
+  //    only goes in when the director has opened the net for a goal the sim scored. ─────────
   const NETS = [{ side: 'a', gx: GOAL_X[0], dir: -1 }, { side: 'h', gx: GOAL_X[1], dir: 1 }];
   W.netBulge = { a: 0, h: 0 };
+  // where the twine was last hit, how hard, and from which side (gl/arena-mesh.js buildNet)
+  W.netDent = { a: { k: 0, x: 0, y: 0, z: 1, s: 1, t: 0, gx: GOAL_X[0] }, h: { k: 0, x: 0, y: 0, z: 1, s: 1, t: 0, gx: GOAL_X[1] } };
   function puckNets(pk) {
     for (const n of NETS) {
       const x0 = Math.min(n.gx, n.gx + n.dir * NET_DEPTH), x1 = Math.max(n.gx, n.gx + n.dir * NET_DEPTH);
@@ -531,6 +608,118 @@ export function createWorld(ice, seedKey) {
     const dx = h[0] - c.x, dy = h[1] - c.y, d = hyp(dx, dy) || 1;
     return [h[0] + dx / d * 0.12, h[1] + dy / d * 0.12];
   }
+  // ── a puck nobody has ─────────────────────────────────────────────────────
+  // What's near enough to it to be hit, as shapes, and one step of its flight through them.
+  // Goalies always are. Skaters are when it's a shot, or when it's going at them fast enough that
+  // they aren't playing it: one sliding by a man's skates, or on its way to his stick, is his to
+  // play, and a pass the director called has to get there (it went between them).
+  const E = { sets: [], nets: null, open: false, dice: null, hit: puckHit, meet: puckMeets, catches: (s) => { const F = W.puck.flight; return F ? !!(F.plan && F.plan.catches) : W.puck.z > 0.6 && !W.puckScripted && hyp(W.puck.vx, W.puck.vy) > 20; } };
+  W.partsOf = (g) => {
+    if (g.partsN !== W.n) {
+      const J = goalieRig(g, W.t), next = g.partsN === W.n - 1 ? g.parts0 : null;
+      if (next) g.parts0 = g.parts;
+      g.parts = goalieParts(J, next || undefined);
+      if (!next) g.parts0 = g.parts.slice();
+      g.partsN = W.n;
+    }
+    return g;
+  };
+  // In his net and minding it: on his feet or his knees, stick or no stick, and not in a fight.
+  W.minding = (g) => !!g && g.active && !g.rag && !(g.foe && !g.stick);
+  function flyLoose(dt) {
+    const pk = W.puck, F = pk.flight, sp = hyp(pk.vx, pk.vy);
+    E.sets.length = 0; E.nets = W.nets; E.open = W.allowGoal || false; E.dice = F ? F.dice : hops;
+    if (!pk.hidden) {
+      for (const side of ['a', 'h']) {
+        const g = W.goalie[side];
+        if (!W.minding(g) || (pk.from === g && W.t - pk.fromT < 0.6) || pk.home === g || pk.target === g) continue;
+        // (a shot's goalie is worked out from the moment it's struck, as shot.js did)
+        if (!(F && F.def === side) && hyp(pk.x - g.x, pk.y - g.y) > 8) continue;
+        // (nor a pass, which is somebody's: it goes by him)
+        if (!F && pk.target) continue;
+        W.partsOf(g);
+        const s = setOf(g, GOALIE_PARTS, g.parts0, g.parts, g.x, g.y, 5); s.soft = g.soft; E.sets.push(s);
+      }
+      if (F && F.thru) { /* (a shot meant for a stick in front: it goes between them) */ }
+      else if ((F && sp > 12) || (sp > 16 && !(W.puckScripted && pk.target))) for (const m of onIce || bodies()) {
+        if (m.kind !== 'skater' || m === pk.home || m === pk.target || (m === pk.from && W.t - pk.fromT < 0.45) || hyp(pk.x - m.x, pk.y - m.y) > 4 + sp * dt) continue;
+        const P = skaterParts(skaterRig(m, W.t)), s = setOf(m, SKATER_PARTS, P, P, m.x, m.y, 4);
+        s.ox0 = (m.x0 ?? m.x) - m.x; s.oy0 = (m.y0 ?? m.y) - m.y; E.sets.push(s);
+      }
+    }
+    // LODGED. One come to rest up on somebody, against the goalie's back on the line, slips down off
+    // him in under half a second. (It was held there on his shoulders, three feet up, until the next
+    // play took it.)
+    if (pk.z < 0.25 || sp > 12) pk.perch = 0;
+    else if (hyp(sp, pk.vz) < 5) pk.perch = (pk.perch || 0) + dt;
+    // (or balanced on the bar, it tips off it, out in front)
+    if (pk.perch > 0.4) { E.sets.length = 0; if (sp < 0.5) pk.vx += pk.x < RL / 2 ? 1 : -1; }
+    flyPuck(pk, dt, E);
+    // (a shot's a shot until somebody has it or it's run out of go)
+    if (pk.flight && pk.flight === F && W.t - F.t0 > 0.6 && hyp(pk.vx, pk.vy) < 10 && pk.z < 0.3) pk.flight = null;
+  }
+  // A shot about to hit somebody: is it the hit it was picked for? If not, shot.js looks at how
+  // it could come off him, and at worst it gets by.
+  function puckMeets(set, part, p, come) {
+    const F = W.puck.flight;
+    if (!F || !F.plan) return true;
+    const ok = W.shotMeets(F, set.who, part, come);
+    // (the way it's to come off him was picked with dice of its own, and it's those it comes off with)
+    E.dice = F.dice;
+    return ok;
+  }
+  function hitSound(h) {
+    const pk = W.puck, o = { x: h.x, y: h.y, speed: h.speed };
+    if (h.cls === 'boards' || h.cls === 'glass') {
+      if (h.speed > 18) { W.sfx(h.cls, { puck: true, ...o }); W.boardShake = Math.max(W.boardShake, Math.min(0.6, h.speed / 110)); }
+      if (h.speed > 30 && h.z < 0.5) W.ice.puckMark(h.x, h.y, -h.nx, -h.ny);
+      if (h.cls === 'glass' && h.speed > 45) { const i = panelAt(h.x); if (h.y > RW / 2) W.flex[i] = Math.max(W.flex[i], Math.min(1, h.speed / 130)); }
+      return;
+    }
+    if (h.speed < 9) return;
+    if (h.cls === 'post' || h.cls === 'bar') { W.sfx(h.speed > 20 ? 'post' : 'stick', o); if (h.speed > 30) { W.chips(h.x, h.y, h.nx, h.ny, 6, h.z); W.shake = Math.max(W.shake, Math.min(0.35, h.speed / 260)); } }
+    else if (h.cls === 'mesh') W.sfx('net', { ...o, soft: true });
+    else if (h.cls === 'glove') W.sfx('glove', o);
+    else if (h.cls === 'pad' || h.cls === 'blocker') W.sfx('pad', o);
+    else if (h.cls === 'chest' || h.cls === 'arm' || h.cls === 'thigh') W.sfx('chest', o);
+    else if (h.cls === 'mask') { W.sfx('mask', o); W.crowd = Math.max(W.crowd, 0.8); }
+    else if (h.cls === 'leg' || h.cls === 'body' || h.cls === 'head') W.sfx('block', o);
+    else W.sfx('stick', o);
+  }
+  function puckHit(h) {
+    const pk = W.puck, F = pk.flight;
+    h.flight = F;
+    if (h.cls === 'goal') { W.netBulge[h.part] = 1; W.emit('goalIn', { side: h.part }); W.emit('puckHit', h); return; }
+    if (h.cls === 'guard') W.advice.guards++;
+    // (a blade laid on a puck sliding by knocks it along the ice: only a shot is tipped up. Off the
+    // curve of it a loose one went twelve feet up and came down at the other end.)
+    if (h.cls === 'blade' && !(F && F.plan) && pk.vz > 0) pk.vz = Math.min(3, pk.vz * 0.25);
+    // (off the iron or the boards, how it ends is settled: what it does next is its own affair)
+    if (F && !h.who && h.cls !== 'guard') F.decided = true;
+    if (h.cls === 'net' || h.cls === 'mesh') {
+      // the twine gives where it was hit
+      const k = clamp(h.speed / 70, 0.1, 1), D = W.netDent[h.part];
+      if (k >= D.k * 0.8) { D.k = k; D.t = W.t; D.gx = h.part === 'a' ? GOAL_X[0] : GOAL_X[1]; D.y = h.y - MID_Y; D.z = h.z; D.x = h.x; D.s = h.cls === 'net' ? 1 : -1; }
+      W.netBulge[h.part] = Math.max(W.netBulge[h.part], h.cls === 'net' ? k : k * 0.4);
+    }
+    // (carried along on a pad or a blocker that's still moving, it's one hit, not one a look)
+    const last = pk.lastHit, again = h.who && last && last.who === h.who && last.part === h.part && W.t - last.t < 0.06 && !h.caught;
+    pk.lastHit = h.who ? { who: h.who, part: h.part, t: W.t } : null;
+    if (again) return;
+    hitSound(h);
+    if (h.who && h.who.kind === 'skater' && h.speed > 45) { h.who.react = Math.max(h.who.react || 0, Math.min(0.7, h.speed / 160)); }
+    if (h.caught) { const g = h.who; pk.held = g; pk.flight = null; pk.tilt = pk.tum = 0; g.gloveW = 1; g.gloveHold = true; g.reach = null; g.gloveTarget = g.gloveTarget || [h.x, h.y, h.z]; if (!W.puckScripted) W.amb.holdUntil = W.t + 1.2; }
+    W.emit('puckHit', h);
+  }
+  // chips of ice (or paint off the iron) thrown the way it went: a picture, off its own dice
+  W.chips = (x, y, nx, ny, n, z = 0.1) => {
+    // (small, quick and heavy: a crackle of bits, not the snow a stop throws up)
+    for (let i = 0; i < n * 2; i++) {
+      const v = 8 + fxRand() * 24, a = (fxRand() - 0.5) * 1.6, c = Math.cos(a), s = Math.sin(a);
+      W.spray.push({ type: 'spray', chip: true, x, y, z, vx: (nx * c - ny * s) * v, vy: (nx * s + ny * c) * v, vz: (fxRand() - 0.25) * 11, life: 0, max: 0.2 + fxRand() * 0.35, size: 0.02 + fxRand() * 0.04 });
+    }
+  };
+
   function stepPuck(dt) {
     const pk = W.puck;
     if (pk.held) {
@@ -588,7 +777,11 @@ export function createWorld(ice, seedKey) {
           h.reachTo = [pk.x, pk.y];
           const sp = Math.min(10, db * 4), k = 1 - Math.exp(-dt * 6);
           pk.vx += (dx / db * sp + (h.vx || 0) - pk.vx) * k; pk.vy += (dy / db * sp + (h.vy || 0) - pk.vy) * k;
-        } else h.reachTo = null;
+          // (and once the blade's been on it a moment, it's his: along the boards he pushed it round
+          // two corners a hand's width past the end of his reach)
+          if (db < 0.9) { if (h.bladeOnAt == null) h.bladeOnAt = W.t; else if (W.t - h.bladeOnAt > 0.15 && !(h.holdOff > W.t)) { h.bladeOnAt = null; if (W.take(h)) W.sfx('receive'); } }
+          else h.bladeOnAt = null;
+        } else { h.reachTo = null; h.bladeOnAt = null; }
       }
     }
     if (pk.carrier) {
@@ -605,23 +798,23 @@ export function createWorld(ice, seedKey) {
       }
     }
     pk.rot = (pk.rot || 0) + (pk.spin || 0) * dt; pk.spin = (pk.spin || 0) * Math.exp(-dt * 0.8);
-    pk.lz = pk.z;
-    pk.vz -= G * dt; pk.z += pk.vz * dt;
-    if (pk.z < 0) { pk.z = 0; pk.vz = pk.vz < -6 ? -pk.vz * 0.3 : 0; }
-    if (pk.z === 0) { const f = Math.exp(-(pk.inNet ? 3 : pk.drag || 0.35) * dt); pk.vx *= f; pk.vy *= f; }
-    pk.lx = pk.x; pk.ly = pk.y;
-    pk.x += pk.vx * dt; pk.y += pk.vy * dt;
-    const c = insideRink(pk.x, pk.y, 0.3);
-    if (c && pk.z < GLASS_H) {
-      const vn = pk.vx * c.nx + pk.vy * c.ny;
-      pk.x = c.x; pk.y = c.y;
-      if (vn < 0) {
-        pk.vx -= 1.55 * vn * c.nx; pk.vy -= 1.55 * vn * c.ny;
-        if (-vn > 18) { W.sfx(pk.z > BOARD_H ? 'glass' : 'boards', { puck: true, speed: -vn, x: pk.x, y: pk.y }); W.boardShake = Math.max(W.boardShake, Math.min(0.5, -vn / 120)); }
-        if (-vn > 30 && pk.z < 0.5) W.ice.puckMark(pk.x, pk.y, -c.nx, -c.ny);
+    pk.lz = pk.z; pk.lx = pk.x; pk.ly = pk.y;
+    if (pk.carrier || (pk.inNet && pk.home)) {
+      // on a stick (or being dug out of the net by one): it goes where it's taken
+      pk.vz -= G * dt; pk.z += pk.vz * dt; pk.tilt = 0; pk.tum = 0;
+      if (pk.z < 0) { pk.z = 0; pk.vz = pk.vz < -6 ? -pk.vz * 0.3 : 0; }
+      if (pk.z === 0) { const f = Math.exp(-(pk.inNet ? 3 : pk.drag || 0.35) * dt); pk.vx *= f; pk.vy *= f; }
+      pk.x += pk.vx * dt; pk.y += pk.vy * dt;
+      const c = insideRink(pk.x, pk.y, 0.3);
+      if (c && pk.z < GLASS_H) {
+        const vn = pk.vx * c.nx + pk.vy * c.ny;
+        pk.x = c.x; pk.y = c.y;
+        if (vn < 0) { pk.vx -= 1.55 * vn * c.nx; pk.vy -= 1.55 * vn * c.ny; if (-vn > 18) hitSound({ cls: 'boards', speed: -vn, x: pk.x, y: pk.y, z: pk.z, nx: c.nx, ny: c.ny }); }
       }
-    }
-    puckNets(pk);
+      puckNets(pk);
+    } else flyLoose(dt);
+    // (gloved: it's in his hand from here)
+    if (pk.held) return;
     // where the carrier's blade should be: on the puck, and going the way it's going (rig.js)
     if (pk.carrier) { const c = pk.carrier; c.puckAt = [pk.x, pk.y]; c.puckV = [pk.vx - (c.vx || 0), pk.vy - (c.vy || 0)]; }
     if (pk.tail) {
@@ -719,7 +912,7 @@ export function createWorld(ice, seedKey) {
   function stepSpray(dt) {
     const S = W.spray;
     for (let i = S.length - 1; i >= 0; i--) {
-      const p = S[i]; p.life += dt; p.vx *= 0.93; p.vy *= 0.93; p.vz -= 10 * dt;
+      const p = S[i]; p.life += dt; const dr = p.chip ? 0.985 : 0.93; p.vx *= dr; p.vy *= dr; p.vz -= (p.chip ? G : 10) * dt;
       p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
       if (p.z <= 0 || p.life > p.max) { const last = S.pop(); if (i < S.length) S[i] = last; }
     }
@@ -859,11 +1052,46 @@ export function createWorld(ice, seedKey) {
     if (W.puck.carrier === b) W.loose(0, 0);
     W.sfx('gloves');
   };
-  W.reequip = (b) => { b.stick = b.kind === 'skater'; b.gloves = true; b.helmet = true; b.jerseyUp = 0; b.guard = false; b.grab = null; b.foe = null; };
+  W.reequip = (b) => { b.stick = b.kind === 'skater' || b.kind === 'goalie'; b.gloves = true; b.helmet = true; b.jerseyUp = 0; b.guard = false; b.grab = null; b.foe = null; };
   W.bleed = (b, sec) => { b.bleeding = Math.max(b.bleeding, sec); };
 
   // (the men on the ice this step, for stepBody to see who's in a man's way)
   let onIce = null;
+  // One step of skating: from (vx, vy), wanting to go along (ux, uy) at `want`. The new speed and the
+  // side he's carving to, in SK (and the change of speed, how much he wanted and how much he
+  // could have). The one rule for a man on the ice (stepBody) and for where he's
+  // going to be (walkOut).
+  function skate(vx, vy, ux, uy, want, acc, dt, heavy, push, carve) {
+    // A SKATER CARVES. At speed he can't stop dead and go back the way he came: a spot behind
+    // him is turned toward round an arc, at most so far off his line at once, and only a man
+    // nearly stopped pivots on the spot. (Straight-line reversals read as a man bouncing.)
+    const sp0 = hyp(vx, vy);
+    let cv = 0;
+    if (sp0 > 6 && want > 0) {
+      const va0 = Math.atan2(vy, vx), ang = angWrap(Math.atan2(uy, ux) - va0);
+      const lim = lerp(Math.PI, 1.35, clamp((sp0 - 6) / 12, 0, 1));
+      if (Math.abs(ang) > lim) {
+        // (nearly straight behind him, he keeps turning the way he started)
+        cv = Math.abs(ang) > 2.8 && carve ? carve : Math.sign(ang) || 1;
+        ux = Math.cos(va0 + cv * lim); uy = Math.sin(va0 + cv * lim);
+      }
+    }
+    let dvx = ux * want - vx, dvy = uy * want - vy;
+    const dv = hyp(dvx, dvy), maxdv = acc * dt * heavy;
+    // speeding up and braking along his line take what they take; turning across it can take
+    // more (a skater leans into a tight turn at better than a g), so at speed the part of the
+    // change that's across his line is allowed half again as much and more
+    if (sp0 > 5 && dv > maxdv) {
+      const ux0 = vx / sp0, uy0 = vy / sp0;
+      let at = dvx * ux0 + dvy * uy0, an = -dvx * uy0 + dvy * ux0;
+      // (the edge holds less the faster he goes: flat out, a turn is a wider arc)
+      const grip = 1.6 * (1 - 0.25 * clamp((sp0 - 18) / 10, 0, 1));
+      at = clamp(at, -acc * dt, maxdv * push); an = clamp(an, -maxdv * grip, maxdv * grip);
+      dvx = at * ux0 - an * uy0; dvy = at * uy0 + an * ux0;
+    } else if (dv > maxdv) { dvx *= maxdv / dv; dvy *= maxdv / dv; }
+    SK[0] = vx + dvx; SK[1] = vy + dvy; SK[2] = cv; SK[3] = dvx; SK[4] = dvy; SK[5] = dv; SK[6] = maxdv;
+  }
+  const SK = [0, 0, 0, 0, 0, 0, 0];
   function stepBody(b, dt) {
     // something else owns him for now (a stretcher): no physics, no skating
     if (b.hold) { b.hold(b, dt); return; }
@@ -920,21 +1148,6 @@ export function createWorld(ice, seedKey) {
           ux = nx / nl; uy = ny / nl;
         }
       } else b.avoid = 0;
-      // A SKATER CARVES. At speed he can't stop dead and go back the way he came: a spot behind
-      // him is turned toward round an arc, at most so far off his line at once, and only a man
-      // nearly stopped pivots on the spot. (Straight-line reversals read as a man bouncing.)
-      const sp0 = hyp(b.vx, b.vy);
-      if (sp0 > 6 && want > 0) {
-        const va0 = Math.atan2(b.vy, b.vx), ang = angWrap(Math.atan2(uy, ux) - va0);
-        const lim = lerp(Math.PI, 1.35, clamp((sp0 - 6) / 12, 0, 1));
-        if (Math.abs(ang) > lim) {
-          // (nearly straight behind him, he keeps turning the way he started)
-          const side = Math.abs(ang) > 2.8 && b.carve ? b.carve : Math.sign(ang) || 1;
-          b.carve = side;
-          ux = Math.cos(va0 + side * lim); uy = Math.sin(va0 + side * lim);
-        } else b.carve = 0;
-      } else b.carve = 0;
-      let dvx = ux * want - b.vx, dvy = uy * want - b.vy;
       // THE STRIDE DRIVES HIM. Speeding up comes in pushes: each skate's drive gives more
       // than the glide between them (twice a stride cycle, averaging out to the same), and a
       // heavier man is slower to get going and to carve. Braking and the director's staged
@@ -942,19 +1155,9 @@ export function createWorld(ice, seedKey) {
       const free = b.kind === 'skater' && !b.scripted && b.mass;
       const heavy = free ? 1 / Math.sqrt(b.mass) : 1;
       const push = free && b.amp > 0.15 ? 0.7 + 0.6 * Math.sin(b.phase * Math.PI * 2) ** 2 : 1;
-      const dv = hyp(dvx, dvy), maxdv = b.acc * dt * heavy;
-      // speeding up and braking along his line take what they take; turning across it can take
-      // more (a skater leans into a tight turn at better than a g), so at speed the part of the
-      // change that's across his line is allowed half again as much and more
-      if (sp0 > 5 && dv > maxdv) {
-        const ux0 = b.vx / sp0, uy0 = b.vy / sp0;
-        let at = dvx * ux0 + dvy * uy0, an = -dvx * uy0 + dvy * ux0;
-        // (the edge holds less the faster he goes: flat out, a turn is a wider arc)
-        const grip = 1.6 * (1 - 0.25 * clamp((sp0 - 18) / 10, 0, 1));
-        at = clamp(at, -b.acc * dt, maxdv * push); an = clamp(an, -maxdv * grip, maxdv * grip);
-        dvx = at * ux0 - an * uy0; dvy = at * uy0 + an * ux0;
-      } else if (dv > maxdv) { dvx *= maxdv / dv; dvy *= maxdv / dv; }
-      b.vx += dvx; b.vy += dvy; b.x += b.vx * dt; b.y += b.vy * dt;
+      skate(b.vx, b.vy, ux, uy, want, b.acc, dt, heavy, push, b.carve);
+      const dvx = SK[3], dvy = SK[4], dv = SK[5], maxdv = SK[6];
+      b.vx = SK[0]; b.vy = SK[1]; b.carve = SK[2]; b.x += b.vx * dt; b.y += b.vy * dt;
       const sp = hyp(b.vx, b.vy);
       // how hard he's speeding up or braking along his line, smoothed, for the lean
       const along = sp > 0.5 ? (dvx * b.vx + dvy * b.vy) / (sp * dt) : 0;
@@ -1045,39 +1248,7 @@ export function createWorld(ice, seedKey) {
   function stepGoalie(g, dt) {
     if (!g.active) return;
     if (g.rag) { stepBody(g, dt); return; }
-    const pk = W.puck, dir = attackDir(g.side), gx = g.side === 'a' ? GOAL_X[0] : GOAL_X[1];
-    const gx0 = g.x, gy0 = g.y;
-    // He eases onto his spot, but never faster than a goalie skates: from the bench or a
-    // long way out of his net he comes back across the ice, he isn't snapped there.
-    const glide = (tx, ty, kx, ky) => {
-      let mx = (tx - g.x) * (1 - Math.exp(-dt * kx)), my = (ty - g.y) * (1 - Math.exp(-dt * ky));
-      const m = hyp(mx, my), cap = 24 * dt;
-      if (m > cap) { mx *= cap / m; my *= cap / m; }
-      g.x += mx; g.y += my;
-    };
-    g.track = [pk.x, pk.y, pk.z];
-    if (!g.scripted) {
-      // out to cut the angle when the play is far, back to the post when it's in tight
-      const dist = hyp(pk.x - gx, pk.y - MID_Y);
-      const out = clamp(dist * 0.08, 1.2, 4.2);
-      const ang = Math.atan2(pk.y - MID_Y, (pk.x - gx) * dir);
-      const tx = gx + dir * Math.cos(clamp(ang, -1.2, 1.2)) * out, ty = MID_Y + Math.sin(clamp(ang, -1.2, 1.2)) * out * 0.9;
-      glide(tx, ty, 7, 8);
-      const base = dir > 0 ? 0 : Math.PI;
-      const wantH = base + clamp(angWrap(Math.atan2(pk.y - g.y, pk.x - g.x) - base), -0.8, 0.8);
-      g.h += clamp(angWrap(wantH - g.h), -6 * dt, 6 * dt);
-      const near = hyp(pk.x - g.x, pk.y - g.y) < 22;
-      g.bfly = lerp(g.bfly, near && pk.z < 0.5 && !pk.carrier ? 0.25 : 0, 1 - Math.exp(-dt * 4));
-    } else {
-      glide(g.tx, g.ty, 9, 9);
-      if (g.face != null) g.h += clamp(angWrap(g.face - g.h), -7 * dt, 7 * dt);
-    }
-    g.vx = lerp(g.vx || 0, (g.x - gx0) / dt, 1 - Math.exp(-dt * 10)); g.vy = lerp(g.vy || 0, (g.y - gy0) / dt, 1 - Math.exp(-dt * 10));
-    // with the play at the far end he keeps himself busy: taps a post, stretches
-    if (!g.scripted && !g.act && Math.abs(pk.x - gx) > 120 && rand() < dt * 0.08) W.act(g, rand() < 0.6 ? 'tapPosts' : 'stretch', rand() < 0.6 ? 1.4 : 2.4);
-    if (pk.held !== g && g.gloveW > 0 && !g.gloveHold) g.gloveW = Math.max(0, g.gloveW - dt * 1.5);
-    g.phase += dt * 0.3;
-    if (g.act) { g.actT += dt / g.actDur; if (g.actT >= 1) { g.act = g.actHold ? g.act : null; if (!g.actHold) g.actT = 0; else g.actT = 1; } }
+    moveGoalie(g, dt, W.t, W.puck, rand);
   }
   // An official (or a medic) steps round a player rather than moving him, so a centre set on
   // the dot stays on it; and he's slimmer than a man in pads, so he can step between two.
@@ -1456,7 +1627,7 @@ export function createWorld(ice, seedKey) {
     // a goalie with it plays it up to a defenceman
     if (free && pk.held && pk.held.kind === 'goalie' && W.t > A.holdUntil) {
       const g = pk.held; const d = nearestOf(W.mates(g.side).filter((b) => b.slot >= 3), g.x, g.y);
-      if (d) { pk.held = null; g.gloveW = 0; W.pass(g, d, 50); }
+      if (d) { pk.held = null; g.gloveW = 0; g.gloveHold = false; W.pass(g, d, 50); pk.from = g; pk.fromT = W.t; }
     }
     if (free && carrier && carrier.kind === 'skater') A.poss = carrier.side;
     const poss = A.poss;
@@ -1727,10 +1898,13 @@ export function createWorld(ice, seedKey) {
           && rand() < (isDef(carrier) ? 0.3 : 0.45) + (behindDown ? 0.2 : 0)) {
           const T = isDef(carrier) ? (rand() < 0.5 ? 'slap' : 'wrist') : (rand() < 0.6 ? 'wrist' : 'snap');
           const sd = rand() < 0.5 ? 1 : -1, ty = MID_Y + sd * (NET_HALF + 2.2 + rand() * 3.5);
-          W.act(carrier, T, SHOTS[T].dur);
+          W.act(carrier, T, SHOTS[T].dur); W.shotStyle(carrier, T, fxRand);
           W.schedule(releaseAt(T), () => {
             if (W.puck.carrier !== carrier || W.allowGoal || W.puckScripted || W.script || carrier.scripted) return;
-            W.shoot(carrier, [gx + dir * 2, ty, 0.3 + rand() * 1.2], T === 'slap' ? 88 : 72, T);
+            // (looked for the same way as the sim's are, once: a lane to miss through. With no
+            // lane he shoots anyway, and somebody wears it)
+            const tz = 0.3 + rand() * 1.2, q = rand() < 0.7 ? W.shotPlan({ kind: 'wide', type: T, by: carrier, def: side === 'a' ? 'h' : 'a', seed: hash(`miss${W.n}${carrier.seed}`), easy: true }).pick() : null;
+            W.shoot(carrier, q ? q.tgt : [gx + dir * 2, ty, tz], q ? q.spd : T === 'slap' ? 104 : 82, T, q);
             W.sfx('shot', { type: T });
             W.emit('attempt', { from: carrier, staged: false });
           });
@@ -1791,7 +1965,7 @@ export function createWorld(ice, seedKey) {
           + clamp(fwd, -15, 20) * 0.35 + (call === 'slot' && lm > 0.3 && open > 8 ? 16 : 0);
         else sc += clamp(fwd, -20, 25) * (fwd < 0 ? 0.9 : 0.4) + (m.slot === 0 || m.slot === 2 ? 4 : 0)
           // (a stretch springs a man, and a good passer looks for it first)
-          + (call === 'stretch' && lm > 0.3 && open > 10 ? 6 + 8 * prt : 0)
+          + (call === 'stretch' && lm > 0.2 && open > 8 ? 10 + 8 * prt : 0)
           + (call === 'drop' ? 14 : 0) + (urgent ? clamp(fwd, 0, 30) * 0.5 : 0);
         if (sc > bs) { bs = sc; best = m; bcall = call; }
       }
@@ -2260,7 +2434,7 @@ export function createWorld(ice, seedKey) {
   // is drawn between its last two steps (`W.alpha`, set by the view each frame), so a 120 Hz
   // world on a screen at any other rate moves evenly rather than in uneven hops: the puck
   // from `drawn0` to `drawn`, a man from `x0, y0` to `x, y`.
-  const FASTEST = 150;
+  const FASTEST = 185;
   function stepDrawn(dt) {
     const pk = W.puck, d = pk.drawn;
     if (!d || pk.hidden) { pk.drawn = [pk.x, pk.y, pk.z]; pk.drawn0 = [pk.x, pk.y, pk.z]; pk.trail = []; return; }
@@ -2453,6 +2627,12 @@ export function createWorld(ice, seedKey) {
       if (need <= t) {
         m.tx = px; m.ty = py; m.maxV = Math.max(m.maxV || 0, 22);
         if (need > t - 0.12) m.through = W.t + 0.1;
+        else {
+          // (there's time to be there, but not to coast up to it: easing in from eleven feet off, he
+          // was still a stick's length short as it went by)
+          const w = whereIn(m, t), d = hyp(px - m.x, py - m.y);
+          if (hyp(w[0] - px, w[1] - py) > 0.7) { m.through = W.t + 0.1; m.maxV = clamp(d / Math.max(0.1, t - 0.15) * 1.2, 7, 22); }
+        }
         return;
       }
     }
@@ -2460,6 +2640,8 @@ export function createWorld(ice, seedKey) {
     const sp = hyp(pk.vx, pk.vy), ux = pk.vx / sp, uy = pk.vy / sp;
     const along = Math.max(0, (m.x - pk.x) * ux + (m.y - pk.y) * uy);
     m.tx = pk.x + ux * along; m.ty = pk.y + uy * along; m.maxV = Math.max(m.maxV || 0, 22);
+    // (flat out: he's late for it already, and easing in to the spot he was a stride short as it went by)
+    if (hyp(m.tx - m.x, m.ty - m.y) > 1) m.through = W.t + 0.1;
   }
   // where to draw the puck this frame
   W.puckAt = () => {
@@ -2479,7 +2661,7 @@ export function createWorld(ice, seedKey) {
     });
   }
   W.step = (dt) => {
-    W.t += dt;
+    W.t += dt; W.n++;
     for (const b of bodies()) { b.x0 = b.x; b.y0 = b.y; }
     while (W.ev.length && W.ev[0].t <= W.t) W.ev.shift().fn();
     if (W.script) W.script(dt);
@@ -2512,6 +2694,7 @@ export function createWorld(ice, seedKey) {
     if (W.dryLapse && W.ice.wetness <= 0) W.dryLapse = 0;
     for (let i = 0; i < PANELS; i++) W.flex[i] *= Math.exp(-dt * 7);
     W.netBulge.a *= Math.exp(-dt * 4); W.netBulge.h *= Math.exp(-dt * 4);
+    W.netDent.a.k *= Math.exp(-dt * 3); W.netDent.h.k *= Math.exp(-dt * 3);
     W.shake *= Math.exp(-dt * 6); W.boardShake *= Math.exp(-dt * 5);
     W.crowd = lerp(W.crowd, 0.15, 1 - Math.exp(-dt * 0.4));
     W.lamp = Math.max(0, W.lamp - dt);
@@ -2523,6 +2706,7 @@ export function createWorld(ice, seedKey) {
   };
 
   W.rigOf = (b) => (b.kind === 'goalie' ? goalieRig(b, W.t) : skaterRig(b, W.t));
+  shotPlanner(W);
   W.offGoal = offGoal; W.ownGoal = ownGoal; W.offBlue = offBlue; W.laneY = laneY; W.nearestOf = nearestOf;
   return W;
 }

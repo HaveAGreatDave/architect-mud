@@ -1,0 +1,39 @@
+{
+  "description": "A steel locker of spanners in foam cut to the shape of each one. Two of the shapes are empty.",
+  "flags": {
+    "aliases": [
+      "tool locker",
+      "locker",
+      "spanners",
+      "tools"
+    ],
+    "container": 25000,
+    "interactions": [
+      "open"
+    ],
+    "look": {
+      "arche": "store",
+      "dims": [
+        0.9,
+        0.5,
+        1.8
+      ],
+      "form": "locker",
+      "wear": 0.04
+    },
+    "spot": {
+      "along": 1.6,
+      "wall": "left"
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_echelon_control_locker",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "the tool locker",
+  "object_type": "container",
+  "power_draw_kw": null,
+  "price": null,
+  "zone_id": "zone_echelon_control"
+}

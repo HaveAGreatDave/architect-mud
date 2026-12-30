@@ -16,4 +16,5 @@ export const FOOT_NEAR = 0.3 * METRE;
 // ⚠ BUT THE BUILDINGS DON'T STOP THERE (massFar, 2026-12-18). Past 14 tiles a building runs no arm, so no signs or
 // lights, and its mass stays drawn to 30 as its simple LOD (windshield.js RENDER_TUNE.farLod), its stacks smoking:
 // the Slagworks' smoke went out of the sky at 14 tiles, and a street ended in a wall of haze.
-export const FOOT_TUNE = { lodNear: 12, decoFar: 12, glowFar: 11, shadowFar: 10, farMax: 14, massFar: 30 };
+// `scatterThin` 0: every plant and rock in those 14 tiles stays, whatever the frame governor's doing (windshield.js govThin).
+export const FOOT_TUNE = { lodNear: 12, decoFar: 12, glowFar: 11, shadowFar: 10, farMax: 14, massFar: 30, scatterThin: 0 };

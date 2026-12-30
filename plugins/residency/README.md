@@ -33,7 +33,7 @@ author: put the flag on the destination zone and both doors and lifts honour it.
 
 ## Shipped use
 
-The **Solenne Residences** private roof helipad (`zone_solenne_helipad`). The tower's own
-airfield tile additionally carries `airfield_residents_only`, which the flight plugin reads
-in `fieldFor()` so an outsider standing on the street can't rent a bay or use the pad's
-services either.
+No room carries it today. It was made for the **Solenne Residences** sky pad, which became
+part of one open roof deck on 2026-12-28 ([solenne-roof.md](../../docs/proposals/solenne-roof.md)).
+The pad's services are still the residents': the field's own `airfields.residents_only`, which
+the flight plugin reads in `fieldFor()`. The whole-floor flats use `private_to` instead.

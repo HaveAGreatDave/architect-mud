@@ -974,7 +974,9 @@ renders both paths on the offline renderer and fails when:
   the BS.1770 meter in [`loudness-lib.mjs`](../scripts/audio/loudness-lib.mjs) that the cue
   loudness gate uses
 
-No `content/audio_sfx` row uses `modes`, so the loudness baseline didn't move.
+Three `content/audio_sfx` rows and the clank in `amb_machinery` use `modes`, through sfx-lib's
+`ring`. A layer with a `waveform` as well plays the waveform and never rings, and `sfx-smoke.mjs`
+fails on one. A bed's sparkle jitters a struck layer's partials together, as it does a `freq`.
 
 Not built: a `break` cue (glass or crockery shattering) would be a handful of short modal hits
 on scattered shards, but nothing emits one yet.
@@ -1376,7 +1378,9 @@ over the loop's own level down to that. Don't put it on water: a slap on a quay 
 | A seat's thunder | two recorded claps added to the three it already had | [engine-audio.js](../client/game/js/panels/engine-audio.js) |
 | A room walked in GLASS | rain recorded from indoors, wind and thunder, placed at the nearest window or balcony door, with the listener turned with the camera; the birds and the surf round the building, just outside that opening and leaning toward where they are | [room-sfx.js](../client/shared/room-sfx.js), [room-sound.js](../client/game/js/panels/room-sound.js), [room-outdoors.js](../client/game/js/panels/room-outdoors.js) |
 | The city, the land, and the buildings near you | [The ambient bed](#the-ambient-bed) | [soundscape.js](../plugins/audio/soundscape.js), [street-emitters.js](../client/game/js/panels/street-emitters.js) |
+| Mount Cinder | at rest, the crater's lake boiling from 150 tiles off, a burst now and then, stones coming down once you're near its foot, and the nearest lava flow close to; in an eruption, a recorded roar and blast with the synth's. Bursts and falls are off the wall clock, so everybody hears the same ones, and they're as late as thunder is (`mountain-smoke`) | [mountain-audio.js](../client/game/js/panels/mountain-audio.js), [eruption-sound.js](../client/game/js/eruption-sound.js) |
 | A car's horn | eight real horns (`horn_*`), one to a class and kept by the car: a tap is the recording's own start, a long one holds its middle. The synth horn is the stand-in (`horn-smoke`) | [traffic-audio.js](../client/game/js/panels/traffic-audio.js) |
+| A hover bike's engine | a real motorcycle to a bike (`bike_four`, `bike_twin`, `bike_vtwin`), looped at several revs and played by the grip, with pops off the throttle and, on BOOST, nitrous (`nitro_*`) and an afterburner (`burner_*`). The fan synth is the stand-in (`bike-engine-smoke`). See [hover-bikes.md](proposals/hover-bikes.md#engine-sound) | [bike-engine.js](../client/game/js/panels/bike-engine.js) |
 | A pet cat in a room | 38 `cat_*` recordings: meows (hello, asking, hungry, cross, old), purrs, trills, chirps and chatter at birds, hisses and growls, grooming, snoring, claws on the floor and a post, landings and zoomies. Each clip names its own (gl/cat-clips.js `sound`): a bed under it and calls at moments, played where the cat is. Eating, drinking, lapping and the litter tray are built and wait for the bowl and the tray | [room-cat-sound.js](../client/game/js/panels/room-cat-sound.js), [cat-clips.js](../client/game/js/panels/gl/cat-clips.js) |
 | A fight | the body under each blow: punches, blunt hits, stabs and slashes, a bone snap on a head hit or a blunt crit (`combat_*`), and a body hitting the floor at a kill, all under the synth's crack, and the grunts, pain and last cries of whoever is hit (`voice_*`, `VOICES`) ([Combat](#combat)) | [combat-sfx.js](../client/shared/combat-sfx.js), `audio_sfx_proc` in [dispatch.js](../client/game/js/dispatch.js) |
 | The CPhL rink and the Grandstand | the crowd: the arena and the park loop under their beds (`crowd_arena`, `crowd_park`), and the cheer, goal, roar and boos play a cut each over their synthesis, which stands in until the recording loads. Every cut is by hand, from stretches measured clear of PA music and single voices ([systems-hockey-sound.md](systems-hockey-sound.md), K) | [hockey-sfx.js](../client/shared/hockey-sfx.js) (handed the table by [gameday-rink.js](../client/game/js/panels/gameday-rink.js)), [deadball-sfx.js](../client/shared/deadball-sfx.js) |
@@ -1439,6 +1443,9 @@ step in the game was silent while the gate, which ran with no catalogue, was gre
    night and rain. The open ground has them too since 2026-12-27: waste, woods, open country and coast, each by day, dusk and
    night, and again without its insects for winter (`LAND_BEDS`, by the zone's `ambient_theme`). About 15,400 outdoor tiles had
    nothing at all in still weather before that.
+   The waste is several places (`landKindFor`): ash and basalt are nearly empty, the white flats by the Deadwater have mud and
+   steam, the Thornwarren has its fires, hung signs and scrap, and the rest has a raven by day and coyotes after dark. No dogs in
+   the Thornwarren: the Houndyard's text says they're silent.
 2. **One-shots round you**: a shutter, a train, steam, a hawk, a fence creaking. A bed's `sparkle` with `scatter: { near, far, up }`
    in metres lands each one somewhere of its own, that far off, and it stays there while you turn. `pick` plays one of its layers
    instead of all of them.
@@ -1447,6 +1454,8 @@ step in the game was silent while the gate, which ran with no catalogue, was gre
    quiet loop on the wall nearest you, chosen from the map cells GLASS holds by the kind of building and never by which one, so a
    new building of a kind already sounds. Six at once at most, three on a phone. A new kind is a row in `KINDS`; `lev` brings it to
    about -22 LUFS beside it.
+4. **Machines in a room you walk** ([works-sound.js](../client/game/js/panels/works-sound.js)): an engine, a boiler, reels, pens and
+   a lava fall, each heard from where it stands and through the doors between rooms. They stop when the machine does.
 
 ⚠ **The recordings carry a bed and the synth sits under them.** The city's low wash was 16 dB over every recording in it, so dawn,
 day and night were one brown noise. Measure a change with `renderSfx(def, { channels: 2 })`: the city is about -18 LUFS, the land

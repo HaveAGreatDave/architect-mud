@@ -43,6 +43,23 @@ The picture is the player's own, through three seams in [sequence-player.js](../
 
 A beat's poses are `pose` on the beat: `{ role: { base: 'live' | 'still', keys: [{ t, ease, bones: { name: [x, y, z] degrees }, root: [x, y, z] metres }] } }`, with `t` from 0 to 1 through the beat and only the turns that differ from the act. [pose-keys.js](../../client/shared/pose-keys.js) holds the sampling, keying, mirror and reach, and `checkSequence` reports a pose for a role that isn't cast, a bone no figure has or a key off the beat. The sequence player lays the keys on the act's clip through the actor rig (`actorPoseAt`, `actorPoseSkin` in [actor3d.js](../../client/game/js/panels/actor3d.js)) and hands the figure the result as `body.posed`, the same seam GLASS's street figures use. None of it goes through ROOM. The broadcast picture itself still renders on `createRoomRenderer` (gl/room-renderer.js) and `figurePeople` (gl/room-people.js); when ROOM is retired the player needs a host of its own, and the poses come with it unchanged.
 
+## The action desk
+
+What an action film needs is in the Sequence tab's inspector, under **Action**. An ordinary sequence becomes a staged one the first time you use it: everybody on a mark is put there by a cue, and from then on only people a cue has placed are on the set.
+
+- **Cues.** Each beat has a list of what happens in it, and when. There's a button for each kind (people, fighting, effects, camera and light, sound), and each has its own form.
+- **A line in the script's words.** Type `RUN Mags to cover after 1s` and it's a cue. The words are in [bsm-format.md](../../docs/bsm-format.md#action-films-as-built).
+- **Who's where.** Everybody on this beat, from above, with the way they face and the cameras. Drag somebody and their `PLACE` or their move ends there.
+- **Set pieces.** Shootout, fist fight, fall from the roof, lift shaft blast, kick the door in, through the window. Pick who and where, and it drops in as ordinary beats to edit. They're `SET_PIECE_KITS` in [stage-action.js](../../client/shared/stage-action.js).
+- **Find a clear shot** tries the angles round whoever the shot is on and takes the nearest with nothing in front of them.
+- **Copy as script** puts the beat's action on the clipboard as `.bsm` lines.
+
+A film's picture is written by `build-film.mjs`, so a change made here to `seq_hard_landing` lasts until the next build. Copy it into the script to keep it. **From a script…** reads an action film too.
+
+<http://localhost:5190/film-sheet.html> draws a frame of every beat, which is the quickest way to look over a whole film.
+
+Adding to it: a stunt, a blow, a thing to hold, an effect, a light or a vehicle is a row in stage-action.js, and the desk, the script and the checks read it from there. A new kind of cue is a row in `CUES`, a case in `parseAction` and `cueLine`, and its effect in `foldBeat` if it lasts. Then use it in Hard Landing: the gate fails while the film doesn't.
+
 ## The three documents
 
 Each is one `media_graphics` row, with `type` set to the kind and the JSON as `content`, so the content pipeline carries them and there's no new table. [client/shared/sequence.js](../../client/shared/sequence.js) defines them.
@@ -126,4 +143,4 @@ Turn on **On air** on the show's entry, save and push. Its segments then play at
 
 A show with no entry still plays in 3-D behind the TV's **3D** button, on the set the server picks for it (`stageSet` in plugins/broadcast/sequences.js): a skin that lists the broadcast, then a set that is the **room it is**, then one whose **Stage for** list (`talkshow`, `news`, `default`) has its kind, then the default.
 
-The check is `node scripts/shapes/sequence.mjs`, which is in the push gate.
+The checks are `node scripts/shapes/sequence.mjs` and, for action films, `node scripts/shapes/stage-action.mjs`. Both are in the push gate.

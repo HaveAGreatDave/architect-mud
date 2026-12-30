@@ -1,0 +1,31 @@
+{
+  "ambient_theme": "wasteland",
+  "description": "A low black wedge of plate with a slot along the front, a periscope and no windows. From a hundred paces it's a rock. The door is round the back.",
+  "exits": {
+    "north": "zone_blackdamp_lookout",
+    "south": "zone_bd_786_1030"
+  },
+  "flags": {
+    "ambient_pool": "blackdamp_camp",
+    "building_name": "The Lookout",
+    "building_type": "bd_lookout",
+    "emp_shadow": true,
+    "entrance": "south",
+    "facade": true,
+    "floors": 1,
+    "icon": "bldg_bd_lookout",
+    "is_building": true,
+    "lawless": true,
+    "no_spawn": true,
+    "region_id": "region_blackdamp",
+    "world_exit_zone": "zone_bd_786_1030"
+  },
+  "grid_x": 786,
+  "grid_y": 1029,
+  "grid_z": 0,
+  "id": "zone_bd_786_1029",
+  "map_id": "map_world",
+  "marker": "L3",
+  "name": "The Lookout",
+  "parent_zone": null
+}

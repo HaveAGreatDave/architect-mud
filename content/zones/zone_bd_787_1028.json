@@ -1,0 +1,23 @@
+{
+  "ambient_theme": "wasteland",
+  "description": "A worn path between the Lookout and the Mast House. The hum is louder on this side, and it comes up through your boots.",
+  "exits": {
+    "north": "zone_bd_787_1027",
+    "south": "zone_bd_787_1029"
+  },
+  "flags": {
+    "ambient_pool": "blackdamp_camp",
+    "emp_shadow": true,
+    "lawless": true,
+    "no_spawn": true,
+    "region_id": "region_blackdamp",
+    "terrain": "ash"
+  },
+  "grid_x": 787,
+  "grid_y": 1028,
+  "grid_z": 0,
+  "id": "zone_bd_787_1028",
+  "map_id": "map_world",
+  "name": "Blackdamp, East Side",
+  "parent_zone": null
+}

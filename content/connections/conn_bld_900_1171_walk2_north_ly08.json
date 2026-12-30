@@ -1,0 +1,9 @@
+{
+  "a": "zone_bld_900_1171_walk2",
+  "b": "zone_bld_900_1171_cabin_del",
+  "blocked": false,
+  "dir": "north",
+  "id": "conn_bld_900_1171_walk2_north_ly08",
+  "lockable": true,
+  "one_way": false
+}

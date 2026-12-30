@@ -1,0 +1,39 @@
+{
+  "description": "Two red pumps for the sprinklers and the deck hoses. The valves are wired open, with a lead seal on the wire.",
+  "flags": {
+    "aliases": [
+      "fire pumps",
+      "pumps",
+      "pump",
+      "valves",
+      "seal"
+    ],
+    "interactions": [
+      "examine"
+    ],
+    "look": {
+      "arche": "prop",
+      "dress": "fire",
+      "form": "pumpset",
+      "label": "FIRE",
+      "wear": 0.04
+    },
+    "spot": {
+      "at": [
+        3.2,
+        8.25
+      ],
+      "turn": -90
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_echelon_plates_pumps_fire",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "the fire pumps",
+  "object_type": "fixture",
+  "power_draw_kw": null,
+  "price": null,
+  "zone_id": "zone_echelon_plates"
+}

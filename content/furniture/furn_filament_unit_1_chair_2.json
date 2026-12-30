@@ -1,0 +1,23 @@
+{
+  "description": "A kitchen chair painted green, with the old white showing where people hold it. It doesn't match the other one.",
+  "flags": {
+    "aliases": [
+      "chair"
+    ],
+    "interactions": [
+      "sit"
+    ],
+    "look": {
+      "arche": "seat",
+      "fabric": "#8a8578",
+      "form": "chair",
+      "wear": 0.7,
+      "wood": "#5d7358"
+    }
+  },
+  "id": "furn_filament_unit_1_chair_2",
+  "name": "painted chair",
+  "object_type": "furniture",
+  "price": 0,
+  "zone_id": "zone_filament_unit_1"
+}

@@ -1,0 +1,22 @@
+{
+  "ambient_theme": "wasteland",
+  "description": "Level ash. The hair on your arms stands up, and then it lies down again.",
+  "exits": {
+    "north": "zone_bd_787_1020",
+    "south": "zone_bd_787_1022"
+  },
+  "flags": {
+    "ambient_pool": "blackdamp_trail",
+    "emp_shadow": true,
+    "lawless": true,
+    "no_spawn": true,
+    "region_id": "region_blackdamp",
+    "terrain": "ash"
+  },
+  "grid_x": 787,
+  "grid_y": 1021,
+  "grid_z": 0,
+  "id": "zone_bd_787_1021",
+  "map_id": "map_world",
+  "parent_zone": null
+}

@@ -2,10 +2,8 @@
   "ambient_theme": "wasteland",
   "description": "A run of wire and shade cloth with a dozen hounds in it, long-legged and scarred and heavy in the shoulder. They come up to the wire to look at you, all of them at once and in silence, which is much worse than barking. A woman inside the run is going down the line with a bucket and a rag, doing ears, and every one of them sits for her.",
   "exits": {
-    "east": "zone_scw_1049_974",
     "north": "zone_scw_1048_973",
-    "south": "zone_scw_1048_975",
-    "west": "zone_scw_1047_974"
+    "south": "zone_scw_1048_975"
   },
   "flags": {
     "ambient_pool": "scarletwastes_tank_row",

@@ -124,9 +124,9 @@ uniform float uMoonUV;
 uniform float uMoonTex;   // 0 = no sprite handed over, fall back to the noise face; 2 = the sprite is already lit
 #ifdef BANK
 uniform vec3 uSunPx;        // the sun's disc: where it lands, CSS px before the bank, and 1 while it's up
-uniform sampler2D uAur;     // the aurora's canvas (windshield.js drawAurora), added behind the cloud
-uniform vec3 uAurK;         // the CSS px it covers from the top left, and 1 while there is one
 #endif
+uniform sampler2D uAur;     // the aurora's curtains (windshield.js drawAurora): bearing across from the south round by the north, elevation up from the bottom row
+uniform float uAurOn;       // 1 while there is one
 out vec4 outColor;
 
 float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
@@ -231,7 +231,14 @@ void main() {
     col = mix(col, uSunCol, ha * uSunPx.z);
     col = mix(col, mix(uSunCol, vec3(1.0), 0.45), 0.95 * uSunPx.z * (1.0 - smoothstep(11.0, 13.0, sr)));
   }
-  if (uAurK.z > 0.0 && p.y > 0.0 && p.y < uAurK.y && p.x > 0.0 && p.x < uAurK.x) col += texture(uAur, p / uAurK.xy).rgb;
+#endif
+  // By the ray and not the pixel: a picture the size of the level frame ended in a straight line across the sky under a
+  // bank (2026-12-29). It thins out right overhead, where every bearing meets.
+  if (uAurOn > 0.0 && e > -0.03) {
+    vec2 at = vec2(atan(dir.x, -dir.y) / 6.2831853 + 0.5, 1.0 - asin(clamp(e, 0.0, 1.0)) / 1.5707963);
+    col += texture(uAur, at).rgb * smoothstep(-0.03, 0.0, e) * (1.0 - smoothstep(0.966, 0.9994, e));
+  }
+#ifdef BANK
   if (e > -0.02) {   // nothing of the bank is under the horizon
   float hid;
   vec4 bk = bkRead(dir, hid);
@@ -272,7 +279,7 @@ function locsOf(gl, prog) {
     nightA: U('uNightA'), airglow: U('uAirglow'), time: U('uTime'), pxAng: U('uPxAng'),
     moonDir: U('uMoonDir'), moonOn: U('uMoonOn'), moonPx: U('uMoonPx'), moonR: U('uMoonR'), moonFace: U('uMoonFace'), moonUV: U('uMoonUV'), moonTex: U('uMoonTex'), moonCosPh: U('uMoonCosPh'), moonSun: U('uMoonSun'),
     night: nightLocs(gl, prog), nlut: U('uNLut'),
-    sunPx: U('uSunPx'), aur: U('uAur'), aurK: U('uAurK'), cloud: Object.fromEntries(['uBkA', 'uBkB', 'uBmA', 'uBmB', 'uBrB', 'uBkI', 'uBk', 'uBsA', 'uBsB', 'uBkOff', 'uBkIce', 'uBkLight', 'uBkDir'].map((n) => [n, U(n)])),
+    sunPx: U('uSunPx'), aur: U('uAur'), aurOn: U('uAurOn'), cloud: Object.fromEntries(['uBkA', 'uBkB', 'uBmA', 'uBmB', 'uBrB', 'uBkI', 'uBk', 'uBsA', 'uBsB', 'uBkOff', 'uBkIce', 'uBkLight', 'uBkDir'].map((n) => [n, U(n)])),
   };
 }
 function layerFor(gl) {
@@ -307,7 +314,8 @@ function layerFor(gl) {
 //          sunDir [x,y,z] | null, sunCol (0-255), nightA, airglow, now (ms), moonDir | null,
 //          moonA, moonPx [x,y], moonR, moonCosPh, moonSun,
 //          moonFace (canvas), moonFaceR (the disc radius the sprite was baked at),
-//          moonFaceKey / moonFaceLit (a telescope's lit close-up, and what it was lit for) }.
+//          moonFaceKey / moonFaceLit (a telescope's lit close-up, and what it was lit for),
+//          aurora ({ cv, n } | null, from windshield.js drawAurora) }.
 // `bank` is gl/cloudbank.js's, from stepCloudBank, or null; `s.cloudBank` is what it was stepped with. While the
 // sky's own bank program compiles, and with no bank, the plain one draws. Returns 'bank' when the bank and
 // the sun's disc are in the picture, so the caller doesn't paint a second sun over them.
@@ -373,26 +381,27 @@ export function drawSky(gl, canvas, s, bank = null) {
     gl.uniform1f(lc.moonTex, face ? (s.moonFaceLit ? 2 : 1) : 0);
     gl.uniform1f(lc.moonUV, face ? s.moonFaceR / face.width : 0);
     if (nightOn) { gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, L.lut.tex); gl.uniform1i(lc.nlut, 1); }
+    const A = s.aurora;                                // { cv, n } from drawAurora; `n` goes up when it's drawn again
+    gl.uniform1i(lc.aur, AURORA_UNIT); gl.uniform1f(lc.aurOn, A ? 1 : 0);
+    if (A) {
+      gl.activeTexture(gl.TEXTURE0 + AURORA_UNIT);
+      if (!L.aur) { L.aur = texture2D(gl, { w: 1, h: 1 }); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT); L.aurN = -1; } else gl.bindTexture(gl.TEXTURE_2D, L.aur);
+      if (L.aurN !== A.n) {
+        gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, A.cv);
+        gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); L.aurN = A.n;
+      }
+    }
     if (banked) {
       bank.read(lc.cloud, BANK_UNIT, s.cloudBank);
       gl.uniform1i(lc.nlut, 1);                      // set even with the night off: two kinds of sampler may not share a unit
       gl.uniform3f(lc.sunPx, s.sunPx ? s.sunPx[0] : -1e4, s.sunPx ? s.sunPx[1] : -1e4, s.sunPx ? 1 : 0);
-      const A = s.aurora;
-      gl.activeTexture(gl.TEXTURE0 + AURORA_UNIT);
-      if (A) {
-        if (!L.aur) { L.aur = texture2D(gl, { w: 1, h: 1 }); L.aurOf = null; } else gl.bindTexture(gl.TEXTURE_2D, L.aur);
-        if (A.fresh || L.aurOf !== A.cv) {
-          gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
-          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, A.cv);
-          gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); L.aurOf = A.cv;
-        }
-      }
-      gl.uniform1i(lc.aur, AURORA_UNIT); gl.uniform3f(lc.aurK, A ? A.W : 1, A ? A.H : 1, A ? 1 : 0);
     }
     gl.bindVertexArray(L.vao);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   } finally {
-    if (banked) { bank.unread(BANK_UNIT); gl.activeTexture(gl.TEXTURE0 + AURORA_UNIT); gl.bindTexture(gl.TEXTURE_2D, null); }
+    if (banked) bank.unread(BANK_UNIT);
+    gl.activeTexture(gl.TEXTURE0 + AURORA_UNIT); gl.bindTexture(gl.TEXTURE_2D, null);
     gl.bindVertexArray(null);
     gl.useProgram(null);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);

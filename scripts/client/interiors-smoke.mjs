@@ -12,10 +12,19 @@ const check = (name, ok, why = '') => { n++; if (!ok) { bad++; console.log(`  �
 const imp = (f) => import(pathToFileURL(join(ROOT, f)).href);
 // a CRLF checkout (core.autocrlf) must slice the same as LF: the source patterns below match on a bare newline
 const read = (f) => readFileSync(join(ROOT, f), 'utf8').replace(/\r\n/g, '\n');
+// A room's live parts (interiors-near.js `extra`): named, in the test that says there are any and in the list that's
+// drawn. In any order, since a new part went in second and failed a check that held the first four in a row. A part in
+// the test and not the list would be asked for and never drawn, so none may be.
+const liveParts = (src, ...want) => {
+  const m = /extra: !lod && \(([^)]*)\) \? \[([^\]]*)\]\.filter\(Boolean\)/.exec(src), names = (t) => [...t.matchAll(/room\.(\w+)/g)].map((q) => q[1]);
+  if (!m) return false;
+  const any = names(m[1]), drawn = new Set(names(m[2]));
+  return any.every((n) => drawn.has(n)) && want.every((n) => any.includes(n) && drawn.has(n));
+};
 
 const { roomToGlass, roomOrigin, eyeBase, viewOf } = await imp('client/game/js/panels/room-view.js');
 const { roomLayout } = await imp('client/shared/room-layout.js');
-const { pickInteriors, roomBounds, interiorsFrame, INTERIOR_TUNE, interiorTuneFor, oneWorldBlocker, oneWorldTakes, sameStorey } = await imp('client/game/js/panels/glass/interiors-near.js');
+const { pickInteriors, roomBounds, interiorsFrame, sticksOut, INTERIOR_TUNE, interiorTuneFor, oneWorldBlocker, oneWorldTakes, sameStorey } = await imp('client/game/js/panels/glass/interiors-near.js');
 const { m2t } = await imp('client/shared/world-scale.js');
 
 const apply = (M, p) => [M[0] * p[0] + M[4] * p[1] + M[8] * p[2] + M[12], M[1] * p[0] + M[5] * p[1] + M[9] * p[2] + M[13], M[2] * p[0] + M[6] * p[1] + M[10] * p[2] + M[14]];
@@ -93,6 +102,21 @@ for (const [name, front, side, w, d, door] of [['a west door in the left wall', 
   // a whole room whose mesh is still building in the worker (room-interiors.js meshReady) is its box meanwhile
   const wait = interiorsFrame(p.map((x) => (x.room.key === 'in' ? { ...x, room: { ...x.room, meshReady: () => false } } : x)), -3, 2);
   check('a room still building is drawn as its box', wait.some((x) => x.key === 'in#box' && x.lod === 1) && !wait.some((x) => x.key === 'in#mesh'));
+  // a room open to the sky has no ceiling, and its box does: from the air a roof pad was under a black lid
+  const sky = (x) => ({ ...x, room: { ...x.room, L: { spec: { open: true } } } });
+  const roof = interiorsFrame(p.map((x) => (x.room.key === 'mid' ? sky(x) : x.room.key === 'in' ? sky({ ...x, room: { ...x.room, meshReady: () => false } }) : x.room.key === 'near' ? sky(x) : x)), -3, 2);
+  check('a room open to the sky is whole or not drawn, never a box', !roof.some((x) => /^(mid|in)#/.test(x.key)) && roof.some((x) => x.key === 'near#mesh' && !x.asBox), roof.map((x) => x.key).join());
+  // a room bigger than its building is drawn from outside only through a door or a pane: Buzzard Field's hangar bay stood
+  // in the yard as a plain brown block (David, 2026-12-29)
+  const tile = (gx, gy) => ({ x0: gx - 0.5, y0: gy - 0.5, x1: gx + 0.5, y1: gy + 0.5, bay: false });
+  const big = { ...room('big', 0), key: 'big', gx: 0, gy: 0, box: [-0.5, -1.3, 0.9, 0.2, 0, 0.39], L: { spec: { openings: [{ kind: 'front' }] } } };
+  check('a room that reaches past its building sticks out, and one inside it doesn\'t', sticksOut(big, tile) && !sticksOut({ ...big, box: [-0.4, -0.5, 0.52, 0.4, 0, 0.2] }, tile));
+  check('a wider building holds it', !sticksOut(big, () => ({ x0: -1.5, y0: -1.5, x1: 1.5, y1: 0.5, bay: false })));
+  check('a deck, a ship\'s room and one under the street never stick out', !sticksOut({ ...big, L: { spec: { open: true } } }, tile) && !sticksOut({ ...big, vessel: true }, tile) && !sticksOut({ ...big, box: [-0.5, -1.3, 0.9, 0.2, -0.3, -0.02] }, tile));
+  const shed = (gx, gy) => ({ ...tile(gx, gy), bay: true });
+  check('a depot keeps the room behind its roller door, and not its bunkroom', !sticksOut(big, shed) && sticksOut({ ...big, L: { spec: { openings: [{ kind: 'door' }] } } }, shed));
+  const poke = [{ room: big, lod: 1, dist: 0.5, mine: false }], flag = (o) => interiorsFrame(poke.map((x) => ({ ...x, mine: !!o.mine, lod: o.mine ? 0 : 1 })), 0, 0, { foot: tile, ...o })[0]?.shut;
+  check('such a room is shut from outside and from the building next door, and open from inside itself', flag({}) === true && flag({ inside: true }) === true && !flag({ inside: true, mine: true }));
   // from inside its own building the box would be a grey slab across the room: it's left out until its mesh is back
   const inWait = interiorsFrame(p.map((x) => (x.room.key === 'in' ? { ...x, mine: true, room: { ...x.room, meshReady: () => false } } : x)), -3, 2, { inside: true });
   check('inside, a room of your own building still building isn\'t drawn as a box', !inWait.some((x) => x.key.startsWith('in#')) && inWait.some((x) => x.key === 'near#mesh'));
@@ -136,6 +160,14 @@ check('one world is off until it\'s turned on', /export const ONE_WORLD = \{ on:
     for (const q of P) check(`bearing ${bearing}: a pane's way in is into the room`, (mid[0] - q.c[0]) * q.n[0] + (mid[1] - q.c[1]) * q.n[1] > 0 && near(Math.hypot(q.n[0], q.n[1]), 1));
   }
   check('a windowless room has no panes', roomPanes({ w: 4, d: 4, h: 3, windowless: true, windows: [{ wall: 'front', a: 0, b: 1 }] }, roomLayout({ w: 4, d: 4, h: 3 }), roomToGlass(roomLayout({ w: 4, d: 4, h: 3 }), [0, 0], 0, 0)).length === 0);
+  // the open side of a walk (`kind: 'open'`) looks out at the model's own yard, so it's carried as open and never cut as a portal
+  {
+    const spec = { w: 6, d: 3, h: 3, windows: [{ wall: 'front', a: -3, b: 3, y0: 0, y1: 2.8, kind: 'open' }] }, L = roomLayout(spec), M = roomToGlass(L, [0, 0], 0, 0), P = roomPanes(L.spec, L, M);
+    check('an open side is a pane from the floor that says it\'s open, and never a portal', P.length === 1 && P[0].open === true && near(Math.min(...P[0].quad.map((q) => q[2])), apply(M, L.world(0, 0, 0))[2], 1e-4) && /if \(q\.open\) continue;/.test(ws));
+    // `cut_front`: the model is taken from behind a room's front wall and that far in front of it, and no further
+    const { cutAhead } = await imp('client/game/js/panels/glass/interiors-near.js'), c = cutAhead(L, M, 0.5), out = (v) => { const p = apply(M, L.world(0, v, 0)); return (p[0] - c.x) * Math.sin(c.rad) - (p[1] - c.y) * Math.cos(c.rad); };
+    check('a room with cut_front keeps the model ahead of it', near(c.back, m2t(0.5), 1e-4) && Math.abs(Math.abs(out(-0.4)) - m2t(0.4)) < 1e-4 && Math.sign(out(-1)) === -Math.sign(out(1)));
+  }
   const ri = read('client/game/js/panels/room-interiors.js'), gi = read('client/game/js/panels/gl/interiors.js'), nr = read('client/game/js/panels/glass/interiors-near.js');
   check('a room carries its panes', /panes: roomPanes\(r\.spec, L, M\)/.test(ri) && /panes: room\.panes/.test(nr));
   check('the frame turns panes facing the eye into portals', /function panePortals/.test(ws) && /panePortals\(list, rel\)/.test(ws));
@@ -237,7 +269,7 @@ check('one world is off until it\'s turned on', /export const ONE_WORLD = \{ on:
     check('a set that\'s on shows its picture in GLASS, uploaded only when it changes', /if \(uScreenOn > 0\.5\) \{\s*vec2 q = vUv;/.test(gi) && /outColor = vec4\(texture\(uScreen, q\)\.rgb, 1\.0\); return;/.test(gi) && /if \(t && t\.ver === sc\.ver\) return t;/.test(gi) && /screen: !lod && room\.screen \? room\.screen : null/.test(read('client/game/js/panels/glass/interiors-near.js')) && /\{ batch: m\.screen, screen: true \}/.test(read('client/game/js/panels/room-interiors.js')));
     check('a set somebody in the room has on comes on, and goes off with them unless you turned it on', /if \(I\.npcTv && !s\.owTv\.on && !I\.npcTvAsked\)/.test(fv) && /if \(!I\.npcTv && I\.tvFromNpc && s\.owTv\.on\)/.test(fv) && /npcTv: !!msg\.tv/.test(fv));
     const gi2 = read('client/game/js/panels/gl/interiors.js');
-    check('the paint on a room\'s walls is drawn in GLASS, cut out by its alpha, its glow added and its foil over it', /if \(uDecalOn > 0\.5\) \{ vec4 t = texture\(uScreen, vUv\); if \(t\.a < 0\.06\) discard;/.test(gi2) && /const kind = \(d\) => \(d\.holo != null \? 4 : d\.glow != null \? 2 : d\.foil != null \? 3 : 1\);/.test(gi2) && /if \(r\.decals\) tris \+= drawDecals\(r\);/.test(gi2) && /decals: !lod && room\.decals && room\.decals\.length \? room\.decals : null/.test(read('client/game/js/panels/glass/interiors-near.js')));
+    check('the paint on a room\'s walls is drawn in GLASS, cut out by its alpha, its glow added and its foil over it', /if \(uDecalOn > 0\.5\) \{ vec4 t = texture\(uScreen, vUv\); if \(t\.a < 0\.06\) discard;/.test(gi2) && /const kind = \(d\) => \(d\.holo != null \? 4 : d\.glow != null \? 2 : d\.foil != null \? 3 : 1\);/.test(gi2) && /if \(r\.decals\) \{[^\n]*tris \+= drawDecals\(r\);/.test(gi2) && /decals: !lod && room\.decals && room\.decals\.length \? room\.decals : null/.test(read('client/game/js/panels/glass/interiors-near.js')));
     check('the street view paints the walls with the Stage\'s own builders and takes room_tags and room_sheets', /if \(st\.foot\) owDecals\(st\);/.test(fv) && /t\.tagDecals\(L, I\.tags\)/.test(fv) && /sh\.sheetDecals\(L, runs,/.test(fv) && /room_tags: \(msg\) => \{ if \(freelookWalls\(msg, 'tags'\)\) return;/.test(disp) && /room_sheets: \(msg\) => \{ if \(freelookWalls\(msg, 'sheets'\)\) return;/.test(disp));
     // the zone's mess (room-mess.js): on room_view, and again as room_mess; painted on floor somebody can walk to, never in a shut cell
     check('the street view paints the floor\'s mess and the slates\' chalk, and takes room_mess', /mess: msg\.mess/.test(fv) && /mess\.messDecals\(r\.L, I\.zone, I\.mess\)/.test(fv) && /roll\.rollDecals\(r\.L, I\.pieces\)/.test(fv) && /room_mess: \(msg\) => \{ if \(freelookWalls\(msg, 'mess'\)\) return;/.test(disp));
@@ -253,7 +285,7 @@ check('one world is off until it\'s turned on', /export const ONE_WORLD = \{ on:
     check('the card is drawn again when a line\'s label changes, not only its verb', /(?:acts|all)\.map\(\(a\) => a\.verb \+ ':' \+ a\.label\)\.join\(\)/.test(read('client/game/js/panels/oneworld-card.js')));
     const gi3 = read('client/game/js/panels/gl/interiors.js');
     check('a whole room is lit lamp by lamp from where they hang, a box by the old tint', /lamps: !lod && room\.lampsNow \? room\.lampsNow\(\) : null/.test(read('client/game/js/panels/glass/interiors-near.js')) && /'lamps'[,\]]/.test(read('client/game/js/panels/room-interiors.js')) && /lamps \+= uLamp \* uGLampP\[i\]\.w \* face/.test(gi3) && /gl\.uniform1i\(u\('uGLampN'\), ls\.length\);/.test(gi3));
-    check('a whole room with its lamps takes ROOM\'s own light (gl/room-light.js), once', /\$\{ROOM_LIGHT_GLSL\}/.test(gi3) && (gi3.match(/roomLight\(vRP, rn, rv, (vMat|mL), diff, spec\);/g) || []).length === 1 && /setRoomLight\(gl, P, roomEnv/.test(gi3));
+    check('a whole room with its lamps takes ROOM\'s own light (gl/room-light.js), once', /\$\{ROOM_LIGHT_BAKED\}/.test(gi3) && /const ROOM_LIGHT_BAKED = ROOM_LIGHT_GLSL\./.test(gi3) && (gi3.match(/roomLight\(vRP, rn, rv, (vMat|mL), diff, spec\);/g) || []).length === 1 && /setRoomLight\(gl, P, roomEnv/.test(gi3));
     // material-detail.md phase 1: a textured material is its painted picture, not its mean colour, read by textureGrad
     // off derivatives taken before any discard, and every draw of a room's parts goes through usePart
     check('a room\'s textured materials are drawn with their pictures (INTERIOR_LIGHT.tex), mipmapped, off derivatives taken first',
@@ -261,7 +293,7 @@ check('one world is off until it\'s turned on', /export const ONE_WORLD = \{ on:
       && /textureGrad\(uMatTex, vUv, uvDx, uvDy\)/.test(gi3) && !/texture\(uMatTex/.test(gi3)
       && /pictureTexture\(gl, src\)/.test(gi3) && (gi3.match(/usePart\(p(?:, !!s)?\);/g) || []).length === 2
       && /pic: picOf\(key, seed\)/.test(read('client/game/js/panels/room-interiors.js')));
-    check('a lit room in GLASS is inked in the comic look, never through a portal, and its chrome and glows shine as the Stage\'s', /if \(INTERIOR_LIGHT\.ink && comicOn\(\) && !clip\) tris \+= drawInk\(h, M, lit, h\.parts, 1, null, r\.top, warpOf\(r\)\);/.test(gi3) && /if \(vMat == 45\.0 \|\| vMat == 48\.0\) \{/.test(gi3) && /spec \+= gspec;/.test(gi3));
+    check('a lit room in GLASS is inked in the comic look, never through a portal, and its chrome and glows shine as the Stage\'s', /if \(INTERIOR_LIGHT\.ink && comicOn\(\) && !clip\) tris \+= drawInk\(h, M, lit, h\.parts, 1, null, r\.top, warpOf\(r\), 0, slide\);/.test(gi3) && /if \(vMat == 45\.0 \|\| vMat == 48\.0 \|\| vMat == 49\.0\) \{/.test(gi3) && /spec \+= gspec;/.test(gi3));
     {
       const ctx = read('client/game/js/panels/gl/context.js'), sao = read('client/game/js/panels/gl/ssao.js');
       check('a lit room reads GLASS\'s occlusion with its own depth in it, and its brightest goes past white for the bloom',
@@ -294,7 +326,7 @@ check('one world is off until it\'s turned on', /export const ONE_WORLD = \{ on:
       check('a lit room in GLASS takes the day through its own panes and the Stage\'s bounce',
         /winsNow: \(\) => \(built\.get\(cur\(\)\)\?\.windows \|\| \[\]\)/.test(read('client/game/js/panels/room-interiors.js'))
         && /wins: !lod && room\.winsNow \? room\.winsNow\(\) : null,/.test(read('client/game/js/panels/glass/interiors-near.js'))
-        && /setRoomLight\(gl, P, roomEnv, viewPx\[0\], viewPx\[1\]\); setAnnex\(RL\); roomDay\(r, lv\);/.test(gi3));
+        && /setRoomLight\(gl, P, roomEnv, viewPx\[0\], viewPx\[1\]\); setAnnex\(RL\); setBake\(h, r, RL, lv\); roomDay\(r, lv\);/.test(gi3));
       check('a lit room\'s lamps keep their tints and a club rig\'s effects, and its en-suite is lit by its own lamp in its own box',
         /annexNow: \(\) => \{/.test(read('client/game/js/panels/room-interiors.js')) && /annex: !lod && room\.annexNow \? room\.annexNow\(\) : null,/.test(read('client/game/js/panels/glass/interiors-near.js'))
         && /room_glass: \(msg\) => \{ if \(freelookGlass\(msg\)\) return;/.test(read('client/game/js/dispatch.js'))
@@ -304,7 +336,7 @@ check('one world is off until it\'s turned on', /export const ONE_WORLD = \{ on:
         && /bk = \(r\.key \|\| r\.zone\)[^\n]*\(dr \? '\|d' : ''\) \+ \(apart\.length \? '\|x' \+ apart\.join\(','\) : ''\);/.test(read('client/game/js/panels/room-interiors.js'))
         && /drawn: owDrawn/.test(read('client/game/js/panels/freelook-view.js'))
         && /drawRoom\(e, ox, oy, null, reflectLights\(lightsOf\(e\), M, R\), R\)/.test(gi3)
-        && /out\.push\(\{ p, k, c: l\.tint \|\| l\.c, show: fx && fx\.show \}\);/.test(gi3) && /vec4 fc = fireAt\(vUv\);/.test(gi3) && /ROOM_SKY_GLSL\.slice\(a, b\)/.test(gi3) && /gl\.uniform1i\(u\('uLampHome'\), L\.lamps\.length\);/.test(gi3));
+        && /out\.push\(\{ p, k: [^\n]*, c: l\.tint \|\| l\.c, show: fx && fx\.show, live: !baked \|\| l\.fire \? 1 : 0 \}\);/.test(gi3) && /vec4 fc = fireAt\(vUv\);/.test(gi3) && /ROOM_SKY_GLSL\.slice\(a, b\)/.test(gi3) && /gl\.uniform1i\(u\('uLampHome'\), L\.lamps\.length\);/.test(gi3));
     }
     {
       // the projector: gl/interiors.js keeps last frame's matrix and puts a frame point on the picture through it
@@ -312,7 +344,9 @@ check('one world is off until it\'s turned on', /export const ONE_WORLD = \{ on:
       check('a point of a room is put on the picture by the matrix the room was drawn with', /this\.lastVp = vp; this\.lastO = \[ox, oy\];/.test(src) && /projectThrough\(this\.lastVp, x - this\.lastO\[0\], y - this\.lastO\[1\], z, 1, 1\)/.test(src) && /export function glInteriorProject\(id, x, y, z\)/.test(read('client/game/js/panels/gl/world.js')) && /interiorProject: \(x, y, z\) => \(rooms \? rooms\.project\(x, y, z\) : null\)/.test(read('client/game/js/panels/gl/context.js')));
       check('a flat\'s control panel\'s page is laid on its glass in GLASS and let go out, parked or handed to the Stage', /if \(st\.foot\) owEnvctlTick\(st\);/.test(fv) && /glInteriorProject\(s\.id, q\[0\] \+ r\.gx - s\.gx, q\[1\] \+ r\.gy - s\.gy, q\[2\]\)/.test(fv) && (fv.match(/s\.owEnv\.ui\.stop\(\); s\.owEnv\.host\.remove\(\); s\.owEnv = null;/g) || []).length >= 4);
     }
-    check('a depot\'s vehicle stands on its floor in GLASS, its panel up, made again only while it moves', /if \(st\.foot\) owHoistTick\(st, now\);/.test(fv) && /H\.ui\.into\(b, now\);/.test(fv) && /if \(r\.extra\) \{?[^\n]*tris \+= drawExtra\(r\b/.test(read('client/game/js/panels/gl/interiors.js')) && /extra: !lod && \(room\.extra \|\| room\.lockExtra \|\| room\.vendExtra \|\| room\.cookExtra[^)]*\)/.test(read('client/game/js/panels/glass/interiors-near.js')) && /room_vehicles: \(msg\) => \{ if \(freelookVehicles\(msg\)\) return;/.test(disp));
+    check('a depot\'s vehicle stands on its floor in GLASS, its panel up, made again only while it moves', /if \(st\.foot\) owHoistTick\(st, now\);/.test(fv) && /H\.ui\.into\(b, now(?:, g)?\);/.test(fv) && /if \(r\.extra\) \{?[^\n]*tris \+= drawExtra\(r\b/.test(read('client/game/js/panels/gl/interiors.js')) && liveParts(read('client/game/js/panels/glass/interiors-near.js'), 'extra') && /room_vehicles: \(msg\) => \{ if \(freelookVehicles\(msg\)\) return;/.test(disp));
+    // (laid into whichever room you'd stepped into, the Solenne's aircraft filled its lift car and put you back out of it)
+    check('a standing vehicle stays in its own room when you step into the next one', /const I = s\.inside, stand = owStandNow\(s\), r = stand\?\.room;/.test(fv) && /H\.ui\.load\(r\.L, stand\.vehicles\)/.test(fv) && /I\.vehiclesAt = msg\.zone/.test(fv) && /vehiclesAt: msg\.zone, standBy: msg\.stand_by/.test(fv));
     check('the hoist\'s panel is styled in GLASS', /^\.fl-root \.rh-panel \{/m.test(read('client/game/js/panels/room-hoist.css')));
     check('a flat\'s control panel dims the rooms drawn in GLASS as it does the Stage\'s', /window\.addEventListener\('envctl:light'/.test(fv));
     check('the street view makes the set inside and stops it out, parked or handed to the Stage', /if \(st\.foot\) owTvTick\(st, now\);/.test(fv) && (fv.match(/s\.owTv\.stop\(\); s\.owTv = null;/g) || []).length >= 4);
@@ -392,7 +426,7 @@ check('one world is off until it\'s turned on', /export const ONE_WORLD = \{ on:
       check('somebody sat on a sofa is drawn from the floor under it, not its top', !!sat && !!floor && Math.abs(sat.z - floor.z) < 1e-6, JSON.stringify({ sat, floor }));
     }
     check('dressed by the street\'s own token',rec.find((q) => q.t === token('npc_free'))?.s === 1 && /import \{ token \} from '\.\.\/\.\.\/client\/shared\/person-token\.js'/.test(read('server/engine/street-actors.js')));
-    check('the street view hands them to the frame and takes room_people', /roomPeople: allRoomPeople\(st\)/.test(fv) && /const own = s\.inside \? owCrowd\(s\) : null/.test(fv) && /room_people: \(msg\) => \{ const own = freelookPeople\(msg\); if \(!own && freelookPeek\(msg\)\) return;/.test(disp));
+    check('the street view hands them to the frame and takes room_people', /roomPeople: owLeanFolk\(st, allRoomPeople\(st\)\)/.test(fv) && /const own = s\.inside \? owCrowd\(s\) : null/.test(fv) && /room_people: \(msg\) => \{ const own = freelookPeople\(msg\); if \(!own && freelookPeek\(msg\)\) return;/.test(disp));
     const { facedPerson } = await imp('client/game/js/panels/oneworld-people.js');
     const { personActs } = await imp('client/shared/room-acts.js');
     check('the person you face is on the card', facedPerson(Lp, ppl, 'me', [1, 1], [1, 1.5])?.id === 'npc_post');
@@ -437,8 +471,8 @@ check('one world is off until it\'s turned on', /export const ONE_WORLD = \{ on:
     }
     check('in a conversation the camera comes in on their face and goes back after, and you don\'t walk', /window\.addEventListener\('npc:talk'/.test(fv) && /if \(st\.foot\) owTalkTick\(st, now\);/.test(fv) && /st\.inside\?\.talkCam \? st\.inside\.talkCam\.z :/.test(fv) && /if \(s\.inside\?\.talkCam\) return \[x0, y0\];/.test(fv));
     check('Talk turns you to face them', /if \(a\.verb === 'talk' && piece\?\.person\) owFace\(s, piece\.person\.id\);/.test(fv) && /r\.t === personToken\(id\)/.test(fv));
-    // a bar's bottles and what's in them come out of the window glass to be drawn whatever the shutters do; a pane and a
-    // fire's sheets don't (the bottles were never drawn in GLASS till 2026-12-27)
+    // a bar's bottles, what's in them and a fire's flames come out of the window glass to be drawn whatever the shutters
+    // do; a pane doesn't (the bottles were never drawn in GLASS till 2026-12-27, nor a flame till 2026-12-29)
     {
       const { furnitureGlass } = await imp('client/game/js/panels/room-interiors.js'), { roomLayout: lay } = await imp('client/shared/room-layout.js'), { buildRoom: mesh } = await imp('client/game/js/panels/gl/room-mesh.js');
       const spec = { w: 6, d: 7, h: 3, unit: 'm', door: [1.2, 2.1], finish: 'fine', tier: 3, windows: [{ wall: 'front', a: -2.6, b: 0.8, y0: 0.05, y1: 2.9, kind: 'curtain' }] };
@@ -447,6 +481,9 @@ check('one world is off until it\'s turned on', /export const ONE_WORLD = \{ on:
       for (let i = 0; hung && i < hung.n; i++) mats.add(hung.data[i * 12 + 11]);
       check('a room\'s windows stay out of its furniture\'s glass', bare.n > 0 && furnitureGlass(bare) === null, `${bare.n} vertices of pane`);
       check('a bar\'s bottles and drinks are drawn in GLASS', !!hung && mats.has(4) && mats.has(44) && hung.n === full.n - bare.n, `${hung?.n} of ${full.n - bare.n}`);
+      const trough = { id: 'fire', name: 'fire trough', arche: 'fireplace', form: 'firetrough', spot: { at: [0, 3.5], turn: 0 } }, burn = furnitureGlass(mesh(lay(spec, [trough]), {}).glass); let flames = 0;
+      for (let i = 0; burn && i < burn.n; i++) if (burn.data[i * 12 + 11] === 43) flames++;
+      check('a fire\'s flames, coals and dial are drawn in GLASS', flames >= 36, `${flames} vertices of fire`);
       check('and the layer draws them', /if \(!p\.hung\) continue; gl\.uniform3fv\(u\('uTint'\), p\.tint\)/.test(read('client/game/js/panels/gl/interiors.js')));
     }
     check('windshield draws them', /drawRoomPeople\(ctx, cam, v, wcx, wcy, night, now, FAR_F\);/.test(read('client/game/js/panels/windshield.js')));
@@ -467,7 +504,7 @@ check('one world is off until it\'s turned on', /export const ONE_WORLD = \{ on:
     // Zamboni bay was solid ink across half the floor of the Stands, which has the bay under it (2026-12-26)
     { const { INK_CUT_VS, INK_CUT_FS } = await imp('client/game/js/panels/gl/ink.js'), gi = read('client/game/js/panels/gl/interiors.js');
       check('a room\'s ink is cut at the height the room is, and the cut really goes into the shaders', gi.includes('layerProgram(gl, INK_CUT_VS, INK_CUT_FS') && gi.includes("gl.uniform2f(iu('uCut'), Number.isFinite(top)") && gi.includes('x.over ? null : r.top')
-        && /vInkY = aPos\.y;/.test(INK_CUT_VS) && /if \(uCut\.y > 0\.5 && vInkY > uCut\.x\) discard;/.test(INK_CUT_FS)); }
+        && /vInkP = aPos;/.test(INK_CUT_VS) && /if \(uCut\.y > 0\.5 && vInkP\.y > uCut\.x\) discard;/.test(INK_CUT_FS)); }
     // The ice by the way you're looking (RENDER_TUNE.footRink): drawn only with an opening onto it in the picture
     { const cut = (a, b) => { const i = fv.indexOf(a); return fv.slice(i, fv.indexOf(b, i)); };
       const F = new Function('roomPt', 'BATCH_STRIDE', 'const RINK_NEAR = 1.2;' + cut('export function rinkAxes(', '// Whether any opening onto the ice').replace('export ', '') + cut('export function rinkInView(', '\n}\n').replace('export ', '') + '\n}\nreturn { rinkAxes, rinkInView };')((M, p) => apply(M, p), 3);
@@ -495,7 +532,7 @@ check('one world is off until it\'s turned on', /export const ONE_WORLD = \{ on:
     check('examining a trophy case in GLASS takes the camera round its Cup by room-closeup.js, and puts you back after', fv.includes('C.ui = rc.createCloseup({ host: s.root, target') && fv.includes('owTakeCam(s, C.room, C.home') && fv.includes("a.verb === 'examine' && piece"));
     { const g = read('client/game/js/panels/gl/interiors.js').split(String.fromCharCode(13)).join(''), at = g.indexOf('\n  return {\n'), end = g.indexOf('\nexport ', at); check('the interiors layer declares no state below its return, where a let or const is never set', at > 0 && !/\n  (let|const) /.test(g.slice(at, end > 0 ? end : undefined))); }
     check('the other animals in a room are drawn in GLASS by the beasts batch the Stage uses', fv.includes('beastMod.beastsBatch(r.L, list') && fv.includes('r.beastExtra = batch.n'));
-    check('GLASS keeps the one light switch', /import \{ litOf, switchOf, saveSwitch \} from '\.\.\/\.\.\/\.\.\/shared\/room-lights\.js'/.test(fv) && !/function switchOf/.test(fv) && /interiorRoomsOf\(b, \{ shift, lampOn: owLit, lampLevel: owLevel(, drawn: owDrawn)?(, was: by)? \}\)/.test(fv));
+    check('GLASS keeps the one light switch', /import \{ litOf, switchOf, saveSwitch \} from '\.\.\/\.\.\/\.\.\/shared\/room-lights\.js'/.test(fv) && !/function switchOf/.test(fv) && /const lit = b\.ship && shipsDark\.has\(b\.ship\) \? \(\) => false : owLit;/.test(fv) && /interiorRoomsOf\(b, \{ shift, lampOn: lit, lampLevel: owLevel(, drawn: owDrawn)?(, was: by)? \}\)/.test(fv));
     // THE OPENING ONTO A RINK IS NEVER BLACK: till the arena can draw, an empty one is painted from the same eye (rink/standin.js)
     {
       const { createStandin } = await imp('client/game/js/panels/rink/standin.js');
@@ -548,7 +585,7 @@ check('one world is off until it\'s turned on', /export const ONE_WORLD = \{ on:
   check('a doorway inside takes you to the room past it where you stand, the moment its line is crossed; a flight by owStairTick', /function owThrough\(L, pa, pb\)/.test(fv) && /const next = \(s\.interiors \|\| \[\]\)\.find\(\(q\) => q\.zone === os\.to && \(\(q\.gx === I\.gx && q\.gy === I\.gy\) \|\| voidTo\(q\)\) && \(!q\.stop \|\| q\.stop === I\.zone\)\);/.test(fv) && /\/\/ a doorway: you're in the next room, where you stand, now\n\s*I\.room = next;[^\n]*\n[^\n]*\n\s*return true;/.test(fv) && /if \(r\) return r === I\.room;/.test(fv) && /function owStairTick/.test(fv) && /owStairTick\(st\)/.test(fv));
   check('inside, the eye stands off the floor under you on any storey', /s\.z \* footEye\(st, dt\) \+ footStand\(st, dt, now\)/.test(fv) && /rest = \(\) => \(s\.inside \? owFloorShown\(s, dt, now\) : footLift\(s, dt\)\)/.test(fv) && /function owFloorShown\(s, dt, now\) \{\s+const z = owFloorZ\(s\)/.test(fv) && /L\.groundAt\(p\[0\], p\[1\], s\.inside\.groundOf === r \? s\.inside\.ground : undefined\)/.test(fv));
   check('a lift\'s doors from its landing, and a flight to a floor that isn\'t here yet, send the move and keep you there', /if \(os\.lift \|\| os\.kind === 'stair'\) \{\n\s*const t = performance\.now\(\);\n\s*if \(t - \(I\.liftAsked \|\| 0\) > OW_LIFT_MS\) \{ I\.liftAsked = t; s\.foot\.onMove\?\.\(os\.dir\); \}\n\s*return false;/.test(fv));
-  check('a room over your head is drawn with no depth pull, so what stands in it stays above your ceiling', /const over = pull && e\.r\.M\[14\] > eyeW\[2\];\n\s*if \(over\) gl\.polygonOffset\(0, 0\);/.test(read('client/game/js/panels/gl/interiors.js')));
+  check('a room over your head, and a cellar under your feet, are drawn with no depth pull, so neither comes through your ceiling or floor', /const over = pull && e\.r\.M\[14\] > eyeW\[2\], below = pull && e\.r\.M\[14\] < -0\.05 && eyeW\[2\] > 0;\n\s*if \(over \|\| below\) gl\.polygonOffset\(0, 0\);/.test(read('client/game/js/panels/gl/interiors.js')));
   check('a room GLASS cannot take stays as text, and the game never loads the Stage', /sendCmdSilent\('room close'\)/.test(disp) && !/import\('\.\/panels\/room-stage\.js'\)/.test(disp));
   const vm = glassActs({ id: 'vm', name: 'Soda Machine', form: 'vendor', vend: { menu: [{ item: 'cola', label: 'Cola', price: 3 }] } });
   check('a vending machine offers its flavours as typed verbs', vm[0]?.cmd === 'vend soda machine cola' && vm.some((a) => a.verb === 'nudge') && /const acts = vendorActs;/.test(read('client/game/js/panels/room-vendor.js')));
@@ -582,14 +619,39 @@ check('one world is off until it\'s turned on', /export const ONE_WORLD = \{ on:
     worst = Math.max(worst, Math.hypot(E[0] - P[0], E[1] - P[1], E[2] - P[2]));
   }
   check('the vat layer is handed the camera\'s own eye, off the inverse view-projection (' + worst.toExponential(1) + ' tiles off)', worst < 1e-6);
+  // THE FLOOR'S PULL. Inside, the floor beats the street's ground by polygonOffset's slope half, worked out here for the
+  // floor alone: given to every face, a wall section's end, seen edge on, came through the window frame beside it as a
+  // hairline up the wall (2026-12-30). It has to be what polygonOffset gave the floor, or the paving comes back through it.
+  {
+    const { floorPullOf } = await imp('client/game/js/panels/gl/interiors.js');
+    let off = 0, most = 0;
+    for (const [h, pitch, EH, zf, W, H] of [[0.3, 0, 0.09, 0, 900, 900], [2.1, 0.5, 0.09, 0, 799, 564], [-1.2, -0.3, 0.46, 0.37, 1600, 900], [0.8, 1.1, 0.09, 0.005, 640, 360]]) {
+      const cam = { sinh: Math.sin(h), cosh: Math.cos(h), back: 0, fx: 3.2, fy: -1.7, EH, pitch, FL: 0.6 * W, W, depth: 0.6 * W, horizonY: H / 2, near: 0.045 };
+      const vp = viewProjMatrix(cam, H), Vi = invert(vp, new Float64Array(16));
+      // three points of the floor on the screen, a pixel or more apart, and the depth's slope across them
+      const at = (x, y) => { const p = [x, y, zf, 1], c = [0, 1, 2, 3].map((i) => vp[i] * p[0] + vp[4 + i] * p[1] + vp[8 + i] * p[2] + vp[12 + i]); return [(c[0] / c[3] + 1) * W / 2, (c[1] / c[3] + 1) * H / 2, (c[2] / c[3] + 1) / 2]; };
+      const [A, B, C] = [at(3.2 + 0.4 * Math.sin(h), -1.7 - 0.4 * Math.cos(h)), at(3.3 + 0.5 * Math.sin(h), -1.7 - 0.5 * Math.cos(h)), at(3.1 + 0.5 * Math.sin(h), -1.8 - 0.4 * Math.cos(h))];
+      const d = (B[0] - A[0]) * (C[1] - A[1]) - (C[0] - A[0]) * (B[1] - A[1]);
+      const gx = ((B[2] - A[2]) * (C[1] - A[1]) - (C[2] - A[2]) * (B[1] - A[1])) / d, gy = ((C[2] - A[2]) * (B[0] - A[0]) - (B[2] - A[2]) * (C[0] - A[0])) / d;
+      const want = 2 * Math.max(Math.abs(gx), Math.abs(gy)), got = floorPullOf(Vi, zf, W, H) / 2;   // window depth, by a factor of -2
+      off = Math.max(off, Math.abs(got / want - 1)); most = Math.max(most, got * 2);
+    }
+    check('the floor of the room you\'re in is pulled as far as polygonOffset pulled it (' + (off * 100).toFixed(3) + '% off, ' + most.toFixed(4) + ' at most)', off < 1e-3 && most < 0.02, `${off} ${most}`);
+    check('…and only what faces up at the floor is: no wall or furniture takes a slope pull', /slope = Vf \? 0 : INTERIOR_TUNE_SLOPE;\n\s*if \(pull\) \{ gl\.enable\(gl\.POLYGON_OFFSET_FILL\); gl\.polygonOffset\(slope, INTERIOR_TUNE_PULL\); \}/.test(gi)
+      && gi.includes('if (uFloorPull > 0.0 && aNor.y > 0.9 && aPos.y < uFloorTop) gl_Position.z -= uFloorPull * gl_Position.w;') && /export const INTERIOR_LIGHT = \{ floorPull: 1,/.test(gi));
+    check('…and what lies on it faces up, so it goes with it', ['room-mess.js', 'room-marks.js'].every((f) => read('client/game/js/panels/' + f).includes('n: [0, 1, 0]')));
+    // without the pull a row's own comic lines came through it: each board's, moved along, over the next board
+    const { INK_VS } = await imp('client/game/js/panels/gl/ink.js');
+    check('…and a room\'s comic line sits at the depth of where it lands, so a wall in sections shows no join', /uInkEye\.w > 1\.5 && L > 1e-4 && c\.z \+ c\.w > 0\.0 \? landed\(c, cn - c, dir, px\)/.test(INK_VS) && gi.includes('INTERIOR_LIGHT.floorPull && !ol ? 2 : 1'));
+  }
   check('a vat hall\'s vats run in GLASS by the Stage\'s own layer, through the room\'s matrix', /import\('\.\/room-vat\.js'\)/.test(gi) && /vatMod\.createVatLayer\(gl, \{\}\)/.test(gi) && /vp: multiply\(vp, M, new Float32Array\(16\)\)/.test(gi) && /vatLayer\.draw\(V\.vp, V\.eye, w, h, \{ now, amb, lin: LIN\.out > 0 \}\);/.test(gi) && /vatLayer\.step\(now, V\.eye\);/.test(gi) && /vatLive: !lod && room\.vatLive \? room\.vatLive : null, figLive: !lod && room\.figLive \? room\.figLive : null, catLive: !lod && room\.catLive \? room\.catLive : null, (glowLive: [^,]+, )?(haloLive: [^,]+, )?vatsNow: room\.vatsNow/.test(read('client/game/js/panels/glass/interiors-near.js')));
-  check('the room you\'re in draws its close-up figures (the lying, the sleepers) and the vats over them', /if \(FV\) tris \+= liveDraw\(FV, light\);/.test(gi) && /if \(V\.live\) tris \+= vatDraw\(V\);/.test(gi) && /if \(st\.foot\) owFigTick\(st, now\);/.test(fv) && /lyingBodies\(r\.L, I\.people, I\.you\)/.test(fv) && /V\.bodies = \[\.\.\.sl\.vatSleepers\(r\.L, vs, t\), \.\.\.coming\];/.test(fv));
+  check('the room you\'re in draws its close-up figures (the lying, the sleepers) and the vats over them', /if \(FV\) tris \+= liveDraw\(FV, light\);/.test(gi) && /if \(V\.live\) tris \+= vatDraw\(V\);/.test(gi) && /if \(st\.foot\) owFigTick\(st, now\);/.test(fv) && /lyingBodies\(r\.L, I\.people, I\.you, I\.walks, now, I\.routes\)/.test(fv) && /V\.bodies = \[\.\.\.sl\.vatSleepers\(r\.L, vs, t\), \.\.\.coming\];/.test(fv));
   // the partials: locked doors' leaves and hologram, vending machines, the sets' foil and the join, the TV under the pointer
   {
     const ni = read('client/game/js/panels/glass/interiors-near.js'), lc = read('client/game/js/panels/room-lock.css');
     check('a locked doorway in GLASS has its steel leaves and the hologram off its reader, by room-lock.js', /if \(st\.foot\) owLockTick\(st, now\);/.test(fv) && /lockMod\.m\.createRoomLocks\(\{ host, send:/.test(fv) && /r\.lockExtra = K\.batch\?\.n \? \{ batch: K\.batch, ver: K\.ver \} : null;/.test(fv) && /if \(lockLetsThrough\(k\)\) \{\s*\(k\?\.wing \? s\.owWingLock : s\.owLock\)\?\.ui\.enter\(o\.to\);[\s\S]{0,400}?s\.foot\.onMove\?\.\(`open door \$\{k\.dir\}`\);[\s\S]{0,40}?return true;/.test(fv) && (fv.match(/owLockStop\(s\);/g) || []).length >= 4);
     check('the hologram is styled over the street view', !/(^|[,}\s])#room-stage \./m.test(lc) && /\.fl-root \.rl-layer/.test(lc));
-    check('a room\'s live parts are a list: the depot\'s vehicle, the leaves, a vending machine', /\[room\.extra, room\.lockExtra, room\.vendExtra, room\.cookExtra[^\]]*\]\.filter\(Boolean\)/.test(ni) && /const xs = Array\.isArray\(r\.extra\) \? r\.extra : \[r\.extra\];/.test(gi));
+    check('a room\'s live parts are a list: the depot\'s vehicle, the leaves, a vending machine', liveParts(ni, 'extra', 'lockExtra', 'vendExtra', 'cookExtra') && /const xs = Array\.isArray\(r\.extra\) \? r\.extra : \[r\.extra\];/.test(gi));
     check('a vending machine is drawn in GLASS by room-vendor.js, with what the server says it shows', /if \(st\.foot\) owVendTick\(st, now\);/.test(fv) && /vendMod\.m\.createRoomVendor\(/.test(fv) && /vend: by\.get\(String\(p\.id\)\)\?\.vend/.test(fv) && /room_piece: \(msg\) => \{ if \(freelookPiece\(msg\)\) return;/.test(disp) && /s\.owVend\?\.ui\.press\(piece\.id, a\.item\)/.test(fv) && /s\.owVend\?\.ui\.hitAt\(/.test(fv));
     check('F at a vending machine presses the aimed button, never the card\'s first flavour', /if \(s\.owCard\?\.up\(\) && isVendor\(s\.owCard\.target\(\)\?\.piece\)\) return true;/.test(fv) && /if \(c\?\.act && isVendor\(c\.piece\)\) \{ const vh = !I\?\.sat && owVendAim\(s\); c\.act = vh \? vh\.act : null; \}/.test(fv) && /!inQuad\(q, x, y\)/.test(read('client/game/js/panels/room-vendor.js')));
     check('a decal\'s glow is added and its foil shimmers, as gl/room-renderer.js modes 7 and 8', /for \(const pass of \[1, 3, 2, 4\]\)/.test(gi) && /outColor = vec4\(t\.rgb \* t\.a \* uDecalK, 0\.0\);/.test(gi) && /float band = pow\(max\(0\.0, sin\(\(along \* 1\.6/.test(gi) && !/d\.foil == null\);/.test(gi));
@@ -671,6 +733,40 @@ check('one world is off until it\'s turned on', /export const ONE_WORLD = \{ on:
     const { STAIR_FRAME } = await imp('client/game/js/panels/gl/room-decor.js'), ring = BL.doorRing(Lb, W[0]);
     check('its outline stands clear of the frame, so the two never fight', ring.n > 0 && Array.from({ length: ring.n }, (_, i) => Math.abs(ring.data[i * (ring.data.length / ring.n) + 2] - Lb.world(0, 6, 0)[2])).every((off) => off > STAIR_FRAME + 0.008 && off < STAIR_FRAME + 0.05));
     const geo = BL.buildLocks(Lb, [...RL.doorwaysOf(Lb.spec), ...W], [lock]);
+    // ── door styles (client/shared/door-styles.js): every style's leaves, shut and open, stay in their doorway ──
+    {
+      const DS = await imp('client/shared/door-styles.js'), STR = 12;
+      for (const style of Object.keys(DS.DOOR_STYLES)) for (const wall of ['front', 'back', 'left', 'right']) {
+        const across = wall === 'front' || wall === 'back', mid = across ? 0 : 3, spec = { w: 6, d: 6, h: 2.6, openings: [{ kind: 'door', wall, a: mid - 0.45, b: mid + 0.45, to: 'next', dir: 'north' }], ...(style === 'steel' ? {} : { door_style: style }) };
+        const Ls = RL.roomLayout(spec), g = BL.buildLocks(Ls, RL.doorwaysOf(Ls.spec), [{ to: 'next', dir: 'north', locked: false }]), O = Ls.world(...(wall === 'front' ? [0, 0] : wall === 'back' ? [0, 6] : wall === 'left' ? [-3, 3] : [3, 3]), 0), X = Ls.world(...(across ? [1, 0] : [0, 1]), 0), X0 = Ls.world(0, 0, 0), ax = [X[0] - X0[0], X[2] - X0[2]];
+        const far = (shut) => { const b = RM.liftDoorBatch(g.leaves, shut); let u = 0, lo = 9, hi = -9, clear = 0; for (let i = 0; i < b.n; i++) { const p = b.data.subarray(i * STR, i * STR + 3), a = (p[0] - O[0]) * ax[0] + (p[2] - O[2]) * ax[1]; u = Math.max(u, Math.abs(a)); lo = Math.min(lo, p[1]); hi = Math.max(hi, p[1]); if (Math.abs(a) < 0.3 && p[1] > 0.1 && p[1] < 1.95) clear++; } return { u, lo, hi, clear, n: b.n, ok: b.data.every(Number.isFinite) }; };
+        const S = far(1), P = far(0);
+        check(`a ${style} door on the ${wall} wall is drawn, fills its doorway shut and leaves it clear open`, g.leaves.length > 0 && S.ok && P.ok && S.clear > 0 && P.clear === 0 && S.u >= 0.44 && S.hi > 2, JSON.stringify([S, P]));
+        // the steel pair goes into the wall beside it, which hides it; a styled one never passes the doorway's edge, the ceiling or the floor
+        if (style !== 'steel') check(`…and never past the doorway's edge, up through the head or down through the floor (${style}, ${wall})`, P.u <= 0.451 && P.hi <= 2.051 && P.lo >= -0.001 && S.hi <= 2.051, JSON.stringify([S, P]));
+        check(`…and nothing on it hinges (${style}, ${wall})`, g.leaves.every((l) => !l.hinge));
+      }
+      // a sliding street door from inside: its head is over the opening and no wider (it ran half the door's width out over the windows)
+      const wide = (door, extra) => {
+        const o = { kind: 'front', wall: 'front', a: -0.6, b: 0.6, to: 'street', dir: 'south', slide: true, door }, Lw = RL.roomLayout({ w: 8, d: 5, h: 3, windowless: true, openings: [o], ...extra }, []), { data, n: count } = RM.buildRoom(Lw, {}).solid;
+        const p0 = Lw.world(0, 0, 0), e = Lw.world(1, 0, 0), f = Lw.world(0, 1, 0);
+        let u = 0;
+        for (let i = 0; i < count * STR; i += STR) {
+          const x = data[i] - p0[0], z = data[i + 2] - p0[2], a = Math.abs(x * (e[0] - p0[0]) + z * (e[2] - p0[2])), v = x * (f[0] - p0[0]) + z * (f[2] - p0[2]);
+          if (v > 0.01 && v < 0.2 && data[i + 1] > 2.04 && data[i + 1] < 2.3 && a < 3.8) u = Math.max(u, a);
+        }
+        return u;
+      };
+      for (const st of [null, 'timber', 'shutter']) { const u = wide('glasslock', st ? { door_style: st } : {}); check(`the head over a sliding street door is no wider than its frame (${st || 'steel'})`, u > 0.6 && u < 0.7, u.toFixed(2)); }
+      // and every region's row, and every zone that asks for one, names a style there is
+      const { readdirSync } = await import('node:fs'), rows = (d) => readdirSync(join(ROOT, 'content', d)).filter((f) => f.endsWith('.json')).map((f) => JSON.parse(readFileSync(join(ROOT, 'content', d, f), 'utf8'))), Zs = new Map(rows('zones').map((z) => [z.id, z])), Rs = new Map(rows('regions').map((r) => [r.id, r])), dist = new Set(rows('districts').map((d) => d.id));
+      const wrong = [...Rs.values()].flatMap((r) => { const d = r.doors; return !d ? [] : [...(d.style && !DS.isDoorStyle(d.style) ? [r.id + ' ' + d.style] : []), ...Object.entries(d.districts || {}).filter(([k, s]) => !dist.has(k) || !DS.isDoorStyle(s)).map(([k, s]) => `${r.id} ${k} ${s}`)]; }).concat([...Zs.values()].filter((z) => z.flags?.door_style && !DS.isDoorStyle(z.flags.door_style)).map((z) => z.id));
+      check('every door style in the content is one there is', !wrong.length, wrong.join(', '));
+      const of = (id) => DS.doorStyleFor(Zs.get(id), (i) => Zs.get(i), (i) => Rs.get(i));
+      check('a room takes its style from the place its building stands in', of('zone_bld_900_1171_cabin_cass') === 'timber' && of('zone_jolenes_bar') === 'timber' && of('zone_yard_deadleg') === 'scrap' && of('zone_hf_chainfree_lobby') === 'deco', ['zone_bld_900_1171_cabin_cass', 'zone_jolenes_bar', 'zone_yard_deadleg', 'zone_hf_chainfree_lobby'].map(of).join());
+      const rsSrc = read('plugins/roomstage/index.js');
+      check('the server says each room\'s style and each street door\'s', /spec\.door_style = doors;/.test(rsSrc) && /style: spec\.door_style/.test(rsSrc));
+    }
     check('a lock on it is a reader and a hologram by the door, and no second pair of leaves', geo.leaves.length === 0 && geo.panels.filter(Boolean).length === 1);
     check('F takes you through it: the step up, the dark, the typed way, and the far floor built before you see it', /if \(a\.verb === 'stairs'\) \{ owStairsGo\(s, a\); return; \}/.test(fv) && /if \(st\.foot && st\.owStairs\) owStairsTick\(st, now\);/.test(fv)
       && fv.includes('S.sent = now; s.foot.onMove?.(S.o.dir);') && fv.includes('const ready = now - S.arrived > 90 && owStairsReady(s, here.room);') && fv.includes('const R = s.owLD?.ride, up = base && owStairsNear(s);'));
@@ -720,7 +816,7 @@ check('one world is off until it\'s turned on', /export const ONE_WORLD = \{ on:
     Lr.seats = [...(Lr.seats || []), bed];
     const rb = roomBodies(Lr, ppl2, null);
     check('everybody standing in a room walked in GLASS is a close-up body, with their name and order, the one lying down left to lyingBodies', rb.length === 2 && rb.every((b) => b.sculpt && b.pose === 'stand' && b.at) && rb.find((b) => b.id === 'n2')?.order === 'long_watch' && rb.find((b) => b.id === 'n3')?.clip === 'wave' && !rb.some((b) => b.id === 'n1'));
-    check('the crowd body draws only whoever\'s close-up figure isn\'t up, and the mouths move to the voice', /const lit = gw\.glRoomFiguresReady\(s\.id\);\s+I\.figTok = lit \? new Set\(bodies\.filter\(\(b\) => b\.crowd\)/.test(fv) && /const live = lit \? recs : recs\.filter\(\(q, i\) => q && !shown\[i\]\.crowd\);/.test(fv) && /roomFiguresReady: \(\) => !!streetHD\(\)\.roomReady\(\)/.test(read('client/game/js/panels/gl/context.js')) && /(?:return|const out =) recs && tok\?\.size \? recs\.filter\(\(q\) => !tok\.has\(q\.t\)\) : recs;/.test(fv) && /m = sp\?\.mouthOf\(name\)/.test(fv) && /lips\.set\(d\.name, \{ track: d\.trace\?\.length \? mouthTrack\(d\.trace\)/.test(read('client/game/js/panels/oneworld-speech.js')));
+    check('the crowd body draws only whoever\'s close-up figure isn\'t up, and the mouths move to the voice', /const lit = gw\.glRoomFiguresReady\(s\.id\);\s+(?:\/\/[^\n]*\s+)?I\.figTok = new Set\(rp\.drawnClose\(bodies, lit\)/.test(fv) && /const live = lit \? recs : recs\.filter\(\(q, i\) => q && !shown\[i\]\.crowd\);/.test(fv) && /roomFiguresReady: \(\) => !!streetHD\(\)\.roomReady\(\)/.test(read('client/game/js/panels/gl/context.js')) && /(?:return|const out =) recs && tok\?\.size \? recs\.filter\(\(q\) => !tok\.has\(q\.t\)\) : recs;/.test(fv) && /m = sp\?\.mouthOf\(name\)/.test(fv) && /lips\.set\(d\.name, \{ track: d\.trace\?\.length \? mouthTrack\(d\.trace\)/.test(read('client/game/js/panels/oneworld-speech.js')));
   }
   check('the vats light the room they stand in, their caustics from one call site', /lamps \+= C\.rgb \* C\.rgb \* fall/.test(gi) && (gi.match(/vatCaustic\(/g) || []).length === 2 && /drawRoom\(e, ox, oy, null, V && V\.e === e \? V\.light : (null|glowLight\(e\.r, ox, oy\))(, null, vp)?\)/.test(gi));
   check('a vat hall takes its glass and draws it after the fluid, less each vat\'s still fill', /const VAT_FIELDS = \[\.\.\.MESH_FIELDS, 'glass', 'vats', 'gantries'\];/.test(ri) && /glass: true, cut: \(m\.vats \|\| \[\]\)\.map\(\(v\) => v\.glass\)/.test(ri) && /if \(p\.glass\) continue;/.test(gi) && /if \(uGlassOn > 0\.5\)/.test(gi));
@@ -740,7 +836,7 @@ check('one world is off until it\'s turned on', /export const ONE_WORLD = \{ on:
   }
   check('a body down a tube plays in GLASS from room_vat, and leaves the crowd while it does', /room_vat: \(msg\) => \{ if \(freelookVat\(msg\)\) return;/.test(disp) && /V\.cycle\.bodies\(people, S, now\)/.test(fv) && /I\.vatHide\.has\(q\.t\)/.test(fv) && /if \(st\.foot\) owVatTick\(st, now\);/.test(fv));
   check('your own arrival takes the camera into the vat and stands you out of its front', /V\.cycle\.cam\(now, S, \{\}(, \{[^)]*\})?\)/.test(fv) && /V\.cycle\.stepOut\(S, now\)/.test(fv) && /st\.inside\?\.vatCam \? st\.inside\.vatCam\.z/.test(fv));
-  check('the clone hall\'s monitors are live in GLASS, with the walls\' paint', /I\.vitalList = V\.vitals\.decals\(\)/.test(fv) && /const more = \[\.\.\.owPaint\(I, r\), \.\.\.\(r\.holoLock \|\| \[\]\), \.\.\.\(r\.holoLift \|\| \[\]\), \.\.\.\(r\.liftDial \|\| \[\]\), \.\.\.\(r\.holoEnv \|\| \[\]\), \.\.\.\(I\.vitalList \|\| \[\]\), \.\.\.\(I\.vendDecals \|\| \[\]\)(, \.\.\.\(I\.stadDecals \|\| \[\]\))?(, \.\.\.\(I\.holoDecals \|\| \[\]\))?(, \.\.\.\(I\.signDecals \|\| \[\]\))?(, \.\.\.\(I\.kioskDecals \|\| \[\]\))?\];/.test(fv) && /const all = \[\.\.\.I\.decalList, \.\.\.\(I\.joinDecals \|\| \[\]\), \.\.\.more\];/.test(fv));
+  check('the clone hall\'s monitors are live in GLASS, with the walls\' paint', /I\.vitalList = V\.vitals\.decals\(\)/.test(fv) && /const more = \[\.\.\.owPaint\(I, r\), \.\.\.\(I\.helmDecals \|\| \[\]\), \.\.\.\(r\.holoLock \|\| \[\]\), \.\.\.\(r\.holoLift \|\| \[\]\), \.\.\.\(r\.liftDial \|\| \[\]\), \.\.\.\(r\.holoEnv \|\| \[\]\), \.\.\.\(I\.vitalList \|\| \[\]\), \.\.\.\(I\.vendDecals \|\| \[\]\)(, \.\.\.\(I\.stadDecals \|\| \[\]\))?(, \.\.\.\(I\.holoDecals \|\| \[\]\))?(, \.\.\.\(I\.signDecals \|\| \[\]\))?(, \.\.\.\(I\.kioskDecals \|\| \[\]\))?\];/.test(fv) && /const all = \[\.\.\.I\.decalList, \.\.\.\(I\.joinDecals \|\| \[\]\), \.\.\.more\];/.test(fv));
   // and the sleepers' bodies themselves: a vat hall's vats in, a nude floating body per full vat out
   const { vatSleepers } = await imp('client/game/js/panels/room-vat-sleepers.js');
   const Lz = { placed: [{ id: 'v1', u: 0, v: 2, turn: 0 }, { id: 'v2', u: 1, v: 2, turn: 0 }], world: (u, v, y) => [u, y, v], baseAt: () => 0 };
@@ -764,17 +860,52 @@ check('one world is off until it\'s turned on', /export const ONE_WORLD = \{ on:
   const up = placeOnVessel(room(V), { heading: 0, ride: { heave: 0.05, pitch: 3, roll: -2 } }), up2 = placeOnVessel(room({ ...V, fz: -10 }), { heading: 0, ride: { heave: 0.05, pitch: 3, roll: -2 } });
   check('her rooms rise with her heave, every one of a deck at one height (sameStorey)', near(up.M[14] - a.M[14], 0.05) && near(up.M[14], up2.M[14]) && sameStorey(up, up2));
   check('…and its box and panes go with it', Array.isArray(up.box) && near(up.box[4], up.M[14], 1e-3) && Array.isArray(up.panes));
+  { // under way, the temporal resolve is told she moves (glass/ship-poses.js): a point of the room goes back to where it was, and so does her stem
+    const { shipPoses } = await imp('client/game/js/panels/glass/ship-poses.js'), { carMotion } = await imp('client/game/js/panels/gl/taa.js'), { leanWith } = await imp('client/game/js/panels/glass/ship-lean.js');
+    const { leanOnVessel, levelOnVessel } = await imp('client/game/js/panels/room-interiors.js'), H = await imp('client/shared/yacht-hull.js'), { viewProjMatrix } = await imp('client/game/js/panels/gl/camera.js');
+    let worst = 0, off = 0, seen = 0, still = 0, n = 0;
+    for (const face of [0, 90, 180, 270]) for (const step of [0, 0.004, 0.09]) for (const roll of [0, 0.06]) {
+      const VV = { sx: 2, fz: -6, face, floor: -3, deck: 5.53 }, r = { ...room(VV), ship: 'she', key: 'a' }, wc = { x: 40, y: 41 };
+      const at1 = (x, hdg, q, wm) => { Object.assign(r, { gx: 40, gy: 41 }); placeOnVessel(r, { x, y: 0.1, heading: hdg }); const N = leanWith({ x: x + 0.05, y: 0.2, z: 0.3, yaw: hdg + 200, pitch: -0.1 }, { at: [x, 0.1], heading: hdg, roll: q, pitch: q / 2, k: 1.4 }); leanOnVessel(r, N.turn, (p) => { const m = N.at([p[0] - 40, p[1] - 41, p[2]]); return [m[0] + 40, m[1] + 41, m[2]]; }); const o = shipPoses([], [r], wm).map((c) => ({ ...c })), M = r.M.slice(); levelOnVessel(r); return { o, M, cam: N.cam }; };
+      const camOf = (c) => { const y = c.yaw * Math.PI / 180, a = -(c.pitch || 0); return { FL: 500, depth: 400, horizonY: 300, W: 900, fx: c.x, fy: c.y, EH: c.z, sinh: Math.sin(y), cosh: Math.cos(y), pitch: a, near: 0.005, ox: 0, oy: 0, back: 0 }; };
+      const w0 = at1(0, 270, 0, wc), w1 = at1(-step, 270 + step * 40, roll * (step > 0), wc);
+      check('…one pose for a ship, off a room of hers', w1.o.length === 1 && w1.o[0].id === 'ship:she:a');
+      const Vp = viewProjMatrix(camOf(w0.cam), 600), Vc = viewProjMatrix(camOf(w1.cam), 600);
+      const got = carMotion(w1.o, new Map(w0.o.map((c) => [c.id, c])), Vp, Vc, 900, 600);
+      if (!step) { still += got ? 1 : 0; continue; }
+      if (!got) { off++; continue; }
+      for (const q of [[0, 1, 1.5], [1.5, 3.5, 0.4], [-1.8, 0.2, 2.6]]) {
+        const w = L.world(q[0], q[1], q[2]), b = w1.o[0].box; if (w.some((x, i) => x < b[i] || x > b[i + 3])) off++;
+        const go = (M, VP) => { const p = apply(M, w), c = [0, 1, 2, 3].map((i) => VP[i] * p[0] + VP[4 + i] * p[1] + VP[8 + i] * p[2] + VP[12 + i]); return c; };
+        const c1 = go(w1.M, Vc), c0 = go(w0.M, Vp); if (c1[3] < 0.02 || c0[3] < 0.02) continue;
+        const nd = [c1[0] / c1[3], c1[1] / c1[3], c1[2] / c1[3], 1], P = got[0].prev, c = [0, 1, 3].map((i) => P[i] * nd[0] + P[4 + i] * nd[1] + P[8 + i] * nd[2] + P[12 + i]);
+        worst = Math.max(worst, Math.abs(c[0] / c[2] - c0[0] / c0[3]), Math.abs(c[1] / c[2] - c0[1] / c0[3])); n++;
+      }
+      // her stem and the after end of her swim platform are inside the box, wherever the room is and whichever way it faces
+      const b = w1.o[0].box, a = face * Math.PI / 180;
+      for (const fz of [H.STEM_FZ, H.TRANSOM_FZ]) { const S = 0 - VV.sx, A = VV.fz - fz, w = L.world(Math.cos(a) * S + Math.sin(a) * A, Math.cos(a) * A - Math.sin(a) * S, 3); if (w.every((x, i) => x >= b[i] - 1e-6 && x <= b[i + 3] + 1e-6)) seen++; }
+    }
+    check('…a point of the room goes back to where it was on the last picture, her roll and all', n > 20 && worst < 1e-4, n + ' points, ' + worst.toExponential(1));
+    check('…every point of the room and both her ends are in her box', off === 0 && seen === 32, off + ' ' + seen);
+    check('…and lying still she\'s left out of it', still === 0, still);
+  }
   const fake = { L: { spec: { openings: [{ dir: 'north', kind: 'door', to: 'x' }] } }, gx: 0, gy: 0, vessel: V };
   check('one-world takes a vessel room however you got there, a building room only from inside', oneWorldTakes(fake, null, () => true) && !oneWorldTakes({ ...fake, vessel: null }, null, () => true));
   const fv = read('client/game/js/panels/freelook-view.js'), so = read('client/game/js/panels/gl/solids.js'), rs = read('plugins/roomstage/index.js');
   const has = (src, ...xs) => xs.every((x) => src.includes(x));
   check('the view puts them on her hull every frame before the walk reads them, and carries you with the floor',
     // footSteps measures your own walk across freeCam.step (fs1), so that read sits between the step and the tick
-    has(fv, 'freeCam.step(dt);\n      st.photoCam?.step(dt);\n      const fs1 = fs0 ? footAt(st) : null;\n      owVesselTick(st, now);','s.freeCam.carry(now2[0] - was[0], now2[1] - was[1])', 'seaRideAt(gx - s.gx + sub.x, gy - s.gy + sub.y, heading, now)'));
-  check('her storey is cut out of her hull while you stand in it, and never left on after the view goes',
-    has(so, 'uniform vec4 uVCutA;') && has(fv, 'setVesselCut(cut);', 'if (!st) return;\n  setVesselCut(null);', 'if (!r || r.vessel) return null;'));
+    has(fv, 'freeCam.step(dt);\n      st.photoCam?.step(dt);\n      const fs1 = fs0 ? footAt(st) : null;\n      owVesselTick(st, now);','s.freeCam.rebase(now2[0] + r.gx - was[0] - x0, now2[1] + r.gy - was[1] - y0);', 'seaRideAt(p.x - s.gx, p.y - s.gy, p.hdg, now)'));
+  {
+    // her model hands the frame each room's glass and decking apart from her hull, and only the ones drawn as rooms are left out
+    const { echelonParts, drawEchelon } = await import('../../client/game/js/panels/glass/echelon.js');
+    const sent = (rooms) => { const got = new Set(); drawEchelon({ bayGroup: (r) => got.add(r), wire: () => {}, fill: () => {}, glow: () => {}, lamp: () => {} }, { x: 0, y: 0, hr: 0, ride: null, now: 0, night: 0, alpha: 1, eye: [1, 0, 0.3], rooms, gw: null, heading: 0 }); return got; };
+    const P = echelonParts(), all = sent(null), less = sent(new Set(['saloon']));
+    check('the room you\'re in is left out of her hull, and nothing else of her is', all.has(P.rooms.saloon) && !less.has(P.rooms.saloon) && less.size === all.size - 1 && less.has(P.body));
+    check('…and nothing of the old cut through a whole storey is left', !so.includes('uVCutA') && !fv.includes('setVesselCut') && has(fv, 'if (!r || r.vessel) return null;'));
+  }
   check('the server sends a vessel\'s rooms with her frame, from her tile as it is now',
-    has(rs, 'frame: { vessel: { sx: R.at[0]', 'out.push({ tile: { x: f.grid_x, y: f.grid_y }, vessel: true, rooms, ...(inHidden ? { band: atZone } : {}) });'));
+    has(rs, 'frame: { vessel: { sx: R.at[0]', 'out.push({ tile: { x: f.grid_x, y: f.grid_y }, vessel: true, ship: f.id, rooms, ...(inHidden ? { band: atZone } : {}) });'));
   check('…but a hidden room of hers (`behind`, the boudoir) only to whoever is in it',
     has(rs, "const rooms = withState(kept.rooms.filter((rm) => !hidden(rm.zone) || rm.zone === atZone));"));
 }
@@ -784,10 +915,10 @@ check('one world is off until it\'s turned on', /export const ONE_WORLD = \{ on:
   const fv = read('client/game/js/panels/freelook-view.js'), ri = read('client/game/js/panels/room-interiors.js'), op = read('client/game/js/panels/oneworld-people.js');
   // a club's hazers (gl/room-club.js K.fogs) cross the mesh worker, reach the frame with the room's plan, and the frame draws
   // the haze in its air lit by the room's lamps as lit this frame (gl/room-haze.js, gl/interiors.js lampsLive)
-  check('a club\'s hazers fill its air, lit by its own rig as lit this frame', ri.includes("'fogs'];") && ri.includes('hazeNow: () =>')
+  check('a club\'s hazers fill its air, lit by its own rig as lit this frame', ri.includes("'fogs', 'bake'];") && ri.includes('hazeNow: () =>')
     && read('client/game/js/panels/glass/interiors-near.js').includes('haze: !lod && room.hazeNow ? room.hazeNow() : null,')
     && read('client/game/js/panels/gl/interiors.js').includes('lampsLive: (r) =>') && read('client/game/js/panels/gl/context.js').includes('rooms.lampsLive(e.r)')
-    && read('client/game/js/panels/gl/world.js').includes('g.view.drawRoomHaze()') && read('client/game/js/panels/gl/room-club.js').includes('fogs.push({ p: nz, dir:'));
+    && read('client/game/js/panels/gl/world.js').includes('g.view.drawRoomHaze({ air: opts.roomAir })') && read('client/game/js/panels/gl/room-club.js').includes('fogs.push({ p: nz, dir:'));
   // …and the server is told where you've stopped, which nothing did from then until 2026-12-26
   {
     const { settledAt } = await imp('client/game/js/panels/oneworld-people.js');
@@ -799,7 +930,7 @@ check('one world is off until it\'s turned on', /export const ONE_WORLD = \{ on:
     check('…with the room it was measured in, which the server holds it to', /if \(st\.foot && st\.inside\) owSettle\(st, now\);/.test(fv) && fv.includes("owRaw({ type: 'room_pos', zone: me.zone,")
       && read('server/index.js').includes('zone: typeof msg.zone === "string" ? msg.zone : null, at: msg.at') && read('plugins/roomstage/index.js').includes('(!zone || zone === zoneId) && specOf(zoneId)'));
   }
-  check('a resident at the fridge swings its doors, off a mesh built without them', /if \(st\.foot\) owFridgeTick\(st, now\);/.test(fv) && fv.includes('r.hideMesh?.([], null, piece.id);') && fv.includes('swingBatch(createBatch(2048), swing, F.k)') && ri.includes("'bent', 'swing', 'fogs'];") && ri.includes('swingNow: () =>') && read('client/game/js/panels/glass/interiors-near.js').includes('room.plumbGlass, room.fridgeExtra, room.warpExtra]'));
+  check('a resident at the fridge swings its doors, off a mesh built without them', /if \(st\.foot\) owFridgeTick\(st, now\);/.test(fv) && fv.includes('r.hideMesh?.([], null, piece.id);') && fv.includes('swingBatch(createBatch(2048), swing, F.k)') && ri.includes("'bent', 'swing', 'fogs', 'bake'];") && ri.includes('swingNow: () =>') && read('client/game/js/panels/glass/interiors-near.js').includes('room.plumbGlass, room.fridgeExtra, room.warpExtra, room.helmExtra]'));
   check('their hand on the door follows its hinge, and with no door swung they reach in', op.includes('export const FRIDGE_OPEN') && op.includes("clip: fridgeHand(L, p, q.at, turn ? null : q.yaw, p.clip)") && op.includes("clip === 'fridgeOpen' ? 'reach' : 'rummage'"));
   check('a Cachet\'s keypad gets its ring and its first-time line, only for whoever may know of it', /if \(st\.foot\) owPadTick\(st\);/.test(fv) && fv.includes("if (I?.keypad && L && !r.cookExtra && !s.warm)") && fv.includes("const key = 'rs-pad-seen:' + at.q.piece;") && fv.includes('.fl-padcue{'));
 }

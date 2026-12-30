@@ -1,0 +1,148 @@
+{
+  "ambient_theme": "indoors",
+  "description": "A low plate shed with a slot along the north side and a table under it to sit and watch from. The periscope goes up through the roof. There's a log open on the table, with the times written down the side and \"nothing\" written against most of them. A hatch in the floor goes down.",
+  "exits": {
+    "down": "zone_blackdamp_check",
+    "south": "zone_bd_786_1029"
+  },
+  "flags": {
+    "ambient_pool": "blackdamp_below",
+    "building_name": "The Lookout",
+    "building_type": "bd_lookout",
+    "emp_shadow": true,
+    "floor": "metal",
+    "is_building": true,
+    "is_interior": true,
+    "lawless": true,
+    "no_spawn": true,
+    "region_id": "region_blackdamp",
+    "room": {
+      "balcony": false,
+      "cover": {
+        "ceiling": "plate",
+        "wall": "plate"
+      },
+      "d": 5.6,
+      "decor": {
+        "downlights": false,
+        "rug": false,
+        "works": {
+          "boxes": [
+            {
+              "side": "left",
+              "text": "Periscope",
+              "v": 4.6,
+              "y": 1.5
+            }
+          ],
+          "frame": {
+            "iron": true,
+            "step": 1.87
+          },
+          "lamps": [
+            {
+              "kind": "oil",
+              "side": "left",
+              "v": 1.2,
+              "y": 1.6
+            },
+            {
+              "kind": "oil",
+              "side": "right",
+              "v": 3.9,
+              "y": 1.6
+            },
+            {
+              "at": [
+                -0.6,
+                1.9
+              ],
+              "kind": "bulb",
+              "y": 1.95
+            }
+          ],
+          "lines": [
+            {
+              "every": 1.35,
+              "kind": "cable",
+              "n": 4,
+              "side": "left",
+              "y": 2.02
+            }
+          ],
+          "tubes": [
+            {
+              "side": "right",
+              "text": "Below",
+              "v": 0.75
+            }
+          ]
+        }
+      },
+      "doors": {
+        "down": [
+          2.3,
+          1.5
+        ],
+        "south": -0.8
+      },
+      "face": 180,
+      "finish": "fine",
+      "ground": "chequer",
+      "h": 2.35,
+      "mood": {
+        "air": 0.07,
+        "bounce": 1.2,
+        "fill": 2.4,
+        "gain": 2.6
+      },
+      "panes": [
+        {
+          "a": -3,
+          "b": 3,
+          "kind": "open",
+          "wall": "back",
+          "y0": 1.12,
+          "y1": 1.7
+        }
+      ],
+      "studio": false,
+      "tone": {
+        "ceiling": "#3d4144",
+        "floor": "#6d7376",
+        "metal": "#b08d45",
+        "trim": "#3c4145",
+        "wall": "#4d5256"
+      },
+      "w": 7.6,
+      "windowless": false
+    },
+    "senses": {
+      "smell": [
+        "cold ash and lamp oil",
+        5
+      ],
+      "sound": [
+        "wind in the slot",
+        5
+      ]
+    },
+    "way_in": {
+      "dir": "down",
+      "needs": {
+        "flag": "null_q6_done",
+        "min": 200,
+        "org": "ideology_null"
+      },
+      "say": "The hatch doesn't move. A brass speaking tube beside it clears its throat. \"Sorry, love,\" it says. \"Not today.\" There's a click, and it's a pipe again."
+    },
+    "world_exit_zone": "zone_bd_786_1029"
+  },
+  "grid_x": 0,
+  "grid_y": 0,
+  "grid_z": 0,
+  "id": "zone_blackdamp_lookout",
+  "map_id": "map_int_blackdamp",
+  "name": "The Lookout",
+  "parent_zone": "zone_bd_786_1029"
+}

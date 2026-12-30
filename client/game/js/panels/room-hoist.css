@@ -25,10 +25,13 @@
 	box-shadow: 0 0 22px color-mix(in srgb, #ffb040 55%, transparent);
 }
 .fl-root .rh-board[hidden] { display: none; }
+/* clear of the card for whatever else you're beside (a lift's call, a bench), which comes up in the same place */
+.fl-root:has(.ow-card:not([hidden])) .rh-board { bottom: 108px; }
 .fl-root .rh-board kbd { font: 0.75rem system-ui, sans-serif; border: 1px solid #120c02; border-radius: 3px; padding: 0 4px; margin-right: 8px; }
 @media (max-width: 600px) {
 	.fl-root .rh-panel { width: 190px; top: 8px; right: 8px; }
 	.fl-root .rh-board { bottom: 120px; }
+	.fl-root:has(.ow-card:not([hidden])) .rh-board { bottom: 148px; }
 }
 
 /* theme colours from the text game ([data-theme], client/shared/themes.css) */

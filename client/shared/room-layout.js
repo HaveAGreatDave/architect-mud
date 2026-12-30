@@ -36,6 +36,9 @@ import { DEPOT_SHED } from './depot-shed.js';
 import { CLUB_STAGES, RAIL_STOOL, railStools, stageBoxes, stepTreads, stageReach, podSeats, podBoxes, podOf, POD } from './club-stage.js';
 import { FT_M } from './world-scale.js';
 import { furnitureModel } from './furniture-models.js';
+import { isHomeSpec, homeSpot, layHome } from './room-home.js';
+import { CONSOLES, isHelm, consoleOf, helmBoxes } from './helm-console.js';
+import { caveSpecOf, caveRects, caveFloor } from './room-cave.js';
 
 export const FT_PER_M = 3.2808;
 // forms that stand at the room's floor level wherever they are, a pit under them or not
@@ -168,13 +171,13 @@ export function archetypeOf(flags = {}, grams = 0, type = '') {
 // A sink that's for washing, not for working at: nothing stands on it and nobody cooks at it
 export const WASH_FORMS = Object.freeze(['basin', 'vanity']);
 export const FORMS = Object.freeze({
-  seat: ['stool', 'chair', 'armchair', 'office', 'stools', 'wingback', 'artiststool', 'gridseats'], bench: ['bench', 'booth', 'banquette', 'slab', 'podbooth', 'gridseats'], sofa: ['sofa', 'cot', 'lounger', 'chesterfield', 'tattoochair'], bed: ['bed', 'pod', 'platform', 'mattress', 'pressbench', 'bunk'],
-  screen: ['flat', 'crt', 'slab'], cold: ['fridge', 'double', 'chest', 'column'], hob: ['cooktop', 'range', 'microwave', 'seam', 'induction'],
-  surface: ['counter', 'module', 'corner', 'desk', 'rail', 'barwall', 'chemwall', 'bar', 'stage', 'runway', 'roundstage', 'catwalk', 'leafstage', 'knot', 'stagesteps', 'reception', 'console', 'treadmill', 'pool', 'pcdesk', 'tradecounter', 'boxoffice', 'grill', 'cashcage', 'sportsbook', 'dutydesk', 'deskbank', 'commentary', 'servery'], small: ['heater', 'box', 'plinth', 'telescope', 'lacquer', 'boombox', 'smoketable', 'hookah', 'petbowl', 'littertray'], prop: ['cabinet', 'piano', 'fountain', 'catstatue', 'lantern', 'rug', 'bonsai', 'vat', 'tank', 'morphex', 'holosign', 'gearpod', 'pipe_mouth', 'vatrack', 'manifold', 'gantry', 'jukebox', 'easel', 'packs', 'trophy', 'champion', 'seatdoor', 'resurfacer', 'turnstile', 'balustrade', 'towelrail', 'pigeonholes', 'trolley', 'pullup', 'banner', 'smokebooth', 'vendor', 'awning', 'slots', 'inkstation', 'celldoor', 'slate', 'mopbucket', 'draingrate', 'corkboard', 'teamphoto', 'heightchart', 'bookingcam', 'slipperbox', 'cellwall', 'ropeline', 'batrack', 'organ', 'bronze', 'plaque', 'scoreboard', 'cooler'], fireplace: ['hearth', 'firetrough'],
+  seat: ['stool', 'chair', 'armchair', 'office', 'stools', 'wingback', 'artiststool', 'gridseats', 'helmchair', 'tractorseat', 'pegchair'], bench: ['bench', 'booth', 'banquette', 'slab', 'podbooth', 'gridseats'], sofa: ['sofa', 'cot', 'lounger', 'chesterfield', 'tattoochair', 'sunpad', 'jacuzzi'], bed: ['bed', 'pod', 'platform', 'mattress', 'pressbench', 'bunk', 'ironbed'],
+  screen: ['flat', 'crt', 'slab'], cold: ['fridge', 'double', 'chest', 'column'], hob: ['cooktop', 'range', 'microwave', 'seam', 'induction', 'ironrange'],
+  surface: ['counter', 'module', 'corner', 'desk', 'rail', 'barwall', 'chemwall', 'bar', 'stage', 'runway', 'roundstage', 'catwalk', 'leafstage', 'knot', 'stagesteps', 'reception', 'console', 'shiphelm', 'helmwing', 'engineboard', 'fitbench', 'listenpost', 'practicebench', 'cagecounter', 'treadmill', 'pool', 'pcdesk', 'tradecounter', 'boxoffice', 'grill', 'cashcage', 'sportsbook', 'dutydesk', 'deskbank', 'commentary', 'servery', 'charttable', 'captains', 'island', 'wetbar'], small: ['heater', 'box', 'plinth', 'telescope', 'lacquer', 'boombox', 'smoketable', 'hookah', 'petbowl', 'littertray'], prop: ['cabinet', 'piano', 'fountain', 'catstatue', 'lantern', 'rug', 'bonsai', 'vat', 'tank', 'morphex', 'holosign', 'gearpod', 'pipe_mouth', 'vatrack', 'manifold', 'gantry', 'jukebox', 'easel', 'packs', 'trophy', 'champion', 'seatdoor', 'resurfacer', 'turnstile', 'balustrade', 'towelrail', 'pigeonholes', 'trolley', 'pullup', 'cage', 'banner', 'smokebooth', 'vendor', 'awning', 'slots', 'inkstation', 'celldoor', 'slate', 'mopbucket', 'draingrate', 'corkboard', 'teamphoto', 'heightchart', 'bookingcam', 'slipperbox', 'cellwall', 'ropeline', 'releasehatch', 'batrack', 'organ', 'bronze', 'plaque', 'scoreboard', 'cooler', 'shipmodel', 'tender', 'waterrack', 'liferaft', 'turbine', 'shaftline', 'genset', 'pumpset', 'switchgear', 'covers', 'receivers', 'penboard', 'periscope', 'jammer', 'cloakset', 'mastcables', 'steamengine', 'steamdrum', 'valvewall', 'lavaglass', 'coathooks', 'railtruck', 'floorlamp', 'wraith', 'wraithleg'], fireplace: ['hearth', 'firetrough'],
   urinal: ['urinal', 'urinaltrough'], stall: ['cubicle'],
-  wardrobe: ['wardrobe', 'valet', 'mirrorwall'], cabinet: ['cupboard', 'vitrine', 'humidor', 'rack'], store: ['shelves', 'locker', 'crate', 'weights', 'bookcase', 'racking', 'drawers'],
+  wardrobe: ['wardrobe', 'valet', 'mirrorwall'], cabinet: ['cupboard', 'vitrine', 'humidor', 'rack'], store: ['shelves', 'locker', 'crate', 'weights', 'bookcase', 'racking', 'drawers', 'dumbwaiter', 'radiolockers', 'boxshelves'],
   sink: ['kitchen', 'basin', 'trough', 'vanity'], toilet: ['pan', 'hung', 'combi'], shower: ['stall', 'wetroom', 'bath', 'soak', 'gang'],
-  deck: ['console', 'portable'], table: ['coffee', 'dining', 'games', 'poker', 'cocktail'], top: ['kettle', 'press'],
+  deck: ['console', 'portable'], table: ['coffee', 'dining', 'games', 'poker', 'cocktail', 'laid', 'maptable', 'messtable', 'worktable'], top: ['kettle', 'press'],
 });
 export function formOf(arche, flags = {}, grams = 0, { annex = false } = {}) {
   if (flags.look?.form && FORMS[arche]?.includes(flags.look.form)) return flags.look.form;
@@ -263,6 +266,8 @@ const FORM_DIMS = { chest: [1.3, 0.72, 0.88], double: [1.3, 0.75, 2.0], range: [
   // a painter's (gl/room-decor.js): a studio easel with a canvas on its ledge; a timber bookcase (gl/room-fittings.js)
   easel: [0.8, 0.7, 1.9], bookcase: [1.0, 0.36, 2.0],
   // a clone facility's (gl/room-decor.js): a print vat with somebody in it, a squat dogged tank, and the MORPHEX pod
+  // and an iron cage hung off the roof on a chain, its floor a step up (the Thornwarren's lock-up)
+  cage: [1.3, 1.3, 3.1],
   pullup: [1.3, 1.1, 2.4], vat: [1.1, 1.1, 2.4], tank: [1.2, 1.2, 1.3], morphex: [1.5, 1.4, 2.55], vatrack: [0.9, 0.62, 2.3], manifold: [1.8, 0.9, 1.9], gantry: [2.4, 2.4, 3.6],
   // an old bar's (gl/room-saloon.js): a run of stools along it, a seat every STOOL_PITCH, and a jukebox
   stools: [3.2, 0.45, 0.76], jukebox: [0.95, 0.62, 1.55],
@@ -276,11 +281,26 @@ const FORM_DIMS = { chest: [1.3, 0.72, 0.88], double: [1.3, 0.75, 2.0], range: [
   banner: [1.1, 0.1, 4.2], grill: [3.6, 0.9, 1.05], smokebooth: [2.2, 1.5, 2.6],
   // a ballpark's: a row of folding seats, a rope across a closed section, a dugout's bat rack, its organ, the
   // commentary desk and a box's buffet
-  gridseats: [3.72, 0.62, 0.9], ropeline: [4, 0.24, 1.0], batrack: [2.2, 0.42, 1.5], organ: [1.9, 0.8, 1.35], commentary: [3.4, 0.85, 1.05], servery: [3.6, 0.8, 1.7],
+  gridseats: [3.72, 0.62, 0.9], ropeline: [4, 0.24, 1.0], releasehatch: [1.3, 0.3, 2.3], batrack: [2.2, 0.42, 1.5], organ: [1.9, 0.8, 1.35], commentary: [3.4, 0.85, 1.05], servery: [3.6, 0.8, 1.7],
   // a bronze on its plinth (gl/bronze-statue.js); its height is the plinth's and his
   bronze: [1.5, 1.4, 3.3], plaque: [1.2, 0.05, 0.9], scoreboard: [6, 0.3, 3.4], cooler: [0.5, 0.5, 1.2],
   // a vending machine you can pull out from the wall to reach its plug (panels/room-vendor.js draws it, and moves it)
-  vendor: [1.0, 0.8, 1.95] };
+  vendor: [1.0, 0.8, 1.95],
+  // a ship's helm (client/shared/helm-console.js has every measurement of it) and the pilot's chair beside it
+  shiphelm: [...CONSOLES.shiphelm.dims], helmwing: [...CONSOLES.helmwing.dims], engineboard: [...CONSOLES.engineboard.dims], helmchair: [0.7, 0.72, 1.34],
+  // a ship's machinery (gl/room-engine.js): an engine with its shaft end out of the front, a run of shaft, a generating set, a pair of pumps and a switchboard
+  // a hand-built works' (gl/room-works.js): a machine with its covers off, and the bench it's being mended on
+  covers: [1.5, 0.62, 1.95], fitbench: [2.0, 0.76, 0.92], tractorseat: [0.46, 0.42, 0.6],
+  // ...its listening gear (gl/room-wireless.js), its steam plant (gl/room-steam.js), where its people live (gl/room-quarters.js) and its machine (gl/room-wraith.js)
+  receivers: [4.6, 1.3, 4.3], penboard: [5.2, 0.6, 3.2], listenpost: [2.6, 1.7, 1.45], maptable: [4.4, 2.1, 0.9], periscope: [0.4, 0.4, 2.3], radiolockers: [2.2, 0.5, 1.9], jammer: [1.4, 0.8, 1.7], practicebench: [2.8, 0.8, 1.75],
+  cloakset: [2.8, 1.0, 2.1], mastcables: [0.44, 0.44, 4.7], steamengine: [6.4, 1.9, 2.4], steamdrum: [3.0, 1.2, 2.5], valvewall: [5.4, 0.5, 2.6], lavaglass: [4.4, 0.3, 2.7], ironbed: [0.92, 2.05, 1.0], messtable: [3.4, 1.0, 0.77], ironrange: [1.8, 0.8, 2.4],
+  coathooks: [2.0, 0.4, 2.1], railtruck: [1.9, 0.9, 0.9], floorlamp: [0.24, 0.24, 0.36], pegchair: [0.48, 0.5, 0.96], worktable: [2.8, 1.25, 0.9], cagecounter: [4.6, 0.7, 2.7], boxshelves: [3.4, 0.5, 2.3], wraith: [5.4, 4.0, 7.4], wraithleg: [3.9, 1.6, 0.8],
+  turbine: [1.25, 3.0, 1.55], shaftline: [0.5, 3.6, 0.72], genset: [1.9, 1.05, 1.35], pumpset: [1.5, 0.9, 1.3], switchgear: [2.0, 0.55, 2.1],
+  // a good ship's furniture (gl/room-yacht.js): a table laid for as many as it's long, a chart table, a captain's desk, a
+  // glass-topped dressing island, a model in its case, a service lift, a wet bar, a tender on her cradle (nose out of the
+  // front), a rack of boards and dive cylinders, and a life raft in its canister
+  laid: [3.3, 1.15, 0.76], charttable: [1.6, 1.0, 0.94], captains: [2.0, 0.95, 0.77], island: [1.8, 0.5, 0.95], shipmodel: [1.2, 0.42, 1.55],
+  dumbwaiter: [0.8, 0.5, 2.2], wetbar: [2.6, 0.75, 1.1], tender: [1.75, 3.9, 1.3], waterrack: [2.4, 0.42, 2.35], liferaft: [1.3, 0.72, 0.78], sunpad: [3.4, 1.7, 0.62], jacuzzi: [2.3, 2.3, 0.62] };
 // What a shop's shelving, racking, counter or cabinet can carry (`look.stock`; gl/room-shop.js draws each)
 export const SHOP_STOCKS = Object.freeze(['hardware', 'chem', 'safety', 'surplus']);
 // How far apart the stools in a run stand, and how many a run of width w (metres) has (gl/room-saloon.js draws them)
@@ -326,7 +346,7 @@ const WALL_TURN = { left: 90, right: -90, front: 180, back: 0 };
 export const HUNG_AT = 1.45;
 // what hangs flat on a wall and is looked at from in front of it: nobody walks into it
 const WALL_PAPERS = new Set(['slate', 'corkboard', 'teamphoto', 'heightchart', 'cellwall', 'plaque']);
-const hungOf = (arche, form) => (arche === 'cabinet' && form !== 'vitrine' && form !== 'humidor') || WALL_PAPERS.has(form);
+export const hungOf = (arche, form) => (arche === 'cabinet' && form !== 'vitrine' && form !== 'humidor') || WALL_PAPERS.has(form);
 export const WALL_T = 0.14;   // how thick the wall between a room and its en-suite is, in metres
 
 // A height on a spot, in metres: a number, or a share of the wall's height as a string ("40%"). NaN if neither.
@@ -367,7 +387,7 @@ export function resolveSpot(spec, spot, dims) {
 
 // A piece's footprint, [u0, u1, v0, v1]: its rectangle turned to the nearest quarter (pieces stand
 // square to the walls or near enough; a few degrees off still collides as square).
-function footprint(p) {
+export function footprint(p) {
   const q = Math.round(((p.turn % 360) + 360) % 360 / 90) % 2, hw = (q ? p.d : p.w) / 2, hd = (q ? p.w : p.d) / 2;
   return [p.u - hw, p.u + hw, p.v - hd, p.v + hd];
 }
@@ -382,9 +402,16 @@ export function pcdeskRuns(p, k = 1) {
 // What a placed piece takes up on the floor, as [u0, u1, v0, v1] boxes: its footprint, or a corner
 // desk's two runs (so the chair in the square they hold stands clear of it).
 export function pieceBoxes(p, k = 1) {
-  if (p.form !== 'pcdesk') return [footprint(p)];
+  const helm = isHelm(p.form), H = consoleOf(p.form);
+  // the listening desk is three sides of a square (gl/room-wireless.js listenpost), and the seat's inside it
+  if (p.form === 'listenpost') {
+    const [fu, fv] = facing(p.turn), hw = p.w / 2, hd = p.d / 2, pt = (x, z) => [p.u - fv * x + fu * z, p.v + fu * x + fv * z];
+    return [[-hw, hw, -hd, -hd + 0.72 * k], [-hw, -hw + 0.5 * k, -hd, hd], [hw - 0.5 * k, hw, -hd, hd]].map((q) => { const a = pt(q[0], q[2]), b = pt(q[1], q[3]); return [Math.min(a[0], b[0]), Math.max(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[1], b[1])]; });
+  }
+  if (p.form !== 'pcdesk' && !helm) return [footprint(p)];
   const [fu, fv] = facing(p.turn), su = -fv, sv = fu, pt = (x, z) => [p.u + su * x + fu * z, p.v + sv * x + fv * z];
-  return pcdeskRuns(p, k).map((q) => { const a = pt(q[0], q[2]), b = pt(q[1], q[3]); return [Math.min(a[0], b[0]), Math.max(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[1], b[1])]; });
+  // (a helm wraps round whoever's at the wheel, and the floor they stand on is free)
+  return (helm ? helmBoxes(H).map(([a0, a1, c0, c1]) => [-a1 * k, -a0 * k, (c0 + H.z0) * k, (c1 + H.z0) * k]) : pcdeskRuns(p, k)).map((q) => { const a = pt(q[0], q[2]), b = pt(q[1], q[3]); return [Math.min(a[0], b[0]), Math.max(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[1], b[1])]; });
 }
 
 // The floor kept clear in front of a screen, as [u0, u1, v0, v1]: as wide as the set and SCREEN_CLEAR
@@ -392,10 +419,13 @@ export function pieceBoxes(p, k = 1) {
 // so the seats that watch it are back past it. placeSpot keeps it, and the room-stage gate holds an
 // authored room to it.
 export const SCREEN_CLEAR = 1.2;
-export function screenView(p, k = 1) {
-  const [fu, fv] = facing(p.turn), su = -fv, sv = fu, hw = p.w / 2, z0 = p.d / 2, z1 = z0 + SCREEN_CLEAR * k;
-  const pts = [[-hw, z0], [hw, z0], [-hw, z1], [hw, z1]].map(([x, z]) => [p.u + su * x + fu * z, p.v + sv * x + fv * z]);
-  return [Math.min(...pts.map((q) => q[0])), Math.max(...pts.map((q) => q[0])), Math.min(...pts.map((q) => q[1])), Math.max(...pts.map((q) => q[1]))];
+export const screenView = (p, k = 1) => floorBefore(p, SCREEN_CLEAR * k);
+// The floor `deep` in front of any piece, as wide as it is, as [u0, u1, v0, v1]
+export function floorBefore(p, deep) {
+  const [fu, fv] = facing(p.turn), su = -fv, sv = fu, hw = p.w / 2, z0 = p.d / 2, z1 = z0 + deep;
+  // (a home's search asks this many thousand times, so it makes nothing but the box)
+  const w = Math.abs(su) * hw, l = Math.abs(sv) * hw, a = p.u + fu * z0, b = p.u + fu * z1, c = p.v + fv * z0, e = p.v + fv * z1;
+  return [Math.min(a, b) - w, Math.max(a, b) + w, Math.min(c, e) - l, Math.max(c, e) + l];
 }
 // What may stand in screen `s`'s clear floor: its deck, anything sat on another piece, and under a set
 // hung high on purpose (a `y` on its spot: over a bar, over a reception desk) whatever doesn't reach it.
@@ -421,6 +451,15 @@ function contribute(spec, p) {
   // through it. A shallow chair's own spot is already clear.
   const clearKnees = (z) => Math.max(z, p.d / 2 - 0.35 * k);
   const station = (y, reach = 0.95) => { const [u, v] = pt(0, p.d / 2 + 0.05 * k); out.stations.push({ target: p.name, piece: p.id, verb: p.verb, u, v, y: y * k, reach: reach * k, at: [p.u, p.v] }); };
+  // a hot tub (gl/room-yacht.js): its surround is in the way, and you sit in the water, two a side, facing the middle with
+  // the bench under you well below a chair's
+  if (p.form === 'jacuzzi') {
+    out.solid.push(fp);
+    const r = Math.min(p.w, p.d) / 2 - 0.46 * k, low = -0.2;
+    for (let i = 0; i < 6; i++) { const a = (i + 0.5) / 6 * 2 * Math.PI, x = Math.sin(a) * r, z = Math.cos(a) * r, [u, v] = pt(x, z), l = Math.hypot(u - p.u, v - p.v) || 1; seat('chair', x, z, { lift: low, y: eye + low * k, dir: [(p.u - u) / l, (p.v - v) / l] }); }
+    station(0.6, 1.1);
+    return out;
+  }
   // a stadium's (gl/room-stadium.js)
   // the resurfacer: solid, and the driver's seat up on it (the ice crew sit there to drive it, plugins/stands crew.js),
   // its nose the piece's front; the station is at the driver's side, where you climb on
@@ -500,7 +539,9 @@ function contribute(spec, p) {
   switch (p.arche) {
     case 'seat':
       // a stool's top is well over a chair's, so the sitter is raised by the difference (metres, the body's lift)
-      if (p.form === 'stool' || p.form === 'artiststool') { const lift = Math.max(0, p.h / k - 0.46); seat('chair', 0, 0, { lift, y: eye + lift * k }); out.climb.push([...fp, p.h]); break; }
+      // a pilot's chair: the cushion's as high as a stool's, with a ring for the feet (gl/room-helm.js)
+      if (p.form === 'helmchair') { const lift = 0.16; seat('chair', 0, 0.06 * k, { lift, y: eye + lift * k }); out.climb.push([...fp, 0.62 * k]); break; }
+      if (p.form === 'stool' || p.form === 'artiststool' || p.form === 'tractorseat') { const lift = Math.max(0, p.h / k - 0.46); seat('chair', 0, 0, { lift, y: eye + lift * k }); out.climb.push([...fp, p.h]); break; }
       // a run of stools: a raised seat on each, along the piece
       if (p.form === 'stools') {
         const lift = Math.max(0, p.h / k - 0.46), n = stoolsAlong(p.w / k);
@@ -564,7 +605,7 @@ function contribute(spec, p) {
         out.solid.push(fp); break;
       }
       // the head against the wall, the eye on the pillow looking down the bed
-      seat('lie', 0, -p.d / 2 + 0.35 * k, { y: (p.form === 'mattress' ? 0.58 : p.form === 'platform' ? 0.88 : 0.75) * k, lie: true, verb: 'lie', pitch: 0.12, head: [-fu, -fv], top: (p.form === 'pod' ? 0.42 : p.form === 'mattress' ? 0.22 : p.form === 'platform' ? 0.5 : 0.38) * k });
+      seat('lie', 0, -p.d / 2 + 0.35 * k, { y: (p.form === 'mattress' ? 0.58 : p.form === 'platform' ? 0.88 : 0.75) * k, lie: true, verb: 'lie', pitch: 0.12, head: [-fu, -fv], top: (p.form === 'pod' ? 0.42 : p.form === 'mattress' ? 0.22 : p.form === 'platform' ? 0.5 : p.form === 'ironbed' ? 0.48 : 0.38) * k });
       out.climb.push([...fp, (p.form === 'mattress' ? 0.24 : 0.55) * k]); break;
     case 'screen': {
       // a set on a stand stands on the floor; a flat one hangs on the wall and blocks nothing
@@ -598,6 +639,13 @@ function contribute(spec, p) {
         out.solid.push(...pieceBoxes(p, k));
         const [u, v] = pt(-0.05 * k, 0.05 * k);
         out.stations.push({ target: p.name, piece: p.id, verb: p.verb, u, v, y: 0.9 * k, reach: 1.3 * k, at: [p.u, p.v] });
+        break;
+      }
+      // a ship's helm: solid all the way round you, and you take it from where the wheel is
+      if (isHelm(p.form)) {
+        out.solid.push(...pieceBoxes(p, k));
+        const [u, v] = pt(0, (consoleOf(p.form).z0 + 0.1) * k);
+        out.stations.push({ target: p.name, piece: p.id, verb: p.verb, u, v, y: 1.05 * k, reach: 1.5 * k, at: [p.u, p.v] });
         break;
       }
       // a Cachet: its keypad, and once it's turned the bench, with the keypad at its end to shut it
@@ -739,6 +787,10 @@ export function climbPace(L, u, v, walk) {
 }
 // a room's stairs: its building's stair openings (roomOpenings)
 export const stairsOf = (S) => (S?.openings || []).filter((o) => o.kind === 'stair' && Array.isArray(o.foot) && Array.isArray(o.climb));
+// AN OPEN WELL (`flags.room.well`): { wall: 'floor'|'ceiling', box: [u0, u1, v0, v1], to } a hole through to the room below
+// or above, with a rail round it up top, for a space two decks high: an engine room's gallery over its plates. Both rooms
+// carry it, each in its own frame, so the one rectangle is cut twice. The way between them is a ladder or a stair of its own.
+export const wellOf = (S, wall) => (S?.well && S.well.wall === wall ? [S.well.box] : []);
 // a spiral's newel centre and turn: the centre is r off the bottom step along +x ('left') or -x ('right')
 const rotV = ([a, b], t) => [a * Math.cos(t) - b * Math.sin(t), a * Math.sin(t) + b * Math.cos(t)];
 function spiralOf(o) {
@@ -874,12 +926,30 @@ const flightSpan = (o) => (o.wall === 'ceiling' ? [0, o.len] : [o.hole, o.len]);
 // `y`, when given, is the height the walker stands at now: a flight well over it is overhead, not underfoot.
 const STEP_UP = 0.6;
 const overhead = (o, s, y) => Number.isFinite(y) && o.wall === 'ceiling' && flightY(o, s) - (o.y0 || 0) > y + STEP_UP;
+// ⚠ IN A STAIRWELL THE FLIGHT DOWN LIES RIGHT UNDER THE FLIGHT UP (the Yards' tenement, Tunstall Buildings), so a spot
+// can be on both. The one you're on is the one nearest your height. Until 2026-12-28 it was the first in the list, and
+// walking up one of those took you for being on the flight below and sent you down it.
+// With no height to go by it's still the first.
 function stairGround(S, u, v, stepped, y) {
+  let g = null, off = Infinity;
   for (const o of stairsOf(S)) {
     const [s, x] = flightLocal(o, u, v), [a, b] = flightSpan(o);
-    if (Math.abs(x) <= o.w / 2 && s >= a - 1e-3 && s <= b + 1e-3 && !overhead(o, s, y)) return flightY(o, s, stepped);
+    if (Math.abs(x) <= o.w / 2 && s >= a - 1e-3 && s <= b + 1e-3 && !overhead(o, s, y)) {
+      const h = flightY(o, s), d = Number.isFinite(y) ? Math.abs(h - y) : 0;
+      if (d < off) { off = d; g = stepped ? flightY(o, s, true) : h; }
+    }
   }
-  return null;
+  return g;
+}
+
+// Whether the end of a straight flight, at `s` along it, has another flight the other way over it or under it
+function stackedAt(S, o, s) {
+  const p = flightAt(o, s, 0);
+  return stairsOf(S).some((q) => {
+    if (q === o || !q.dir || q.wall === o.wall || q.form || q.spiral) return false;
+    const [t, x] = flightLocal(q, p[0], p[1]), [a, b] = flightSpan(q);
+    return Math.abs(x) < q.w / 2 && t > a - 0.05 && t < b + 0.05;
+  });
 }
 
 // ── the layout ──────────────────────────────────────────────────────────────────────────────────
@@ -898,7 +968,9 @@ export function roomLayout(spec, pieces = []) {
   const A = annexFrame(S);
   // a partition is a wall standing in the room, and a stairwell is a hole nobody walks into
   for (const q of S.walls || []) solid.push(q.slice(0, 4));
+  for (const q of S.yard?.solids || []) solid.push(q.slice(0, 4));   // what the building's model stands in its yard
   for (const st of S.stairs || []) solid.push(st.box);
+  for (const b of wellOf(S, 'floor')) solid.push(b.slice());
   // A flight to the next floor (stairsOf): a rail down each side and the end you can't step off, the top below
   // and the foot of the well above, so the flight is a lane you walk into from one end. One you can't take
   // (a one-way stair seen from the end it doesn't go from) is solid.
@@ -919,7 +991,14 @@ export function roomLayout(spec, pieces = []) {
         if (o.wall === 'ceiling') box.y = [o.rise - 0.2, o.rise + 1.0];   // the top's rail, up at the floor above
         solid.push(box);
       }
-    } else if (!o.form) solid.push(o.wall === 'ceiling' ? flightBox(o, b, b + rt, -hw - rt, hw + rt) : flightBox(o, a - rt, a, -hw - rt, hw + rt));
+    } else if (!o.form) {
+      const box = o.wall === 'ceiling' ? flightBox(o, b, b + rt, -hw - rt, hw + rt) : flightBox(o, a - rt, a, -hw - rt, hw + rt);
+      // ⚠ In a stairwell, where one flight lies over the other (stairGround), each one's end rail stood across the other
+      // at every height: you stuck 2 m up the flight up, and couldn't step off the landing onto the flight down. There,
+      // the rail over the well's foot is under the floor, and the one at the top of the flight up is at the floor above.
+      if (stackedAt(S, o, o.wall === 'ceiling' ? b : a)) box.y = o.wall === 'ceiling' ? [o.rise - 0.2, o.rise + 1.0] : [-o.rise, 0];
+      solid.push(box);
+    }
     // (a ladder has no end rail: its run is too short to keep a body's radius off one and still reach the crossing line.
     // Above, its hatch box stops you behind the foot; below, you're through the hatch before you reach the top)
   }
@@ -978,16 +1057,18 @@ export function roomLayout(spec, pieces = []) {
   // and otherwise the room's floor or the pit let into it (`baseAt`, where a figure's feet go)
   const ft = unitsPerFt(S), edge = 0.3 * ft;
   // (on a stair, the tread under a figure's feet, and the line up the treads under a walker's eye)
-  const baseAt = (u, v, at) => stairGround(S, u, v, true, at) ?? pitFloorAt(S, u, v);
+  // (in a room cut in rock, off its deck, the rock: room-cave.js)
+  const flat = S.cave ? (u, v) => caveFloor(S.cave, u, v, caveDoors) : (u, v) => pitFloorAt(S, u, v), caveDoors = S.cave ? doorwaysOf(S) : null;
+  const baseAt = (u, v, at) => stairGround(S, u, v, true, at) ?? flat(u, v);
   const groundAt = (u, v, at) => {
-    let y = stairGround(S, u, v, false, at) ?? pitFloorAt(S, u, v);
+    let y = stairGround(S, u, v, false, at) ?? flat(u, v);
     for (const q of climb) { if (q.from != null && !(at >= q.from)) continue; const [a, b, c, e, t] = q; if (u > a - edge && u < b + edge && v > c - edge && v < e + edge) y = Math.max(y, t); }
     return y;
   };
   const m = 0.9 * ft, radius = 0.6 * ft, bounds = [-w / 2 + m, w / 2 - m, m, d - m];
   // an en-suite is a second rectangle to walk in, joined to the room by the strip through its door,
   // and so is a balcony
-  const rects = S.hull ? hullRects(S, ft) : [bounds];
+  const rects = S.hull ? hullRects(S, ft) : S.cave ? caveRects(S.cave, d, m, radius, doorwaysOf(S)) : [bounds];
   if (S.balcony) {
     const [a, b] = S.balcony.door, [u0, u1] = S.balcony.u, rail = 0.25;
     rects.push([a + radius, b - radius, -WALL_T - rail, m + 0.02], [u0 + rail, u1 - rail, -WALL_T - S.balcony.d + rail, -WALL_T - 0.02]);
@@ -1213,6 +1294,8 @@ export function openingCrossed(L, at, y) {
       || (o.wall === 'left' && at[0] < -hu - past) || (o.wall === 'right' && at[0] > hu + past)) return o;
   }
   // a stair: on its flight, past the line where your eye goes through the floor above (up) or below it (down)
+  // (the one nearest your height, where two lie one over the other: stairGround)
+  let on = null, off = Infinity;
   for (const o of stairsOf(S)) {
     if (!o.dir) continue;
     const [s, x] = flightLocal(o, at[0], at[1]), [a, b] = flightSpan(o);
@@ -1220,10 +1303,14 @@ export function openingCrossed(L, at, y) {
     // ⚠ A SPIRAL'S TOP RUNS ON PAST ITS LAST STEP as a straight line (flightLocal), out over the floor below. Walking
     // past the open side of the Embassy's spiral on the ground floor counted as up the stairs and pulled you back.
     if (o.spiral && s > o.len) continue;
-    if (overhead(o, Math.max(0, Math.min(o.len, s)), y)) continue;   // walking under its high side on the floor below
-    if (o.wall === 'ceiling' ? s > o.cross : s < crossLine(o)) return o;
+    const c = Math.max(0, Math.min(o.len, s));
+    if (overhead(o, c, y)) continue;   // walking under its high side on the floor below
+    const past = o.wall === 'ceiling' ? s > o.cross : s < crossLine(o);
+    if (!Number.isFinite(y)) { if (past) return o; continue; }
+    const d = Math.abs(flightY(o, c) - y);
+    if (d < off) { off = d; on = past ? o : null; }
   }
-  return null;
+  return on;
 }
 // ⚠ UP AND DOWN ARE TWO LINES, NOT ONE. With the same line both ways you arrived upstairs a step's drift from going
 // back down, and down a drift from going back up: the Embassy's stairs bounced you between the floors. Coming down,
@@ -1633,23 +1720,72 @@ export function lineSpots(L, p, n = 6) {
 // `test` is a spot to check rather than one to find: placeSpot hands it back if it fits by the same rules, else
 // null (spotFits). The arrange mode's preview and the server's `arrange layout` both ask it.
 // A seat pulled up to a table: the pair placeSpot lets stand touching, the seat tucked under the edge up to TUCK metres
-const TUCK = 0.3;
+export const TUCK = 0.3;
 const isSeat = (a, f) => a === 'seat' || a === 'bench' || f === 'stool' || f === 'stools';
 const isTable = (a, f) => a === 'table' || f === 'dining' || f === 'poker';
 const RUN = new Set(['cold', 'sink', 'hob', 'cabinet', 'store']);
 const isRun = (a, f) => RUN.has(a) || (a === 'surface' && (f === 'counter' || f === 'module'));
-function seatAtTable(a1, f1, a2, f2) { return (isSeat(a1, f1) && isTable(a2, f2)) || (isTable(a1, f1) && isSeat(a2, f2)); }
-export function placeSpot(spec, pieces, arche, dims, { crt = false, wall = null, form = null, bases = false, test = null, byHand = false } = {}) {
+export function seatAtTable(a1, f1, a2, f2) { return (isSeat(a1, f1) && isTable(a2, f2)) || (isTable(a1, f1) && isSeat(a2, f2)); }
+// ── THE WAYS THROUGH A ROOM'S WALLS, AND WHAT HANGS OVER ONE ────────────────────────────────────
+// Every doorway in its walls, { wall, a, b, to, o }: a building's doorways, the en-suite's and the balcony's, and the
+// door a room with no doorway of its own has in its corner (`spec.door`). `o` is the opening a lock's reader hangs
+// beside, where it can have one.
+export function waysIn(S) {
+  const real = doorwaysOf(S), out = real.map((o) => ({ wall: o.wall, a: o.a, b: o.b, to: o.to || o.dir, main: true, ...(o.lift || o.whole || o.deep ? {} : { o }) }));
+  if (!real.length && S.door && !S.openings?.length) out.push({ wall: S.doorWall === 'front' ? 'front' : 'back', a: S.door[0], b: S.door[1], to: 'the door', main: true });
+  if (S.annex) out.push({ wall: 'back', a: S.annex.door[0], b: S.annex.door[1], to: S.annex.zone || 'the en-suite', o: { wall: 'back', a: S.annex.door[0], b: S.annex.door[1], annex: true } });
+  if (S.balcony) out.push({ wall: 'front', a: S.balcony.door[0], b: S.balcony.door[1], to: 'the balcony' });
+  return out;
+}
+// The wall a placed piece has its back to: its spot's, or the one it stands within a hand of facing out from
+export function wallBehind(S, q) {
+  if (q.wall) return q.wall;
+  const fp = footprint(q), [fu, fv] = facing(q.turn), e = 0.12 * unitsPerM(S), hu = S.w / 2;
+  return fu > 0.7 && fp[0] + hu < e ? 'left' : fu < -0.7 && hu - fp[1] < e ? 'right' : fv > 0.7 && fp[2] < e ? 'front' : fv < -0.7 && S.d - fp[3] < e ? 'back' : null;
+}
+export const onSide = (wall) => wall === 'left' || wall === 'right';
+// a placed piece's stretch of `wall`, and how high it hangs off the floor (a set's middle, a cabinet's underside)
+export const stretchOf = (wall, q) => { const fp = footprint(q); return onSide(wall) ? [fp[2], fp[3]] : [fp[0], fp[1]]; };
+export function hungSpan(p, k = 1) {
+  const mid = (p.mount ?? (p.arche === 'screen' ? 1.25 * k : HUNG_AT * k + p.h / 2)) + (p.lift || 0);
+  return [mid - p.h / 2, mid + p.h / 2];
+}
+// Whether a hung piece (a laid piece, or a spot resolved with its `arche`) runs over a doorway in its wall
+const DOOR_HEAD = 2.1, DOOR_FRAME = 0.1;   // metres
+export function overDoorway(S, q) {
+  const wall = wallBehind(S, q), k = unitsPerM(S);
+  if (!wall || hungSpan(q, k)[0] >= DOOR_HEAD * k) return null;
+  const [a, b] = stretchOf(wall, q), f = DOOR_FRAME * k;
+  return waysIn(S).find((w) => w.wall === wall && a < w.b + f - 0.01 && b > w.a - f + 0.01) || null;
+}
+// ...or over the lock reader's card beside one (readerSpot, gl/room-lock.js): the card is a page over the picture, so it
+// shows through whatever hangs there. `busy` is what stands in the reader's way already
+const READER_Y = [1.05, 1.7];
+export const hungAtReader = (p, k = 1) => { const [y0, y1] = hungSpan(p, k); return y0 < READER_Y[1] * k && y1 > READER_Y[0] * k; };
+export function overReader(S, q, busy = () => false) {
+  const wall = wallBehind(S, q), k = unitsPerM(S);
+  if (!wall || k !== 1 || !hungAtReader(q, k)) return null;
+  const [a, b] = stretchOf(wall, q), side = onSide(wall);
+  return waysIn(S).find((w) => {
+    if (w.wall !== wall || !w.o) return false;
+    const r = readerSpot(w.o, side ? 0 : -S.w / 2, side ? S.d : S.w / 2, busy), h = r.pad ? READER.padHalf : READER.half;
+    return a < r.c + h && b > r.c - h;
+  }) || null;
+}
+
+export function placeSpot(spec, pieces, arche, dims, { crt = false, wall = null, form = null, bases = false, test = null, byHand = false, group = null, note = undefined } = {}) {
   const S = { w: FLAT_ROOM.w, d: FLAT_ROOM.d, h: FLAT_ROOM.h, ...spec };
   const k = unitsPerM(S), hu = S.w / 2 / k, D = S.d / k, P = S.plan || null;
   const cooks = arche === 'cold' || arche === 'hob' || arche === 'sink' || arche === 'cabinet' || (arche === 'surface' && (form === 'counter' || form === 'corner'));
   const have = pieces.map((p) => { const a = ARCHETYPES[p.arche] ? p.arche : 'prop'; return { ...p, ...resolveSpot(S, p.spot, p.dims || dimsOf(a)), arche: a }; });
-  const keep = keepClear(S);
+  // (the same for every piece of a home being laid out, room-home.js)
+  const keep = group?.memo?.get('keep') || keepClear(S);
+  group?.memo?.set('keep', keep);
   // a flat screen or a wall cabinet hangs over whatever's below it, so it only meets other hung things
   const hung = (a, c, f) => (a === 'screen' && !c) || hungOf(a, f);
   // each piece's boxes, worked out once for all the spots tried (a full room tries hundreds)
   const boxes = new Map(), boxesOf = (o) => { let b = boxes.get(o); if (!b) boxes.set(o, b = pieceBoxes(o, k)); return b; };
-  const fits = (spot) => {
+  const fitsAs = (spot, arche, dims, form, crt) => {
     // a dining table keeps room round it for its chairs, so it never butts up against the set or a console
     const q = resolveSpot(S, spot, dims), fp = footprint(q), gap = (form === 'dining' || form === 'poker' ? 0.6 : 0.05) * k;
     const tall = q.h > 1.0 * k;
@@ -1669,7 +1805,7 @@ export function placeSpot(spec, pieces, arche, dims, { crt = false, wall = null,
     // a rug lies under things, and an awning stands over them on posts at its corners
     if (form === 'rug' || form === 'awning') return true;
     if (byHand) {
-      if (!hangs && keep.some(([a, b, c, e, , tag]) => tag === 'way' && fp[0] < b - 0.01 && fp[1] > a + 0.01 && fp[2] < e - 0.01 && fp[3] > c + 0.01)) return false;
+      if (hangs ? overDoorway(S, { ...q, arche, form }) : keep.some(([a, b, c, e, , tag]) => tag === 'way' && fp[0] < b - 0.01 && fp[1] > a + 0.01 && fp[2] < e - 0.01 && fp[3] > c + 0.01)) return false;
       return !have.some((o) => {
         if (o.spot?.on || o.form === 'rug' || o.form === 'awning' || o.flat || hung(o.arche, o.crt, o.form) !== hung(arche, crt, form)) return false;
         return mine.some((f) => boxesOf(o).some((g) => f[0] < g[1] - 1e-6 && f[1] > g[0] + 1e-6 && f[2] < g[3] - 1e-6 && f[3] > g[2] + 1e-6));
@@ -1687,6 +1823,9 @@ export function placeSpot(spec, pieces, arche, dims, { crt = false, wall = null,
         if (!hangs && !q.wall) return false;
       }
     }
+    // ⚠ A HUNG PIECE KEEPS OFF A DOORWAY ON ANY WALL. Only the back wall's was tested until 2026-12-28, and seven of the
+    // Solenne's flats had the set hung across their front door, which is in a side wall. Its lock's reader too.
+    if (hangs && (overDoorway(S, { ...q, arche, form }) || overReader(S, { ...q, arche, form }))) return false;
     for (const [a, b, c, e, onlyTall, tag] of keep) {
       if (tag === 'bar' && form === 'stool') continue;
       const applies = hangs ? (q.wall === 'back' && !onlyTall) || onlyTall : !onlyTall || tall;
@@ -1719,6 +1858,7 @@ export function placeSpot(spec, pieces, arche, dims, { crt = false, wall = null,
     if (arche === 'screen') { const r = screenView(q, k); if (have.some((o) => !mayFaceScreen(o, q, k) && meets(footprint(o), r)) || decorSolids(S).some((b) => meets(b, r))) return false; }
     return true;
   };
+  const fits = (spot) => fitsAs(spot, arche, dims, form, crt);
   if (test) return fits(test) ? test : null;
   const along = (wall, from, to, step = 0.1) => { const out = []; for (let a = from; from <= to ? a <= to + 1e-6 : a >= to - 1e-6; a += from <= to ? step : -step) out.push({ wall, along: +a.toFixed(2) }); return out; };
   // a side wall from the back toward the window; the front and back walls from left to right
@@ -1738,6 +1878,11 @@ export function placeSpot(spec, pieces, arche, dims, { crt = false, wall = null,
         if (busy.every(([bx, bw]) => Math.abs(bx - x) > bw + dims[0] / 2 + 0.03)) return { on: b.id, x: +x.toFixed(2) };
       }
     }
+  }
+  // a flat with no studio plan is laid out by what goes with what (room-home.js)
+  if (isHomeSpec(S) && !wall) {
+    const at = homeSpot(S, have, { arche, form, dims, crt, group, fitsAs, note });
+    if (at) return at;
   }
   let cands = [];
   // a grid of places in part of the room, nearest its middle first, facing `turn`
@@ -1835,7 +1980,7 @@ export function decorSolids(S) {
   for (const c of S?.decor?.columns || []) if (ok(c)) { const r = c[2] || 0.3; out.push([c[0] - r, c[0] + r, c[1] - r, c[1] + r]); }
   for (const c of S?.decor?.plants || []) if (ok(c)) { const r = 0.34 * (c[2] || 1); out.push([c[0] - r, c[0] + r, c[1] - r, c[1] + r]); }
   // a hologram's projector plinth and a reactor core (gl/room-future.js; 0.08 is its FUTURE_PLINTH, 0.22 a core's foot)
-  for (const c of [].concat(S?.decor?.holos || [])) if (ok(c?.at)) { const r = Math.max(0.15, Math.min(2, +c.r || 0.45)) + 0.08; out.push([c.at[0] - r, c.at[0] + r, c.at[1] - r, c.at[1] + r]); }
+  for (const c of [].concat(S?.decor?.holos || [])) if (ok(c?.at) && c.plinth !== false) { const r = Math.max(0.15, Math.min(2, +c.r || 0.45)) + 0.08; out.push([c.at[0] - r, c.at[0] + r, c.at[1] - r, c.at[1] + r]); }
   for (const c of [].concat(S?.decor?.cores || [])) if (ok(c?.at)) { const r = Math.max(0.2, Math.min(1.5, +c.r || 0.5)) + 0.22; out.push([c.at[0] - r, c.at[0] + r, c.at[1] - r, c.at[1] + r]); }
   // a bucket or a pan set under a leak (gl/room-squat.js LEAK_CATCH), with a hand's room round it
   for (const c of S?.decor?.leaks || []) if (ok(c?.at) && c.catch !== 'none') { const r = (c.catch === 'pan' ? 0.2 : 0.15) + 0.03; out.push([c.at[0] - r, c.at[0] + r, c.at[1] - r, c.at[1] + r]); }
@@ -1930,7 +2075,10 @@ function keepClear(S) {
   // out of an empty corner with nothing on screen to say why (Solenne B).
   const doorWall = S.doorWall === 'front' ? 'front' : 'back', real = doorwaysOf(S);
   const nowhere = real.length > 0 && !real.some((o) => o.wall === doorWall && o.a < door[1] && o.b > door[0]);
-  const out = [[door[0] - 0.1 * k, door[1] + 0.1 * k, ...(doorWall === 'front' ? [0, 1.0 * k] : [D - 1.0 * k, D]), false, ...(nowhere ? [] : ['way'])]];
+  // (an en-suite is 1.8 m deep: a metre inside its door left no wall long enough for a shower, and all sixteen small ones
+  // had it stood in the middle of the floor in front of the door instead)
+  const deep = (doorWall === 'front' && D < 2.4 * k ? WELL_CLEAR : 1.0) * k;
+  const out = nowhere && isHomeSpec(S) ? [] : [[door[0] - 0.1 * k, door[1] + 0.1 * k, ...(doorWall === 'front' ? [0, deep] : [D - deep, D]), false, ...(nowhere ? [] : ['way'])]];
   if (S.annex) {
     out.push([S.annex.door[0] - 0.1 * k, S.annex.door[1] + 0.1 * k, D - 1.0 * k, D, false, 'way']);
     // the wall the en-suite door's reader hangs on: nothing tall in front of it, or its card cut through a
@@ -1946,7 +2094,9 @@ function keepClear(S) {
   // a showroom's display cars on their plinths, with room to walk round each
   for (const c of S.display || []) out.push([c.box[0] - 0.5, c.box[1] + 0.5, c.box[2] - 0.5, c.box[3] + 0.5, false]);
   for (const q of S.walls || []) out.push([q[0] - 0.3, q[1] + 0.3, q[2] - 0.3, q[3] + 0.3, false]);
+  for (const q of S.yard?.solids || []) out.push([...q, false]);
   for (const st of S.stairs || []) out.push([st.box[0] - 0.4, st.box[1] + 0.4, st.box[2] - 0.4, st.box[3] + 0.4, false]);
+  for (const b of wellOf(S, 'floor')) out.push([b[0] - 0.7, b[1] + 0.7, b[2] - 0.7, b[3] + 0.7, false]);
   // a flight and its well, and a clear landing off the end you step on from (the bottom below, the top above)
   for (const o of stairsOf(S)) {
     const hw = o.w / 2 + 0.3, [a, b] = flightSpan(o);
@@ -1997,7 +2147,9 @@ function keepClear(S) {
 //   sash     the sash window made a period one (sashOf): { w, at, y0, y1, transom, lights, head, drapes, pole }
 //   finish   what the room is built from ('plain' by default, 'fine' for a tower flat)
 //   tier     0..3, how well a flat is let when it has no `rent_cost` to say (flatTierOf); the spec always carries one for a flat
-//   ensuite  { w, d, finish, dress }, the size of an en-suite when the flat has one. `dress: 'spa'` clads it
+//   ensuite  { w, d, finish, dress, at }, the size of an en-suite when the flat has one. `at` is its middle along the
+//            back wall, for a room whose way out isn't the flat's door in the corner: clear of it, or the hall past
+//            that wall has no room (hallOf). `dress: 'spa'` clads it
 //            in marble with a heated floor, a cove light and a brass towel rail (gl/room-mesh.js buildAnnex)
 //   studio   false for a room with no studio plan (studioPlan)
 //   balcony  false for a studio with no balcony. `storey` 1, the ground floor, has none either.
@@ -2017,7 +2169,7 @@ function keepClear(S) {
 //   stair    { at: [u, v], climb, w }: a flight up to the floor above, from its bottom step at [u, v],
 //            climbing toward the `climb` wall (stairSpecOf; docs/proposals/building-stage.md "Stairs")
 //   ground   'stone' for a stone floor instead of the finish's boards; also 'marble', 'terrazzo', 'tile', 'concrete', 'rubber', 'teak', a yacht's laid deck,
-//            and 'carpet' or 'linoleum', fitted wall to wall and tinted by `tone.floor`
+//            'chequer', steel chequer plate, and 'carpet' or 'linoleum', fitted wall to wall, all three tinted by `tone.floor`
 //   windowless  true for a room with no window
 //   rink     { sport, at: [x, y], look, ice, open }: the room stands at a rink (panels/room-rink.js): the live game is
 //            drawn under it, and `open` ([{ wall, a, b, y0, y1, glass? }]) are its openings onto the ice
@@ -2080,19 +2232,50 @@ export function roomSpecOf(flags, isFlat, { storey = null } = {}) {
   let base = Array.isArray(own) ? { w: own[0], d: own[1], h: own[2] } : own && typeof own === 'object' ? own : isFlat ? FLAT_ROOM : null;
   if (!base) return null;
   if (base.bay === 'truck') base = { ...base, ...bayBase() };
-  const w = clampN(base.w, 2, 30, FLAT_ROOM.w), d = clampN(base.d, 2, 30, FLAT_ROOM.d), h = clampN(base.h, 2, 8, FLAT_ROOM.h);
+  // (a ship's side deck is under a metre wide, and still somewhere you walk)
+  const lo = base.hull && typeof base.hull === 'object' ? 0.9 : 2;
+  const w = clampN(base.w, lo, 30, FLAT_ROOM.w), d = clampN(base.d, lo, 30, FLAT_ROOM.d), h = clampN(base.h, 2, 8, FLAT_ROOM.h);
   const hu = w / 2, window = [-Math.min(0.9, w / 4), Math.min(0.9, w / 4), 0.9, Math.min(h - 0.35, 2.2)];
   const out = { w, d, h, unit: 'm', door: [hu - 1.3, hu - 0.4].map((x) => Math.max(-hu + 0.2, x)), window, finish: FINISHES.includes(base.finish) ? base.finish : 'plain' };
   const glass = (Array.isArray(base.glass) ? base.glass : []).filter((x) => ['front', 'left', 'right'].includes(x));
   const kitchen = kitchenOf(base.kitchen);
   if (isFlat) out.tier = flatTierOf(flags);
+  // somewhere people live, furnished as a home is (room-home.js): a flat, and the other rooms of one
+  if (isFlat || typeof flags?.private_to === 'string') out.home = true;
   const plan = base.studio === false ? null : studioPlan(w, d, out.door, { island: !!kitchen?.island });
   if (plan && kitchen) out.kitchen = kitchen;
   // a roof deck (`open`): no ceiling, so the sky is over it, and its glass is a screen right round to the back wall
-  const open = base.open === true && !plan;
+  const open = (base.open === true || !!base.yard) && !plan;
   if (open) out.open = true;
+  // A YARD (`yard`, the impound lot's): a room out of doors that its building's own model already draws, fence, slab and
+  // all. So the room builds no shell (gl/room-mesh.js), nothing is cut out of the model while you're in it (freelook-view.js
+  // insideCut), and what the model stands in it is told here: `solids`, [u0, u1, v0, v1] each, `floor`, how far the
+  // model's slab is off the ground, and `lamps`, [u, v, y, k] each, what the model's lights throw on people and pieces.
+  if (open && base.yard && typeof base.yard === 'object') {
+    const rows = (list, n, max) => (Array.isArray(list) ? list : []).filter((q) => Array.isArray(q) && q.length === n && q.every(Number.isFinite)).slice(0, max).map((q) => q.slice());
+    out.yard = { solids: rows(base.yard.solids, 4, 40), lamps: rows(base.yard.lamps, 4, 6) };
+    out.floor = clampN(base.yard.floor, 0, 0.5, 0);
+    out.windowless = true; out.windows = [];
+  }
   // and its fence (gl/room-mesh.js): the walls stop at this height, metres, with glass and a handrail along the top
   if (open && Number(base.parapet) > 0) out.parapet = Math.min(1.4, Math.max(0.9, Number(base.parapet)));
+  // and what stands up past that fence: stretches of its walls that go to the room's full height, solid, which is the
+  // side of a lift house or a stair head on the roof. { wall, a, b } in metres along the wall as a door's are (u on the
+  // front and back, v on the sides), and `porch`, how far a canopy with a lamp in it reaches out over the deck there.
+  // The building's own model of the lift house is cut away while you're on this floor (freelook-view.js insideCut), so
+  // without one the lift's doors stood alone in the open.
+  if (out.parapet && Array.isArray(base.rises)) {
+    const rises = base.rises.filter((q) => q && ['front', 'back', 'left', 'right'].includes(q.wall)).slice(0, 6).map((q) => {
+      const side = q.wall === 'left' || q.wall === 'right', lo = side ? 0 : -hu, hi = side ? d : hu;
+      const a = clampN(Math.min(q.a, q.b), lo, hi, lo), b = clampN(Math.max(q.a, q.b), lo, hi, hi), porch = clampN(q.porch, 0, 2.5, 0);
+      return { wall: q.wall, a, b, ...(porch >= 0.3 ? { porch } : {}) };
+    }).filter((q) => q.b - q.a >= 0.3);
+    if (rises.length) out.rises = rises;
+  }
+  // `cut_front`: how far out from its front wall, in metres, this room's storey is taken out of the building's model while
+  // you're in it (freelook-view.js insideCut). Without it the whole tile goes, which is right for a room behind a facade
+  // and wrong for one that looks onto its own building's yard: the pool and the fence went with the storey.
+  if (Number.isFinite(base.cut_front) && base.cut_front >= 0) out.cut_front = base.cut_front;
   if (plan) out.plan = plan;
   // floor-to-ceiling glass stops short of a corner by its frame, of the room's back quarter on the
   // left, where the bed goes, and of the kitchen on the right
@@ -2105,15 +2288,20 @@ export function roomSpecOf(flags, isFlat, { storey = null } = {}) {
   // A shopfront's glass: panes of black-framed glass set into a wall where the room says, each { wall, a, b, y0, y1 }
   // in metres (`a` to `b` along the wall, `y0` the sill, `y1` the head), so a shop can have a display window beside
   // its door and plain wall past it, where `glass` would glaze the whole wall. Ignored beside `glass`.
-  const shop = glass.length || !Array.isArray(base.panes) ? [] : base.panes.filter((q) => q && ['front', 'back', 'left', 'right'].includes(q.wall)).map((q) => {
+  // (a ship's room takes the ones in its sides beside its glass: a suite with a raked screen and a long window each side)
+  const inHull = !!glass.length && !!base.hull && typeof base.hull === 'object';
+  const shop = (glass.length && !inHull) || !Array.isArray(base.panes) ? [] : base.panes.filter((q) => q && (inHull ? ['left', 'right'] : ['front', 'back', 'left', 'right']).includes(q.wall)).map((q) => {
     const lo = q.wall === 'front' || q.wall === 'back' ? -hu + 0.12 : 0.12, hi = q.wall === 'front' || q.wall === 'back' ? hu - 0.12 : d - 0.12;
-    const a = clampN(Math.min(q.a, q.b), lo, hi, lo), b = clampN(Math.max(q.a, q.b), a + 0.3, hi, hi), y0 = clampN(q.y0, 0.05, h - 0.6, 0.6);
+    const a = clampN(Math.min(q.a, q.b), lo, hi, lo), b = clampN(Math.max(q.a, q.b), a + 0.3, hi, hi), hole = q.kind === 'open', y0 = clampN(q.y0, hole ? 0 : 0.05, h - 0.6, hole ? 0 : 0.6);
+    // `kind: 'open'` is no glass and no frame, from the floor if it says so: the open side of a covered walk (the
+    // Layover's, scripts/content/layover-rooms.mjs). The wall still holds you; what's past it is GLASS's own model.
     // `kind: 'sash'` is a timber sash in place of the black-framed glass, for a building whose model draws
     // sash windows where its room's panes are (the Coyote's Rest, scripts/content/coyotes-rest-rooms.mjs).
     // `bare` is the glass with no frame, where the room's `display` pieces draw the window (the Carriage House's arches)
-    return { wall: q.wall, a, b, y0, y1: clampN(q.y1, y0 + 0.3, h - 0.1, h - 0.4), kind: q.kind === 'sash' ? 'sash' : 'curtain', ...(q.bare === true ? { bare: true } : {}) };
+    return { wall: q.wall, a, b, y0, y1: clampN(q.y1, y0 + 0.3, h - 0.1, h - 0.4), kind: q.kind === 'sash' || hole ? q.kind : 'curtain', ...(q.bare === true ? { bare: true } : {}) };
   }).filter((q) => q.b - q.a >= 0.3);
-  if (shop.length) { out.windows = shop; out.window = [shop[0].a, shop[0].b, shop[0].y0, shop[0].y1]; }
+  if (inHull) out.windows.push(...shop);
+  else if (shop.length) { out.windows = shop; out.window = [shop[0].a, shop[0].b, shop[0].y0, shop[0].y1]; }
   // Venetian blinds in a sash window, run from the room's control panel (plugins/envcontrol): the mesh hangs a
   // headrail in place of the roller blind, and the shutter shader draws the slats
   if (base.blinds === true && !glass.length && !base.windowless) out.blinds = true;
@@ -2124,12 +2312,12 @@ export function roomSpecOf(flags, isFlat, { storey = null } = {}) {
   // a wing: part of another room, walked as that room's floor (building-stage.md "Wings")
   if (typeof base.wing_of === 'string' && base.wing_of) out.wing_of = base.wing_of;
   // `tile` is a clinic's white tile, `concrete` a plant room's slab, `terrazzo` an old lobby's chips in cream (gl/room-mesh.js)
-  if (['stone', 'marble', 'terrazzo', 'rubber', 'tile', 'concrete', 'plant', 'teak', 'noir', 'carpet', 'linoleum', 'lino'].includes(base.ground)) out.ground = base.ground;
-  // what the walls and ceiling are covered in past plaster (gl/room-mesh.js): tufted leather, coffered black
+  if (['stone', 'marble', 'terrazzo', 'rubber', 'tile', 'concrete', 'plant', 'chequer', 'teak', 'noir', 'carpet', 'linoleum', 'lino'].includes(base.ground)) out.ground = base.ground;
+  // what the walls and ceiling are covered in past plaster (gl/room-mesh.js): tufted leather, panels of cloth or brushed steel in the wall's own colour, coffered black
   if (base.cover && typeof base.cover === 'object') {
     const cv = {};
-    if (base.cover.wall === 'tufted') cv.wall = 'tufted';
-    if (base.cover.ceiling === 'coffer') cv.ceiling = 'coffer';
+    if (['tufted', 'cloth', 'steel', 'plate', 'copper'].includes(base.cover.wall)) cv.wall = base.cover.wall;
+    if (['coffer', 'plate', 'copper'].includes(base.cover.ceiling)) cv.ceiling = base.cover.ceiling;
     if (Object.keys(cv).length) out.cover = cv;
   }
   // a club's neon colours (gl/room-club.js): `high` under the ceiling, `low` near the floor, `fins` down the
@@ -2140,15 +2328,25 @@ export function roomSpecOf(flags, isFlat, { storey = null } = {}) {
     if (Array.isArray(base.neon.fins)) { const f = base.neon.fins.filter(hx).slice(0, 3); if (f.length) n.fins = f; }
     if (Object.keys(n).length) out.neon = n;
   }
-  // `twoway`: [{ wall, a, b, y0, y1, mirror }], a two-way mirror in an inside wall (gl/room-mesh.js drawPane 'twoway'):
-  // the wall is cut and glazed in smoked glass, or with `mirror` left to the mirror piece standing in it to glaze
+  // `twoway`: [{ wall, a, b, y0, y1, mirror, to, clear }], a two-way mirror in an inside wall (gl/room-mesh.js drawPane 'twoway'):
+  // the wall is cut and glazed in smoked glass, or with `mirror` left to the mirror piece standing in it to glaze. `to` is the
+  // room behind it, which is then drawn through it (building-graph.js), and `clear` is plain glass in a steel frame
   if (Array.isArray(base.twoway)) {
     const tw = base.twoway.filter((q) => q && WALL_TURN[q.wall] !== undefined && [q.a, q.b, q.y0, q.y1].every(Number.isFinite) && q.b > q.a && q.y1 > q.y0)
-      .map((q) => ({ wall: q.wall, a: q.a, b: q.b, y0: q.y0, y1: q.y1, ...(q.mirror ? { mirror: true } : {}) }));
+      .map((q) => ({ wall: q.wall, a: q.a, b: q.b, y0: q.y0, y1: q.y1, ...(q.mirror ? { mirror: true } : {}), ...(q.clear ? { clear: true } : {}), ...(typeof q.to === 'string' ? { to: q.to } : {}) }));
     if (tw.length) out.twoway = tw;
   }
+  const wl = base.well;
+  if (wl && (wl.wall === 'floor' || wl.wall === 'ceiling') && Array.isArray(wl.box) && wl.box.length === 4 && wl.box.every(Number.isFinite) && wl.box[1] - wl.box[0] > 0.5 && wl.box[3] - wl.box[2] > 0.5) out.well = { wall: wl.wall, box: wl.box.slice(), ...(typeof wl.to === 'string' ? { to: wl.to } : {}) };
   // `dim` (0.1 to 1): the room's own lamps turned down, so what glows in it (a clone hall's vats) lights it instead
   if (Number.isFinite(base.dim)) out.dim = Math.max(0.1, Math.min(1, base.dim));
+  // `mood`: the room's light baked, every fitting in it with its shadows and a bounce (gl/room-bake.js), in place of six
+  // lamps that shine through everything. `gain` how strong, `fill` the all-round light left under it, `bounce` what comes
+  // back off the walls (each 1 as tuned), `air` 0 to 1 how much of the light hangs in the air (gl/room-air.js)
+  if (base.mood === true || (base.mood && typeof base.mood === 'object')) {
+    const q = base.mood === true ? {} : base.mood, k = (v, d, hi) => (Number.isFinite(v) ? Math.max(0, Math.min(hi, v)) : d);
+    out.mood = { gain: k(q.gain, 1, 4), fill: k(q.fill, 1, 4), bounce: k(q.bounce, 1, 3), air: k(q.air, 0.25, 1) };
+  }
   // `wet`: a floor that's always wet (a wash block, a shower room): its tile or concrete dark with water and glossy,
   // and the puddles `decor.puddles` lays on it (gl/room-mesh.js, gl/room-decor.js)
   if (base.wet === true) out.wet = true;
@@ -2206,6 +2404,11 @@ export function roomSpecOf(flags, isFlat, { storey = null } = {}) {
   // a room that isn't a box: a ship's saloon in her hull (hullSpecOf, gl/room-hull.js)
   const hl = hullSpecOf(base.hull, w, d, h, glass);
   if (hl) out.hull = hl;
+  // or a room cut in rock, a run of lava tube (room-cave.js, gl/room-cave.js)
+  const cv = hl ? null : caveSpecOf(base.cave, w, d, h);
+  if (cv) out.cave = cv;
+  // its front glass is as wide as the hull is there, not as the room is at its widest
+  if (hl && !hl.rake && !hl.deck) for (const q of out.windows) if (q.wall === 'front' && q.kind === 'curtain') { const e = Math.min(hullHalf(hl, 0, 0), hullHalf(hl, 0, 1)) - 0.12; q.a = Math.max(q.a, -e); q.b = Math.min(q.b, e); }
   if (base.windowless) { out.windowless = true; out.windows = []; }
   // a room with no shell (`void`): no walls, floor or ceiling are built (gl/room-mesh.js), and gl/room-void.js draws the
   // field round it and a floor only where something stands. 'white' is the In Between (docs/proposals/the-inbetween.md)
@@ -2302,7 +2505,8 @@ function bayBase() {
 }
 // Where a depot room's called-up vehicle stands (server/engine/vehicle-stand.js, client room-hoist.js), from
 // `flags.room.stand`; null for none. `at` is its middle on the floor [u, v], `face` the wall its nose points at,
-// `len` and `wid` the clear box it's scaled into, `from` the wall it comes in through (or `below`, a lift), and
+// `len` and `wid` the clear box it's scaled into, `from` the wall it comes in through (or `below`, a lift, or `deck`,
+// an open pad with nothing under it, where it stands as it was put down), and
 // `water` a slip the walker can't step into. Kept inside the room.
 const STAND_WALLS = ['front', 'back', 'left', 'right'];
 export function standSpecOf(s, w, d) {
@@ -2314,7 +2518,7 @@ export function standSpecOf(s, w, d) {
   const hu = (across ? len : wid) / 2, hv = (across ? wid : len) / 2;
   const at = Array.isArray(s.at) && s.at.length === 2 && s.at.every(Number.isFinite) ? s.at : [0, d * 0.52];
   const u = clampN(at[0], -w / 2 + hu, w / 2 - hu, 0), v = clampN(at[1], hv, Math.max(hv, d - hv), d / 2);
-  const from = s.from === 'below' || STAND_WALLS.includes(s.from) ? s.from : 'back';
+  const from = s.from === 'below' || s.from === 'deck' || STAND_WALLS.includes(s.from) ? s.from : 'back';
   const out = { kind: typeof s.kind === 'string' ? s.kind : null, at: [u, v], face, len, wid, from, box: [u - hu, u + hu, v - hv, v + hv] };
   if (s.water === true) out.water = true;
   // the display you buy one from or call yours up on (room-hoist.js kiosk): a pedestal at `at`, its glass facing `face`
@@ -2394,7 +2598,7 @@ export function withAnnex(spec, zone, name) {
   const own = spec.ensuite || {};
   const span = spec.door[0] + spec.w / 2 - 0.3;
   const w = clampN(own.w, 1.6, Math.max(1.6, span), Math.min(2.6, span)), d = clampN(own.d, 1.6, 8, 2.8);
-  const u0 = -spec.w / 2 + Math.max(0.1, (span - w) * 0.4), u1 = u0 + w, c = (u0 + u1) / 2;
+  const u0 = Number.isFinite(own.at) ? clampN(own.at - w / 2, -spec.w / 2 + 0.1, spec.w / 2 - w - 0.1, 0) : -spec.w / 2 + Math.max(0.1, (span - w) * 0.4), u1 = u0 + w, c = (u0 + u1) / 2;
   const ring = spec.balcony?.wrap ? { balcony: { ...spec.balcony, wrap: +(spec.d + 2 * WALL_T + d).toFixed(2) } } : null;
   const dress = ANNEX_DRESSES.includes(own.dress) ? { dress: own.dress } : null;
   return { ...spec, ...ring, annex: { zone, name, u: [+u0.toFixed(2), +u1.toFixed(2)], d, h: spec.h, door: [+(c - 0.45).toFixed(2), +(c + 0.45).toFixed(2)], finish: FINISHES.includes(own.finish) ? own.finish : spec.finish, ...dress, windows: [] } };
@@ -2486,6 +2690,8 @@ export function rowLook(f, item = null, { annex = false, finish = 'plain' } = {}
   // Cup stands in a trophy case ('hockey', 'baseball') or an award's name ('television'; none, and the case is empty), `look.tile` the colour a restroom's fittings are set in
   // `look.notice`: what's typed on the sheet taped to it, its heading first (panels/room-papers.js; a duty desk's glass)
   if (Array.isArray(flags.look?.notice)) dress.notice = flags.look.notice.filter((s) => typeof s === 'string').slice(0, 10).map((s) => s.slice(0, 40));
+  // a pen board's own pens (plugins/blackdamp, gl/room-wireless.js): what's on each one's brass plate
+  if (Array.isArray(flags.pens)) dress.pens = flags.pens.slice(0, 48).map((q) => String(q?.[0] ?? '').slice(0, 10));
   if (typeof flags.look?.label === 'string') dress.label = flags.look.label.slice(0, 28);
   if (typeof flags.look?.cup === 'string') dress.cup = flags.look.cup.slice(0, 16);
   // `look.seat`: the paint on a row of stadium seats; `look.statue`: { beard, glasses, hat } on a bronze (gl/bronze-statue.js)
@@ -2545,12 +2751,13 @@ function rowSeed(s) { let h = 2166136261; for (const ch of String(s)) h = Math.i
 // worked out fresh every time; then player rows at the spot they were stamped with, or one worked out
 // now, listed in `stamps` for the caller to write. `itemOf` is the item a row came from.
 // Whether a floor piece at `spot` stands in a way through the room (keepClear's `way` rects): a doorway, the
-// room's own door, the en-suite's or balcony's, a flight of stairs or its landing. A hung piece, or one stood on
-// another, is over the floor and never blocks.
+// room's own door, the en-suite's or balcony's, a flight of stairs or its landing. A hung piece blocks a doorway it
+// hangs across; one stood on another never does.
 export function wayBlocked(spec, look, spot) {
-  if (!spot || spot.on || pieceHangs(look)) return false;
-  const S = { w: FLAT_ROOM.w, d: FLAT_ROOM.d, h: FLAT_ROOM.h, ...spec };
-  const fp = footprint(resolveSpot(S, spot, look.dims || dimsOf(look.arche)));
+  if (!spot || spot.on) return false;
+  const S = { w: FLAT_ROOM.w, d: FLAT_ROOM.d, h: FLAT_ROOM.h, ...spec }, q = resolveSpot(S, spot, look.dims || dimsOf(look.arche));
+  if (pieceHangs(look)) return !!overDoorway(S, { ...q, arche: look.arche, form: look.form });
+  const fp = footprint(q);
   return keepClear(S).some(([a, b, c, e, , tag]) => tag === 'way' && fp[0] < b - 0.01 && fp[1] > a + 0.01 && fp[2] < e - 0.01 && fp[3] > c + 0.01);
 }
 export function layRows(rows, spec, { annex = false, finish = 'plain', itemOf = () => null } = {}) {
@@ -2567,7 +2774,19 @@ export function layRows(rows, spec, { annex = false, finish = 'plain', itemOf = 
     if (cover) return pieces.push({ id: f.id, name: cover, ...look(f), spot, verbs: [], container: false, ...(annex ? { annex: true } : {}) });
     pieces.push({ id: f.id, name: f.name, ...look(f), ...turned(f), ...(f.flags?.conceal_hides ? { keypad: true } : {}), spot, verbs: Array.isArray(f.flags?.interactions) ? f.flags.interactions : [], container: f.object_type === 'container', ...(annex ? { annex: true } : {}) });
   };
-  const fresh = (f, bases) => { const L = look(f); return placeSpot(spec, pieces, L.arche, L.dims, { crt: L.crt, form: L.form, bases }) || { at: [0, +(spec.d / 2).toFixed(2)], turn: 0 }; };
+  // what a player put somewhere stays there: a piece of the flat's own that the rules would now stand in it goes
+  // somewhere else, if there's anywhere
+  const theirs = player.filter((f) => f.flags?.spot && !f.flags.spot.on).map((f) => ({ id: f.id, ...look(f), spot: f.flags.spot })).filter((p) => !p.flat && p.form !== 'rug' && p.form !== 'awning');
+  const inTheirs = (L, spot) => {
+    if (!theirs.length || !spot || spot.on || L.form === 'rug' || L.form === 'awning') return false;
+    const box = pieceBoxes({ ...resolveSpot(spec, spot, L.dims), form: L.form });
+    return theirs.some((p) => pieceHangs(p) === pieceHangs(L) && pieceBoxes({ ...resolveSpot(spec, p.spot, p.dims), form: p.form }).some((g) => box.some((b) => b[0] < g[1] - 0.01 && b[1] > g[0] + 0.01 && b[2] < g[3] - 0.01 && b[3] > g[2] + 0.01)));
+  };
+  const fresh = (f, bases) => {
+    const L = look(f), at = (ps) => placeSpot(spec, ps, L.arche, L.dims, { crt: L.crt, form: L.form, bases });
+    const spot = at(pieces) || { at: [0, +(spec.d / 2).toFixed(2)], turn: 0 };
+    return (f.origin !== 'player' && inTheirs(L, spot) && at([...pieces, ...theirs])) || spot;
+  };
   // ⚠ NOTHING STANDS IN A WAY THROUGH. A spot written before its room was on a building's walk (or before a stair
   // went in) could put a chair in a doorway: the Embassy's waiting chairs stood in the door you'd walk through.
   // A kept spot that blocks a door or a stair is worked out again by the rules; only if nothing fits does it stay.
@@ -2575,7 +2794,8 @@ export function layRows(rows, spec, { annex = false, finish = 'plain', itemOf = 
   // as a hallway needs; it stays where they put it.
   const kept = (f, bases) => {
     const L = look(f), spot = f.flags.spot;
-    if (f.flags.spot_staff || !wayBlocked(spec, L, spot)) return spot;
+    // (a player's own set or cabinet stays on the wall they hung it on, over a doorway or not)
+    if (f.flags.spot_staff || (f.origin === 'player' && pieceHangs(L)) || !wayBlocked(spec, L, spot)) return spot;
     return placeSpot(spec, pieces, L.arche, L.dims, { crt: L.crt, form: L.form, bases }) || spot;
   };
   // every kept spot that stands clear goes down first, so one moved out of a way is placed round all of them (moved
@@ -2583,7 +2803,10 @@ export function layRows(rows, spec, { annex = false, finish = 'plain', itemOf = 
   const blocks = (f) => !f.flags.spot_staff && wayBlocked(spec, look(f), f.flags.spot);
   for (const { f } of authored.filter((x) => x.f.flags?.spot && !blocks(x.f))) add(f, f.flags.spot);
   for (const { f } of authored.filter((x) => x.f.flags?.spot && blocks(x.f))) add(f, kept(f, true));
-  for (const { f } of authored.filter((x) => !x.f.flags?.spot)) add(f, fresh(f, true));
+  const free = authored.filter((x) => !x.f.flags?.spot);
+  // a home is laid out as a whole (room-home.js), round what's already down
+  const plan = isHomeSpec(spec) && free.length ? layHome(spec, pieces, free.map(({ f, L }) => ({ id: f.id, ...L })), { clear: Object.assign((p, spot) => !inTheirs(p, spot), { pieces: theirs }) }) : null;
+  for (const { f } of plan ? plan.map((q) => free.find((x) => x.f.id === q.id)) : free) add(f, plan?.find((q) => q.id === f.id)?.spot || fresh(f, true));
   for (const f of player.filter((x) => x.flags?.spot)) add(f, kept(f, false));
   for (const f of player.filter((x) => !x.flags?.spot)) { const spot = fresh(f, false); add(f, spot); stamps.push({ row: f, spot }); }
   return { pieces, stamps };
@@ -2708,8 +2931,10 @@ const clampN = (x, lo, hi, dflt) => (Number.isFinite(Number(x)) ? Math.max(lo, M
 //          room's `w` is the widest of them doubled; the side walls follow the rows instead of standing at ±w/2.
 //   rake   metres the front wall's head stands back from its foot: a raked windscreen
 //   deck   true for an open deck: no walls, a rail along the sides and ends (and the room is `open`)
-//   rail   the rail's height, metres (1.05)
-// The front and back walls are as wide as the sides are where they meet them. Doors only go in those two.
+//   rail   the rail's height, metres (1.05), or false where the ship's own model draws one
+// The front and back walls are as wide as the sides are where they meet them. A door goes in either, or in a side that
+// stands straight up at the room's full width (a wheelhouse's, onto its wing). `flags.room.panes` on its left or right
+// are windows cut in its side, with its `glass` or without.
 // Returns the clean spec or null.
 export function hullSpecOf(raw, w, d, h, glass = []) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
@@ -2723,7 +2948,7 @@ export function hullSpecOf(raw, w, d, h, glass = []) {
   const out = { sides: sides.map((r) => r.map((x) => +(+x).toFixed(3))) };
   const rake = clampN(raw.rake, 0, d / 2, 0);
   if (rake > 0.01) out.rake = +rake.toFixed(3);
-  if (raw.deck === true) { out.deck = true; out.rail = clampN(raw.rail, 0.6, 1.6, 1.05); }
+  if (raw.deck === true) { out.deck = true; out.rail = raw.rail === false ? 0 : clampN(raw.rail, 0.6, 1.6, 1.05); }
   // which of the walls it draws are glass (the room's `glass`)
   const gl = glass.filter((x) => x === 'left' || x === 'right' || (x === 'front' && out.rake));
   if (gl.length) out.glass = gl;

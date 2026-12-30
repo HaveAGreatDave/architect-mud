@@ -8,6 +8,7 @@
 // and the walked void, so the map cannot disagree with the ground.
 import { registerTabletApp } from '../tablet/registry.js';
 import { getZone } from '../../server/engine/world.js';
+import { unchartedRegion } from '../../server/engine/veil.js';
 import { powerAnchorOf } from '../../server/engine/environment.js';
 import { listRegions, surfaceAt, isRoadCell } from '../flight/state.js';
 import { biomeOf } from '../flight/biomes.js';
@@ -43,7 +44,7 @@ let _cache = null, _cacheWeek = -1, _cacheRegions = null;
 function worldPayload() {
   const regions = listRegions(), week = currentWindow();
   if (_cache && _cacheWeek === week && _cacheRegions === regions) return _cache;
-  const regs = regions.map((r) => {
+  const regs = regions.filter((r) => !unchartedRegion(r.id)).map((r) => {   // (server/engine/veil.js)
     const rows = [];
     for (let y = r.minY; y <= r.maxY; y++) {
       let row = '';

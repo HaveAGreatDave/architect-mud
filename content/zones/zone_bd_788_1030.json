@@ -1,0 +1,24 @@
+{
+  "ambient_theme": "wasteland",
+  "description": "Level ash. The prints that come this way all stop at the same line and go round. Past the line the ground is perfectly smooth.",
+  "exits": {
+    "north": "zone_bd_788_1029",
+    "south": "zone_bd_788_1031",
+    "west": "zone_bd_787_1030"
+  },
+  "flags": {
+    "ambient_pool": "blackdamp_camp",
+    "emp_shadow": true,
+    "lawless": true,
+    "no_spawn": true,
+    "region_id": "region_blackdamp",
+    "terrain": "ash"
+  },
+  "grid_x": 788,
+  "grid_y": 1030,
+  "grid_z": 0,
+  "id": "zone_bd_788_1030",
+  "map_id": "map_world",
+  "name": "Blackdamp, East Side",
+  "parent_zone": null
+}

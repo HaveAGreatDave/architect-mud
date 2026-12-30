@@ -14,7 +14,7 @@
 // and every `scripts/shapes/*` gate load windshield.js against a DOM stub with no session.
 // world-scale.js is pure numbers, so it's the one exception.
 
-import { KT_MS } from '../../../shared/world-scale.js';
+import { KT_MS, MPH_MS, tileMph } from '../../../shared/world-scale.js';
 
 const now0 = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
 
@@ -119,6 +119,32 @@ export function makeContactTrack() {
   };
 }
 
+// ── THE WAR PARTY OVER THE HORIZON ───────────────────────────────────────────
+// Past a seat's range, and inside 70 tiles, the server sends the Howl alone with `far: 1` (plugins/column/convoy.js). It
+// isn't a contact: it's a column of smoke. ⚠ SO IT COMES OUT OF THE MESSAGE HERE, BEFORE ANY SEAT READS IT. Radars, the
+// moving map, the gun's pick, the engine voices and the audio all go through a seat's own list, and there are a dozen of
+// them; this is the one place they all come from (dispatch.js handleServerMsg). glass/column-fx.js draws what's kept.
+const FAR_HOLD_MS = 20000;   // the smoke stays this long after the last word of it, then it's gone
+const FAR_FEEDS = /^(flight|freelook|helm|truck|boat|podracer|skydive|yacht)_/;
+let FAR_COLUMN = null;
+export function takeFarColumn(msg) {
+  if (!msg || typeof msg.type !== 'string' || !FAR_FEEDS.test(msg.type)) return;
+  for (const o of [msg, msg.ctx, msg.plot, msg.world]) {
+    const list = o && o.contacts;
+    if (!Array.isArray(list)) continue;
+    const f = list.find((c) => c && c.far);
+    if (!f) { if (FAR_COLUMN && (list.some((c) => c && c.cls === 'column'))) FAR_COLUMN = null; continue; }
+    o.contacts = list.filter((c) => !(c && c.far));
+    if (!Number.isFinite(f.x) || !Number.isFinite(f.y)) continue;
+    const v = f.mode === 'wreck' ? 0 : columnPace(f.ias), h = (f.hdg || 0) * Math.PI / 180;
+    FAR_COLUMN = { x: f.x, y: f.y, vx: Math.sin(h) * v, vy: -Math.cos(h) * v, at: Date.now(), mode: f.mode || 'convoy', flame: !!f.flame };
+  }
+}
+/** The Howl's smoke past the seat's range, in world tiles and tiles a second, or null. */
+export function farColumn(now = Date.now()) { return FAR_COLUMN && now - FAR_COLUMN.at < FAR_HOLD_MS ? FAR_COLUMN : null; }
+/** How fast one of the column's rigs crosses the map, tiles a second, off its `ias` on the wire (m/s): always the road's pace. */
+export function columnPace(ias) { return (+ias || 0) / MPH_MS / tileMph('road'); }
+
 // ── VENUE LIGHTS ─────────────────────────────────────────────────────────────
 // The cell says whether a venue's light towers were on when the window was sent (`vl`, the
 // Hughson Coliseum's game nights); these say what changed since, by tile. A view left open over the
@@ -194,37 +220,45 @@ export function venueRoof(x, y, now = Date.now()) {
   if (!e) return undefined;
   return { p: roofAt(e, now), to: e.to, moving: now - e.t0 < ROOF_MS };
 }
-// ── THE LIFT PAD ─────────────────────────────────────────────────────────────
-// A rooftop pad that's also a lift (the Stacked Deck's carousel, plugins/flight hangars.js). A
-// `pad_lift` push says a ride started on that tile; everyone's GLASS paints the pad going down into
-// the roof and coming back up on the same clock the rider's overlay plays (panels/carousel-ride.js).
-// It's never mesh: the `liftPad` adornment paints the well on the canvas while it moves, and the
-// pad at rest is the ordinary helideck decal.
-const PAD = new Map();   // "x,y" → { dir, ms, t0 }
+// ── THE LIFT PADS ────────────────────────────────────────────────────────────
+// A rooftop pad that's also a lift (docs/proposals/pad-lifts.md): the Solenne's garage, the dealers' sky pads, the Stacked
+// Deck. A `pad_lift` push says one has started to move, with whose aircraft is on it; where everything is on it at any
+// moment is client/shared/pad-lift.js, and glass/pad-lifts.js draws it for every seat. At rest it's the building's own
+// painted deck, and none of this is ever mesh.
+//   { zone, x, y   the pad's room, and its middle in absolute tiles      dir, ms, t0   which way, how long, since when
+//     r            the opening's radius, metres                           hdg           the way she faces, degrees
+//     id, look     the aircraft }
+const PAD = new Map();
+// An aircraft brought up stays drawn on the pad until the seat's own feed has her: a cockpit is never sent what's parked, so
+// without this she'd vanish as the roof shut under her. One put away is kept out of a feed that hasn't caught up.
+const PAD_STAND_MS = 10 * 60 * 1000, PAD_GONE_MS = 3000;
 export function notePadLift(msg) {
   if (!msg || !Number.isFinite(msg.x) || !Number.isFinite(msg.y)) return;
-  PAD.set(msg.x + ',' + msg.y, { dir: msg.dir === 'up' ? 'up' : 'down', ms: Math.max(1000, +msg.ms || 11000), t0: Date.now() });
+  const x = Number.isFinite(msg.px) ? msg.px : msg.x, y = Number.isFinite(msg.py) ? msg.py : msg.y;
+  PAD.set(msg.x + ',' + msg.y, { zone: msg.zone || null, x, y, dir: msg.dir === 'up' ? 'up' : 'down', ms: Math.max(1000, +msg.ms || 14000), t0: Date.now(),
+    r: +msg.r || 0, hdg: +msg.hdg || 0, id: msg.id ?? null, look: msg.look || null, paint: /^#[0-9a-f]{6}$/i.test(msg.paint || '') ? msg.paint : null });
 }
-// a harness with no tile place (the Modelshop) plays one on key "p,p"
-const ease = (u) => { const k = Math.min(1, Math.max(0, u)); return k * k * (3 - 2 * k); };
-// How far down the pad is on this tile (s, 0 at the roof to 1 at the bottom of its travel), whether an
-// aircraft is on it, and whether the warning lights run. Undefined when nothing's moving there.
-export function padLiftAt(x, y, now = Date.now()) {
-  if (!PAD.size) return undefined;
-  const k = x + ',' + y, e = PAD.get(k);
-  if (!e) return undefined;
-  const u = (now - e.t0) / e.ms;
-  if (u >= 1) { PAD.delete(k); return undefined; }
-  // the guard glass (liftPad's `guard`): up in the first 4% before the pad moves, down in the last 4% once it's back
-  const g = Math.min(1, u / 0.04, (1 - u) / 0.04);
-  if (e.dir === 'down') {
-    // hold, sink with the craft on it, stay down while the drum works, come back up empty
-    const s = u < 0.08 ? 0 : u < 0.4 ? ease((u - 0.08) / 0.32) : u < 0.82 ? 1 : 1 - ease((u - 0.82) / 0.18);
-    return { s, g, craft: u < 0.4, warn: u < 0.4 };
+// A VEHICLE POUND FETCHING SOMEBODY'S OUT OF ITS PIT (plugins/towing; glass/car-carousel.js draws it): which pound, whose, and
+// how long till it starts, since one waits for the one before. Kept by the vehicle, so two in a row are both here.
+const RUNS = new Map();
+export function notePoundRun(msg) {
+  if (!msg || !Number.isFinite(msg.x) || !Number.isFinite(msg.y) || !msg.look?.cls) return;
+  RUNS.set(String(msg.id), { id: String(msg.id), x: msg.x, y: msg.y, look: { cls: String(msg.look.cls), livery: msg.look.livery || null }, t0: Date.now() + Math.max(0, Math.min(600000, +msg.wait || 0)) });
+}
+/** The runs under way or waiting, or null: [{ id, x, y, look, t0 }]. */
+export function poundRuns(now = Date.now()) {
+  if (!RUNS.size) return null;
+  for (const [k, r] of RUNS) if (now - r.t0 > 60000) RUNS.delete(k);   // (a run is 38 s, and carouselAt knows when it's over)
+  return RUNS.size ? [...RUNS.values()] : null;
+}
+/** The pads with something to draw, or null. `contacts` is the seat's own feed: once it has her, she's its to draw. */
+export function padLifts(now = Date.now(), contacts = null) {
+  if (!PAD.size) return null;
+  for (const [k, e] of PAD) {
+    const over = now - e.t0 - e.ms;
+    if (over >= 0 && (over > (e.dir === 'up' && e.look ? PAD_STAND_MS : PAD_GONE_MS) || (e.dir === 'up' && contacts?.some((c) => c && c.id === e.id && !c.noShade)))) PAD.delete(k);
   }
-  // up: the empty pad goes down for it, and rises with it on
-  const s = u < 0.2 ? ease(u / 0.2) : u < 0.72 ? 1 : 1 - ease((u - 0.72) / 0.28);
-  return { s, g, craft: u >= 0.72, warn: u < 0.72 };
+  return PAD.size ? [...PAD.values()] : null;
 }
 // Bumped whenever a venue's lights or roof change state, including a roof arriving where it was
 // going, which no message announces. The GL pass keys its window on it.

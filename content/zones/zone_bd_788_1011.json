@@ -1,0 +1,22 @@
+{
+  "ambient_theme": "wasteland",
+  "description": "A cairn of black stones stands at the side of the path, as high as your waist. The top stone is worn smooth from people touching it. The trail turns west here.",
+  "exits": {
+    "north": "zone_bd_788_1010",
+    "west": "zone_bd_787_1011"
+  },
+  "flags": {
+    "ambient_pool": "blackdamp_trail",
+    "emp_shadow": true,
+    "lawless": true,
+    "no_spawn": true,
+    "region_id": "region_blackdamp",
+    "terrain": "ash"
+  },
+  "grid_x": 788,
+  "grid_y": 1011,
+  "grid_z": 0,
+  "id": "zone_bd_788_1011",
+  "map_id": "map_world",
+  "parent_zone": null
+}

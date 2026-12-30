@@ -1,0 +1,35 @@
+{
+  "description": "The tools are on the bed and the person evidently sleeps round them. Every spanner has a dab of red paint on the end.",
+  "flags": {
+    "aliases": [
+      "bed",
+      "bunk",
+      "blanket",
+      "tools"
+    ],
+    "interactions": [
+      "examine",
+      "sit",
+      "lie"
+    ],
+    "look": {
+      "arche": "bed",
+      "dress": "tools",
+      "form": "ironbed"
+    },
+    "spot": {
+      "at": [
+        1.85,
+        3.1
+      ],
+      "turn": -90
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_blackdamp_bed07",
+  "name": "a bed with a toolbox on it",
+  "object_type": "fixture",
+  "price": 0,
+  "zone_id": "zone_blackdamp_bunks"
+}

@@ -1,0 +1,41 @@
+{
+  "description": "Three stools in white canvas, on spikes that drop into holes in the teak.",
+  "flags": {
+    "aliases": [
+      "deck stools",
+      "stools",
+      "stool"
+    ],
+    "interactions": [
+      "sit"
+    ],
+    "look": {
+      "arche": "seat",
+      "dims": [
+        2.1,
+        0.42,
+        0.76
+      ],
+      "fabric": "#e8e4d8",
+      "form": "stools",
+      "wear": 0.04
+    },
+    "spot": {
+      "at": [
+        1.78,
+        4.4
+      ],
+      "turn": 90
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_echelon_sundeck_stools",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "the deck stools",
+  "object_type": "furniture",
+  "power_draw_kw": null,
+  "price": null,
+  "zone_id": "zone_echelon_sundeck"
+}

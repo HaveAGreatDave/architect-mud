@@ -6,7 +6,7 @@ export const DEFAULT_AUDIO_SETTINGS = { enabled: true, music: true, sfx: true, t
 // default look of the product; keep it in step with the inline boot script in
 // client/game/index.html, which sets the same value before any module loads so the
 // first paint isn't a different colour from the second.
-const DEFAULT_SETTINGS = { theme: 'iron', fontSize: '16', density: 'comfortable', sidebarPosition: 'left', motion: 'on', weatherFx: 'on', tempUnit: 'F', contrast: 0, dpadSize: 'small', pokerFelt: 'green', pokerFeltColor: '#1a4a1a', extraLore: 'off', mapOverlay: 'labels', mapColor: 'off', minimapRender: 'smooth', recordRes: '1080', celShade: 'comic', shadowStyle: 'comic', comicDefault: 1, imperialDefault: 1, sibylDefault: 1, roomDof: 'on', mouselook: 'on', glass: 'auto', frameCap: 'vsync', gfxAa: 'auto', gfxRes: 'auto', gfxRefl: 'auto', gfxSunShadow: 'auto', gfxAo: 'auto', gfxBloom: 'auto', gfxClouds: 'auto', gfxGovern: 'auto', uiFont: 'mono', statusGlyphs: 'off', monoAudio: 'off', uiSound: 'on', dictation: 'off', logVoice: 'off', logVoiceRate: '1', playByPlay: 'on', ballGlow: 'on', standsBooth: 'off', boxAnnouncer: 'on', speech: 'bubbles', skin: 'classic', audio: DEFAULT_AUDIO_SETTINGS };
+const DEFAULT_SETTINGS = { theme: 'iron', fontSize: '16', density: 'comfortable', sidebarPosition: 'left', motion: 'on', weatherFx: 'on', tempUnit: 'F', contrast: 0, dpadSize: 'small', pokerFelt: 'green', pokerFeltColor: '#1a4a1a', extraLore: 'off', mapOverlay: 'labels', mapColor: 'off', minimapRender: 'smooth', recordRes: '1080', celShade: 'comic', shadowStyle: 'comic', comicDefault: 1, imperialDefault: 1, sibylDefault: 1, roomDof: 'on', mouselook: 'on', glass: 'auto', frameCap: 'vsync', gfxAa: 'auto', gfxRes: 'auto', gfxRefl: 'auto', gfxSunShadow: 'auto', gfxAo: 'auto', gfxBloom: 'auto', gfxClouds: 'auto', gfxGovern: 'auto', uiFont: 'mono', statusGlyphs: 'off', monoAudio: 'off', uiSound: 'on', dictation: 'off', logVoice: 'off', logVoiceRate: '1', playByPlay: 'on', ballGlow: 'on', standsBooth: 'off', boxAnnouncer: 'on', speech: 'bubbles', nameTags: 'off', skin: 'classic', audio: DEFAULT_AUDIO_SETTINGS };
 
 // ── The accessibility surface, declared once ─────────────────────────────────
 //
@@ -218,6 +218,12 @@ export function playByPlayOn() {
 // (subtitles). Read per line, never cached.
 export function speechBubblesOn() {
   try { return document.documentElement.getAttribute('data-speech') !== 'subtitles'; } catch { return true; }
+}
+
+// Name Tags: whether people walking near you have their names over their heads, in rooms and on the street.
+// Off unless switched on; read per frame, never cached.
+export function nameTagsOn() {
+  try { return document.documentElement.getAttribute('data-name-tags') === 'on'; } catch { return false; }
 }
 
 // Booth in the Stands: whether a seat at a game reads the booth's calls aloud. Off unless switched
@@ -566,6 +572,8 @@ export function applySettings(settings) {
   // Play by Play: whether a sports broadcast's live picture announces each pitch (playByPlayOn).
   document.documentElement.setAttribute('data-speech', settings.speech || 'bubbles');
   document.documentElement.setAttribute('data-play-by-play', settings.playByPlay || 'on');
+  // Name Tags: names over people's heads in the 3-D view (nameTagsOn).
+  document.documentElement.setAttribute('data-name-tags', settings.nameTags || 'off');
   // Booth in the Stands: the seat reads the booth's calls aloud (standsBoothOn).
   document.documentElement.setAttribute('data-stands-booth', settings.standsBooth || 'off');
   // Announcer in the Box: a box's suite hears the announcer's calls (boxAnnouncerOn).

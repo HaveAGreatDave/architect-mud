@@ -79,7 +79,8 @@ function still(src) {
 }
 
 // Put the street's last frame up over the pane before the seat replaces it. `veilId` is the seat's windshield id
-// (its veil is `<id>-veil`): the cover lifts when that veil does, or at once if the seat never puts one up. `alive`
+// (its veil is `<id>-veil`): the cover lifts when that veil does, or at once if the seat never puts one up. Call it before
+// anything of the old view's comes down: it's laid where the pane is when it's called, and a close can move the pane. `alive`
 // says the seat is still open; when it stops, the cover goes. Returns true if a cover went up.
 export function coverBoarding(veilId, { alive = () => true } = {}) {
   // ⚠ THE SEAT CAN BE OUT OF THE PAGE FOR A FRAME. The street, closing, empties the pane it was mounted in
@@ -144,9 +145,21 @@ function cover(canvases, ready, { alive = () => true, lean = true } = {}) {
   document.body.appendChild(wrap);
   const t0 = performance.now();
   const me = _live = { wrap, raf: 0 };
+  // The pane can change size under it (a window resized, big screen coming back with the seat): the still goes with it,
+  // grown evenly to fill it, never squashed.
+  let at = r;
+  const refit = () => {
+    const n = pane?.getBoundingClientRect();
+    if (!n || !(n.width > 0 && n.height > 0) || (n.left === at.left && n.top === at.top && n.width === at.width && n.height === at.height)) return;
+    at = n;
+    const k = Math.max(n.width / r.width, n.height / r.height), px = (v) => v + 'px';
+    Object.assign(wrap.style, { left: px(n.left), top: px(n.top), width: px(n.width), height: px(n.height) });
+    Object.assign(pic.style, { left: px((n.width - r.width * k) / 2 + (sr.left - r.left) * k), top: px((n.height - r.height * k) / 2 + (sr.top - r.top) * k), width: px(sr.width * k), height: px(sr.height * k) });
+  };
   const step = (now) => {
     if (_live !== me) return;
     if (!alive()) { dropCover(true); return; }
+    refit();
     if (now - t0 > MAX_MS) { dropCover(false); return; }
     if (now - t0 >= (lean ? MIN_MS : LEAVE_MIN_MS) && ready()) { dropCover(false); return; }
     me.raf = requestAnimationFrame(step);

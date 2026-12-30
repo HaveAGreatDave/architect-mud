@@ -1,0 +1,38 @@
+{
+  "description": "A steel locker, dented at knee height. A pair of deck boots stands on top.",
+  "flags": {
+    "aliases": [
+      "locker",
+      "lockers",
+      "second locker"
+    ],
+    "container": 15000,
+    "interactions": [
+      "open"
+    ],
+    "look": {
+      "arche": "store",
+      "dims": [
+        0.6,
+        0.48,
+        1.8
+      ],
+      "form": "locker",
+      "wear": 0.04
+    },
+    "spot": {
+      "along": -1.68,
+      "wall": "back"
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_echelon_crew_locker_2",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "the second crew locker",
+  "object_type": "container",
+  "power_draw_kw": null,
+  "price": null,
+  "zone_id": "zone_echelon_crew"
+}

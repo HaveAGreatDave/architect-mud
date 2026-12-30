@@ -1,0 +1,39 @@
+{
+  "description": "A long walnut sideboard with the spare glasses and a warm plate on top. The bottom drawer holds board games.",
+  "flags": {
+    "aliases": [
+      "sideboard",
+      "drawer",
+      "drawers"
+    ],
+    "interactions": [
+      "examine",
+      "lean"
+    ],
+    "look": {
+      "arche": "surface",
+      "dims": [
+        1.8,
+        0.42,
+        0.88
+      ],
+      "form": "console",
+      "wear": 0.04,
+      "wood": "#4a3020"
+    },
+    "spot": {
+      "along": 2.2,
+      "wall": "back"
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_echelon_dining_sideboard",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "the sideboard",
+  "object_type": "furniture",
+  "power_draw_kw": null,
+  "price": null,
+  "zone_id": "zone_echelon_dining"
+}

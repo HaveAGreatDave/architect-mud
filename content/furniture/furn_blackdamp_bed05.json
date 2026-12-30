@@ -1,0 +1,35 @@
+{
+  "description": "Five plants in five tins, under a lamp that's on for them and nobody else. One of them is a tomato. There's one tomato on it.",
+  "flags": {
+    "aliases": [
+      "bed",
+      "bunk",
+      "blanket",
+      "pots"
+    ],
+    "interactions": [
+      "examine",
+      "sit",
+      "lie"
+    ],
+    "look": {
+      "arche": "bed",
+      "dress": "pots",
+      "form": "ironbed"
+    },
+    "spot": {
+      "at": [
+        -1.85,
+        10.05
+      ],
+      "turn": 90
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_blackdamp_bed05",
+  "name": "a bed with a tin garden",
+  "object_type": "fixture",
+  "price": 0,
+  "zone_id": "zone_blackdamp_bunks"
+}

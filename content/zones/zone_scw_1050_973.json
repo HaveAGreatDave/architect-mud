@@ -1,14 +1,13 @@
 {
+  "ambient_events": [],
   "ambient_theme": "wasteland",
-  "description": "Somebody is teaching somebody else to braze, patiently, for what's clearly not the first time.",
-  "exits": {
-    "east": "zone_scw_1051_973",
-    "north": "zone_scw_1050_972",
-    "south": "zone_scw_1050_974",
-    "west": "zone_scw_1049_973"
-  },
+  "description": "Drainpipes big enough to stand in, two down and one across the top, with hide over the ends. A string of small bones knocks in the wind.",
+  "exits": {},
   "flags": {
-    "ambient_pool": "scarletwastes_tank_row",
+    "building_name": "Scrap Shanty",
+    "building_type": "ruins",
+    "entrance": "east",
+    "floors": 2,
     "no_spawn": true,
     "radiation": 12,
     "region_id": "region_scarletwastes",
@@ -19,6 +18,6 @@
   "grid_z": 0,
   "id": "zone_scw_1050_973",
   "map_id": "map_world",
-  "name": "Hammer Row",
+  "name": "Scrap Shanty",
   "parent_zone": null
 }

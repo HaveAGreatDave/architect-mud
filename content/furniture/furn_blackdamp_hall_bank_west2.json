@@ -1,0 +1,37 @@
+{
+  "description": "More receivers. These ones have reels on the front, turning at a walking pace. A card says how long a reel lasts and who gets up to change it.",
+  "flags": {
+    "aliases": [
+      "receivers",
+      "bank",
+      "reels",
+      "dials"
+    ],
+    "interactions": [
+      "examine"
+    ],
+    "look": {
+      "arche": "prop",
+      "dims": [
+        4.6,
+        1.3,
+        6.2
+      ],
+      "form": "receivers"
+    },
+    "spot": {
+      "at": [
+        -5,
+        9.2
+      ],
+      "turn": 90
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_blackdamp_hall_bank_west2",
+  "name": "the middle bank",
+  "object_type": "fixture",
+  "price": 0,
+  "zone_id": "zone_blackdamp_hall"
+}

@@ -1,0 +1,511 @@
+{
+  "banter": [],
+  "behaviour_graph": {
+    "_start": "start",
+    "nodes": {
+      "check_work": {
+        "action_type": "CHECK_VENDOR_WORK",
+        "endShift": "go_home",
+        "goToWork": "go_to_work",
+        "haveLife": "go_home",
+        "offWork": "off_home_check",
+        "type": "action"
+      },
+      "go_home": {
+        "action_type": "GO_HOME",
+        "next": "check_work",
+        "type": "action"
+      },
+      "go_to_work": {
+        "action_type": "GO_TO_WORK",
+        "next": "work_wait",
+        "type": "action"
+      },
+      "home_idle": {
+        "action_type": "AT_HOME_LIFE",
+        "next": "check_work",
+        "type": "action"
+      },
+      "off_home_check": {
+        "condition_type": "AT_HOME",
+        "ifFalse": "go_home",
+        "ifTrue": "home_idle",
+        "type": "condition"
+      },
+      "player_check": {
+        "condition_type": "PLAYER_IN_ZONE",
+        "ifFalse": "check_work",
+        "ifTrue": "work_say",
+        "type": "condition"
+      },
+      "start": {
+        "next": "check_work",
+        "type": "start"
+      },
+      "work_say": {
+        "action_type": "VENDOR_CHITCHAT",
+        "next": "check_work",
+        "type": "action"
+      },
+      "work_wait": {
+        "next": "player_check",
+        "seconds": 60,
+        "type": "wait"
+      }
+    }
+  },
+  "chitchat": [
+    "\"Who moved my knife?\"",
+    "\"Don't lean on that, it's hot.\"",
+    "tastes the sauce, adds salt, and tastes it again.",
+    "\"If you're standing there you can peel something.\"",
+    "\"We need more lemons.\"",
+    "shuts the fridge with her hip."
+  ],
+  "description": "A small, quick woman with her black hair tied up under a black cap and her chef's jacket buttoned to the neck. An old burn scar runs across the back of her left hand. She tastes everything twice, and she gets round the galley without ever looking where she's putting her feet.",
+  "dialogue_tree": {
+    "ask_1": {
+      "options": [
+        {
+          "label": "Something else.",
+          "next": "root"
+        },
+        {
+          "label": "Thanks.",
+          "next": "bye"
+        }
+      ],
+      "text": "\"Sea bass, if the boats got any. Something else if they didn't. It goes up at one.\""
+    },
+    "ask_2": {
+      "options": [
+        {
+          "label": "Something else.",
+          "next": "root"
+        },
+        {
+          "label": "Thanks.",
+          "next": "bye"
+        }
+      ],
+      "text": "\"You put the plate in, you press send, and it goes up to the dining room. Whatever's up there comes down. It's mostly dirty plates.\""
+    },
+    "ask_3": {
+      "options": [
+        {
+          "label": "Something else.",
+          "next": "root"
+        },
+        {
+          "label": "Thanks.",
+          "next": "bye"
+        }
+      ],
+      "text": "\"Only when she's moving. There are rails on the range so the pans don't slide. I don't do soup if it's rough.\""
+    },
+    "ask_4": {
+      "options": [
+        {
+          "label": "Something else.",
+          "next": "root"
+        },
+        {
+          "label": "Thanks.",
+          "next": "bye"
+        }
+      ],
+      "text": "\"Cyd, the crew, and whoever turns up. Oskar eats enough for three.\""
+    },
+    "bye": {
+      "options": [],
+      "text": "\"Bye. Take a bread roll.\""
+    },
+    "root": {
+      "options": [
+        {
+          "label": "What's for lunch?",
+          "next": "ask_1"
+        },
+        {
+          "label": "How does the lift work?",
+          "next": "ask_2"
+        },
+        {
+          "label": "Is it hard to cook on a boat?",
+          "next": "ask_3"
+        },
+        {
+          "label": "Who do you cook for?",
+          "next": "ask_4"
+        },
+        {
+          "label": "I'll let you get on.",
+          "next": "bye"
+        }
+      ],
+      "text": "\"Hi again. Hungry?\"",
+      "text_by_relation": {
+        "familiar": "\"Hey! Sit down, try this.\"",
+        "first": "\"Hi. Linh. Don't stand there, you'll get burnt.\" She moves you half a step to the left with one elbow. \"There. Are you hungry?\"",
+        "known": "\"Hi again. Hungry?\""
+      }
+    }
+  },
+  "faction": null,
+  "flags": {
+    "bunk": "furn_echelon_crew_bunk_3",
+    "clothing_layers": [
+      "a baggy red sweatshirt",
+      "a black vest top",
+      "striped cotton trousers and flip-flops"
+    ],
+    "figure": {
+      "bottoms": false,
+      "text": true
+    },
+    "no_outing": true,
+    "parley": {
+      "circle": [
+        "npc_echelon_captain",
+        "npc_echelon_engineer",
+        "npc_echelon_steward",
+        "npc_echelon_deckhand",
+        "npc_charter_echelon"
+      ],
+      "deflect": [
+        "I don't know. I just cook.",
+        "No idea, sorry."
+      ],
+      "knows": {
+        "npc_echelon_captain": "boss",
+        "npc_echelon_deckhand": "friend",
+        "npc_echelon_engineer": "friend",
+        "npc_echelon_steward": "friend"
+      },
+      "react": {
+        "apologise": [
+          "Fine. Pass me that bowl."
+        ],
+        "ask_about:crew": [
+          "They're nice. They eat a lot."
+        ],
+        "ask_about:drink": [
+          "Dewi does drinks. I do coffee."
+        ],
+        "ask_about:engines": [
+          "That's Oskar. Take him a sandwich if you're going down."
+        ],
+        "ask_about:fish": [
+          "It came in this morning. It's good."
+        ],
+        "ask_about:food": [
+          "Lunch at one, supper at seven. If you're hungry now, have some bread."
+        ],
+        "ask_about:knife": [
+          "Don't touch my knives."
+        ],
+        "ask_about:lift": [
+          "Put it in and press send. Easy."
+        ],
+        "ask_about:owner": [
+          "Cyd eats anything. He says thank you, too."
+        ],
+        "ask_about:ship": [
+          "It's a good galley. Small, but good."
+        ],
+        "ask_about:steering": [
+          "Ask Beatriz. Tell her to go gently, I've got pans on."
+        ],
+        "ask_about:visitors": [
+          "How many? I need to know how much to cook."
+        ],
+        "ask_about:weather": [
+          "If it's rough you're all getting sandwiches."
+        ],
+        "ask_feeling": [
+          "Busy."
+        ],
+        "ask_job": [
+          "I'm the chef."
+        ],
+        "ask_name": [
+          "Linh."
+        ],
+        "ask_news": [
+          "Lemons have gone up again."
+        ],
+        "ask_origin": [
+          "My mum had a noodle shop by the docks."
+        ],
+        "farewell": [
+          "Bye.",
+          "See you at lunch."
+        ],
+        "flirt": [
+          "I'm holding a knife."
+        ],
+        "greet": {
+          "familiar": [
+            "Hey! Are you hungry?"
+          ],
+          "hostile": [
+            "Out of my galley, please."
+          ],
+          "stranger": [
+            "Hi. Mind the pan.",
+            "Hello."
+          ]
+        },
+        "insult": [
+          "No lunch for you."
+        ],
+        "joke": [
+          "*snorts.*"
+        ],
+        "praise": [
+          "*nearly smiles.* Good. Have some more."
+        ],
+        "thank": [
+          "You're welcome."
+        ],
+        "threaten": [
+          "Get out. I'm serious."
+        ]
+      },
+      "topics": {
+        "crew": [
+          "crew",
+          "you all",
+          "captain",
+          "steward",
+          "chef",
+          "engineer",
+          "deckhand"
+        ],
+        "drink": [
+          "drink",
+          "drinks",
+          "bar",
+          "wine",
+          "beer"
+        ],
+        "engines": [
+          "engine",
+          "engines",
+          "engine room",
+          "generator",
+          "turbine",
+          "power"
+        ],
+        "fish": [
+          "fish",
+          "bass",
+          "sea bass"
+        ],
+        "food": [
+          "food",
+          "lunch",
+          "dinner",
+          "supper",
+          "eat",
+          "hungry",
+          "galley"
+        ],
+        "knife": [
+          "knife",
+          "knives"
+        ],
+        "lift": [
+          "lift",
+          "dumbwaiter",
+          "hatch"
+        ],
+        "owner": [
+          "cyd",
+          "owner",
+          "boss"
+        ],
+        "ship": [
+          "echelon",
+          "ship",
+          "boat",
+          "yacht"
+        ],
+        "steering": [
+          "steer",
+          "helm",
+          "wheel",
+          "drive",
+          "bridge",
+          "con"
+        ],
+        "visitors": [
+          "visit",
+          "visitor",
+          "visitors",
+          "open house",
+          "look round",
+          "tour"
+        ],
+        "weather": [
+          "weather",
+          "storm",
+          "sea",
+          "waves",
+          "rain"
+        ]
+      }
+    },
+    "ship_crew": {
+      "does": "galley",
+      "rounds": [],
+      "serves": {
+        "into": "furn_echelon_dining_lift",
+        "meals": [
+          {
+            "hour": 13,
+            "item": "item_echelon_lunch",
+            "line": "Lunch is up. It's in the lift in the dining room.",
+            "plates": 3
+          },
+          {
+            "hour": 19,
+            "item": "item_echelon_supper",
+            "line": "Supper's in the lift. Come and get it while it's hot.",
+            "plates": 3
+          }
+        ]
+      },
+      "spots": {
+        "zone_echelon_galley": [
+          {
+            "at": "furn_echelon_galley_range",
+            "clip": "stir",
+            "doing": "stirring a pan on the range"
+          },
+          {
+            "at": "furn_echelon_galley_counter_1",
+            "clip": "prep",
+            "doing": "chopping herbs at the prep counter"
+          },
+          {
+            "at": "furn_echelon_galley_fridge",
+            "clip": "fridgeLook",
+            "doing": "looking for something in the fridge"
+          },
+          {
+            "along": 0.2,
+            "at": "furn_echelon_galley_range",
+            "clip": "stir",
+            "doing": "tasting the sauce"
+          },
+          {
+            "at": "furn_echelon_galley_sink",
+            "clip": "wash",
+            "doing": "washing up"
+          },
+          {
+            "at": "furn_echelon_galley_counter_3",
+            "clip": "counter",
+            "doing": "plating up at the pass"
+          }
+        ]
+      },
+      "top": true
+    },
+    "trade": "cook",
+    "work_layers": [
+      "a white chef's jacket with black buttons, done up to the neck",
+      "a black cap",
+      "black trousers and black clogs"
+    ]
+  },
+  "home_activities": [],
+  "home_zone": "zone_echelon_crew",
+  "hp": 24,
+  "hp_max": 24,
+  "id": "npc_echelon_chef",
+  "name": "Linh Tran",
+  "npc_type": "npc",
+  "sex": "female",
+  "studio_zone_id": null,
+  "vendor_inventory": [],
+  "vendor_restock_rate": 1,
+  "vendor_schedule": {
+    "fri": [
+      {
+        "from": 5,
+        "to": 14
+      },
+      {
+        "from": 16,
+        "to": 20
+      }
+    ],
+    "mon": [
+      {
+        "from": 5,
+        "to": 14
+      },
+      {
+        "from": 16,
+        "to": 20
+      }
+    ],
+    "sat": [
+      {
+        "from": 5,
+        "to": 14
+      },
+      {
+        "from": 16,
+        "to": 20
+      }
+    ],
+    "sun": [
+      {
+        "from": 5,
+        "to": 14
+      },
+      {
+        "from": 16,
+        "to": 20
+      }
+    ],
+    "thu": [
+      {
+        "from": 5,
+        "to": 14
+      },
+      {
+        "from": 16,
+        "to": 20
+      }
+    ],
+    "tue": [
+      {
+        "from": 5,
+        "to": 14
+      },
+      {
+        "from": 16,
+        "to": 20
+      }
+    ],
+    "wed": [
+      {
+        "from": 5,
+        "to": 14
+      },
+      {
+        "from": 16,
+        "to": 20
+      }
+    ]
+  },
+  "vendor_shop_name": null,
+  "vendor_stock_size": 10,
+  "wander_zones": [],
+  "wanders": 0,
+  "work_zone_id": "zone_echelon_galley"
+}

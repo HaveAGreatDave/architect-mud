@@ -4,7 +4,7 @@
   "note": "Solenne residents from their own pad to Regional and back.",
   "band": "low",
   "ends": ["pad", "pad"],
-  "points": [[915, 908], [921, 909], [926, 903]],
+  "points": [[915.2, 907.7], [921, 909], [926, 903]],
   "slots": 4,
   "period_s": 140,
   "classes": { "regent": 2, "merlin": 2, "hornet": 1, "hedgehog": 1 }

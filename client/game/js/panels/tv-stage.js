@@ -9,6 +9,28 @@ export const STAGE_KEY = 'tv.stage';
 export function stageWanted() { try { return globalThis.localStorage?.getItem(STAGE_KEY) === '1'; } catch { return false; } }
 export function rememberStage(on) { try { globalThis.localStorage?.setItem(STAGE_KEY, on ? '1' : '0'); } catch { /* fine without */ } }
 
+// The credits, climbing `into` over `seconds` (or 50 px a second), on the page and over the 3-D picture. `tall` is the
+// height they climb through. Reduced motion turns them a screenful at a time.
+export function rollCredits(into, text, seconds = null, tall = () => into.clientHeight) {
+  const wrap = document.createElement('div'), inner = document.createElement('div');
+  wrap.className = 'tv-credits-wrap'; inner.className = 'tv-credits-inner';
+  for (const line of String(text).split('\n')) {
+    const t = line.trim(), p = document.createElement(t ? 'p' : 'div');
+    // all-caps short lines are headings
+    p.className = !t ? 'credits-blank' : t === t.toUpperCase() && t.length < 50 && /[A-Z]/.test(t) ? 'credits-header' : 'credits-line';
+    p.textContent = t;
+    inner.appendChild(p);
+  }
+  wrap.appendChild(inner); into.appendChild(wrap);
+  inner.style.transform = 'translateY(100vh)';
+  requestAnimationFrame(() => {
+    const H = tall(), h = inner.scrollHeight, still = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+    const secs = seconds ?? (H + h) / 50, pages = Math.max(1, Math.ceil(h / Math.max(1, H * 0.8)));
+    inner.animate(still ? Array.from({ length: pages }, (_, i) => ({ transform: `translateY(${-i * H * 0.8}px)`, easing: 'step-end' })) : [{ transform: `translateY(${H}px)` }, { transform: `translateY(${-h}px)` }], { duration: secs * 1000, fill: 'forwards' });
+  });
+  return wrap;
+}
+
 // ⚠ THE FIRST PICTURE FROZE THE PAGE. Turning the stage on imported the player, made a context and linked the room's
 // programs one LINK_STATUS at a time. For a viewer who has the stage on, that's done while the page is idle: the code
 // fetched, and the room's programs compiled in a throwaway context (programs.js warmScenes) so the real one finds
@@ -33,6 +55,11 @@ const veilsGone = () => new Promise((done) => {
   const look = () => (document.querySelector('.ws-veil') ? setTimeout(look, 500) : done());
   look();
 });
+// ⚠ warmScenes ANSWERS AT ONCE, with ready() to ask, so a chain that only returned it started the ballpark's and the
+// rink's compiles beside the set's, and a set switched on soon after waited 33 s behind them (2026-12-29). `making` is a
+// set's own canvas compiling (createTvStage warmCanvas): a sport not started yet waits for it too.
+const settled = (w) => new Promise((done) => { const look = () => (w?.ready?.() === false ? setTimeout(look, 250) : done(true)); look(); });
+let making = null;
 let _tvWarm = null, _tvWarmed = false, _tvWarmAt = 0;
 export function warmTvPictures() {
   if (_tvWarm || typeof window === 'undefined' || typeof window.WebGL2RenderingContext !== 'function') return _tvWarm;
@@ -43,15 +70,15 @@ export function warmTvPictures() {
   const people = import('./gl/figure-hd.js').then((m) => m.warmFigure()).catch(() => false);
   _tvWarm = people.then(() => { _tvWarmed = true; });
   const each = [
-    () => import('./sequence-player.js').then(() => import('./gl/programs.js')).then(({ warmScenes }) => warmScenes(['room'])),
+    () => import('./sequence-player.js').then(() => import('./gl/programs.js')).then(({ warmScenes }) => settled(warmScenes(['room']))),
     () => import('./gameday-grandstand.js').then((m) => m.warmGrandstand()),
     () => import('./gl/arena.js').then((m) => m.warmArena()),
   ];
-  let next = people.then(veilsGone);
-  for (const f of each) next = next.then(f).catch(() => false);
+  let next = people.then(veilsGone).then(() => import('./gl/core/valuenoise.js')).then((m) => m.readyValueNoise3()).catch(() => false);
+  for (const f of each) next = next.then(() => making).then(f).catch(() => false);
   // and the people on the last channel's set, so switching on doesn't wait behind the slate while they build
   const ch = lastStageChannel();
-  if (ch) import('../net.js').then(({ sendRaw }) => sendRaw({ type: 'tv_stage', channel: ch })).catch(() => {});
+  if (ch) import('../net.js').then(({ sendRaw }) => sendRaw({ type: 'tv_stage', channel: ch, ...reelHave() })).catch(() => {});
   return _tvWarm;
 }
 
@@ -63,12 +90,19 @@ const LAST_CH = 'tv.stageChannel';
 const lastStageChannel = () => { try { return globalThis.localStorage?.getItem(LAST_CH) || ''; } catch { return ''; } };
 export function noteStageChannel(id) { try { if (id) globalThis.localStorage?.setItem(LAST_CH, String(id)); } catch { /* fine without */ } }
 export function primeStage(msg) {
+  keepReel(msg?.reel);
   if (!msg?.set || !Array.isArray(msg.people) || !msg.people.length || typeof window === 'undefined') return;
   Promise.all([import('./gl/room-people.js'), import('./figure-ahead.js')]).then(([{ figureLooks }, { figureAhead }]) => {
     for (const p of msg.people) if (p?.id) figureAhead(figureLooks({ id: p.id, dress: p.dress || '', sculpt: true, sex: p.sex || '', figure: p.figure || null })[0]);
   }).catch(() => { /* the first open builds them, as before */ });
 }
 export const tvWarmHolds = (capMs = 12000) => !!_tvWarm && !_tvWarmed && performance.now() - _tvWarmAt < capMs;
+
+// A FILM THAT CARRIES ITS WHOLE PICTURE (client/shared/film-reel.js) is 45 KB sent, so the last one's kept and the
+// server's told which it is (`have`): it answers with the film's rev alone when that's the one on.
+let reel = null;
+const keepReel = (r) => { if (r?.seq && r.sets) reel = r; return r && reel?.rev === r.rev ? reel : null; };
+export const reelHave = () => (reel ? { have: reel.rev } : {});
 
 const SAYS = /^(.+?) says, "([\s\S]*)"$/;
 const plain = (html) => new DOMParser().parseFromString(String(html), 'text/html').body.textContent.replace(/\s+/g, ' ').trim();
@@ -97,14 +131,17 @@ export function createCaption(host, { fit = false } = {}) {
 // before they came on, and the TV asks again rather than drawing them as a stranger.
 // `onAir` false is the stage laid over a studio you're standing in (room-studio.js): the room as it is, not
 // as the camera takes it, so a set shot in black and white stays in colour.
-export function createTvStage(parent, { phone = false, feed = null, inset = null, onFrame = null, onStranger = null, onAir = true, gl = null, crest = null } = {}) {
-  let host = null, player = null, loading = null, key = '', setKey = '', caption = null, facts = {};
+export function createTvStage(parent, { phone = false, feed = null, inset = null, onFrame = null, onStranger = null, onAir = true, gl = null, crest = null, fps = 0 } = {}) {
+  let host = null, player = null, railed = false, loading = null, key = '', setKey = '', caption = null, facts = {};
+  // the film on, by its rev, and the last beat the server cued with when: a cue can come while the film's loading
+  let filmOn = '', cue = null;
+  const cueFilm = () => { if (filmOn && cue && player) player.cueReel(cue.id, (performance.now() - cue.at) / 1000); };
   // A title card (a script's TITLE: a test card, a logo) fills the picture when it airs, and the line
   // straight after it is read over it if nobody on the set says it. The next line takes it down, and
   // from then on it's what the set's own screen shows.
   let cardEl = null, cardRead = false;
   // how much of the picture the caption can take, for a graphic to keep off it: a long line, at any width
-  const capFoot = (w, h) => { const px = 0.82 * (parseFloat(getComputedStyle(document.documentElement).fontSize) || 16); return 0.03 + (Math.ceil((130 * px * 0.6) / Math.max(1, w * 0.92 - px * 1.8)) * px * 1.35 + px * 0.7) / Math.max(1, h); };
+  const capFoot = (w, h) => { const px = 0.82 * (parseFloat(getComputedStyle(document.documentElement).fontSize) || 16); return 0.03 + (railed ? (px * 1.95) / Math.max(1, h) : 0) + (Math.ceil((130 * px * 0.6) / Math.max(1, w * 0.92 - px * 1.8)) * px * 1.35 + px * 0.7) / Math.max(1, h); };
   const dropCard = () => { cardEl?.remove(); cardEl = null; cardRead = false; };
   function showCard(text, style) {
     dropCard();
@@ -124,7 +161,9 @@ export function createTvStage(parent, { phone = false, feed = null, inset = null
       svg.setAttribute('width', w); svg.setAttribute('height', h);
       const img = new Image(), el = cardEl;
       img.onload = () => { if (cardEl === el || !cardEl) player?.liveCard(img, w, h); };
-      img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(new XMLSerializer().serializeToString(svg))}`;
+      const still = new XMLSerializer().serializeToString(svg), take = (s) => { img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(s)}`; };
+      // (a still loads nothing of its own: a picture in it goes in as data)
+      if (/href="\//.test(still)) import('./page-paint.js').then((m) => m.packedSvg(still)).then(take, () => take(still)); else take(still);
       svg.removeAttribute('width'); svg.removeAttribute('height');
       svg.style.cssText = 'width:100%;height:100%;display:block';
     } else {
@@ -143,6 +182,18 @@ export function createTvStage(parent, { phone = false, feed = null, inset = null
       player?.liveCard(c, c.width, c.height);
     }
     host.appendChild(cardEl);
+    caption?.('', '');
+  }
+  // the credits, over black: the page rolls them too, but this picture covers it
+  function showCredits(text, seconds) {
+    dropCard();
+    cardEl = document.createElement('div');
+    cardEl.className = 'tv-stage-card';
+    cardEl.style.cssText = 'position:absolute;inset:0;z-index:4;background:#000;overflow:hidden;container-type:size;color:#e6ece8;--tv-text:#e6ece8;--tv-header-color:#fff';
+    cardEl.animate?.([{ opacity: 0 }, { opacity: 1 }], { duration: 900, easing: 'ease-out' });
+    host.appendChild(cardEl);
+    rollCredits(cardEl, text, seconds);
+    cardRead = true;   // whatever's said next takes them down
     caption?.('', '');
   }
 
@@ -200,15 +251,32 @@ export function createTvStage(parent, { phone = false, feed = null, inset = null
     setTimeout(() => { if (!snowTimer) el.remove(); }, 260);
   }
 
-  let showGen = 0;
+  // ⚠ THE SET'S OWN CONTEXT COMPILES BEFORE ANYTHING ASKS FOR IT. Made in one go, the renderer waited on its programs one
+  // LINK_STATUS at a time, 0.65 s of frozen room as a TV came on (2026-12-29). So its canvas is made first with them
+  // compiling on the driver's threads, and the player's built on it once they're in. The TV shows the show's own words meanwhile.
+  // ⚠ NO SHORT CAP ON THE WAIT: building before they're in waits for them all the same, with the page stopped. Capped at
+  // 6 s, a busy driver froze the room 23 s. WARM_GIVE_UP_MS is only for one that never says.
+  const WARM_GIVE_UP_MS = 120000;
+  const warmCanvas = () => { const p = compiled(); making = p.catch(() => null); return p; };
+  async function compiled() {
+    if (gl) return null;   // on GLASS's context: warm() has them compiling there
+    const [{ warmRoomCanvas }, { prewarmDone }] = await Promise.all([import('./gl/room-renderer.js'), import('./gl/programs.js')]);
+    const c = warmRoomCanvas({ phone }), g = c?.getContext('webgl2'), t0 = performance.now();
+    while (g && !g.isContextLost() && !prewarmDone(g, 'room', { late: false }) && performance.now() - t0 < WARM_GIVE_UP_MS) await new Promise((r) => setTimeout(r, 50));
+    return c;
+  }
+
+  let showGen = 0, madeGen = 0;
   async function ensurePlayer() {
     if (player) return player;
-    loading ??= import('./sequence-player.js').then(({ createSequencePlayer }) => {
+    const made = madeGen;
+    loading ??= Promise.all([import('./sequence-player.js'), warmCanvas()]).then(([{ createSequencePlayer }, canvas]) => {
+      if (made !== madeGen) { canvas?.getContext('webgl2')?.getExtension('WEBGL_lose_context')?.loseContext(); return null; }   // let go meanwhile
       host = document.createElement('div');
-      host.className = 'tv-stage';
+      host.className = `tv-stage${railed ? ' tv-stage-railed' : ''}`;
       host.style.cssText = `position:absolute;inset:${inset || 'var(--tv-head-h,45px) 0 var(--tv-foot-h,72px) 0'};z-index:47;background:#000;overflow:hidden;display:none`;   // show() uncovers it
       parent.appendChild(host);
-      player = createSequencePlayer(host, { mode: 'cued', phone, feed, onAir, crest, foot: capFoot, onFrame: onFrame && (() => onFrame(host)), gl });
+      player = createSequencePlayer(host, { mode: 'cued', phone, feed, onAir, crest, foot: capFoot, onFrame: onFrame && (() => onFrame(host)), gl, fps, canvas });
       if (!player) { host.remove(); host = null; } else caption = createCaption(host);
       return player;
     }).catch((err) => { console.error('[tv] the stage failed to load:', err); loading = null; return null; });
@@ -228,10 +296,23 @@ export function createTvStage(parent, { phone = false, feed = null, inset = null
     async show(msg) {
       if (!msg?.set) { this.close(); return; }
       // a close (channel change, set off) while the player loads cancels this show
-      const gen = ++showGen;
+      const gen = ++showGen, film = msg.reel ? keepReel(msg.reel) : null;
+      if (film && msg.cue) cue = { id: msg.cue, at: performance.now() - (msg.into || 0) * 1000 };
       const p = await ensurePlayer();
       if (!p || gen !== showGen) return;
       host.style.display = '';
+      if (film) {
+        // the same film, asked for again: it carries on
+        key = `${msg.broadcast || ''}|${msg.programName || ''}`; setKey = film.id;
+        if (filmOn !== film.rev) {
+          dropCard(); coverSnow(gen, msg.slate || null);
+          filmOn = film.rev;
+          p.load({ seq: film.seq, set: film.sets[film.seq.set], sets: film.sets, data: { show: msg.programName || '' }, seed: film.rev });
+        }
+        cueFilm();
+        return;
+      }
+      filmOn = ''; cue = null;
       const was = key, wasSet = setKey;
       key = `${msg.broadcast || ''}|${msg.programName || ''}`;
       setKey = msg.set.id || JSON.stringify(msg.set);
@@ -240,10 +321,12 @@ export function createTvStage(parent, { phone = false, feed = null, inset = null
       if (was && was === key && wasSet === setKey && p.liveCast(msg.people || [])) return;
       dropCard();
       if (wasSet !== setKey) coverSnow(gen, msg.slate || null);
-      p.liveStart({ set: msg.set, people: msg.people || [], supers: !!msg.news, track: msg.track || null, episode: `${key}|${new Date().toDateString()}`, data: { ...facts, show: msg.programName || '' } });
+      p.liveStart({ set: msg.set, people: msg.people || [], supers: !!(msg.news || msg.supers), track: msg.track || null, episode: `${key}|${new Date().toDateString()}`, data: { ...facts, show: msg.programName || '' } });
     },
     // whether a show is on the 3-D set now
     live() { return !!(key && player); },
+    // whether it's a film that carries its own picture: its captions, cuts and moves are its own
+    get reel() { return !!filmOn; },
     // a line as the TV shows it: somebody saying something, or a direction. Returns true for a direction,
     // which the picture performs and tv.js neither shows nor reads.
     // `dl` is how the line's said (its mood), as the voice has it.
@@ -251,6 +334,13 @@ export function createTvStage(parent, { phone = false, feed = null, inset = null
       if (!key || !player) return false;
       if (style && style !== 'raw' && style !== 'narrate' && style !== 'emote') return false;
       const t = plain(text), m = SAYS.exec(t);
+      // a film's picture is on its own cues: a line is only captioned, and a direction only performed
+      if (filmOn) {
+        dropCard();
+        if (m || dl?.vo) { caption?.(m ? m[1].trim() : '', m ? m[2].trim() : t); return false; }
+        caption?.('', '');
+        return true;
+      }
       if (m) {
         dropCard();
         if (onStranger && !player.liveKnows(m[1].trim())) onStranger(m[1].trim());
@@ -270,9 +360,10 @@ export function createTvStage(parent, { phone = false, feed = null, inset = null
     },
     // a narrator line that's only the camera ("The camera pulls back."): tv.js shows and reads none of it, and
     // the picture does what it says
-    camera(text) { if (key && player) player.liveCamera(plain(text)); },
+    camera(text) { if (key && player && !filmOn) player.liveCamera(plain(text)); },
     // a title card as it airs (the TV's `svg` and `ascii_art` messages): it takes the picture
     card(text, style) { if (key && player && host && text) showCard(text, style); },
+    credits(text, seconds) { if (!key || !player || !host || !text) return false; showCredits(text, seconds); return true; },
     // a graphic holding the right of the screen (a weather card): the picture slides left so whoever is
     // presenting stands beside it, not behind it
     split(on) { host?.classList.toggle('tv-stage-split', !!on); },
@@ -285,17 +376,32 @@ export function createTvStage(parent, { phone = false, feed = null, inset = null
       return true;
     },
     // A replay fills the screen, and the set goes on in a box over its corner so the hosts are never off.
-    box(on) {
-      if (!host || host.classList.contains('tv-stage-box') === !!on) return;
+    // `tag` is who's in it.
+    box(on, tag = '') {
+      if (!host) return;
+      // whose box it is, along its foot: an element of its own, or the wall set (page-paint.js) wouldn't paint it
+      let name = host.querySelector(':scope > .tv-stage-tag');
+      if (on && tag) { if (!name) { name = document.createElement('div'); name.className = 'tv-stage-tag'; host.appendChild(name); } name.textContent = tag; } else name?.remove();
+      if (host.classList.contains('tv-stage-box') === !!on) return;
       if (on) player?.liveDown();
       host.classList.toggle('tv-stage-box', !!on);
     },
+    // a strip along the foot of the picture (tv.js _showRail): the captions and the graphics keep off it
+    rail(on) { railed = !!on; host?.classList.toggle('tv-stage-railed', railed); },
     // a CAM line from the script (the server's `direction` overlay): the next shot is that camera's
     direction(label) { if (key) player?.liveDirection(label); },
     // the show moving somebody: the talk show's host to the star for the monologue, and back (the `blocking` overlay)
     block(name, to) { if (key) player?.liveBlock(name, to); },
     // a script's MARK, MOOD or ANIM line (the `staging` overlay)
-    staging(o) { if (key) player?.liveStaging(o); },
+    staging(o) {
+      if (o?.cue) {
+        cue = { id: o.cue, at: performance.now() };
+        // a beat with nobody speaking on it takes the last line's caption down
+        if (key && filmOn && player) { dropCard(); player.cueReel(o.cue, 0); if (!player.state?.seq.beats.find((b) => b.id === o.cue)?.say) caption?.('', ''); }
+        return;
+      }
+      if (key) player?.liveStaging(o);
+    },
     // facts the picture shows as they change (the score bug's score, on an arena's wall); kept for a stage
     // turned on mid-show
     data(patch) { Object.assign(facts, patch); if (key) player?.liveData(patch); },
@@ -308,8 +414,8 @@ export function createTvStage(parent, { phone = false, feed = null, inset = null
       }
       ensurePlayer();
     },
-    close() { showGen++; uncoverSnow(); this.box(false); key = ''; setKey = ''; facts = {}; dropCard(); if (host) host.style.display = 'none'; player?.stop(); },
-    dispose() { this.close(); player?.dispose(); host?.remove(); player = null; host = null; loading = null; },
+    close() { showGen++; uncoverSnow(); this.box(false); key = ''; setKey = ''; filmOn = ''; cue = null; facts = {}; dropCard(); if (host) host.style.display = 'none'; player?.stop(); },
+    dispose() { madeGen++; this.close(); player?.dispose(); host?.remove(); player = null; host = null; loading = null; },
   };
   globalThis.__tvStage = api;   // for the console
   return api;

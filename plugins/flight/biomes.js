@@ -64,7 +64,7 @@ export function biomeOf(zone) {
   // private sky pad) — is still a city block at street level. Keep its district biome
   // or the ground under the tower paints as a dark apron square.
   if (zone.flags?.airfield_id && (zone.flags?.building_type || zone.flags?.is_building)) return districtBiome(zone);
-  if (zone.flags?.airfield_id) return 'airport';
+  if (zone.flags?.airfield_id && !zone.flags.covert) return 'airport';   // (a hidden pad is painted as the ground it's hidden in)
   return districtBiome(zone);
 }
 

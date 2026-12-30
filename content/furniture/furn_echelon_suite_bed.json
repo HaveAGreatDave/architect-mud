@@ -4,7 +4,26 @@
     "interactions": [
       "lie",
       "sit"
-    ]
+    ],
+    "look": {
+      "arche": "bed",
+      "dims": [
+        2.2,
+        2.25,
+        0.6
+      ],
+      "fabric": "#141416",
+      "form": "platform",
+      "wear": 0.02,
+      "wood": "#2b1b13"
+    },
+    "spot": {
+      "at": [
+        0,
+        4.3
+      ],
+      "turn": 0
+    }
   },
   "hp": null,
   "hp_max": null,

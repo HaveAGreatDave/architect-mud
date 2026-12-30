@@ -13,17 +13,17 @@ import { LIVERIES } from '../../client/shared/liveries.js';
 import { LIVERY_MODELS } from '../../client/shared/livery-schema.js';
 import { liveriesFor, liveryById, unlockedLiveries, aircraftLiveryModel } from '../../client/shared/livery-sets.js';
 import { crashSeverity, collateralBill, isSeverelyImpaired } from './collateral.js';
-import { boundUnpoweredClimb, hangarTileFor, toDeg, gearRetracts, parkedCraftNear } from './state.js';
+import { boundUnpoweredClimb, hangarTileFor, toDeg, gearRetracts, parkedCraftNear, isOpenPad, openPads, padSpot } from './state.js';
 import { thermalLift } from '../../client/shared/thermals.js';
 import { landforms, coneAt } from '../../client/shared/wildlands.js';
 import { on, off, emit } from '../../server/engine/events.js';
 import { sellAircraft, cancelRental, flushAirborne, pushHangarBay, hasDisplay, _liveryTest, _setRideMs, garageRow } from './hangars.js';
-import { standAt, standVehicles, raiseStand, lowerStand } from '../../server/engine/vehicle-stand.js';
+import { standAt, standVehicles, raiseStand, lowerStand, standTaken } from '../../server/engine/vehicle-stand.js';
 import { getBroadcast, setBroadcast } from '../../server/engine/messaging.js';
 import { computeStats, perfAxes, kitAxes, KIT_AXES, tuneRange, installedKits, KITS, TUNE_DIAL_MAX,
   PARTS, PART_SLOTS, slotsFor, installedParts, partDefs, partEnvelope, PYLON_MIN_TOW,
   shearRoll, surfacesWire, anyWingLost, resetSurfaces, SURFACE_KEYS,
-  isWalkableCabin, cabinTypeOf, cabinEntryZone, isCabinZone, liveAircraft, getZone, loadAircraft, stalledState, CONTINUOUS_TYPES, listAirfields, nearestAirfield, listRegions, worldTerrainMap, salvoOf, bombLoad, bombAmmo, waypointFor, bounds as flightBounds,
+  isWalkableCabin, cabinTypeOf, cabinEntryZone, isCabinZone, liveAircraft, getZone, loadAircraft, stalledState, CONTINUOUS_TYPES, listAirfields, nearestAirfield, listRegions, chartedRegions, worldTerrainMap, salvoOf, bombLoad, bombAmmo, waypointFor, bounds as flightBounds,
   vtolOnlyField, acquirableTypes, segmentOf, hangarRampFor, HANGAR_REACH, BANDS, airfieldOf, fieldOpenTo, fieldName, gpsDirectory } from './state.js';
 import { isFreightLicensed, ensureFreightDrops, isAirCargoUnlocked, hasCacheStanding,
   openOrders, placeCacheOrder, rawsCatalogue, trustFor, unitsPerPallet, palletPrice,
@@ -47,6 +47,8 @@ import { unindexAircraft, indexAircraft } from './access.js';
 import { scuttleDamage } from './scuttle.js';
 import { planRunOn, runOnAt, runOnLoss, runOnsNear, _runs } from '../../server/engine/vehicle-runon.js';
 import { TYPES as FM_TYPES, SURFACES as FM_SURFACES, createState as fmCreate, step as fmStep } from '../../client/game/js/panels/flight-model.js';
+import { HOVER_CAR_IDS } from '../../client/shared/hover-cars.js';
+import { HOVER_BIKES } from '../../client/shared/hover-bikes.js';
 
 // ── Flight-model harness ──────────────────────────────────────────────────────
 // The continuous flight model is pure and DOM-free, so it can be stepped headless. It had
@@ -710,14 +712,15 @@ async function regressBody({ run, check, getPlayer }) {
 
   // The Stacked Deck: park on the roof pad, ride the carousel down, get a ticket; pull it back up.
   {
-    const acId = 'aircraft_regress_sdeck', fac = 'zone_seam_914_908', savedZ = p.current_zone;
+    const acId = 'aircraft_regress_sdeck', fac = 'zone_seam_914_908', savedZ = p.current_zone, liftBc = getBroadcast(), lifts = [];
     // A craft somebody left on the pad (any played DB has one) reads PAD OCCUPIED on the pull,
     // so it's lifted off the pad for the test and put back after.
     const { rows: onPad } = await query('SELECT id FROM aircraft WHERE parked_zone_id=$1 AND hangar_id IS NULL AND is_wreck=0 AND id<>$2', [fac, acId]);
     const padIds = onPad.map((r) => r.id);
     if (padIds.length) await query('UPDATE aircraft SET parked_zone_id=NULL WHERE id = ANY($1)', [padIds]);
+    const bikeId = 'aircraft_regress_sdeck_bike';
     const cleanup = async () => {
-      await query('DELETE FROM aircraft WHERE id=$1', [acId]);
+      await query('DELETE FROM aircraft WHERE id = ANY($1)', [[acId, bikeId]]);
       await query("DELETE FROM hangars WHERE field_zone=$1 AND owner_id=$2", [fac, p.id]);
       await query("DELETE FROM player_inventory WHERE player_id=$1 AND item_id='item_skypark_ticket'", [p.id]);
     };
@@ -727,7 +730,12 @@ async function regressBody({ run, check, getPlayer }) {
       p.current_zone = 'zone_sdeck_pad';
       _setRideMs(20);
       const wait = () => new Promise((r) => setTimeout(r, 120));
+      setBroadcast((...a) => { if (a[3] === p.id && a[1]?.type === 'pad_lift') lifts.push(a[1]); return liftBc?.(...a); });
+      const { rows: [sd] } = await query("SELECT a.*, t.class, t.hardpoints FROM aircraft a JOIN aircraft_types t ON t.id=a.type_id WHERE a.id=$1", [acId]);
+      raiseStand('zone_sdeck_pad', p.id, { kind: 'aircraft', id: acId, name: 'REGR-SD', look: { cls: sd.class, armed: false, livery: {} } }, { settled: true });
       const park = await run('garage park');
+      check('…and she goes down off the deck, on the ride\'s own clock', !!standAt('zone_sdeck_pad')?.down && standVehicles('zone_sdeck_pad', p, 'aircraft')?.moveMs === 20, JSON.stringify(standAt('zone_sdeck_pad')));
+      check('…and the roof opens for everybody outside, with her going down it', lifts.length === 1 && lifts[0].ms === 20 && lifts[0].dir === 'down' && lifts[0].id === acId && lifts[0].look?.cls === 'heli' && lifts[0].x === 913 && lifts[0].y === 908, JSON.stringify(lifts));
       check('stacked deck: park starts the ride and leaves you on the pad until it ends', /PARK/.test(park?.message || '') && p.current_zone === 'zone_sdeck_pad', `${p.current_zone} ${park?.message?.slice?.(0, 120)}`);
       await wait();
       check('…then sets you down in the carousel, by its one cradle', p.current_zone === 'zone_sdeck_l2', p.current_zone);
@@ -736,17 +744,23 @@ async function regressBody({ run, check, getPlayer }) {
       const tcd = tk[0] && (typeof tk[0].custom_data === 'string' ? JSON.parse(tk[0].custom_data) : tk[0].custom_data);
       check('…and hands over a ticket for that craft and slot', tcd?.aircraft_id === acId && tcd?.slot === 1, JSON.stringify(tcd));
       // the pad's display (flags.room.kiosk) is the terminal in a walked room: it says where she is and offers the way back
-      const row = async () => { p.current_zone = 'zone_sdeck_pad'; await run('callup list'); return (standVehicles('zone_sdeck_pad', p, 'aircraft_desk')?.mine || []).find((v) => v.id === acId); };
+      const row = async () => { p.current_zone = 'zone_sdeck_pad'; await run('callup list'); return (standVehicles('zone_sdeck_pad', p, 'aircraft')?.mine || []).find((v) => v.id === acId); };
       const below = await row();
+      check('…and the list says so too, not `callup`', /garage pull/.test((await run('callup list'))?.message || ''));
+      const called = await run(`callup ${acId}`);
+      check('…and `callup` can\'t bring her up without her slot being given back', /garage pull/.test(called?.message || '') && !standAt('zone_sdeck_pad'), called?.message);
       p.current_zone = 'zone_sdeck_l2';
-      check('…and the pad\'s display says which slot, and brings her up', below?.below === true && below.where === 'In the carousel, slot 1' && below.move?.cmd === `garage pull ${acId}`, JSON.stringify(below));
+      check('…and the pad\'s display says which slot, and brings her up', below?.below === true && below.ticket === true && below.where === 'In the carousel, slot 1' && below.move?.cmd === `garage pull ${acId}`, JSON.stringify(below));
       const { rows: [inBay] } = await query('SELECT hangar_id FROM aircraft WHERE id=$1', [acId]);
       check('…and the craft is off the pad', !!inBay?.hangar_id);
+      lifts.length = 0;
       const pull = await run('garage pull');
+      check('…and it opens again as she\'s brought up', lifts.length === 1 && lifts[0].dir === 'up' && lifts[0].id === acId, JSON.stringify(lifts));
       await wait();
       const { rows: [up] } = await query('SELECT hangar_id, parked_zone_id FROM aircraft WHERE id=$1', [acId]);
       check('stacked deck: the ticket brings it up to the pad, rider and all', !up?.hangar_id && up?.parked_zone_id === fac && p.current_zone === 'zone_sdeck_pad', `${p.current_zone} ${pull?.message?.slice?.(0, 120)}`);
       check('…and the cradle is empty', !standAt('zone_sdeck_l2'));
+      check('…with her stood on the deck beside you, the lift done as you step out', standAt('zone_sdeck_pad')?.id === acId && !standAt('zone_sdeck_pad').down && String(standAt('zone_sdeck_pad').ownerId) === String(p.id), JSON.stringify(standAt('zone_sdeck_pad')));
       const above = await row();
       check('…and the display parks her again, or flies her', !above?.below && above?.move?.cmd === `garage park ${acId}`, JSON.stringify(above));
       check('…with nothing to park where there\'s no garage', !garageRow('zone_heavy_bay', { id: acId, tclass: 'heli' }).move && !garageRow('zone_sdeck_pad', { id: acId, tclass: 'heavy' }).move);
@@ -754,14 +768,34 @@ async function regressBody({ run, check, getPlayer }) {
       check('…and keeps the ticket', gone.length === 0);
       // `garage` typed at the pad: the display reads the list again, or it goes on saying she's stood there
       await run('garage park');
-      const typed = (standVehicles('zone_sdeck_pad', p, 'aircraft_desk')?.mine || []).find((v) => v.id === acId);
+      const typed = (standVehicles('zone_sdeck_pad', p, 'aircraft')?.mine || []).find((v) => v.id === acId);
       check('…and a park typed at the pad is on the display at once', typed?.below === true, JSON.stringify(typed));
       await wait();
+      // every hover car and hover bike goes in too, at the car parks and under the Solenne's pad, and the big ones still don't
+      const offers = (zone, tclass) => garageRow(zone, { id: 'x', tclass }).move?.cmd || null;
+      const HOVER = [...HOVER_CAR_IDS, ...Object.keys(HOVER_BIKES)];
+      check('the carousel takes every hover car and bike', HOVER.length >= 7 && HOVER.every((c) => offers('zone_sdeck_pad', c) === 'garage park x' && offers('zone_apark_pad', c) === 'garage park x' && offers('zone_solenne_helipad', c) === 'garage store x'), JSON.stringify(HOVER.filter((c) => !offers('zone_sdeck_pad', c))));
+      check('…and nothing bigger', ['prop', 'heavy', 'gunship', 'divebomber', 'drake', 'locust'].every((c) => !offers('zone_sdeck_pad', c)));
+      await query(`INSERT INTO aircraft (id,type_id,name,owner_id,rental,is_wreck,airborne,parked_zone_id) VALUES ($1,'ac_swift','REGR-SW',$2,0,0,0,$3)`, [bikeId, p.id, fac]);
+      p.current_zone = 'zone_sdeck_pad';
+      const rode = await run('garage park');
+      await wait();
+      const { rows: [low] } = await query('SELECT hangar_id, custom_data FROM aircraft WHERE id=$1', [bikeId]);
+      const lowCd = typeof low?.custom_data === 'string' ? JSON.parse(low.custom_data) : low?.custom_data;
+      check('a hover bike rides down to the next slot, and you get on it, not into it', /get back on "REGR-SW"/.test(rode?.message || '') && !!low?.hangar_id && lowCd?.garage_slot === 2 && p.current_zone === 'zone_sdeck_l2' && standAt('zone_sdeck_l2')?.look?.cls === 'swift', JSON.stringify([rode?.message, lowCd, p.current_zone]));
+      const back = await run('garage pull REGR-SW');
+      await wait();
+      const { rows: [high] } = await query('SELECT hangar_id, parked_zone_id FROM aircraft WHERE id=$1', [bikeId]);
+      check('…and back up to the roof with you', /You get on "REGR-SW"/.test(back?.message || '') && !high?.hangar_id && high?.parked_zone_id === fac && p.current_zone === 'zone_sdeck_pad', JSON.stringify([back?.message, high, p.current_zone]));
       for (const z of ['zone_sdeck_pad', 'zone_apark_pad']) check(`${z}: service is done on its own display`, hasDisplay(getZone(z)) && !!getZone(z).flags.room.kiosk.fly);
     } finally {
+      setBroadcast(liftBc);
+      standTaken(acId); standTaken(bikeId);
       await cleanup();
       if (padIds.length) await query('UPDATE aircraft SET parked_zone_id=$1 WHERE id = ANY($2)', [fac, padIds]);
       _setRideMs(11000);
+      for (const z of ['zone_sdeck_pad', 'zone_sdeck_l2']) getZone(z)?.players?.delete(p.id);
+      await run('room close');   // riding up puts you beside her in the 3-D view: out of it, or the next suite's player is still there
       p.current_zone = savedZ;
     }
   }
@@ -876,7 +910,7 @@ async function regressBody({ run, check, getPlayer }) {
   {
     const dir = gpsDirectory(), ids = dir.flatMap(g => g.fields.map(f => f.id));
     const want = new Set(listAirfields().map(f => getZone(f.id)?.flags?.airfield_id).filter(Boolean));
-    check('gps directory lists every region', listRegions().every(r => dir.some(g => g.id === r.id)), dir.map(g => g.id).join(','));
+    check('gps directory lists every region on the charts', chartedRegions().every(r => dir.some(g => g.id === r.id)), dir.map(g => g.id).join(','));
     check('…each airfield once', ids.length === new Set(ids).size, ids.join(','));
     check('…and none missing', want.size === 0 || [...want].every(id => ids.includes(id)), [...want].filter(id => !ids.includes(id)).join(','));
     check('…regions carry a centre to fly to', dir.filter(g => g.id).every(g => Number.isFinite(g.gx) && Number.isFinite(g.gy)));
@@ -1781,6 +1815,199 @@ async function regressBody({ run, check, getPlayer }) {
     }
   }
 
+  // ── A roof pad you walk off (index.js ontoOpenPad, state.js isOpenPad) ─────────────────────────
+  // Down on the Solenne's deck you're on foot beside her: the seat closes onto the 3-D view, never onto the text or
+  // the hangar screen, and she's stood where you landed. Then back into her, out again, and down into the garage.
+  {
+    const hid = 'aircraft_regress_skydeck', sky = 'zone_solenne_helipad', field = 'zone_district_914_908', F0 = getZone(field);
+    const was = { zone: p.current_zone, role: p.role, rung: p.displayRung, posture: p.posture, bc: getBroadcast() }, sent = [];
+    const got = (t) => sent.filter((m) => m?.type === t), wait = async (f) => { for (let i = 0; i < 60 && !f(); i++) await new Promise((r) => setTimeout(r, 25)); return f(); };
+    const on = padSpot(F0), dropAll = async () => { liveAircraft.delete(hid); await query('DELETE FROM aircraft WHERE id=$1', [hid]); };
+    await dropAll();
+    await query(`INSERT INTO aircraft (id,type_id,name,owner_id,rental,is_wreck,airborne,parked_zone_id,grid_x,grid_y,fuel) VALUES ($1,'ac_dragonfly','REGR-SKY',$2,0,0,0,$3,$4,$5,40)`, [hid, p.id, field, F0.grid_x, F0.grid_y]);
+    setBroadcast((zoneId, message, excludeId, targetId) => { if (targetId === p.id) sent.push(message); });
+    try {
+      check("the Solenne's pad is off the middle of its tile, clear of the lift house, and still on it",
+        isOpenPad(getZone(sky)) && Math.hypot(on.x - F0.grid_x, on.y - F0.grid_y) > 0.2 && Math.round(on.x) === F0.grid_x && Math.round(on.y) === F0.grid_y, JSON.stringify(on));
+      p.role = 'dev'; p.displayRung = 'visual'; p.posture = 'standing';
+      const live = await loadAircraft(hid);
+      live.occupants.add(p.id); live.pilotId = p.id; p.aircraftId = hid; p.seat = 'pilot';
+      live.row.airborne = 1; live.fx = on.x; live.fy = on.y;
+      await run(`flightevent land A 40 ${on.x.toFixed(2)} ${on.y.toFixed(2)} ${hid}`);
+      check('landing on the roof puts you on the deck', p.current_zone === sky && !p.aircraftId, p.current_zone);
+      const shut = got('cockpit_close');
+      check('…out of the seat and into the 3-D view, with no plain close to the text', shut.length === 1 && shut[0].view === 'room', JSON.stringify(shut));
+      check('…with her standing on the pad', standAt(sky)?.id === hid && String(standAt(sky).ownerId) === String(p.id), JSON.stringify(standAt(sky)));
+      await wait(() => got('room_view').length);
+      check('…and you beside her', got('room_view').at(-1)?.beside === true && got('room_view').at(-1)?.zone === sky, JSON.stringify(got('room_view').map((m) => [m.zone, m.beside])));
+      check('…and no hangar screen over it', !got('hangar_bay_open').length);
+      sent.length = 0;
+      await run(`hangaract launch ${hid}`);
+      const seat = got('flight_sim')[0];
+      check('climbing back in opens the seat on the pad, not in the lift house', p.aircraftId === hid && Math.abs(seat?.gx - on.x) < 0.01 && Math.abs(seat?.gy - on.y) < 0.01, JSON.stringify([seat?.gx, seat?.gy, on]));
+      check('…and the deck is empty', !standAt(sky));
+      sent.length = 0;
+      await run('disembark');
+      check('out again without flying, she stays on the pad and so do you', !p.aircraftId && p.current_zone === sky && standAt(sky)?.id === hid && got('cockpit_close').length === 1 && got('cockpit_close')[0].view === 'room', JSON.stringify(got('cockpit_close')));
+      // set down by hand with the engine running (no `land` goes out for that), and then out: the seat shuts once, onto the deck
+      await run(`hangaract launch ${hid}`);
+      const flown = liveAircraft.get(hid);
+      flown.row.airborne = 1; flown.fx = on.x; flown.fy = on.y; (flown.cont ||= {}).onGround = true;
+      sent.length = 0;
+      await run('disembark');
+      check('set down by hand and out, the seat still shuts once and onto the deck', !p.aircraftId && p.current_zone === sky && got('cockpit_close').length === 1 && got('cockpit_close')[0].view === 'room' && standAt(sky)?.id === hid, JSON.stringify([p.current_zone, got('cockpit_close')]));
+      // logged out and back in up there, she's still where you left her
+      standTaken(hid);
+      emit('player.login', { id: p.id, handle: p.handle, role: p.role });
+      check('logging in on the roof, your aircraft is on the pad', await wait(() => standAt(sky)?.id === hid), JSON.stringify(standAt(sky)));
+      // round on the terrace, or in the lift with its doors open behind you, she's still there to look at
+      const { standInSight } = await import('../roomstage/index.js');
+      check('the terrace and the lift look out on the pad, and the flats below don\'t',
+        standInSight('zone_solenne_skydeck') === sky && standInSight('zone_solenne_elevator') === sky && !standInSight('zone_solenne_ph_landing') && !standInSight(sky));
+      sent.length = 0;
+      p._lastStepAt = 0; await run('south');
+      const seen = await wait(() => got('room_view').find((m) => m.zone === 'zone_solenne_skydeck')?.stand_by);
+      check('…so from the terrace she\'s still on it, and nothing of hers is yours to press', p.current_zone === 'zone_solenne_skydeck' && seen?.zone === sky && seen.vehicles.lift?.id === hid && !seen.vehicles.lift.mine && !seen.vehicles.mine.length, JSON.stringify([p.current_zone, seen]));
+      standTaken(hid);
+      const gone = await wait(() => got('room_vehicles').find((m) => m.stand_by));
+      check('…and when she leaves, the terrace hears it', gone?.zone === 'zone_solenne_skydeck' && gone.stand_by.zone === sky && !gone.stand_by.vehicles.lift, JSON.stringify(gone));
+      p._lastStepAt = 0; await run('north');
+      check('…and walking back round, she\'s stood out for you', p.current_zone === sky && await wait(() => standAt(sky)?.id === hid), p.current_zone);
+      // somebody with no flat here is welcome on the deck, and the machinery isn't theirs
+      p.role = 'player';
+      const no = await run('garage store');
+      check("a visitor can't work the garage from the deck", /NO PAD/.test(no?.message || '') && !standAt(sky)?.down, no?.message);
+      const bench = await run(`hangaract service ${hid}`);
+      check('…nor open the bench on it', !p.aircraftId && /at the airfields/.test(bench?.message || ''), bench?.message);
+      await run(`hangaract launch ${hid}`);
+      check('…but can always get back into their own aircraft', p.aircraftId === hid);
+      await run('disembark');
+      check('…and out again onto the deck', !p.aircraftId && standAt(sky)?.id === hid);
+      const seenAt = parkedCraftNear(F0.grid_x, F0.grid_y, 1, p.id).filter((c) => c.id === hid), onPad = seenAt[0];
+      check('from the street she\'s drawn up on the pad, where it is, and only there', seenAt.length === 1 && onPad?.pad > 0 && Math.abs(onPad.x - on.x) < 0.01 && Math.abs(onPad.y - on.y) < 0.01, JSON.stringify(onPad));
+      p.role = 'dev';
+      sent.length = 0;
+      const down = await run('garage store');
+      check('put away below, she goes down off the deck', /roof opens under/.test(down?.message || '') && !!standAt(sky)?.down, down?.message);
+      const L = got('pad_lift');
+      check('…and everybody is told once that the roof is opening, where, how wide and with whom on it', L.length === 1 && L[0].dir === 'down' && L[0].id === hid && L[0].look?.cls === 'heli'
+        && Math.abs(L[0].px - on.x) < 0.01 && Math.abs(L[0].py - on.y) < 0.01 && L[0].r > 2 && L[0].r < 5 && L[0].ms > 5000 && Number.isFinite(L[0].hdg), JSON.stringify(L));
+      sent.length = 0;
+      // (somebody else's aircraft may really be parked there on a dev database, and then the lift has to wait for it)
+      const { rows: [other] } = await query('SELECT 1 FROM aircraft WHERE parked_zone_id=$1 AND hangar_id IS NULL AND is_wreck=0 AND id<>$2 LIMIT 1', [field, hid]);
+      const up = await run('garage pull');
+      if (other) check('with another aircraft on the pad, she waits below', /has to be clear/.test(up?.message || '') && (standAt(sky)?.id !== hid || !!standAt(sky).down), up?.message);
+      else {
+        check('and brought back up, she stands on it', /platform comes up/.test(up?.message || '') && standAt(sky)?.id === hid && !standAt(sky).down, up?.message);
+        check('…with the roof opening again for everybody', got('pad_lift').length === 1 && got('pad_lift')[0].dir === 'up' && got('pad_lift')[0].id === hid, JSON.stringify(got('pad_lift')));
+      }
+    } finally {
+      standTaken(hid);
+      setBroadcast(was.bc);
+      await dropAll();
+      await query('DELETE FROM hangars WHERE field_zone=$1 AND owner_id=$2', [field, p.id]);
+      getZone(sky)?.players?.delete(p.id);
+      await run('room close');   // and out of the 3-D view, or the next suite's player is still looking at the pad
+      p.current_zone = was.zone; p.role = was.role; p.displayRung = was.rung; p.posture = was.posture; p._lastStepAt = 0;
+      delete p.aircraftId; delete p.seat; delete p.textTravel;
+    }
+  }
+
+  // ── The two car parks' roofs are the same (2026-12-29, scripts/content/carpark-roofs.mjs) ──────
+  // Down on either you're on foot beside her in the middle of the painted circle, with no hangar screen, and H gets back in.
+  for (const [pad, field] of [['zone_sdeck_pad', 'zone_seam_914_908'], ['zone_apark_pad', 'zone_district_923_904']]) {
+    const hid = 'aircraft_regress_carpark', F0 = getZone(field), on = padSpot(F0);
+    const was = { zone: p.current_zone, role: p.role, rung: p.displayRung, posture: p.posture, bc: getBroadcast() }, sent = [];
+    const got = (t) => sent.filter((m) => m?.type === t), wait = async (f) => { for (let i = 0; i < 60 && !f(); i++) await new Promise((r) => setTimeout(r, 25)); return f(); };
+    const dropAll = async () => { liveAircraft.delete(hid); await query('DELETE FROM aircraft WHERE id=$1', [hid]); };
+    await dropAll();
+    await query(`INSERT INTO aircraft (id,type_id,name,owner_id,rental,is_wreck,airborne,parked_zone_id,grid_x,grid_y,fuel) VALUES ($1,'ac_dragonfly','REGR-CP',$2,0,0,0,$3,$4,$5,40)`, [hid, p.id, field, F0.grid_x, F0.grid_y]);
+    setBroadcast((zoneId, message, excludeId, targetId) => { if (targetId === p.id) sent.push(message); });
+    try {
+      check(`${pad}: an open pad with the garage's lift under it`, isOpenPad(getZone(pad)) && getZone(pad).flags.room.stand.from === 'below' && openPads().some((q) => q.room.id === pad));
+      p.role = 'player'; p.displayRung = 'visual'; p.posture = 'standing';
+      const live = await loadAircraft(hid);
+      live.occupants.add(p.id); live.pilotId = p.id; p.aircraftId = hid; p.seat = 'pilot';
+      live.row.airborne = 1; live.fx = on.x; live.fy = on.y;
+      await run(`flightevent land A 40 ${on.x.toFixed(2)} ${on.y.toFixed(2)} ${hid}`);
+      const shut = got('cockpit_close');
+      check('…landing there puts you on the deck, out of the seat and into the 3-D view', p.current_zone === pad && !p.aircraftId && shut.length === 1 && shut[0].view === 'room', JSON.stringify([p.current_zone, shut]));
+      check('…with her standing on it', standAt(pad)?.id === hid && String(standAt(pad).ownerId) === String(p.id), JSON.stringify(standAt(pad)));
+      await wait(() => got('room_view').length);
+      const v = got('room_view').at(-1);
+      check('…and you beside her, H to climb in, and no hangar screen', v?.beside === true && v.zone === pad && v.vehicles?.lift?.board === `hangaract launch ${hid}` && v.vehicles.lift.mine && !got('hangar_bay_open').length, JSON.stringify([v?.zone, v?.beside, v?.vehicles?.lift]));
+      sent.length = 0;
+      await run(`hangaract launch ${hid}`);
+      check('…and H puts you back in the seat, with the deck empty', p.aircraftId === hid && got('flight_sim').length === 1 && !standAt(pad), JSON.stringify([p.aircraftId, standAt(pad)]));
+      await run('disembark');
+      check('…and out again without flying, onto the deck beside her', !p.aircraftId && p.current_zone === pad && standAt(pad)?.id === hid, p.current_zone);
+    } finally {
+      standTaken(hid);
+      setBroadcast(was.bc);
+      await dropAll();
+      getZone(pad)?.players?.delete(p.id);
+      await run('room close');
+      p.current_zone = was.zone; p.role = was.role; p.displayRung = was.rung; p.posture = was.posture; p._lastStepAt = 0;
+      delete p.aircraftId; delete p.seat; delete p.textTravel;
+    }
+  }
+
+  // ── The Echelon's deck is the same (2026-12-29) ─────────────────────────────────────────────
+  // Her pad had the hangar screen. It's an open pad with nothing under it: down on it you're on foot beside the aircraft,
+  // and she's drawn there, never at the ship's tile. The harness player is Cyd for it, or the ship erases them.
+  {
+    const hid = 'aircraft_regress_deck', deck = 'zone_echelon_helipad', field = 'zone_echelon_exterior', F0 = getZone(field);
+    const was = { zone: p.current_zone, role: p.role, rung: p.displayRung, posture: p.posture, handle: p.handle, bc: getBroadcast() }, sent = [];
+    const got = (t) => sent.filter((m) => m?.type === t), dropAll = async () => { liveAircraft.delete(hid); await query('DELETE FROM aircraft WHERE id=$1 OR id LIKE $2', [hid, `aircraft_test_${p.id.slice(0, 6)}_%`]); };
+    await dropAll();
+    await query(`INSERT INTO aircraft (id,type_id,name,owner_id,rental,is_wreck,airborne,parked_zone_id,grid_x,grid_y,fuel) VALUES ($1,'ac_swift','REGR-DECK',$2,0,0,0,$3,$4,$5,40)`, [hid, p.id, field, F0.grid_x, F0.grid_y]);
+    setBroadcast((zoneId, message, excludeId, targetId) => { if (targetId === p.id) sent.push(message); });
+    try {
+      check('the Echelon\'s helipad is an open pad, and never on the list of roofs', isOpenPad(getZone(deck)) && openPads().length > 0 && !openPads().some((q) => q.field.id === field), JSON.stringify(getZone(deck)?.flags?.room?.stand));
+      p.role = 'dev'; p.handle = 'Cyd'; p.displayRung = 'visual'; p.posture = 'standing';
+      const live = await loadAircraft(hid), board = () => { live.occupants.add(p.id); live.pilotId = p.id; p.aircraftId = hid; p.seat = 'pilot'; liveAircraft.set(hid, live); };
+      board(); live.row.airborne = 1;
+      await run(`flightevent land A 40 ${F0.grid_x}.00 ${F0.grid_y}.00 ${hid}`);
+      check('landing on the Echelon puts you on her deck, out of the seat, with no hangar screen', p.current_zone === deck && !p.aircraftId && got('cockpit_close').at(-1)?.view === 'room' && !got('hangar_bay_open').length, JSON.stringify([p.current_zone, got('cockpit_close')]));
+      check('…with her standing on the pad already', standAt(deck)?.id === hid && !standAt(deck).down, JSON.stringify(standAt(deck)));
+      check('…and not drawn a second time amidships', !parkedCraftNear(F0.grid_x, F0.grid_y, 1, p.id).some((c) => c.id === hid && !(c.pad > 0)));
+      // put down again by hand after a hop: the pad is aft of the ship's own tile, over the water
+      board(); live.row.airborne = 1; live.row.grid_y = F0.grid_y + 1; (live.cont ||= {}).onGround = true;
+      const off = await run('disembark');
+      check('set back down on the deck by hand, you can still get off', p.current_zone === deck && !p.aircraftId && standAt(deck)?.id === hid, `${p.current_zone} ${off?.message}`);
+      await run('testfly swift');
+      const made = liveAircraft.get(p.aircraftId);
+      check('testfly on an open pad puts you in the seat on the field, not in a garage', made?.row.parked_zone_id === field && got('flight_sim').length >= 1, `${made?.row.parked_zone_id} ${got('flight_sim').length}`);
+      if (made) { await run('disembark'); standTaken(made.row.id); liveAircraft.delete(made.row.id); }
+    } finally {
+      standTaken(hid);
+      setBroadcast(was.bc);
+      await dropAll();
+      getZone(deck)?.players?.delete(p.id);
+      await run('room close');
+      p.current_zone = was.zone; p.role = was.role; p.displayRung = was.rung; p.posture = was.posture; p.handle = was.handle; p._lastStepAt = 0;
+      delete p.aircraftId; delete p.seat; delete p.textTravel;
+    }
+  }
+
+  // ── What's parked at a building's field is kept in the building (access.js streetSpot, 2026-12-29) ──
+  // The Carriage House is a building on its own field's tile. Aircraft filed there were drawn at the tile's middle, which
+  // is its showroom floor. Only one somebody really left out on the pavement is in the street.
+  {
+    const id = 'aircraft_regress_street', tile = getZone('zone_district_912_908');
+    const row = { id, name: 'REGR-ST', owner_id: 'nobody_regress', parked_zone_id: tile.id, grid_x: tile.grid_x, grid_y: tile.grid_y, airborne: 0, is_wreck: 0, rental: 0, hangar_id: null, corp_id: null, custom_data: {} };
+    const seen = () => parkedCraftNear(tile.grid_x, tile.grid_y, 1, p.id).filter((c) => c.id === id);
+    const at = (dx, dy, left) => ({ x: tile.grid_x + dx, y: tile.grid_y + dy, hdg: '0', cls: 'swift', cd: null, ...(left ? { left } : {}) });
+    try {
+      indexAircraft(row, 'Swift', at(0, 0));
+      check('a bike filed at the Carriage House isn\'t on its showroom floor', !seen().length, JSON.stringify(seen()));
+      indexAircraft(row, 'Swift', at(0.1, 0.05, true));
+      check('…nor one got off on the pad', !seen().length, JSON.stringify(seen()));
+      indexAircraft(row, 'Swift', at(0, 0.48, true));
+      check('…but one left on the pavement outside is there', seen().length === 1, JSON.stringify(seen()));
+    } finally { row.parked_zone_id = null; indexAircraft(row, 'Swift', null); }
+  }
+
   // ── Lava: touching it ends the flight and everyone on it, and leaves no wreck ─────────
   // `_dying` is held so the deaths stop at the engine's own guard: the shared player keeps their
   // body and no corpse or vat timer is left for the next suite.
@@ -2380,8 +2607,8 @@ async function regressBody({ run, check, getPlayer }) {
         check('the world map payload stays small enough to poll', bytes < 12000, `${bytes} bytes`);
         // The DEADHEAD payload must actually carry them, or the toggle has nothing to draw.
         const dhr = await run('tabletnav deadhead');
-        check('DEADHEAD ships the region rectangles to the client', (dhr?.deadhead?.regions?.length || 0) === regs.length,
-          `payload=${dhr?.deadhead?.regions?.length} derived=${regs.length}`);
+        check('DEADHEAD ships the region rectangles to the client', (dhr?.deadhead?.regions?.length || 0) === chartedRegions().length,
+          `payload=${dhr?.deadhead?.regions?.length} charted=${chartedRegions().length}`);
         check('DEADHEAD ships a live heading + fractional position for the aircraft marker',
           typeof dhr?.deadhead?.hdg === 'number' && typeof dhr?.deadhead?.fx === 'number',
           `hdg=${dhr?.deadhead?.hdg} fx=${dhr?.deadhead?.fx}`);

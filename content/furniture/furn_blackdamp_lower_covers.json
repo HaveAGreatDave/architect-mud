@@ -1,0 +1,33 @@
+{
+  "description": "It passes what the hall hears up to the surface, and it has never had its covers on. The covers are leaning against it. One valve is dark and nobody has said so.",
+  "flags": {
+    "aliases": [
+      "repeater",
+      "machine",
+      "covers",
+      "valves"
+    ],
+    "interactions": [
+      "examine"
+    ],
+    "look": {
+      "arche": "prop",
+      "form": "covers",
+      "label": "Repeater"
+    },
+    "spot": {
+      "at": [
+        -2.2,
+        4
+      ],
+      "turn": 90
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_blackdamp_lower_covers",
+  "name": "the repeater",
+  "object_type": "fixture",
+  "price": 0,
+  "zone_id": "zone_blackdamp_lower"
+}

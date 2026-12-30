@@ -1,0 +1,14 @@
+{
+  "description": "Shielded lights at ankle height along the bulwark.",
+  "flags": {},
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_light_zone_echelon_side_starboard",
+  "light_type": "overhead",
+  "lumen_output": 400,
+  "name": "the side deck courtesy lights",
+  "object_type": "light",
+  "power_draw_kw": 1,
+  "price": 0,
+  "zone_id": "zone_echelon_side_starboard"
+}

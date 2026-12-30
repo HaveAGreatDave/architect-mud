@@ -29,7 +29,8 @@ const fns = {
   // array upload and pick the mass's once the stride is known.
   bufferData: (t, data) => { if (t === 'ARRAY_BUFFER' && data && data.length) bufData.set(ab, data); },
   // A page-sized upload is an atlas page (wall, material, surface or night); the per-frame ones are small.
-  texImage2D: (...a) => { const src = a[a.length - 1]; if (src && src.width >= 256 && src.height >= 256) atlasUploads++; },
+  // The aurora's strip (windshield.js AURORA_W by AURORA_H) is page-sized too, and it moves by itself every few seconds.
+  texImage2D: (...a) => { const src = a[a.length - 1]; if (src && src.width >= 256 && src.height >= 256 && !(src.width === 1200 && src.height === 300)) atlasUploads++; },
   getUniformLocation: () => ({}),
   getProgramParameter: () => true, getShaderParameter: () => true, isContextLost: () => false,
   getExtension: (n) => (n === 'WEBGL_multi_draw' ? { multiDrawArraysWEBGL() {} } : null),

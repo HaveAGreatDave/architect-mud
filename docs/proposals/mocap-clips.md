@@ -9,7 +9,7 @@ The look doesn't change. A captured clip is drawn by the same figure in the same
 ## What's built
 
 - **[scripts/mocap/bvh.mjs](../../scripts/mocap/bvh.mjs)** reads a BVH file and poses it: each joint's world turn and place, frame by frame.
-- **[scripts/mocap/bake.mjs](../../scripts/mocap/bake.mjs)** retargets BVH onto the figure's skeleton (figure.js `FIGURE_BONES`), hands each walk and run to **[scripts/mocap/gait.mjs](../../scripts/mocap/gait.mjs)**, and writes **[client/game/js/panels/mocap-clips.js](../../client/game/js/panels/mocap-clips.js)**, 97 KB for 24 clips. `node scripts/mocap/bake.mjs --report` prints what it measured.
+- **[scripts/mocap/bake.mjs](../../scripts/mocap/bake.mjs)** retargets BVH onto the figure's skeleton (figure.js `FIGURE_BONES`), hands each walk and run to **[scripts/mocap/gait.mjs](../../scripts/mocap/gait.mjs)**, and writes **[client/game/js/panels/mocap-clips.js](../../client/game/js/panels/mocap-clips.js)**, 100 KB for 24 clips. `node scripts/mocap/bake.mjs --report` prints what it measured.
 - **[client/game/js/panels/actor-mocap.js](../../client/game/js/panels/actor-mocap.js)** turns the baked clips into ROOM clips and holds the switch. actor3d.js registers them beside the hand-written ones.
 - **[client/game/js/panels/actor-gait-mocap.js](../../client/game/js/panels/actor-gait-mocap.js)** poses a captured gait and solves its legs, and **[client/game/js/panels/actor-footlock.js](../../client/game/js/panels/actor-footlock.js)** holds a planted foot still while one clip changes into another.
 - **The clips**, all from 100STYLE:
@@ -76,7 +76,9 @@ What's baked is where the feet go, not what the legs do.
 
 7. **Put the weight over the feet.** Over a cycle of steady walking the average centre of mass is over the average point the floor pushes at, or the person is falling ([balance.mjs](../../scripts/mocap/balance.mjs)). The performers sped up and pulled up in a small room, so their hips ran on ahead of their feet. The bake moves the feet ahead until the two agree. A run goes 0.8 of the way (`over`), since all the way its back leg hardly trails. The heel then comes up later (`late`), because it rises by how far back the foot is, not by the clock.
 
-Before step 7 was added (2026-12-24), the player's ordinary walk carried its weight 15 cm ahead of its feet and the run 13 cm. They're now 1.1 and 2.8 cm. The captured idles are balanced the same way.
+Before step 7 was added (2026-12-24), the player's ordinary walk carried its weight 15 cm ahead of its feet and the run 13 cm. Now a walk ahead is let lean up to 2.2 cm (`LEAN`), about as much as people do, and the run is at 2.8 cm. The captured idles are balanced the same way.
+
+8. **Keep the performer's legs** (a walk ahead, 2026-12-29). The figure's foot is shorter than a performer's and rolls on a stiffer shoe, so baked by its feet alone everybody walked in a half crouch: 18 to 25° of knee through the middle of the stance, where people have 5 to 20. So the hips ride at the height that gives the loaded leg the performer's own bend, a leg in the air swings by their thigh and shin, and the foot leaves the floor once the shoe can't follow theirs. The knee is now 13° in mid-stance and folds to 66° in the swing (it was 48°).
 
 At runtime, `gaitPoser` works out both feet, brings the hips down softly until both legs reach, and solves each leg with two-bone IK:
 
@@ -91,6 +93,7 @@ A change of clip is inertialized, and while the old pose is let go a planted foo
 - **In a gait**, a foot that comes down stays on that spot, held by the ball, until the gait picks it up. If the leg can't reach, the hips give up to 6 cm and then the foot leaves early.
 - **On a stop**, the feet come in one after the other, the one in the air first.
 - **No part of a shoe goes through the floor**, however the change has it turned.
+- **The only foot on the floor is picked up slowly** (`peel`, 0.5 m/s). The body stands on its lowest sole, so when that foot was let go all at once the whole body dropped 17 mm in one frame, setting off round a sharp corner.
 
 Somebody setting off from standing starts with one leg under them and the other coming through (`STEP_OFF`), and a walk that breaks into a run keeps its phase.
 
@@ -107,7 +110,9 @@ A clip is int16s in base64: angles in 1/10000 rad, lengths in 1/10000 m. An idle
 
 ## Dancing
 
-The Cherry Pit's dancers have captured dances, and a share of captured movement in the hand-written ones (built 2026-12-24).
+The Cherry Pit's dancers have captured dances, and a share of captured movement in the hand-written ones (built 2026-12-24). Since 2026-12-29 they share the floor with steps built from parts ([animation-blending.md](animation-blending.md) step 11).
+
+Other dance captures were looked at and none was downloaded. Motorica, Bandai Namco's, MOTIF and Motion-X don't allow commercial use, and AIST's terms weren't confirmed.
 
 - **The bake** is [scripts/mocap/bake-dance.mjs](../../scripts/mocap/bake-dance.mjs), which writes [mocap-dances.js](../../client/game/js/panels/mocap-dances.js), 77 KB. `--report` prints what it measured. Every clip is 16 of the club's beats and slower than it was danced.
 - **Four dances.** `danceSway` and `danceReach` are a lambada, and `danceSalsa` and `danceBasic` are each two salsa basics joined on the count. All four were danced with a partner, so their arms come from solo modern dance takes. The salsas' steps are cut to 0.42 and the trunk's movement to 0.55, for a small stage.
@@ -124,10 +129,10 @@ Planted feet over a change of clip, the worst of eight points in the step (`node
 
 | Change | Slide held | Slide without |
 |---|---|---|
-| Walk to run | 2 mm | 141 mm |
-| Run to walk | 8 mm | 161 mm |
-| Walk to a rushed walk | 4 mm | 66 mm |
-| Standing to walk | 9 mm | 86 mm |
+| Walk to run | 19 mm | 129 mm |
+| Run to walk | 7 mm | 118 mm |
+| Walk to a rushed walk | 4 mm | 63 mm |
+| Standing to walk | 7 mm | 85 mm |
 | Standing to run | 1 mm | 87 mm |
 
 The gate holds each under 30 mm and under 15% of the slide without. At 3.7 m/s the run takes 181 steps a minute and its hips bob 39 mm. A captured gait costs 40 to 60 µs a pose in Node, against about 27 for a hand-written one.

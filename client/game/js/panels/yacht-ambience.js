@@ -458,7 +458,11 @@ function stopHarbor() {
 //   graph:  [subs + diesel(chug) + wash] → sum → muffle(lowpass) → master(gain) → ambient bus
 // Two gain drivers pick the master level: `engFloor` (steady engine-room bed) and `engRoar` (the
 // making-way roar during a passage, heard everywhere aboard). The wash rides engRoar specifically.
-let engFloor = 0;                 // steady engine-room bed (0 in every other zone)
+let engFloor = 0;                 // steady engine-room bed (0 in every other zone, and with nothing turning in it)
+let plant = null;                 // how her machines are ('yacht_plant'), by which the bed is as loud as what's running
+const HUM = { cold: 0, tripped: 0, warming: 0.7, ready: 0.8, running: 1 };
+// A generator's a hum you talk over; the engines are the rest of it. With no word from the server, as loud as it always was.
+const floorFor = () => (kind !== 'engine' ? 0 : !plant ? 0.6 : Math.min(0.7, ['one', 'two'].reduce((a, id) => a + 0.11 * (HUM[plant[id]?.s] || 0), 0) + ['port', 'stbd'].reduce((a, id) => a + 0.24 * (HUM[plant[id]?.s] || 0), 0)));
 let engRoar = 0, engGain = 0;     // current making-way roar + the eased master gain
 let roarLevel = 0, roarUntil = 0; // passage roar target + when it ends (arrival)
 let engTimer = null, lastT = 0;
@@ -526,6 +530,37 @@ function engTick() {
 }
 function engEnsureTimer() { if (engTimer) return; lastT = performance.now(); engTimer = setInterval(engTick, 120); }
 
+// ⚠ an operator's oscillator only sounds if the voice has it (makeVoice `add` is what play() starts)
+const sounding = (v, ...ops) => { for (const op of ops) for (const o of op.oscs) v.add(o); };
+// THE SHIP'S HORN: three trumpets blown together, a chord with a rough edge that opens as the air gets up. `m` is how
+// far off she is; from inside her it comes through the deckhead, so it's lower and duller.
+export function yachtHorn(m = 0, inside = false) {
+  if (!audio()) return;
+  const t = ctx.currentTime + 0.01, dist = inside ? 34 : Math.max(8, m), v = makeVoice(dist, 0, 0.35);
+  let end = t;
+  for (const [f, k] of [[220, 0.2], [277.2, 0.17], [329.6, 0.13]]) {
+    const C = makeOp(f), M = makeOp(f), M2 = makeOp(f * 3); fm(M, C); fm(M2, C); sounding(v, C, M, M2);
+    M.g.gain.setValueAtTime(f * 0.4, t); M.g.gain.linearRampToValueAtTime(f * 2.1, t + 0.35); M.g.gain.setTargetAtTime(f * 0.3, t + 2.4, 0.12);
+    M2.g.gain.setValueAtTime(0, t); M2.g.gain.linearRampToValueAtTime(f * 0.9, t + 0.4); M2.g.gain.setTargetAtTime(0, t + 2.4, 0.1);
+    C.o?.frequency?.setValueAtTime(f * 0.94, t); C.o?.frequency?.linearRampToValueAtTime(f, t + 0.16);
+    C.g.connect(v.in); end = Math.max(end, adsr(C.g, t, k, 0.09, 0, 1, 2.3, 0.35));
+  }
+  v.play(t, end);
+}
+// THE ENGINE-ROOM TELEGRAPH: two strikes of a small bell as a lever goes over a notch
+let bellAt = 0;
+export function telegraphBell() {
+  if (!audio() || performance.now() - bellAt < 90) return;
+  bellAt = performance.now();
+  const v = makeVoice(3, 0.1, 0.06); let end = 0;
+  for (const [dt, k] of [[0, 0.16], [0.11, 0.12]]) {
+    const t = ctx.currentTime + 0.005 + dt, C = makeOp(1560), M = makeOp(1560 * 2.76), M2 = makeOp(1560 * 5.4); fm(M, C); fm(M2, C); sounding(v, C, M, M2);
+    M.g.gain.setValueAtTime(2600, t); M.g.gain.setTargetAtTime(500, t, 0.09); M2.g.gain.setValueAtTime(1800, t); M2.g.gain.setTargetAtTime(0, t, 0.03);
+    C.g.connect(v.in); end = Math.max(end, pluck(C.g, t, k, 0.16));
+  }
+  v.play(ctx.currentTime, end);
+}
+
 // ── Public API ───────────────────────────────────────────────────────────────
 let kind = null;   // 'naval' | 'engine' | null
 export function setYachtAmbience(next) {
@@ -538,8 +573,41 @@ export function setYachtAmbience(next) {
   // Steady idle bed: a low constant drone in the engine room ONLY — you hear it standing over the
   // machinery. The open decks, the suites and every other zone stay silent at a dead stop and lean
   // entirely on the passage roar (heard throughout while she's making way, muffled in the suites).
-  engFloor = kind === 'engine' ? 0.6 : 0;
+  engFloor = floorFor();
   engEnsureTimer();
+}
+// HOW HER ENGINES ARE. The bed follows it, and one that has just been started winds up, one that's stopped runs down and
+// one that's tripped goes with a bang, for whoever's down there with it.
+export function yachtPlant(msg) {
+  const was = plant; plant = msg?.plant || null; engFloor = floorFor(); engEnsureTimer();
+  if (!was || !plant || kind !== 'engine') return;
+  let i = 0;
+  for (const id of ['port', 'stbd', 'one', 'two']) {
+    const a = was[id]?.s, b = plant[id]?.s; if (a === b) continue;
+    const small = id === 'one' || id === 'two', pan = id === 'port' ? 0.35 : id === 'stbd' ? -0.35 : 0.1, up = (s) => s === 'warming' || s === 'ready' || s === 'running';
+    if (b === 'warming') turbine(small, pan, i++ * 0.12, true); else if (b === 'tripped') { tripped(small, pan, i * 0.12); turbine(small, pan, i++ * 0.12 + 0.1, false); } else if (b === 'cold' && up(a)) turbine(small, pan, i++ * 0.12, false);
+  }
+}
+// a turbine's whine, up from nothing to its running note or back down, with the rush of what drives it under it
+function turbine(small, pan, wait, up) {
+  if (!audio()) return;
+  const t = ctx.currentTime + 0.02 + wait, len = up ? (small ? 4.5 : 8) : (small ? 3 : 5.5), f = small ? 940 : 610, v = makeVoice(4, pan, 0.1), k = small ? 0.028 : 0.04;
+  for (const [m, g] of [[1, 1], [2.51, 0.35]]) {
+    const o = v.add(ctx.createOscillator()), a = ctx.createGain(); o.type = 'triangle'; o.frequency.setValueAtTime(up ? f * m * 0.12 : f * m, t); o.frequency.exponentialRampToValueAtTime(up ? f * m : f * m * 0.1, t + len);
+    a.gain.setValueAtTime(0.0001, t); a.gain.linearRampToValueAtTime(k * g, t + (up ? len * 0.7 : 0.08)); a.gain.linearRampToValueAtTime(0.0001, t + len + (up ? 1.6 : 0)); o.connect(a).connect(v.in);
+  }
+  const n = v.add(ctx.createBufferSource()), bp = ctx.createBiquadFilter(), ng = ctx.createGain(); n.buffer = noiseBuf; n.loop = true; bp.type = 'bandpass'; bp.Q.value = 0.9;
+  bp.frequency.setValueAtTime(up ? 380 : 1900, t); bp.frequency.exponentialRampToValueAtTime(up ? 1900 : 300, t + len);
+  ng.gain.setValueAtTime(0.0001, t); ng.gain.linearRampToValueAtTime(k * 1.3, t + (up ? len * 0.5 : 0.1)); ng.gain.linearRampToValueAtTime(0.0001, t + len + (up ? 1.2 : 0)); n.connect(bp).connect(ng).connect(v.in);
+  v.play(t, t + len + (up ? 1.7 : 0.1));
+}
+// the stop valve slamming: a thump in the plates and the ring of the valve after it
+function tripped(small, pan, wait) {
+  if (!audio()) return;
+  const t = ctx.currentTime + 0.01 + wait, v = makeVoice(3, pan, 0.22), k = small ? 0.16 : 0.24;
+  const o = v.add(ctx.createOscillator()), g = ctx.createGain(); o.frequency.setValueAtTime(130, t); o.frequency.exponentialRampToValueAtTime(46, t + 0.16); g.gain.setValueAtTime(k, t); g.gain.setTargetAtTime(0, t + 0.03, 0.09); o.connect(g).connect(v.in);
+  const C = makeOp(410), M = makeOp(410 * 1.83); fm(M, C); sounding(v, C, M); M.g.gain.setValueAtTime(900, t); M.g.gain.setTargetAtTime(60, t, 0.05); C.g.connect(v.in);
+  v.play(t, Math.max(t + 0.7, pluck(C.g, t, k * 0.5, 0.2)));
 }
 
 // `yacht_underway` — a passage began. Roar to life at this zone's loudness (server-scaled: ~1.0

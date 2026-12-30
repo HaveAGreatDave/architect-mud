@@ -1,0 +1,40 @@
+{
+  "description": "Seven cables as thick as your wrist, strapped to a pole by the ladder door. They go up through the rock to the Mast House, one for each post. Six are warm. Somebody has tied a rag round the seventh.",
+  "flags": {
+    "aliases": [
+      "cables",
+      "cable",
+      "pole",
+      "ladder",
+      "long ladder",
+      "shaft",
+      "rag"
+    ],
+    "interactions": [
+      "examine"
+    ],
+    "look": {
+      "arche": "prop",
+      "dims": [
+        0.44,
+        0.44,
+        4.7
+      ],
+      "form": "mastcables"
+    },
+    "spot": {
+      "at": [
+        4.15,
+        0.36
+      ],
+      "turn": 0
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_blackdamp_hall_cables",
+  "name": "the seven cables",
+  "object_type": "fixture",
+  "price": 0,
+  "zone_id": "zone_blackdamp_hall"
+}

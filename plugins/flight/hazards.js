@@ -31,6 +31,7 @@ import {
 // order and hands back when you're not bailing out of an aircraft.
 import { commands as broadcastCommands } from '../broadcast/index.js';
 import { getOut, inTheAir } from './skydive.js';
+import { rollVolcano } from './volcano.js';
 import { registerAction } from '../../server/engine/actions.js';
 
 // ── BIRD STRIKE — THE GEESE YOU CAN SEE ───────────────────────────────────────
@@ -140,6 +141,9 @@ export async function rollHazards(live) {
   const a = live.row, eff = effStats(live);
   const pilot = pilotOf(live);
   const below = surfaceAt(a.grid_x, a.grid_y);
+
+  // A mountain that's going off: ash in the engines, bombs in the air. First, since a fire doesn't put either out.
+  if (await rollVolcano(live)) return;
 
   // Escalate an active persistent hazard first.
   if (live.hazard) { await escalate(live); return; }

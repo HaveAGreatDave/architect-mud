@@ -84,6 +84,9 @@ export function streetDoorLook(sd) {
     // `own`: the model draws its own door and its animation (the clone arm's, a fresh clone in the doorway), so
     // nothing is drawn over it; the door is still where you walk in
     ...(sd.own ? { own: true } : {}),
+    // `through`: the opening is really open in the model (a yard's gate), so nothing is laid behind the leaves and no
+    // room is drawn in it: what you see through the bars is the model
+    ...(sd.through ? { through: true } : {}),
     ...(Number.isFinite(sd.cx) ? { cx: sd.cx } : {}),
     ...(Number.isFinite(sd.h) && sd.h > 1.5 && sd.h < 8 ? { h: sd.h } : {}),
     ...(HEX.test(sd.runner || '') ? { runner: sd.runner } : {}),
@@ -119,7 +122,7 @@ const TYPE_DOOR = {
     'nightclub', 'club', 'gym', 'bathhouse', 'soup_kitchen', 'amusements', 'studio', 'police', 'fire_station', 'church'],
   grille: ['fabrication', 'cold_storage', 'junkyard', 'fence', 'warehouse', 'foundry', 'industrial', 'power', 'substation',
     'dynamo', 'hydro', 'pumping_station', 'incinerator', 'gasholder', 'cooling_plant', 'fuel_yard', 'container_yard',
-    'fish_works', 'infra', 'weigh_station', 'water_tower', 'boatshed', 'boathouse', 'wharf', 'truck_depot', 'hangar'],
+    'fish_works', 'infra', 'weigh_station', 'water_tower', 'boatshed', 'boathouse', 'wharf', 'truck_depot', 'hangar', 'cages'],
 };
 const DOOR_OF_TYPE = new Map(Object.entries(TYPE_DOOR).flatMap(([k, list]) => list.map((t) => [t, k])));
 // brass on the doors with brass about them; a bank's and a hotel's glass a little warm

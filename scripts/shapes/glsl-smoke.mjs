@@ -45,6 +45,14 @@ const RESERVED = new Set(['in', 'out', 'inout', 'uniform', 'const', 'layout', 'c
 // splices already expanded. ⚠ TO ANY DEPTH, EACH IN ITS OWN FILE'S SCOPE: gl/envcube.js splices sky.js's SKY_DIR_GLSL,
 // which splices night-sky.js's NIGHT_SKY_GLSL. One level deep, that reported uNightK as undeclared in a good shader.
 const SNIPPET = /\bconst\s+([A-Za-z_]\w*)\s*=\s*`([^`]*)`/g;
+// A snippet made from another by swapping lines of it: `const A = B.replace('x', 'y').replace('z', 'w');`. interiors.js
+// takes the room light that way, with its lamps' share left to the bake, and cut out unread it hid every uniform the
+// light declares. A swap that finds nothing is a problem of its own: the shader still compiles, and the change isn't in it.
+const STR = "'((?:[^'\\\\\\n]|\\\\.)*)'";
+const SWAP = new RegExp(`\\.replace\\(\\s*${STR}\\s*,\\s*${STR}\\s*\\)`, 'g');
+const DERIVED = new RegExp(`\\bconst\\s+([A-Za-z_]\\w*)\\s*=\\s*([A-Za-z_]\\w*)((?:\\s*\\.replace\\(\\s*${STR}\\s*,\\s*${STR}\\s*\\))+)\\s*;`, 'g');
+const unquote = (t) => t.replace(/\\(.)/g, (all, c) => (c === 'n' ? '\n' : c === 't' ? '\t' : c));
+const lostSwaps = new Set();
 const IMPORT = /\bimport\s*\{([^}]*)\}\s*from\s*['"](\.{1,2}\/[^'"]+)['"]/g;
 const expandWith = (map, s) => s.replace(/\$\{\s*([A-Za-z_]\w*)\s*\}/g, (all, n) => (map.has(n) ? map.get(n) : all));
 const snippetCache = new Map();
@@ -63,7 +71,18 @@ function snippetsOf(file) {
     }
   }
   // In file order, so a snippet spliced into a later one is already whole.
-  for (const s of src.matchAll(SNIPPET)) if (!/^#version/.test(s[2])) map.set(s[1], expandWith(map, s[2]));
+  const own = [...[...src.matchAll(SNIPPET)].map((m) => ({ at: m.index, m })), ...[...src.matchAll(DERIVED)].map((m) => ({ at: m.index, m, from: true }))].sort((a, b) => a.at - b.at);
+  for (const { m: s, from } of own) {
+    if (!from) { if (!/^#version/.test(s[2])) map.set(s[1], expandWith(map, s[2])); continue; }
+    if (!map.has(s[2])) continue;   // (made from a whole shader, which isn't a snippet and is read where it's written)
+    let text = map.get(s[2]);
+    for (const w of s[3].matchAll(SWAP)) {
+      const was = unquote(w[1]);
+      if (!text.includes(was)) lostSwaps.add(`${path.basename(file)}: ${s[1]} replaces '${was}', which isn't in ${s[2]}, so it changes nothing`);
+      text = text.replace(was, () => unquote(w[2]));
+    }
+    map.set(s[1], text);
+  }
   return map;
 }
 const problems = [];
@@ -172,7 +191,7 @@ for (const f of files) {
   }
 }
 
-const uniq = [...new Set(problems)];
+const uniq = [...new Set([...problems, ...lostSwaps])];
 if (uniq.length) {
   console.error('\n✗ glsl-smoke — ' + uniq.length + ' bad name(s):');
   for (const p of uniq) console.error('  ' + p);

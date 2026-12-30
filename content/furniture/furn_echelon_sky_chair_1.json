@@ -1,0 +1,37 @@
+{
+  "description": "A deep chair in blue wool, turned to the starboard glass.",
+  "flags": {
+    "aliases": [
+      "reading chair",
+      "chair",
+      "armchair"
+    ],
+    "interactions": [
+      "sit"
+    ],
+    "look": {
+      "arche": "seat",
+      "dress": "club",
+      "fabric": "#2f6f7c",
+      "form": "armchair",
+      "wear": 0.04
+    },
+    "spot": {
+      "at": [
+        2.35,
+        3.2
+      ],
+      "turn": -165
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_echelon_sky_chair_1",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "a reading chair",
+  "object_type": "furniture",
+  "power_draw_kw": null,
+  "price": null,
+  "zone_id": "zone_echelon_sky"
+}

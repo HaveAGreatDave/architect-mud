@@ -36,6 +36,7 @@ import { FIG_SHADOW_GLSL, FIG_SHADOW_UNIFORMS, bindFigShadow } from './figshadow
 import { GROUND_HEIGHT_GLSL, bindGroundHeight, uploadGroundHeight } from './ground-height.js';
 import { CLIFF_ROCK_GLSL } from './cliff-rock.js';
 import { ASH_COVER_GLSL } from './ash-cover.js';
+import { MOUNTAIN_LIGHT_GLSL, MOUNTAIN_LIGHT_UNIFORMS, bindMountainLight } from './mountain-light.js';
 import { BIOME_GROUND, GROUND_BLEND_BYTES, groundBlendRow } from '../../../../shared/ground-palette.js';
 
 // Which of two natural grounds shows at a point; the notes are where the floor uses it. The grass and stones that stand
@@ -141,8 +142,10 @@ uniform vec2  uWc;         // the window centre in WORLD tiles — the warp phas
 uniform float uSeamEB;
 // Holes in the ground: a truck shed's lift well while its platform is down (windshield.js BAY_LIFT), so the
 // basement under the shed shows through it. x0, y0, x1, y1 in world tiles; nothing is drawn inside one, and
-// it writes no depth, so whatever stands below the ground there is seen.
+// it writes no depth, so whatever stands below the ground there is seen. uHoleT turns the world to the holes' own
+// axes: a ship's hold lies the way she's heading, and is the only hole there is while you're aboard.
 #define MAX_HOLE 6
+uniform mat2  uHoleT;
 uniform vec4  uHole[MAX_HOLE];
 uniform int   uHoleN;
 
@@ -158,6 +161,7 @@ uniform float uWildOn;
 uniform sampler2D uRelief;  // the carved relief: r = ground height (world z), g = how far into the wildlands (wildlands.js reliefShadePlanes), b = how much ash lies on a cliff there
 uniform vec4  uReliefRect;  // x0, y0 in world tiles, then the texture's size in world tiles
 uniform float uReliefOn;
+${MOUNTAIN_LIGHT_GLSL}
 uniform float uGZOn;        // RENDER_TUNE.groundZ: march the ray through the relief's height
 uniform float uGZMax;       // the relief's highest point, world z: no ray above it can hit
 uniform float uGZFar;
@@ -182,6 +186,7 @@ const int MAX_ROAD = 48;
 uniform int   uNRoad;
 uniform vec4  uRoadSeg[MAX_ROAD];   // xy = one end, zw = the other
 uniform float uRoadW;
+uniform float uRoadNear;   // tiles ahead of the eye where the ground pass's own road has faded out (windshield.js groundReach)
 uniform vec3  uRoadCol;
 
 // The N64 fog band, which is a SECOND distance term and not the haze above it: the haze is a
@@ -684,11 +689,12 @@ float outsideBy(float fx, float fy) {
 // is where cells stop. The server sends the geometry instead (see registerFarRoads), and this is
 // the rasteriser: distance from the ground point to the nearest segment, against a half-width.
 //
-// ⚠ IT ONLY RUNS OUTSIDE THE WINDOW, AND THAT IS NOT AN OPTIMISATION. Inside it the road is drawn
-// from cells, with its markings, its wear and its taper; painting a flat band over that as well
-// would be two roads on top of each other disagreeing about the paint. The crossfade that brings
-// the far terrain in brings the far road in with it, so the band appears exactly as the cells run
-// out.
+// ⚠ IT TAKES OVER WHERE THE NEAR ROAD STOPS, AND THAT IS TWO PLACES. Near you the ground pass lays the
+// road over this floor with its paint and its wear, but only inside the window and only as far ahead as
+// that pass draws (uRoadNear). So the band is whole from the window's edge, and inside it from six
+// tiles before the near road starts to fade, where it's still hidden under it. It used to come in with
+// the far terrain, over the 26 tiles past the window, and nothing drew the road in between: from a
+// high seat the highway faded out ahead of you and was gone underneath.
 //
 // ⚠ AND THE BAND IS WIDENED TO A PIXEL WITH THE SHORTFALL CARRIED IN THE BLEND. At 200 tiles a
 // 4.3-tile road is a fraction of one pixel across, and a hard in/out test on a sub-pixel line does
@@ -843,11 +849,10 @@ void main() {
       }
     }
   }
+  vec2 aw = uHoleT * (vec2(wx, wy) + uWc);
   for (int i = 0; i < MAX_HOLE; i++) {
     if (i >= uHoleN) break;
-    vec4 hb = uHole[i];
-    vec2 aw = vec2(wx, wy) + uWc;
-    if (aw.x > hb.x && aw.x < hb.z && aw.y > hb.y && aw.y < hb.w) discard;
+    if (aw == clamp(aw, uHole[i].xy, uHole[i].zw)) discard;
   }
 
   // Everything above the horizon belongs to the sky pass; leave it alone rather than painting over
@@ -1213,11 +1218,14 @@ void main() {
     wearW *= 1.0 - k;
     litW *= 1.0 - k;
     yardW *= 1.0 - k;
+  }
+  float roadK = uNRoad > 0 ? max(clamp(fOut, 0.0, 1.0), uRoadNear > 0.0 ? clamp((d - uRoadNear + 12.0) / 6.0, 0.0, 1.0) : 0.0) : 0.0;
+  if (roadK > 0.0) {
     // Half the ground footprint of this pixel, in tiles. A screen row IS a depth here, so the
     // vertical span is d*d / (EH * depth) and the lateral one is the ray spread; the road takes
     // whichever is coarser, because that is the axis it can dissolve along.
     float fp = 0.5 * max(d * d / max(uEH * uDepth, 1e-4), d * uLAT / max(uHalfW, 1.0));
-    float rc = roadCoverage(vec2(wx, wy), fp) * k;
+    float rc = roadCoverage(vec2(wx, wy), fp) * roadK;
     dbgRoad = rc;
     if (rc > 0.001) {
       base = mix(base, uRoadCol, rc);
@@ -2027,6 +2035,11 @@ void main() {
       col -= base * tex * lk * ih * uNm * 0.46 * (1.0 - cliffSh);
     }
   }
+  // gl/mountain-light.js
+  vec3 mtP = vec3(vec2(wx, wy) + uWc, hz);
+  float mtS = mtSun(mtP);
+  col += base * tex * ih * (mtS - 1.0) * cliffSh * lk * uNm * 0.46;
+  cliffSh *= mtS;
   if (gzHit) {
     vec2 hp = vec2(wx, wy) + uWc;
     float cpx = d * uLAT / max(uHalfW, 1.0) / max(uDpr, 1.0);   // tiles a pixel, square to the eye
@@ -2061,7 +2074,7 @@ void main() {
     }
   }
   // Greyer as well as darker after dark, as the walls and roads are; the lights below add colour back.
-  col = lampGrey(col, nightK);
+  col = lampGrey(col, nightK) + base * tex * ih * mtFire(mtP, vec3(0.0, 0.0, 1.0));
 
   // Aerial perspective for the arid wildlands. Clear-weather haze is deliberately light, so a dry
   // plain would otherwise keep near-full saturation up to a high horizon and read as a looming
@@ -2252,6 +2265,7 @@ const FRAG_MATH = FRAG.replace('#version 300 es\n', '#version 300 es\n#define VN
 
 const GROUND_TEX_UNIT = 12;   // nothing else in the floor's program is on it
 const LAMP_UNIT = 5;          // nor on this
+const MT_UNIT = 4;            // nor on this
 
 export function createFloorLayer(gl, { noiseTex = true } = {}) {
   const prog = layerProgram(gl, VERT, noiseTex ? FRAG : FRAG_MATH, 'floor');
@@ -2262,6 +2276,7 @@ export function createFloorLayer(gl, { noiseTex = true } = {}) {
   for (const n of FIG_SHADOW_UNIFORMS) PL[n] = U(n);
   for (const n of PROP_SHADOW_UNIFORMS) PL[n] = U(n);
   for (const n of LAMP_GROUND_UNIFORMS) PL[n] = U(n);
+  for (const n of MOUNTAIN_LIGHT_UNIFORMS) PL[n] = U(n);
   const loc = {
     EH: U('uEH'), pitch: U('uPitch'), horizonY: U('uHorizonY'), depth: U('uDepth'), cx: U('uCx'), halfW: U('uHalfW'),
     LAT: U('uLAT'), sinh: U('uSinh'), cosh: U('uCosh'), A: U('uA'), dpr: U('uDpr'), viewH: U('uViewH'), jitPx: U('uJitPx'),
@@ -2269,11 +2284,11 @@ export function createFloorLayer(gl, { noiseTex = true } = {}) {
     wear: U('uWear'), grain: U('uGrain'), toon: U('uToon'), toonBands: U('uToonBands'), mud: U('uMud'),
     hor: U('uHor'), hz: U('uHz'), hazeMax: U('uHazeMax'), nm: U('uNm'), sheenK: U('uSheenK'),
     freq: U('uFreq'), cwarp: U('uCwarp'), shoreWet: U('uShoreWet'), shoreWash: U('uShoreWash'), shoreKinds: U('uShoreKinds'), shoreT: U('uShoreT'), landEase: U('uLandEase'), wc: U('uWc'), seamEB: U('uSeamEB'),
-    hole: U('uHole'), holeN: U('uHoleN'),
+    hole: U('uHole'), holeN: U('uHoleN'), holeT: U('uHoleT'),
     farDirt: U('uFarDirt'), farRock: U('uFarRock'), farOn: U('uFarOn'),
     wild: U('uWild'), wildRect: U('uWildRect'), wildOn: U('uWildOn'),
     cliffK: U('uCliffK'), relief: U('uRelief'), reliefRect: U('uReliefRect'), reliefOn: U('uReliefOn'), gzOn: U('uGZOn'), gzMax: U('uGZMax'), gzFar: U('uGZFar'), gzFlat: U('uGZFlat'), gzTex: U('uGZTex'), gzRect: U('uGZRect'), gzK: U('uGZK'), gzN: U('uGZN'),
-    nRoad: U('uNRoad'), roadSeg: U('uRoadSeg'), roadW: U('uRoadW'), roadCol: U('uRoadCol'),
+    nRoad: U('uNRoad'), roadSeg: U('uRoadSeg'), roadW: U('uRoadW'), roadNear: U('uRoadNear'), roadCol: U('uRoadCol'),
     fogAmt: U('uFogAmt'), fogNear: U('uFogNear'), fogFar: U('uFogFar'), fogCol: U('uFogCol'),
     fogH: U('uFogH'), fogHScale: U('uFogHScale'),
     t: U('uT'), seaLit: U('uSeaLit'), seaRoll: U('uSeaRoll'), seaWind: U('uSeaWind'), seaAmp: U('uSeaAmp'), foamFar: U('uFoamFar'), spread: U('uSpread'), shoal: U('uShoal'), seaRot: U('uSeaRot'), surf: U('uSurf'), bore: U('uBore'),
@@ -2372,8 +2387,8 @@ export function createFloorLayer(gl, { noiseTex = true } = {}) {
     gl.uniform1f(loc.shoreWash, s.lut2 ? s.shoreWash || 0 : 0); gl.uniform1f(loc.shoreKinds, s.lut2 ? s.shoreKinds || 0 : 0);
     gl.uniform2f(loc.wc, s.wcx, s.wcy); gl.uniform1f(loc.seamEB, s.seamEB);
     // Written every frame, so a well that has closed isn't left cut out of the ground.
-    const holes = s.holes && s.holes.length ? s.holes.slice(0, 6) : null;   // MAX_HOLE: a lift well, or the rooms of the building you're in at street level
-    gl.uniform1i(loc.holeN, holes ? holes.length : 0);
+    const hold = s.ownHull && s.ownHull.hold, holes = hold ? [hold.box] : s.holes && s.holes.length ? s.holes.slice(0, 6) : null;   // MAX_HOLE: a lift well, or the rooms of the building you're in at street level
+    gl.uniform1i(loc.holeN, holes ? holes.length : 0); gl.uniformMatrix2fv(loc.holeT, false, hold ? hold.turn : [1, 0, 0, 1]);
     if (holes) gl.uniform4fv(loc.hole, new Float32Array([].concat(...holes, ...Array.from({ length: 6 - holes.length }, () => [0, 0, 0, 0]))));
     const fd =s.farDirt || [150, 112, 72], fr = s.farRock || [150, 82, 54];
     gl.uniform3f(loc.farDirt, fd[0] / 255, fd[1] / 255, fd[2] / 255);
@@ -2434,7 +2449,7 @@ export function createFloorLayer(gl, { noiseTex = true } = {}) {
     const rs = s.roadSegs, nr = rs ? Math.min(MAX_ROAD, rs.length / 4) : 0;
     gl.uniform1i(loc.nRoad, nr);
     bindSeaDetail(gl, loc.seaDetail, loc.seaDetailAmt, s.seaDetail == null ? SEA_DETAIL_AMT : s.seaDetail);
-    gl.uniform1f(loc.roadW, nr ? (s.roadW || 0) : 0);
+    gl.uniform1f(loc.roadW, nr ? (s.roadW || 0) : 0); gl.uniform1f(loc.roadNear, nr ? (s.roadNear || 0) : 0);
     if (nr) {
       ROAD_SEG.set(rs.subarray ? rs.subarray(0, nr * 4) : rs.slice(0, nr * 4));
       gl.uniform4fv(loc.roadSeg, ROAD_SEG.subarray(0, nr * 4));
@@ -2544,6 +2559,7 @@ export function createFloorLayer(gl, { noiseTex = true } = {}) {
     bindFigShadow(gl, PL, 10, s.fig || null);
     if (PL.figGround) gl.uniform1f(PL.figGround, s.fig ? s.fig.ground : 0);
     bindLampGround(gl, PL, LAMP_UNIT, s.lampGround);
+    bindMountainLight(gl, PL, MT_UNIT, s.volcano ? s.volcano.light : null);
     gl.bindVertexArray(vao);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.bindVertexArray(null);

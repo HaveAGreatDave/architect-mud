@@ -1,0 +1,22 @@
+{
+  "ambient_theme": "wasteland",
+  "description": "The ash has drifted into a low bank across the trail, curving away on both sides as if it had blown up against a wall.",
+  "exits": {
+    "north": "zone_bd_787_1021",
+    "west": "zone_bd_786_1022"
+  },
+  "flags": {
+    "ambient_pool": "blackdamp_trail",
+    "emp_shadow": true,
+    "lawless": true,
+    "no_spawn": true,
+    "region_id": "region_blackdamp",
+    "terrain": "ash"
+  },
+  "grid_x": 787,
+  "grid_y": 1022,
+  "grid_z": 0,
+  "id": "zone_bd_787_1022",
+  "map_id": "map_world",
+  "parent_zone": null
+}

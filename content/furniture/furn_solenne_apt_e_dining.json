@@ -4,6 +4,11 @@
     "aliases": "table",
     "look": {
       "arche": "table",
+      "dims": [
+        0.8,
+        0.8,
+        0.75
+      ],
       "form": "dining"
     }
   },

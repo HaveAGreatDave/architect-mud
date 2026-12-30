@@ -470,7 +470,7 @@ export async function weighHere(player, rig, plaza) {
 // The header's third rule says a plaza cannot hold your truck, and it is still true: a corridor
 // room is registered per crossing and torn down with it, so `depot_zone` pointing at one is an
 // address that stops existing. What it concluded from that — "left homed where it already was" —
-// was a compromise made when there was nowhere else to send it, and there is now. Long Stay sits
+// was a compromise made when there was nowhere else to send it, and there is now. The impound lot sits
 // inside the South Gate and is an ordinary building with an ordinary yard, so the low-loader in
 // that comment has somewhere to unload.
 //

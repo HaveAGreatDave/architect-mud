@@ -1,0 +1,41 @@
+{
+  "description": "Three stools in black leather, bolted to the deck through brass feet.",
+  "flags": {
+    "aliases": [
+      "stools",
+      "stool",
+      "bar stool"
+    ],
+    "interactions": [
+      "sit"
+    ],
+    "look": {
+      "arche": "seat",
+      "dims": [
+        2.5,
+        0.45,
+        0.78
+      ],
+      "fabric": "#17171a",
+      "form": "stools",
+      "wear": 0.04
+    },
+    "spot": {
+      "at": [
+        -2.15,
+        7.3
+      ],
+      "turn": 180
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_echelon_saloon_stools",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "the bar stools",
+  "object_type": "furniture",
+  "power_draw_kw": null,
+  "price": null,
+  "zone_id": "zone_echelon_saloon"
+}

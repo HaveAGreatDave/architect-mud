@@ -1,0 +1,32 @@
+{
+  "description": "A tractor seat on a pipe, a little too high for the table. Everybody stands up in here anyway.",
+  "flags": {
+    "aliases": [
+      "stool",
+      "seat",
+      "tractor seat"
+    ],
+    "interactions": [
+      "examine",
+      "sit"
+    ],
+    "look": {
+      "arche": "seat",
+      "form": "tractorseat"
+    },
+    "spot": {
+      "at": [
+        1.9,
+        2.6
+      ],
+      "turn": -120
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_blackdamp_map_stool",
+  "name": "a stool",
+  "object_type": "fixture",
+  "price": 0,
+  "zone_id": "zone_blackdamp_map"
+}

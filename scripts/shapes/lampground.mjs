@@ -105,7 +105,7 @@ let s = 7; const rnd = () => { s = Math.imul(s ^ (s >>> 15), 0x2C1B3C6D); s = Ma
     ok(/bindLampGround\(gl, \w+, [\w.]+,/.test(src), `${f} never binds the map.`);
   }
   ok(/if \(uPool > 0\.001 && uLampK\.w < 0\.5/.test(read('gl/ground.js')), 'the road adds the old lamp pool on top of the map.');
-  ok(/loc\.markN, M\.n\[0\], opts\.lampGround && loc\.uLampK \? 0 : M\.n\[1\]/.test(read('gl/solids.js')) && /vTex >= -4 && uMarkN\.y > 0\.0/.test(read('gl/solids.js')), 'the street kit adds the old lamp pool on top of the map.');
+  ok(/loc\.markN, M\.n\[0\], opts\.lampGround && loc\.uLampK \? 0 : M\.n\[1\]/.test(read('gl/solids.js')) && /vTex >= -4 && \(uMarkN\.y > 0\.0 \|\|/.test(read('gl/solids.js')) && /if \(uMarkN\.y > 0\.0\) pool \+= markPool/.test(read('gl/solids.js')) && /float lit = 1\.0 - exp\(-pool \* uMarkN\.y/.test(read('gl/solids.js')), 'the street kit adds the old lamp pool on top of the map.');
   ok(/float nb = uLampK\.w > 0\.5 \? 0\.0 :/.test(read('gl/solids.js')), "the street kit lays its blue veil over a night that's the ground's own.");
   ok(/uLampD\.w \* \(1\.0 - seen\) \* lampMoon\(vPos\.xy, gk\)/.test(read('gl/solids.js')) && /lampGround\.moon = FLOOR_STATE\.sunGround/.test(read('windshield.js')), "the moon's shadow is on the grass and not on the walkway beside it.");
   ok(/if \(opts\.lampGround === undefined\) opts\.lampGround = lampGround;/.test(read('gl/context.js')) && /g\.view\.setLampGround\(opts\.floor \? opts\.floor\.lampGround : null\)/.test(read('gl/world.js')), 'the street kit is no longer handed the map the floor has.');

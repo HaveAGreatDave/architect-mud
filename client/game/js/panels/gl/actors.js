@@ -130,7 +130,8 @@ uniform float uFogNear;
 uniform float uFogFar;
 uniform float uFogAmt;
 // 1 in the main pass while gl/street-hd.js draws the nearest people close up: a record it draws comes with its
-// brightness negative (iLit.x), and is put off the screen here. The mirror and the ink's depth prepass keep it.
+// brightness negative (iLit.x), and is put off the screen here, and out of the ink's depth prepass (drawDepth). The
+// mirror keeps it.
 uniform float uHideHD;
 ${OUTLINE_GLSL}
 ${TUMBLE_GLSL}
@@ -1313,8 +1314,8 @@ export function createActorLayer(gl) {
       gl.uniform3f(U.keyDir, key[0], key[1], key[2]);
       gl.uniform1i(U.wlN, nW);
       gl.uniform1f(U.dim, opts.nightDim > 0 ? opts.nightDim : 1);
-      // the main pass leaves out whoever gl/street-hd.js drew close up; the mirror and the depth prepass keep them
-      gl.uniform1f(U.hideHD, opts.hideHD && !opts.depthOnly ? 1 : 0);
+      // the main pass and the ink's depth leave out whoever gl/street-hd.js draws close up; the mirror keeps them
+      gl.uniform1f(U.hideHD, opts.hideHD ? 1 : 0);
       if (nW) { gl.uniform3fv(U.wlP, wlP); gl.uniform3fv(U.wlC, wlC); gl.uniform1fv(U.wlR, wlR); }
       // Bound on every draw, grid or not: the samplers need units of their own either way.
       if (opts.lightGrid) opts.lightGrid(U, 8); else bindNoLightGrid(gl, U, 8);
@@ -1393,8 +1394,11 @@ export function createActorLayer(gl) {
     return tris;
   }
 
-  // Into the ink lines' depth prepass (gl/ssao.js), with that pass's matrix.
-  const drawDepth = (vp, cam) => draw(cam, 0, { vp, depthOnly: true });
+  // Into the ink lines' depth prepass (gl/ssao.js), with that pass's matrix. `hideHD`: without whoever is drawn close up.
+  // Their crowd body isn't in the picture, and its outline is laid on the ground behind them: lying down it's a
+  // different pose, and there were loose black lines round her arms, hat and boots (2026-12-28). The close-up figure
+  // draws its own line.
+  const drawDepth = (vp, cam, hideHD = false) => draw(cam, 0, { vp, depthOnly: true, hideHD });
   return {
     upload, draw, drawDepth,
     get instances() { return n; },

@@ -1,0 +1,18 @@
+{
+  "description": "Bulbs hung low over the desk and the pens, and nothing at all above them.",
+  "flags": {
+    "interactions": [
+      "switch"
+    ]
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_light_blackdamp_hall",
+  "light_type": "overhead",
+  "lumen_output": 760,
+  "name": "the carbon bulbs",
+  "object_type": "light",
+  "power_draw_kw": 0.1,
+  "price": 0,
+  "zone_id": "zone_blackdamp_hall"
+}

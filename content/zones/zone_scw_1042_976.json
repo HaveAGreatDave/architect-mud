@@ -3,7 +3,6 @@
   "description": "Growing beds under stretched mesh, sloped to shed the rain off sideways. The soil in them was carried here. All of it, by hand, from somewhere else.",
   "exits": {
     "east": "zone_scw_1043_976",
-    "north": "zone_scw_1042_975",
     "south": "zone_scw_1042_977",
     "west": "zone_scw_1041_976"
   },

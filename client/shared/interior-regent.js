@@ -142,7 +142,7 @@ export function regentProfile(doc = MESH_ROWS.regent) {
       reveal: T.woodDk, seal: T.glowDim, firewall: T.liningDk, floor: T.carpet, floorEdge: T.carpetEdge, floorLine: null,
       sill: T.woodDk, sillLine: T.glow, seam: T.woodDk },
     sillW: 0.07, sillH: 0.09,
-    dashY: DASH.yMid - 0.08, dashZ: DASH.z0 + 0.1, seatZ: 0.17, seatHalf: 0.25, seatY: [-0.26, 0.2],
+    dashY: DASH.yMid - 0.08, dashZ: DASH.z0 + 0.1, seatZ: 0.25, seatHalf: 0.25, seatY: [-0.26, 0.2],
     floods: (xC) => [{ p: [xC * 0.5, 0.5, -0.3], r: 0.5 }, { p: [xC, -0.05, 0.14], r: 0.6 }],
     floodGain: 1.4, glare: 0.2,
     doorCard, roomFit, seats, fit: regentFit, hotspots: regentHotspots, glows: regentGlows,
@@ -176,7 +176,7 @@ function doorCard({ K, S, A, s, D, pull }) {
 function roomFit({ K, S, xC, zF, yB }) {
   // A bead in the lining's own cloth from each top corner of the screen back along the roof, over the hairline
   // where the pillar's lining meets the roof's.
-  for (const a of [45, 135]) K.rod(S(-0.128, a, 0.002), S(-0.24, a, 0.002), 0.006, 'hdr', -0.2, T.headliner, 0, 6);
+  for (const a of [48, 132]) K.rod(S(-0.128, a, 0.002), S(-0.24, a, 0.002), 0.006, 'hdr', -0.2, T.headliner, 0, 6);
   for (const cx of [0, 2 * xC]) {
     K.box(cx - 0.2, yB, zF + 0.28, cx + 0.2, yB + 0.025, zF + 0.64, 'post', -0.05, T.hideDk);
     for (let r = -3; r <= 3; r++) K.box(cx + r * 0.055 - 0.002, yB + 0.025, zF + 0.3, cx + r * 0.055 + 0.002, yB + 0.029, zF + 0.62, 'post', 0.1, T.piping, 0.05);
@@ -187,7 +187,7 @@ function roomFit({ K, S, xC, zF, yB }) {
   fancyText(Pp, 'CASTELLAN', 0, 0, 0.011, T.woodDk, 0, 0.003, F_BADGE, 0.086);
 }
 
-// ── THE SEATS: low armchairs in fluted tan hide, piped, a lap and diagonal belt ──
+// ── THE SEATS: armchairs in fluted tan hide, piped, a lap and diagonal belt ──
 function seats(P, push) {
   const K = makeKit(push, false);
   for (const cx of [0, 2 * P.xCentre]) {
@@ -199,7 +199,7 @@ function seats(P, push) {
     K.rod([cx - h, y1, sz - 0.004], [cx + h, y1, sz - 0.004], 0.006, 'seat', 0.2, T.piping, 0, 5);
     // The back: leaning 15 degrees, fluted the same way, with a rolled top and a small headrest.
     const lean = 0.26, bb = [cx, y0 + 0.01, sz], up = [0, -Math.sin(lean), Math.cos(lean)], fw = [0, Math.cos(lean), Math.sin(lean)];
-    const bH = 0.47, bc = add(bb, mul(up, bH / 2));
+    const bH = 0.49, bc = add(bb, mul(up, bH / 2));
     K.obox(add(bc, mul(fw, -0.05)), [1, 0, 0], up, fw, h, bH / 2, 0.045, 'seat', -0.02, T.hide);
     for (let i = -3; i <= 3; i++) K.obox(add(add(bc, mul(fw, -0.004)), [i * 0.058, 0, 0]), [1, 0, 0], up, fw, 0.002, bH / 2 - 0.03, 0.002, 'seat', 0.2, T.hideDk);
     K.rod(add(add(bb, mul(up, bH)), [-h, 0, 0]), add(add(bb, mul(up, bH)), [h, 0, 0]), 0.03, 'seat', 0.05, T.hide, 0, 8);

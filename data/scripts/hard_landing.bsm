@@ -1,0 +1,3595 @@
+@broadcast "HARD LANDING"
+@channel ch_7_1782953079593
+@category film
+@type film
+@length 1645
+@presents "KSAB Pictures"
+@rating "MATURE: GUNS, BLOOD, A DIVORCE"
+@director "uncredited"
+@titlecard hard_landing_title
+
+::cast
+MAGS | Mags Renwick | Detective Sergeant, Precinct 9, off duty | female
+DANIEL | Daniel Haverley | Head of Claims | male
+FERRERS | Julian Ferrers | of the Common Ledger | male
+KOSTA | Kosta | of the Common Ledger | male
+GANT | Gant | Kosta's brother | male
+ROTH | Roth | of the Common Ledger | female
+TULLY | Tully | safes | male
+LEN | Len Purdy | Desk Constable, Precinct 9 | male
+STOKES | Roland Stokes | Deputy Chief | male
+PIERS | Piers Selwyn | Acquisitions | male
+NAISMITH | Arthur Naismith | Chairman, Naismith Mutual | male
+PRUDENCE | Prudence Abbot | Accounts | female
+MARTIN | Martin Eccles | Claims | male
+WES | Wes Tilbury | front desk | male
+CANDACE | Candace Wray | KSAB 5, at the scene | female
+AVERY | Avery Blount | KSAB 5 at Nine | male
+BRICK | Brick Hardline | himself | male
+OFFICER | Constable Byers | SPECTER-PD | female
+HELPLINE | Helpline | Naismith Mutual | female
+PILOT | Sky Nine | SPECTER-PD air support | male
+::endcast
+
+::asset hard_landing_title
+<svg viewBox="0 0 1920 1080" width="1920" height="1080" xmlns="http://www.w3.org/2000/svg">
+  <title>Hard Landing</title>
+  <rect width="1920" height="1080" fill="#000"/>
+  <image href="/assets/titles/hard-landing.webp" x="219" y="-205" width="1485" height="1485"/>
+</svg>
+::endasset
+
+::scene PICTURE
+
+LETTERBOX on
+
+SET set_ksab5_desk
+BEAT news_open
+PLACE Avery a
+LIGHT normal
+WALL KSAB 5 AT NINE
+GFX bug text="KSAB 5" sub="Live" corner=top-left
+GFX ticker text="Naismith Mutual closes its books at midnight  ·  Ham prices steady  ·  Snow expected on the east shore  ·  Rent is due on the first"
+GFX lower text="Avery Blount" sub="KSAB 5 at Nine" for 4
+CUT dissolve
+CAM 1 WIDE CRANE on Avery
+
+AVERY:
+Good evening. It's the last night of the year, it's nine o'clock, and this is KSAB Five.
+
+MOOD Avery smug 0.4
+GFX bug text="KSAB 5" sub="Live" corner=top-left
+GFX form title="Naismith Mutual" name="Claims paid" value="11" sub="ten years, down and down" list=claims side=right
+CAM 1 MEDIUM on Avery
+
+AVERY:
+Naismith Mutual closes its books tonight after another record year. It paid out on eleven claims.
+
+GFX bug text="KSAB 5" sub="Live" corner=top-left
+GFX stat title="Claims received" value="4306" label="in twelve months" sub="Paid: 11" side=right
+CAM 2 CLOSE DRIFT on Avery ROUND 20 1.9
+
+AVERY:
+The company says people are healthier. The Ratepayers' Union says nobody can find the form.
+
+WALL THE VAULT AT THE SOLENNE
+GFX bug text="KSAB 5" sub="Live" corner=top-left
+GFX story tag="Tonight" title="400" text="Bearer policies, moved to a new vault" side=right
+CAM 1 MEDIUM PUSH on Avery
+
+AVERY:
+Tonight there are four hundred bearer policies in its new vault at the Solenne.
+
+GFX bug text="KSAB 5" sub="Live" corner=top-left
+GFX table title="A bearer policy" rows="Name on it: none|Questions asked: none|If you die holding it: a new body" side=right
+CAM 1 CLOSE on Avery
+
+AVERY:
+There's no name on one. Whoever's holding it when they die gets a new body, and nobody asks who they are.
+
+SET set_hl_street
+PLACE Candace 3.4,8.2
+GIVE Candace mic
+LIGHT night
+BED wind
+CUT sting
+MOOD Candace tired 0.5
+GFX strap tag="Live" text="Year-end party at the Solenne" sub="Candace Wray is outside" for 4
+CAM 1 KNEES PUSH on Candace
+
+CANDACE:
+Avery, there's a banner on the front of this building ten floors long. It says Thank You For Your Premiums.
+
+SET set_ksab5_desk
+MOOD Avery amused
+GFX box source="photo:Candace Wray" title="The Solenne" side=right
+CAM 1 MEDIUM on Avery
+
+AVERY:
+And have they let you in, Candace?
+
+SET set_hl_street
+GFX pip source="photo:Avery Blount" title="Studio" corner=top-right
+CAM 1 MEDIUM on Candace
+
+CANDACE:
+No, Avery. They sent me down some ham.
+
+LETTERBOX on
+MUSIC Hard Landing (Main Theme)
+MUSIC_END
+
+TITLE hard_landing_title
+
+SLUG THE SOLENNE | THE LAST NIGHT OF THE YEAR
+
+SET set_hl_street
+BEAT arrival
+PLACE Candace 8.6,3.4
+TURN Candace camera
+DRIVE bell a police_car east
+DRIVE bell park1 over 4s after 0.3s
+SFX skid after 3.4s
+OPEN entrance after 0.1s
+SHUT entrance after 0.2s
+LIGHT night
+CUT dissolve
+CAM 6 FULL RISE
+
+SHOT
+A police car slides in off the road with one wheel on the kerb. Thirty floors of black glass go up behind it, and so does the banner.
+SHOT_END
+WAIT 6
+
+BEAT out_of_car
+PLACE Mags -4.6,7.0
+WEAR Mags heels
+GIVE Mags phone
+WALK Mags 0.6,8.2 over 3.4s
+MOOD Mags tired 0.5
+CAM 1 FOLLOW WIDE on Mags
+
+MAGS:
+Len, I've borrowed car nine.
+
+SET set_hl_precinct
+PLACE Len desk
+GIVE Len phone
+LIGHT normal
+MOOD Len confused 0.4
+GFX lower text="Len Purdy" sub="Desk Constable, Precinct 9" for 3
+CAM 1 MEDIUM DRIFT on Len
+
+LEN:
+Car nine's signed out to Sergeant Bell.
+
+SET set_hl_street
+MOOD Mags amused 0.4
+CAM 1 CLOSE on Mags ROUND 25 1.9
+
+MAGS:
+I've borrowed Bell as well. He's asleep in the back.
+
+SET set_hl_precinct
+CAM 2 MEDIUM on Len
+
+LEN:
+You're off duty, Sarge. Where are you?
+
+SET set_hl_street
+MOOD Mags tired 0.5
+LOOK Mags high
+CAM 4 KNEES TILT on Mags LOW
+
+MAGS:
+The Solenne. I've got to sign some papers. Twenty minutes.
+
+SET set_hl_precinct
+CAM 1 CLOSE on Len
+
+LEN:
+What sort of papers?
+
+SET set_hl_street
+MOOD Mags sad 0.4
+LOOK Mags nobody
+CAM 1 TIGHT PUSH SLOW on Mags ROUND 15 1.6
+
+MAGS:
+The sort where he keeps the flat.
+
+SET set_hl_precinct
+MOOD Len sad 0.5
+CAM 1 CLOSE on Len
+
+LEN:
+Oh. Do you want me to stay on the line?
+
+SET set_hl_street
+MOOD Mags happy 0.3
+CAM 1 MEDIUM on Mags
+
+MAGS:
+No. Happy New Year, Len.
+
+BEAT to_the_door
+TAKE Mags
+TURN Mags entrance
+WALK Mags door over 3.2s after 0.2s
+OPEN entrance after 1.6s
+WALK Mags indoor over 1.6s after 3.6s
+SHUT entrance after 5s
+CAM 3 WIDE TRUCK on Mags
+
+SHOT
+Mags Renwick limps up to the doors in somebody else's shoes.
+SHOT_END
+WAIT 5.4
+
+SLUG THE LOBBY | 9.20 PM
+
+SET set_hl_lobby
+BEAT lobby_in
+PLACE Wes desk
+GIVE Wes baton
+OPEN doors
+PLACE Mags outside
+WALK Mags front over 3.4s
+TURN Mags Wes after 3.5s
+LIGHT warm
+CUT dissolve
+CAM 1 WIDE PAN on Mags
+
+WES:
+Evening. Can I take a name?
+
+MOOD Mags neutral
+CAM 5 MEDIUM on Mags ROUND 20 2.2
+
+MAGS:
+Renwick. I'm here to see Daniel Haverley.
+
+LOOK Wes desk
+MOOD Wes confused 0.4
+
+WES:
+Haverley. I've got you down as Mrs Haverley.
+
+LOOK Wes Mags
+
+MAGS:
+You have till about ten o'clock.
+
+MOOD Wes thinking 0.4
+
+WES:
+Thirtieth floor. The lift's slow, and don't lean on the windows. They're new.
+
+MAGS:
+Why, what happens?
+
+MOOD Wes happy 0.4
+
+WES:
+They're just very new. Nice shoes, by the way.
+
+MOOD Mags annoyed 0.5
+CAM 4 KNEES TILT on Mags FLOOR
+
+MAGS:
+They're my sister's. Right now I hate all three of them.
+
+BEAT lobby_lift
+OPEN lift after 0.4s
+SFX lift
+LIMP Mags lift over 3.4s
+WALK Mags inlift over 1.4s after 3.5s
+SHUT lift after 5s
+CAM 3 WIDE on Mags
+
+SHOT
+The lift takes its time, and then it takes her.
+SHOT_END
+WAIT 6.2
+
+SLUG THE THIRTIETH FLOOR | THE STAFF PARTY
+
+MUSIC Hard Landing (Office Party)
+MUSIC_END
+
+SET set_hl_party
+BEAT speech
+PLACE Naismith podium
+PLACE Piers 2.9,6.3
+PLACE Prudence guest3
+PLACE Martin guest4
+PLACE Daniel stage
+GIVE Daniel sword
+TURN Prudence Naismith
+TURN Martin Naismith
+TURN Piers Naismith
+LIGHT warm
+BED party
+MOOD Naismith stern 0.5
+MOOD Daniel tired 0.5
+CUT wipe
+CAM 1 FULL CRANE
+
+NAISMITH:
+Thank you. It's been a wonderful year. We've only had to pay out eleven times.
+
+CAM 5 OVER_SHOULDER Naismith Prudence
+
+NAISMITH:
+Next year I'd like to see single figures.
+
+MOOD Prudence skeptical 0.6
+MOOD Martin happy 0.4
+ANIM Martin clap
+CAM 3 TWO_SHOT Prudence Martin
+
+NAISMITH:
+Now, I know there's been some talk about a bonus.
+
+MOOD Prudence surprised 0.5
+MOOD Martin surprised 0.6
+CAM 3 CLOSE SNAP on Prudence
+
+NAISMITH:
+There isn't one. There's a ham.
+
+MOOD Prudence disgusted 0.4
+MOOD Martin sad 0.5
+CAM 1 MEDIUM PUSH on Naismith LOW
+
+NAISMITH:
+One each. Take it home tonight, it won't keep.
+
+TURN Prudence Martin
+TURN Martin Prudence
+CAM 3 TWO_SHOT Prudence Martin
+
+PRUDENCE:
+Is that the same ham as last year?
+
+MOOD Martin thinking 0.6
+
+MARTIN:
+I think it might be the same ham.
+
+BEAT mags_arrives
+OPEN lift
+PLACE Mags inlift
+LIMP Mags lift over 1.8s after 0.6s
+SHUT lift after 3s
+WALK Piers lift2 over 2.4s after 0.6s
+MOOD Mags tired 0.5
+CAM 1 WIDE PAN on Mags
+
+SHOT
+Mags comes out of the lift. Piers Selwyn gets to her before anybody she'd like to talk to.
+SHOT_END
+WAIT 3.6
+
+TURN Piers Mags
+TURN Mags Piers
+MOOD Piers smug 0.7
+GFX lower text="Piers Selwyn" sub="Acquisitions" for 3.4
+CAM 3 MEDIUM on Piers
+
+PIERS:
+You must be the policewoman. Piers Selwyn. I've got Daniel's old office.
+
+MAGS:
+What's Daniel got?
+
+MOOD Piers annoyed 0.4
+
+PIERS:
+A bigger one. It's a sore point.
+
+MOOD Piers flirty 0.4
+ANIM Piers leanin
+
+PIERS:
+Is it true you people carry guns everywhere?
+
+MOOD Mags skeptical 0.6
+
+MAGS:
+Not to parties.
+
+MOOD Piers bored 0.5
+
+PIERS:
+Shame. He's down there on the right, playing with his sword.
+
+SLUG DANIEL'S OFFICE | 9.30 PM
+
+SET set_hl_office
+BEAT office_in
+PLACE Daniel front
+GIVE Daniel sword
+PLACE Mags indoor
+OPEN door
+LIMP Mags centre over 3.6s
+TURN Daniel Mags after 1.4s
+SHUT door after 2.6s
+LIGHT cold
+BED party off
+CAM 3 WIDE on Mags Daniel
+
+SHOT
+Daniel Haverley is standing at his desk with a sword, trying to find somewhere to put it.
+SHOT_END
+WAIT 4.2
+
+TURN Mags Daniel
+MOOD Mags amused 0.5
+CAM 3 OVER_SHOULDER Daniel Mags
+
+MAGS:
+Is that for me?
+
+MOOD Daniel surprised 0.4
+
+DANIEL:
+It's for ten years' service. You get it instead of a pension.
+
+MOOD Daniel happy 0.4
+
+DANIEL:
+You came, then.
+
+MAGS:
+You said there'd be food.
+
+DANIEL:
+There's a ham.
+
+MOOD Mags tired 0.4
+
+MAGS:
+I heard.
+
+BEAT shoes_off
+WALK Mags 0.5,5.1 over 1.2s
+WEAR Mags bare after 1.8s
+STUNT Mags duck after 1.3s
+STUNT Mags stand after 2.3s
+ANIM Daniel adjust
+CAM 4 INSERT shoes
+
+SHOT
+She steps out of her sister's shoes and stands on the carpet with her eyes shut.
+SHOT_END
+WAIT 3.6
+
+TURN Mags Daniel
+MOOD Mags tender 0.4
+CAM 1 TWO_SHOT Mags Daniel
+
+MAGS:
+They're Jean's. She's got tiny feet.
+
+MOOD Daniel amused 0.5
+
+DANIEL:
+She's got tiny everything.
+
+TAKE Daniel
+MOOD Daniel sad 0.4
+CAM 3 MEDIUM on Daniel ROUND 30 2.2
+
+DANIEL:
+The papers are on the desk. There's a cross where you sign.
+
+LOOK Mags desk
+MOOD Mags sad 0.4
+CAM 2 CLOSE PUSH SLOW on Mags ROUND -30 1.8
+
+MAGS:
+Have you signed them?
+
+DANIEL:
+I wanted to see if you'd turn up first.
+
+LOOK Mags Daniel
+
+MAGS:
+And if I hadn't?
+
+MOOD Daniel tender 0.6
+CAM 3 TIGHT on Daniel ROUND 25 1.5
+
+DANIEL:
+Then I wouldn't have had to sign them either.
+
+MOOD Mags surprised 0.3
+CAM 2 TIGHT on Mags ROUND -25 1.5
+
+MAGS:
+You could have rung me.
+
+MOOD Daniel annoyed 0.4
+
+DANIEL:
+I did ring you. Len Purdy always says you've just gone out.
+
+MAGS:
+I'd usually just gone out.
+
+MOOD Daniel sad 0.5
+
+DANIEL:
+I know you had, Mags.
+
+ANIM Mags rummage
+MOOD Mags neutral
+LOOK Mags nobody
+CAM 1 KNEES DRIFT on Mags
+
+MAGS:
+Right. I've got a pen somewhere.
+
+BEAT piers_interrupts
+OPEN door
+PLACE Piers indoor
+WALK Piers 4.4,3.9 over 1.2s after 0.2s
+TURN Daniel Piers after 0.5s
+MOOD Piers smug 0.5
+CAM 1 WIDE WHIP on Piers
+
+PIERS:
+Daniel, the old man wants you for the photo. Bring your sword.
+
+GIVE Daniel sword
+TURN Daniel Mags
+MOOD Daniel annoyed 0.3
+CAM 1 MEDIUM on Daniel
+
+DANIEL:
+Five minutes. Don't go anywhere.
+
+MOOD Mags amused 0.4
+CAM 2 KNEES on Mags ROUND 20 2.6
+
+MAGS:
+I've got no shoes on, Daniel. Where would I go?
+
+BEAT office_out
+WALK Daniel indoor over 2.6s
+WALK Piers indoor over 1s
+OFF Piers after 1s
+OFF Daniel after 2.7s
+SHUT door after 3s
+WALK Mags window over 3.4s after 1s
+CAM 1 WIDE TRUCK on Mags
+
+SHOT
+She walks round the room in her bare feet, looking for a pen.
+SHOT_END
+WAIT 4.6
+
+ACT 1: The Party
+
+SLUG LOBBY CAMERA 4 | 9.41 PM
+
+MUSIC Hard Landing (Thirty Floors)
+MUSIC_END
+
+SET set_hl_street
+BEAT van_arrives
+DRIVE van an armoured_car west
+DRIVE van park3 over 3.6s
+PLACE Ferrers 5.0,7.4
+PLACE Kosta 5.9,7.6
+PLACE Roth 4.2,7.8
+PLACE Gant 6.6,7.8
+WEAR Gant boots
+PLACE Tully 7.3,7.5
+WALK Ferrers door over 4s after 3.8s
+WALK Kosta 1.2,10.6 over 4s after 4s
+WALK Roth -0.9,10.7 over 4.2s after 4s
+WALK Gant 2.2,10.2 over 4s after 4.2s
+WALK Tully 3.1,9.9 over 4s after 4.4s
+GIVE Tully case
+GIVE Kosta rifle
+GIVE Roth pistol
+GIVE Gant rifle
+OPEN entrance after 7s
+SFX skid after 2.6s
+CAM 1 FULL TRUCK
+
+SHOT
+An armoured car pulls up in the bay marked Deliveries. Five people get out, and none of them is delivering anything.
+SHOT_END
+WAIT 8.4
+
+SET set_hl_cctv
+BEAT cctv_1
+PLACE Wes desk
+GIVE Wes baton
+OPEN doors
+PLACE Ferrers door
+PLACE Roth door2
+PLACE Kosta door3
+PLACE Gant outside
+WALK Ferrers front over 3s
+WALK Roth low over 3.2s after 0.3s
+WALK Kosta 0.6,4.2 over 3.4s after 0.2s
+WALK Gant left over 3s after 0.8s
+MOOD Ferrers happy 0.4
+GFX bug text="CAM 4" sub="LOBBY  21:41" corner=top-left
+CUT dip
+CAM 4 FULL
+
+WES:
+Caterers go round the back.
+
+GFX bug text="CAM 4" sub="LOBBY  21:41" corner=top-left
+CAM 4 FULL
+
+FERRERS:
+We're not the caterers. We're the revolution.
+
+GFX bug text="CAM 4" sub="LOBBY  21:41" corner=top-left
+CAM 4 FULL
+
+WES:
+Have you got a pass?
+
+GFX bug text="CAM 4" sub="LOBBY  21:42" corner=top-left
+CAM 2 WIDE on Ferrers Wes
+
+FERRERS:
+Roth, show the gentleman our pass.
+
+BEAT wes_shot
+AIM Roth Wes
+SHOOT Roth Wes DOWN after 0.9s
+GFX bug text="CAM 4" sub="LOBBY  21:42" corner=top-left
+CAM 4 FULL JOLT
+
+SHOT
+Roth fires once.
+SHOT_END
+WAIT 3
+
+SET set_hl_lobby
+BEAT lobby_taken
+PLACE Wes desk2 down
+BLOOD Wes torso 0.9 already
+PLACE Ferrers front
+PLACE Roth low
+PLACE Kosta centre
+PLACE Gant left
+PLACE Tully right
+TURN Kosta Ferrers
+TURN Gant Ferrers
+TURN Tully Ferrers
+AIM Roth nobody
+LIGHT cold
+MOOD Ferrers smug 0.5
+GFX lower text="Julian Ferrers" sub="of the Common Ledger" for 3.6
+CAM 1 KNEES ARC on Ferrers
+
+FERRERS:
+Thank you. Gant, the phones. Tully, the vault. Kosta and Roth, with me.
+
+MOOD Tully confused 0.6
+CAM 2 MEDIUM on Tully
+
+TULLY:
+Which lift do I want for the vault?
+
+MOOD Ferrers annoyed 0.4
+CAM 1 CLOSE on Ferrers ROUND 25 1.8
+
+FERRERS:
+The one that says vault, Mr Tully.
+
+BEAT split_up
+OPEN lift2
+OPEN lift
+OPEN service
+WALK Tully inlift2 over 4s
+WALK Ferrers inlift over 3.6s
+WALK Kosta inlift over 3.4s after 0.3s
+OFF Kosta after 3.7s
+WALK Roth 1.8,9.2 over 3.4s after 0.3s
+RUN Gant service over 2.4s
+OFF Gant after 2.5s
+SHUT lift2 after 4.2s
+SHUT lift after 4.4s
+SFX powerdown after 1.6s
+CUT cut
+CAM 1 FULL PULL
+
+SHOT
+Every phone in the building stops working at once. Nobody upstairs notices, because it's a party.
+SHOT_END
+WAIT 5
+
+SLUG THE STAFF PARTY | 9.46 PM
+
+SET set_hl_party
+BEAT takeover
+MOOD Daniel neutral
+PLACE Daniel stage2
+PLACE Naismith stage3
+PLACE Piers 0.1,7.3
+PLACE Prudence guest3
+PLACE Martin guest4
+OFF Mags
+OPEN lift after 0.3s
+PLACE Kosta inlift
+PLACE Roth inlift2
+PLACE Ferrers inlift2 after 2s
+RUN Kosta centre over 1.6s after 0.7s
+RUN Roth lift3 over 1.1s after 0.7s
+SHOOT Kosta 0.2,3.4,4.1 x6 MISS after 2.4s
+DEBRIS big 0.2,3.4,4.1 after 2.6s
+STUNT Prudence cower after 2.8s
+STUNT Martin cower after 2.9s
+STUNT Piers duck after 2.7s
+STUNT Daniel duck after 2.9s
+STUNT Naismith flinch after 2.7s
+BED party off after 2.4s
+SFX scream after 2.9s
+SHAKE 0.4 for 1.2s after 2.4s
+LIGHT cold over 0.6s after 2.6s
+MOOD Kosta angry 0.7
+MOOD Prudence afraid 0.8
+MOOD Martin afraid 0.8
+MOOD Piers afraid 0.9
+MOOD Naismith angry 0.5
+MOOD Daniel afraid 0.4
+CUT cut
+CAM 1 FULL HANDHELD
+
+KOSTA:
+Everybody down on the floor! Now!
+
+BEAT ferrers_enters
+WALK Ferrers 0.9,7.3 over 3.4s
+WALK Kosta left over 2.4s
+AIM Kosta Naismith after 2.6s
+AIM Roth Daniel
+MOOD Ferrers happy 0.5
+CAM 3 FOLLOW WIDE on Ferrers
+
+FERRERS:
+Good evening. Please don't get up.
+
+BEAT manifesto
+TURN Ferrers camera
+CAM 1 MEDIUM PUSH SLOW on Ferrers LOW
+
+FERRERS:
+My name is Julian Ferrers and we are the Common Ledger. We're here on behalf of the people.
+
+STUNT Prudence stand
+MOOD Prudence confused 0.6
+TURN Prudence Ferrers
+CAM 3 MEDIUM on Prudence
+
+PRUDENCE:
+Which people?
+
+TURN Ferrers Prudence
+MOOD Ferrers surprised 0.3
+CAM 1 CLOSE on Ferrers ROUND 25 1.8
+
+FERRERS:
+Well, you, actually. All of you.
+
+ANIM Ferrers read
+MOOD Ferrers determined 0.5
+CAM 1 KNEES on Ferrers
+
+FERRERS:
+For too long the insured classes have, hang on, I've lost my place.
+
+MOOD Kosta annoyed 0.7
+CAM 2 CLOSE on Kosta ROUND 20 1.8
+
+KOSTA:
+Julian.
+
+MOOD Ferrers annoyed 0.3
+CAM 1 MEDIUM on Ferrers
+
+FERRERS:
+Yes. All right. Which of you is Arthur Naismith?
+
+BEAT everybody_points
+ANIM Prudence point
+ANIM Martin point
+ANIM Piers point
+STUNT Martin stand
+STUNT Piers stand
+TURN Prudence Naismith
+TURN Martin Naismith after 1s
+TURN Piers Naismith after 1s
+TURN Ferrers Naismith after 1.6s
+CAM 1 FULL SNAP
+
+SHOT
+Everybody points at Arthur Naismith.
+SHOT_END
+WAIT 2.8
+
+MOOD Naismith pouting 0.7
+CAM 3 CLOSE PUSH on Naismith
+
+NAISMITH:
+After all those hams.
+
+SLUG DANIEL'S OFFICE | 9.49 PM
+
+SET set_hl_office
+BEAT mags_hears
+PLACE Mags stand
+GIVE Mags phone
+SFX rifle
+SFX rifle after 0.6s
+MOOD Mags afraid 0.4
+LIGHT dim
+TURN Mags glass after 0.4s
+CUT cut
+CAM 2 KNEES SNAP on Mags
+
+MAGS:
+Hello? Come on. Hello?
+
+BEAT hide
+TAKE Mags
+WALK Mags glass over 1.6s
+STUNT Mags duck after 1.7s
+SNEAK Mags -0.4,4.6 over 1.5s after 2.6s
+RUN Mags -2.9,5.2 over 0.6s after 4.1s
+CRAWL Mags under over 1.2s after 4.7s
+SFX lift after 2.2s
+CAM 1 WIDE HANDHELD on Mags
+
+SHOT
+The phone's dead. There are people coming down the corridor, and she's got nowhere to go but under the desk.
+SHOT_END
+WAIT 6
+
+BEAT they_come_in
+OPEN door
+PLACE Naismith indoor handsUp
+PLACE Ferrers 6.4,3.4
+PLACE Kosta 6.6,4.0
+WALK Naismith right over 1.8s
+WALK Ferrers 1.5,3.6 over 3s after 0.5s
+WALK Kosta 4.3,4.2 over 2s after 1s
+AIM Kosta Naismith after 3.1s
+GIVE Ferrers pistol
+SHUT door after 3s
+MOOD Naismith annoyed 0.6
+MOOD Ferrers happy 0.4
+CAM 5 TWO_SHOT Naismith Ferrers FLOOR
+
+SHOT
+Under the desk, Mags can see three pairs of legs.
+SHOT_END
+WAIT 4
+
+TURN Ferrers Naismith
+TURN Naismith Ferrers
+CAM 1 TWO_SHOT Naismith Ferrers
+
+FERRERS:
+Mr Naismith, there's a code for your vault. I'd like it, please.
+
+MOOD Naismith smug 0.6
+CAM 3 MEDIUM on Naismith ROUND -30 2.2
+
+NAISMITH:
+You're wasting your time. I'm insured.
+
+FERRERS:
+I know you are.
+
+NAISMITH:
+Platinum cover. Shoot me tonight and I'm back at my desk on Thursday.
+
+MOOD Ferrers thinking 0.5
+CAM 2 CLOSE PUSH SLOW on Ferrers ROUND 30 1.8
+
+FERRERS:
+And you wouldn't give me the code first?
+
+NAISMITH:
+I wouldn't give you a ham.
+
+BEAT thursday
+AIM Ferrers Naismith after 0.4s
+MOOD Ferrers neutral
+FOCUS Naismith
+CAM 2 TIGHT on Ferrers ROUND 30 1.5
+
+FERRERS:
+Then I'll see you on Thursday.
+
+BEAT naismith_shot
+SHOOT Ferrers Naismith DOWN after 0.25s
+SLOWMO 0.3 for 1.6s after 0.4s
+SFX slow after 0.4s
+MOOD Naismith shocked
+CAM 1 WIDE JOLT on Naismith
+
+SHOT
+Ferrers shoots the chairman in the chest.
+SHOT_END
+WAIT 3.6
+
+BEAT under_desk
+PLACE Mags -2.5,6.62,123 crouch
+MOOD Mags shocked 0.9
+CAM 4 TIGHT on Mags ROUND -25 1.3
+
+SHOT
+Mags puts both hands over her mouth.
+SHOT_END
+WAIT 2.6
+
+AIM Ferrers nobody
+AIM Kosta nobody
+TURN Kosta Ferrers
+MOOD Kosta confused 0.4
+CAM 1 KNEES on Kosta
+
+KOSTA:
+So what do we do about the code?
+
+MOOD Ferrers happy 0.3
+CAM 2 MEDIUM on Ferrers
+
+FERRERS:
+Nothing. It would have been quicker, that's all.
+
+BEAT whose_shoes
+TURN Kosta shoes
+WALK Kosta 0.7,4.4 over 1.8s
+MOOD Kosta skeptical 0.6
+CAM 1 KNEES DOLLY on Kosta
+
+KOSTA:
+Whose shoes are those?
+
+BEAT shoes_insert
+TURN Ferrers shoes
+CAM 4 INSERT shoes DUTCH 10
+
+FERRERS:
+Somebody who left in a hurry. Send your brother to find her.
+
+BEAT they_go
+WALK Ferrers indoor over 2.4s
+WALK Kosta indoor over 2.6s after 0.4s
+OPEN door after 0.6s
+OFF Ferrers after 2.6s
+OFF Kosta after 3.1s
+STUNT Mags stand after 3.6s
+CAM 1 WIDE on Mags
+
+SHOT
+They go. She counts to ten and gets to four.
+SHOT_END
+WAIT 5.4
+
+TURN Mags Naismith
+MOOD Mags sad 0.5
+CAM 1 CLOSE on Mags ROUND -20 1.8
+
+MAGS:
+See you Thursday, Mr Naismith.
+
+SLUG THE THIRTY-FIRST FLOOR | STILL BEING BUILT
+
+SET set_film_stairwell
+BEAT stairs_up
+PLACE Mags b
+RUN Mags c over 1.8s
+LIGHT noir
+MOOD Mags determined 0.6
+CUT cut
+CAM 1 FULL TILT
+
+SHOT
+Bare feet on concrete stairs, going up.
+SHOT_END
+WAIT 2.4
+
+SET set_hl_plant
+BEAT plant_phone
+PLACE Mags instairs
+OPEN stairs
+RUN Mags post2 over 1.6s after 0.3s
+TURN Mags post2 after 2s
+SHUT stairs after 2.2s
+GIVE Mags phone after 2.4s
+LIGHT dim
+BED wind
+CAM 1 WIDE PAN on Mags
+
+HELPLINE:
+Thank you for calling Naismith Mutual. If you're calling to make a claim, please hang up.
+
+MOOD Mags annoyed 0.5
+CAM 3 CLOSE on Mags ROUND 30 1.8
+
+MAGS:
+I need the police.
+
+HELPLINE:
+You said, renew my policy.
+
+MOOD Mags angry 0.6
+CAM 3 TIGHT PUSH on Mags ROUND 30 1.5
+
+MAGS:
+Police. Say police. It's one word.
+
+HELPLINE:
+I'm sorry to hear you've died. Please hold.
+
+BEAT gant_arrives
+PLACE Gant instairs
+OPEN stairs
+WALK Gant 5.4,3.6 over 1.2s after 0.5s
+GIVE Gant rifle
+GIVE Gant radio
+AIM Gant Mags after 1.8s
+TURN Mags Gant after 1.6s
+MOOD Gant smug 0.6
+FOCUS Gant
+CAM 1 OVER_SHOULDER Mags Gant
+
+GANT:
+Put the phone down, love.
+
+MOOD Mags tired 0.5
+CAM 3 CLOSE on Mags
+
+MAGS:
+I'm on hold.
+
+MUSIC Hard Landing (No Shoes)
+MUSIC_END
+
+BEAT gant_shoots
+TAKE Mags
+SHOOT Gant Mags x5 MISS after 0.5s
+STUNT Mags dive crates after 0.3s
+SPARKS post2 after 0.7s high 1.4
+DEBRIS post2 after 0.9s high 1.6
+STUNT Mags duck after 1.3s
+SHAKE 0.3 for 0.8s after 0.5s
+MOOD Gant angry 0.8
+CAM 1 WIDE HANDHELD on Mags Gant
+
+SHOT
+She goes over the crates with the rifle chasing her.
+SHOT_END
+WAIT 2.8
+
+BEAT gant_hunts
+AIM Gant nobody
+SNEAK Gant 0.9,4.6 over 2.6s
+GIVE Mags baton after 1s
+CAM 4 KNEES FOLLOW on Gant LOW
+
+GANT:
+I've got six sisters, love. I can do this all night.
+
+BEAT plant_fight_1
+PLACE Mags -0.4,6.3 crouch
+RUN Mags 0.2,5.3 over 0.5s
+FIGHT Mags Gant swing after 0.6s
+TAKE Gant rifle after 1.3s
+SFX ricochet after 1.4s
+FIGHT Gant Mags punch after 2.1s
+TURN Mags Gant after 3.1s
+FIGHT Mags Gant jab after 3.4s
+FIGHT Mags Gant combo after 4.3s
+CAM 1 KNEES HANDHELD on Mags Gant
+
+SHOT
+She hits him with a length of pipe. He's bigger than the pipe.
+SHOT_END
+WAIT 6
+
+BEAT plant_fight_2
+FIGHT Gant Mags shove
+STUNT Mags stumble after 0.7s
+FIGHT Gant Mags butt MISS after 2.3s
+FIGHT Mags Gant whip after 3.3s
+MOOD Mags angry 0.9
+MOOD Gant angry 1
+BLOOD Mags head 0.4 after 0.6s
+CAM 2 WIDE ORBIT on Mags Gant
+
+GANT:
+You're in your bare feet!
+
+SET set_film_stairwell
+BEAT stairs_fight
+PLACE Mags 0.9,4.6,0
+PLACE Gant 0.9,5.6,180
+FIGHT Mags Gant shove after 0.2s
+STUNT Mags kick after 1.4s
+STUNT Gant blown -0.6,2.4 over 1.4s after 1.9s
+SLOWMO 0.35 for 1.4s after 1.9s
+SFX bodyfall after 3.2s
+SFX scream after 2s
+SHAKE 0.5 for 0.5s after 3.4s
+LIGHT noir
+CUT cut
+CAM 1 FULL HANDHELD
+
+SHOT
+They go through the door together. Only one of them stops at the top of the stairs.
+SHOT_END
+WAIT 5
+
+BEAT gant_down
+WALK Mags b over 2.6s
+TURN Mags Gant after 2.7s
+STUNT Mags duck after 2.9s
+GIVE Mags rifle after 3.6s
+GIVE Mags radio after 3.8s
+TAKE Gant
+MOOD Gant neutral
+MOOD Mags tired 0.7
+CAM 2 WIDE PUSH SLOW on Mags
+
+SHOT
+She takes his rifle and his radio. She leaves him his boots. They're enormous.
+SHOT_END
+WAIT 5
+
+SLUG PRECINCT 9 | 9.58 PM
+
+MUSIC Hard Landing (Desk Officer)
+MUSIC_END
+
+SET set_hl_precinct
+BEAT len_radio
+PLACE Len desk
+GIVE Len radio
+MOOD Len bored 0.4
+CUT dissolve
+CAM 1 WIDE PUSH on Len
+
+MAGS:
+Precinct Nine, this is Renwick. Is anybody on this channel?
+
+MOOD Len annoyed 0.3
+CAM 1 MEDIUM on Len
+
+LEN:
+This channel's for emergencies only.
+
+SET set_film_stairwell
+BEAT mags_sits
+PLACE Mags c
+STUNT Mags stand
+CAM 2 MEDIUM on Mags
+
+MAGS:
+Len, it's Mags.
+
+SET set_hl_precinct
+MOOD Len surprised 0.5
+CAM 1 CLOSE on Len
+
+LEN:
+Sarge? You said twenty minutes.
+
+SET set_film_stairwell
+MOOD Mags determined 0.6
+CAM 2 CLOSE on Mags ROUND 25 1.8
+
+MAGS:
+There are five people with guns in the Solenne. They've shot the chairman.
+
+MAGS:
+Four. There are four people.
+
+SET set_hl_precinct
+MOOD Len afraid 0.4
+CAM 2 CLOSE on Len
+
+LEN:
+What happened to the other one?
+
+SET set_film_stairwell
+CAM 2 MEDIUM on Mags
+
+MAGS:
+He fell down the stairs.
+
+SET set_hl_precinct
+CAM 1 TIGHT on Len
+
+LEN:
+Are you all right?
+
+SET set_film_stairwell
+MOOD Mags tired 0.6
+CAM 1 KNEES on Mags
+
+MAGS:
+I've got a dead man's radio, nineteen rounds and no shoes.
+
+SET set_hl_precinct
+MOOD Len confused 0.6
+CAM 1 CLOSE on Len
+
+LEN:
+Why haven't you got any shoes?
+
+SET set_film_stairwell
+MOOD Mags annoyed 0.5
+CAM 2 TIGHT on Mags
+
+MAGS:
+Len.
+
+SET set_hl_precinct
+MOOD Len determined 0.5
+ANIM Len write
+CAM 1 MEDIUM on Len
+
+LEN:
+Right. Yes. What floor are they on?
+
+SET set_film_stairwell
+CAM 2 CLOSE on Mags ROUND 20 1.8
+
+MAGS:
+Thirty. I'm on thirty-one.
+
+SET set_hl_precinct
+CAM 1 CLOSE PUSH SLOW on Len
+
+LEN:
+Three, zero. Can you read that back to me, please?
+
+SET set_film_stairwell
+MOOD Mags confused 0.5
+CAM 2 CLOSE on Mags
+
+MAGS:
+You what?
+
+SET set_hl_precinct
+CAM 1 TIGHT on Len
+
+LEN:
+The floor. I always have it read back.
+
+SET set_film_stairwell
+MOOD Mags tender 0.3
+CAM 2 CLOSE on Mags ROUND 20 1.8
+
+MAGS:
+Three, zero.
+
+SET set_hl_precinct
+MOOD Len tender 0.4
+CAM 1 MEDIUM on Len
+
+LEN:
+Three, zero. Thank you.
+
+SET set_hl_party
+BEAT ferrers_listening
+PLACE Ferrers 0.6,6.2
+GIVE Ferrers radio
+PLACE Kosta 1.9,5.8
+TURN Kosta Ferrers
+PLACE Prudence guest3 cower
+PLACE Martin guest4 cower
+PLACE Daniel -0.6,7.6 crouch
+PLACE Piers 0.4,7.8 crouch
+OFF Naismith
+MOOD Ferrers amused 0.5
+CAM 1 MEDIUM PUSH on Ferrers
+
+FERRERS:
+Good evening, Sergeant. Sorry to interrupt. Is Gant there?
+
+SET set_film_stairwell
+MOOD Mags thinking 0.5
+LOOK Mags Gant
+CAM 1 WIDE on Mags
+
+MAGS:
+He's here. He isn't saying much.
+
+SET set_hl_party
+BEAT kosta_learns
+MOOD Kosta shocked 0.9
+MOOD Ferrers neutral
+FOCUS Kosta
+CAM 1 CLOSE VERTIGO on Kosta ROUND 10 1.8
+
+KOSTA:
+That's my brother.
+
+MOOD Kosta crying 0.6
+LOOK Ferrers Kosta
+CAM 1 TIGHT on Ferrers ROUND 20 1.5
+
+FERRERS:
+Kosta would like a word with you, Sergeant.
+
+SET set_film_stairwell
+MOOD Mags determined 0.7
+LOOK Mags nobody
+CAM 2 TIGHT PUSH on Mags LOW
+
+MAGS:
+Tell him to take the stairs.
+
+ACT 2: No Shoes
+
+SLUG PRECINCT 9 | 10.05 PM
+
+SET set_hl_precinct
+BEAT stokes_enters
+OPEN door
+PLACE Stokes 4.4,3.6
+WALK Stokes front over 2.4s after 0.2s
+SHUT door after 1.6s
+TURN Stokes Len after 2.6s
+STUNT Len stand
+PLACE Len 0.5,5.0 stand
+MOOD Stokes annoyed 0.7
+MOOD Len neutral
+GFX lower text="Roland Stokes" sub="Deputy Chief" for 3.6
+CUT dissolve
+CAM 1 WIDE on Stokes
+
+STOKES:
+Who authorised this emergency?
+
+TURN Len Stokes
+CAM 2 MEDIUM on Len
+
+LEN:
+Nobody, sir. It's an emergency.
+
+STOKES:
+It's New Year's Eve, Purdy. Who's in there?
+
+LEN:
+Sergeant Renwick, sir.
+
+MOOD Stokes skeptical 0.6
+
+STOKES:
+Renwick's on leave.
+
+LEN:
+She's on the thirty-first floor.
+
+MOOD Stokes annoyed 0.6
+CAM 1 CLOSE on Stokes ROUND 20 1.8
+
+STOKES:
+Then she's on leave on the thirty-first floor.
+
+MOOD Stokes thinking 0.4
+
+STOKES:
+You did have her read it back?
+
+MOOD Len sad 0.6
+CAM 2 TIGHT DRIFT on Len ROUND 15 1.5
+
+LEN:
+Yes, sir. I always do.
+
+MOOD Stokes neutral
+CAM 1 MEDIUM on Stokes
+
+STOKES:
+Good man. After last time. Get me the armoured car, and a helicopter, and something hot.
+
+SET set_ksab5_desk
+BEAT news_2
+PLACE Avery a
+WALL SIEGE AT THE SOLENNE
+MOOD Avery determined 0.6
+GFX strap tag="Breaking" text="Gunmen seize the Solenne" sub="Staff party hit. Ham unharmed" for 4.6
+GFX ticker text="Police ask the public to stay away  ·  Police ask the public to stop bringing chairs  ·  Naismith Mutual says all hostages are fully insured, and will be billed"
+CUT sting
+CAM 1 MEDIUM on Avery EYE
+
+AVERY:
+We're going back to the Solenne, where a group called the Common Ledger has taken thirty hostages.
+
+GFX versus title="Who's in there" left="Common Ledger" leftScore="4" right="SPECTER-PD" rightScore="1" rows="Rifles: 3|1; Shoes: 8|0" side=right
+MOOD Avery thinking 0.4
+CAM 2 CLOSE on Avery ROUND 15 1.9
+
+AVERY:
+Police say they have one officer inside. They also say she's on leave.
+
+SET set_raptor_news
+BEAT raptor
+PLACE Brick a
+SCREEN main title
+SCREEN left weather
+SCREEN right logo
+SCREEN ticker ticker
+WALL THE SOLENNE: ON FIRE
+MOOD Brick determined 0.8
+CUT wipe
+CAM 1 MEDIUM on Brick
+
+BRICK:
+Raptor News can confirm that the Solenne is on fire.
+
+MOOD Brick smug 0.5
+CAM 1 CLOSE PUSH on Brick
+
+BRICK:
+It isn't yet. But you heard it here first.
+
+SLUG OUTSIDE THE SOLENNE | 10.20 PM
+
+MUSIC Hard Landing (Thirty Floors)
+MUSIC_END
+
+SET set_hl_street
+BEAT cordon
+DRIVE van away
+DRIVE unit2 a police_car 10,6.6
+DRIVE unit3 a police_car park3
+DRIVE news a news_van 9.4,3.0
+PLACE Stokes line2
+PLACE Officer line3
+PLACE Candace press
+GIVE Candace mic
+GIVE Officer rifle
+GIVE Stokes radio
+TURN Stokes entrance
+TURN Officer entrance
+AIM Officer entrance
+LIGHT police
+BED siren
+MOOD Stokes determined 0.6
+MOOD Candace determined 0.4
+MOOD Officer tired 0.4
+CUT dissolve
+CAM 6 FULL CRANE
+
+SHOT
+Every car the precinct has is parked outside, facing the wrong way.
+SHOT_END
+WAIT 3.6
+
+BED siren off
+CAM 1 MEDIUM on Candace
+
+CANDACE:
+Avery, nobody I've spoken to has ever heard of the Common Ledger. That includes a man who sells their newspaper.
+
+CAM 1 KNEES on Stokes ROUND 150 2.6
+
+STOKES:
+This is Deputy Chief Stokes. Who am I talking to?
+
+SET set_hl_party
+BEAT demands
+PLACE Ferrers window2
+TURN Ferrers glass2
+PLACE Kosta 2.2,8.3
+TURN Kosta Ferrers
+MOOD Ferrers smug 0.5
+MOOD Kosta angry 0.4
+CAM 5 MEDIUM on Ferrers
+
+FERRERS:
+The Common Ledger. We've got a list of demands.
+
+SET set_hl_street
+CAM 1 MEDIUM on Stokes ROUND 160 2.2
+
+STOKES:
+Go on.
+
+SET set_hl_party
+CAM 5 MEDIUM DRIFT on Ferrers
+
+FERRERS:
+We want the Ironside Nine released.
+
+SET set_hl_street
+MOOD Stokes confused 0.6
+TURN Stokes Officer
+CAM 1 TWO_SHOT Stokes Officer
+
+STOKES:
+There are only six of them.
+
+SET set_hl_party
+MOOD Ferrers amused 0.4
+CAM 5 CLOSE on Ferrers
+
+FERRERS:
+Then we'd like the other three found.
+
+BEAT who_are_they
+TAKE Ferrers
+MOOD Kosta confused 0.5
+TURN Ferrers Kosta
+CAM 1 TWO_SHOT Ferrers Kosta
+
+KOSTA:
+Who are the Ironside Nine?
+
+MOOD Ferrers happy 0.4
+CAM 5 MEDIUM on Ferrers
+
+FERRERS:
+I've no idea. I saw it painted on a wall.
+
+SET set_hl_street
+BEAT send_car
+TURN Stokes entrance
+MOOD Stokes smug 0.6
+GFX score title="10.31 PM" left="Released" leftScore="0" right="Held" rightScore="30" for 3.4
+CAM 3 KNEES PUSH on Stokes
+
+STOKES:
+They're amateurs. Send in the car.
+
+SET set_hl_precinct
+PLACE Len desk
+GIVE Len radio
+MOOD Len afraid 0.6
+CAM 1 CLOSE SNAP on Len
+
+LEN:
+Sir, Sergeant Renwick says don't. She says they've got something big by the window.
+
+SET set_hl_street
+MOOD Stokes annoyed 0.7
+CAM 1 CLOSE on Stokes ROUND 150 1.8
+
+STOKES:
+Sergeant Renwick is on leave.
+
+BEAT ram
+DRIVE ram1 an armoured_car east2
+DRIVE ram1 rampup over 2s after 0.2s
+DRIVE ram1 ram over 2.4s after 2.3s
+GLASS big upper after 3.4s
+PLACE Kosta high
+GIVE Kosta launcher
+AIM Kosta ram
+SFX skid after 1.4s
+SHAKE 0.2 for 3s
+CAM 6 FULL FOLLOW
+
+SHOT
+The armoured car goes up the steps at the front doors. On the first floor, somebody breaks a window from the inside.
+SHOT_END
+WAIT 5
+
+BEAT rocket
+SHOOT Kosta 0,9.3,1.2 x1 MISS after 0.8s
+BLAST huge ram after 1.15s
+DRIVE ram1 crash over 0.7s after 1.2s
+FIRE big crash after 1.6s
+SMOKE big crash after 2s
+GLASS huge front after 1.25s
+STUNT Officer blown after 1.25s
+STUNT Stokes cower after 1.3s
+STUNT Candace duck after 1.3s
+SLOWMO 0.35 for 1.6s after 1.1s
+SHAKE 1 for 2s after 1.15s
+LIGHT fire over 0.6s after 1.3s
+MOOD Kosta angry 1
+CAM 1 FULL JOLT
+
+SHOT
+The rocket gets there first.
+SHOT_END
+WAIT 6
+
+BEAT after_rocket
+OFF Kosta
+STUNT Candace stand after 0.2s
+DUST big crash
+PAPERS big crash
+MOOD Candace shocked 0.7
+CAM 3 MEDIUM HANDHELD on Candace
+
+CANDACE:
+That was the police.
+
+BEAT whose_car
+STUNT Officer getup
+STUNT Stokes stand after 0.4s
+TURN Stokes Officer after 1s
+BLOOD Officer arm 0.5 already
+MOOD Stokes shocked 0.7
+CAM 1 KNEES on Stokes Officer
+
+STOKES:
+Who's in charge of that car?
+
+TURN Officer Stokes
+MOOD Officer annoyed 0.6
+CAM 3 CLOSE on Officer ROUND 20 1.8
+
+OFFICER:
+You are, sir.
+
+SLUG THE VAULT | 10.40 PM
+
+MUSIC Hard Landing (The Vault)
+MUSIC_END
+
+SET set_hl_vault
+BEAT drilling
+PLACE Tully drill
+TAKE Tully
+PLACE Ferrers ingate
+OPEN gate
+WALK Ferrers right over 2s after 0.3s
+SHUT gate after 2s
+TURN Tully vault
+SPARKS medium vault after 0.2s high 1.2
+SPARKS medium vault after 1.4s high 1.2
+SPARKS small vault after 2.6s high 1.2
+BED drill
+LIGHT dim
+MOOD Tully determined 0.5
+CUT dissolve
+CAM 1 WIDE PUSH on Tully
+
+SHOT
+Tully leans on a drill as long as he is. The door isn't impressed.
+SHOT_END
+WAIT 3.8
+
+BED drill off
+TURN Tully Ferrers
+TURN Ferrers Tully
+MOOD Tully annoyed 0.5
+CAM 2 MEDIUM on Tully
+
+TULLY:
+I can drill this till Easter, you know. It's three feet thick.
+
+CAM 1 MEDIUM on Ferrers
+
+FERRERS:
+Then drill it till midnight.
+
+MOOD Tully confused 0.6
+
+TULLY:
+Why, what happens at midnight?
+
+MOOD Ferrers smug 0.6
+CAM 1 CLOSE on Ferrers ROUND 20 1.8
+
+FERRERS:
+Read the notice, Mr Tully. It's on the wall.
+
+BEAT the_notice
+TURN Tully console
+ANIM Tully read
+GFX full title="IN THE EVENT OF FIRE" sub="this door will open automatically, for your safety" for 4
+CAM 2 CLOSE on Tully
+
+TULLY:
+In the event of fire, this door will open automatically, for your safety.
+
+MOOD Tully surprised 0.8
+TURN Tully Ferrers
+CAM 2 TIGHT on Tully
+
+TULLY:
+It never does.
+
+CAM 1 KNEES ARC on Ferrers
+
+FERRERS:
+It's a very considerate vault. It won't let anybody burn to death in it.
+
+MOOD Tully happy 0.5
+
+TULLY:
+So we set fire to a bin.
+
+MOOD Ferrers thinking 0.4
+CAM 1 MEDIUM on Ferrers
+
+FERRERS:
+It has to be the building. The sensor's on the roof.
+
+MOOD Tully afraid 0.4
+CAM 2 CLOSE on Tully ROUND 20 1.8
+
+TULLY:
+Isn't that where we're putting the people?
+
+MOOD Ferrers neutral
+CAM 1 TIGHT PUSH SLOW on Ferrers
+
+FERRERS:
+Keep drilling, Mr Tully. It looks better.
+
+SLUG THE AIR CONDITIONING | 10.52 PM
+
+SET set_hl_duct
+BEAT duct_crawl
+PLACE Mags 3.6,3 crawl
+TAKE Mags
+GIVE Mags torch
+CRAWL Mags b over 4.6s
+SFX duct after 0.8s
+SFX duct after 2.8s
+LIGHT blackout
+MOOD Mags tired 0.6
+CUT dissolve
+CAM 1 WIDE TRUCK on Mags
+
+SHOT
+There's a way through the thirtieth floor that nobody's guarding. It's eighteen inches high.
+SHOT_END
+WAIT 4.8
+
+GIVE Mags radio
+LIGHT dim
+CAM 1 MEDIUM on Mags
+
+LEN:
+Where are you now, Sarge?
+
+MOOD Mags annoyed 0.4
+CAM 1 CLOSE on Mags
+
+MAGS:
+In the air conditioning.
+
+LEN:
+What's it like?
+
+MOOD Mags tired 0.5
+CAM 1 CLOSE on Mags
+
+MAGS:
+It's like being posted.
+
+BEAT grille
+CRAWL Mags grille over 0.9s
+LOOK Mags grille
+CAM 2 TIGHT on Mags
+
+LEN:
+Can you see Daniel?
+
+SET set_hl_party
+BEAT through_grille
+PLACE Kosta left
+GIVE Kosta rifle
+PLACE Roth lift3
+OFF Ferrers
+PLACE Daniel -0.6,7.6 crouch
+PLACE Piers 0.4,7.8 crouch
+MOOD Daniel tired 0.4
+CAM 4 FULL TOP
+
+MAGS:
+I can see him. He's looking after everybody. He's telling them it'll be fine.
+
+SET set_hl_duct
+MOOD Mags tender 0.7
+CAM 2 EXTREME on Mags
+
+MAGS:
+He's a terrible liar.
+
+SLUG DANIEL'S OFFICE | 11.04 PM
+
+SET set_hl_office
+BEAT drop_in
+OPEN shoes
+PLACE Mags 1.8,4.4
+PLACE Roth beyond
+TAKE Roth
+TAKE Mags
+GIVE Mags rifle
+OPEN glasswall
+LIGHT dim
+MOOD Mags determined 0.5
+TURN Mags Roth
+CAM 1 WIDE on Mags
+
+SHOT
+Mags comes down out of the ceiling. There's somebody on the other side of the glass.
+SHOT_END
+WAIT 3
+
+SHUT door
+AIM Mags Roth
+PLACE Roth 3.2,5.4 handsUp
+MOOD Roth afraid 0.8
+TURN Roth Mags
+CAM 1 OVER_SHOULDER Mags Roth
+
+ROTH:
+Don't shoot! Please. I work here.
+
+AIM Mags nobody
+MOOD Mags tired 0.4
+CAM 2 MEDIUM on Mags
+
+MAGS:
+What's your name?
+
+STUNT Roth stand
+CAM 3 MEDIUM on Roth
+
+ROTH:
+Helen. From Accounts.
+
+MAGS:
+How did you get away from them, Helen?
+
+ROTH:
+I was in the toilets. I've been in there for an hour.
+
+MOOD Mags amused 0.4
+
+MAGS:
+Best place for it. Do you know how to use one of these?
+
+BEAT gives_gun
+GIVE Mags pistol
+WALK Mags 2.4,4.7 over 1s
+GIVE Roth pistol after 1.6s
+TAKE Mags after 1.6s
+GIVE Mags rifle after 2.4s
+MOOD Roth surprised 0.4
+CAM 1 INSERT Roth
+
+SHOT
+Mags holds out a pistol. Helen from Accounts takes it as if she's done it before.
+SHOT_END
+WAIT 2.8
+
+ROTH:
+I think so.
+
+MOOD Mags tender 0.3
+CAM 1 TWO_SHOT Mags Roth
+
+MAGS:
+It's a rotten way to spend New Year. Did you at least get your bonus?
+
+MOOD Roth smirking 0.5
+CAM 3 CLOSE PUSH SLOW on Roth ROUND 20 1.8
+
+ROTH:
+Two weeks' pay.
+
+CAM 2 CLOSE on Mags ROUND -20 1.8
+
+MAGS:
+That's good.
+
+BEAT roth_turns
+AIM Roth Mags after 0.3s
+SFX empty after 2.4s
+MOOD Roth sarcastic 0.7
+CAM 3 TIGHT SNAP on Roth DUTCH -14
+
+ROTH:
+It's better than you're getting.
+
+BEAT the_ham
+BACK Roth 3.4,6.3 over 1.6s after 0.6s
+MOOD Mags smirking 0.6
+MOOD Roth confused 0.8
+CAM 2 TIGHT DOLLY on Mags
+
+MAGS:
+Everybody got a ham.
+
+CAM 2 CLOSE on Mags LOW
+
+MAGS:
+And I took the bullets out.
+
+BEAT kosta_glass
+PLACE Kosta beyond2
+GIVE Kosta rifle
+MOOD Roth angry 0.8
+MOOD Kosta angry 1
+STUNT Roth dive right after 0.4s
+SHOOT Kosta Mags x14 MISS after 0.8s
+GLASS huge glasswall after 0.95s
+GLASS big window after 2s
+STUNT Mags dive front after 0.9s
+STUNT Mags duck after 1.8s
+PAPERS big desk after 1.3s
+DEBRIS big cabinet after 1.6s high 1
+SPARKS medium desk after 1.7s high 0.9
+SLOWMO 0.3 for 1.8s after 0.9s
+SHAKE 0.6 for 2.4s after 0.8s
+CAM 1 FULL HANDHELD
+
+ROTH:
+Kosta! She's in here!
+
+MUSIC Hard Landing (No Shoes)
+MUSIC_END
+
+BEAT mags_fires_back
+STUNT Mags stand
+SHOOT Mags Kosta x8 MISS after 0.3s
+SPARKS big 2.4,7.6 after 0.6s high 1.6
+STUNT Kosta duck after 0.7s
+MOOD Mags angry 0.8
+CAM 4 KNEES ARC on Mags LOW
+
+SHOT
+She fires back until there's nothing left to fire.
+SHOT_END
+WAIT 2.8
+
+BEAT mind_your_feet
+PLACE Roth right
+TAKE Roth
+MOOD Roth laughing 0.6
+LOOK Roth Mags
+LOOK Mags glass
+CAM 3 CLOSE on Roth
+
+ROTH:
+Mind your feet.
+
+BEAT over_the_glass
+RUN Mags glass over 1.6s
+BLOOD Mags feet 1 after 0.7s
+STUNT Mags leap 3.0,7.6 after 1.7s
+LIMP Mags 5.4,7.8 over 1.8s after 2.7s
+OFF Mags after 4.6s
+SHOOT Kosta Mags x6 MISS after 1.9s
+SFX glass_small after 0.6s
+SFX glass_small after 1.1s
+SLOWMO 0.3 for 1.5s after 0.5s
+MOOD Mags grimacing 1
+CAM 4 KNEES TRUCK on Mags FLOOR
+
+SHOT
+There's forty feet of broken glass between her and the stairs. She runs across it.
+SHOT_END
+WAIT 6.6
+
+SLUG THE STAFF PARTY | 11.15 PM
+
+SET set_hl_party
+BEAT piers_talks
+PLACE Ferrers 0.6,5.6
+TAKE Ferrers
+PLACE Kosta left
+PLACE Piers 1.6,6.6
+PLACE Daniel -0.6,7.6 crouch
+OFF Roth
+TURN Ferrers Piers
+TURN Piers Ferrers
+MOOD Piers smug 0.5
+MOOD Ferrers bored 0.5
+MOOD Kosta angry 0.5
+CUT dissolve
+CAM 1 KNEES on Piers Ferrers
+
+PIERS:
+Mr Ferrers. Piers Selwyn, Acquisitions. I think we can help each other.
+
+CAM 1 MEDIUM on Ferrers
+
+FERRERS:
+I doubt it. Go on.
+
+ANIM Piers leanin
+CAM 3 CLOSE PUSH on Piers
+
+PIERS:
+The woman with your radio. I know who she's married to.
+
+MOOD Ferrers skeptical 0.5
+
+FERRERS:
+And what would you like for that?
+
+MOOD Piers happy 0.4
+
+PIERS:
+A seat on the way out. And Daniel's office.
+
+MOOD Ferrers amused 0.5
+CAM 1 CLOSE on Ferrers
+
+FERRERS:
+You can have the office now, if you like. The chairman's in it.
+
+BEAT sells_daniel
+TURN Piers Daniel
+ANIM Piers point
+MOOD Piers sad 0.3
+STUNT Daniel stand after 0.4s
+TURN Ferrers Daniel after 0.8s
+MOOD Daniel disgusted 0.6
+CAM 1 WIDE PAN on Daniel
+
+PIERS:
+It's nothing personal, Daniel.
+
+CAM 1 MEDIUM on Daniel
+
+DANIEL:
+It never is with you, Piers.
+
+BEAT daniel_taken
+WALK Kosta -0.5,6.6 over 1.6s
+AIM Kosta Daniel after 1.7s
+MOOD Ferrers happy 0.6
+CAM 1 KNEES on Ferrers Daniel
+
+FERRERS:
+Mr Haverley. Would you come and stand by me, please?
+
+SLUG THE STAIRS | 11.20 PM
+
+MUSIC Hard Landing (Desk Officer)
+MUSIC_END
+
+SET set_film_stairwell
+BEAT feet
+PLACE Mags c sit
+OFF Gant
+TAKE Mags
+GIVE Mags radio
+BLOOD Mags feet 1 already
+LIGHT emergency
+BLOOD Mags leg 0.4 already
+MOOD Mags grimacing 0.6
+CUT dissolve
+CAM 1 WIDE PUSH SLOW on Mags
+
+MAGS:
+Len, talk to me for a minute. I've got to do something horrible to my feet.
+
+SET set_hl_precinct
+BEAT len_story
+PLACE Len desk
+GIVE Len radio
+LIGHT dim
+MOOD Len afraid 0.3
+CAM 1 MEDIUM on Len
+
+LEN:
+What do you want me to talk about?
+
+SET set_film_stairwell
+CAM 2 CLOSE on Mags
+
+MAGS:
+Anything. Why are you always on the desk?
+
+SET set_hl_precinct
+CAM 1 CLOSE on Len
+
+LEN:
+I like the desk.
+
+SET set_film_stairwell
+MOOD Mags skeptical 0.4
+CAM 2 CLOSE on Mags
+
+MAGS:
+Nobody likes the desk, Len.
+
+SET set_hl_precinct
+MOOD Len sad 0.5
+CAM 1 CLOSE PUSH SLOW on Len ROUND 15 2
+
+LEN:
+There was a house fire on Clinker Street. I was on the radio, reading out the address.
+
+LEN:
+It was number sixteen. I said sixty.
+
+SET set_film_stairwell
+MOOD Mags sad 0.7
+CAM 2 TIGHT on Mags
+
+SHOT
+Mags stops what she's doing.
+SHOT_END
+WAIT 2
+
+SET set_hl_precinct
+MOOD Len crying 0.4
+CAM 1 TIGHT on Len ROUND 15 1.5
+
+LEN:
+They were ever so quick. They were at number sixty in four minutes.
+
+LEN:
+So now I have it read back.
+
+SET set_film_stairwell
+MOOD Mags tender 0.7
+CAM 2 CLOSE on Mags ROUND 20 1.8
+
+MAGS:
+Len. What floor am I on?
+
+SET set_hl_precinct
+CAM 1 TIGHT on Len
+
+LEN:
+Thirty-one. Three, one.
+
+SET set_film_stairwell
+CAM 2 TIGHT on Mags ROUND 20 1.5
+
+MAGS:
+That's right. You've had it right all night.
+
+SET set_hl_precinct
+BEAT len_quiet
+MOOD Len tender 0.6
+CAM 1 EXTREME on Len
+
+SHOT
+Len doesn't say anything. He looks at the number he's written down.
+SHOT_END
+WAIT 2.6
+
+SET set_film_stairwell
+MOOD Mags sad 0.5
+CAM 2 CLOSE on Mags
+
+MAGS:
+If I don't get out of here, tell Daniel I didn't bring a pen.
+
+SET set_hl_precinct
+MOOD Len confused 0.3
+CAM 1 CLOSE on Len
+
+LEN:
+What does that mean?
+
+SET set_film_stairwell
+MOOD Mags tender 0.6
+CAM 2 TIGHT PUSH SLOW on Mags
+
+MAGS:
+He'll know. Read it back to me.
+
+SET set_hl_precinct
+MOOD Len determined 0.4
+CAM 1 TIGHT on Len
+
+LEN:
+You didn't bring a pen.
+
+INTERMISSION 12
+
+ACT 3: Ring Out the Old
+
+SET set_ksab_volume
+BEAT volume_1
+PLACE Avery b
+SCENE beach day dry
+GFX bug text="KSAB 5" sub="Siege special" corner=top-left
+MOOD Avery happy 0.4
+CUT dissolve
+CAM 1 FULL
+
+AVERY:
+Welcome back. We've built the Solenne here in the studio, so you can see exactly what's going on.
+
+BEAT volume_2
+MOOD Avery confused 0.7
+TURN Avery 6,4
+CAM 1 KNEES WHIP on Avery
+
+AVERY:
+That's a beach.
+
+BEAT volume_3
+SCENE coldwater night dry
+PROP vault crates at ml KEEP
+PROP gunmen table at mr KEEP
+TURN Avery camera
+MOOD Avery determined 0.4
+GFX monitor source="wall" tag="Live" title="The Solenne" side=right
+CAM 1 FULL DRIFT
+
+AVERY:
+Thank you. The vault is here. The gunmen are here. That's a table.
+
+BEAT volume_4
+STRIKE gunmen
+GFX profile name="Mags Renwick" num="9" role="Detective Sergeant" club="SPECTER-PD" stats="Years served: 17|Commendations: 4|Shoes: 0" side=right
+CAM 2 MEDIUM on Avery
+
+AVERY:
+KSAB can name the officer inside. She's Detective Sergeant Mags Renwick, and she's in her bare feet.
+
+SET set_hl_street
+BEAT stokes_leaks
+PLACE Stokes 3.2,3.4
+PLACE Candace 4.2,2.9
+TAKE Stokes
+TURN Stokes Candace
+TURN Candace Stokes
+STUNT Candace stand
+LIGHT police
+MOOD Stokes smug 0.6
+MOOD Candace determined 0.5
+GFX strap tag="Live" text="Police: we won't say where she is" for 4
+CAM 1 TWO_SHOT Stokes Candace
+
+CANDACE:
+Deputy Chief, where's Sergeant Renwick now?
+
+CAM 1 MEDIUM on Stokes ROUND -20 2.2
+
+STOKES:
+I can't discuss that. It's an operational matter.
+
+MOOD Stokes thinking 0.4
+
+STOKES:
+But she's in the lift shaft.
+
+SET set_ksab_volume
+BEAT plot_plan
+GFX plot title="Where she is" field=plan list=where left="Mags Renwick" right="The gunmen" sub="Not to scale" side=right
+GFX flow title="Naismith Mutual shares" list=shares left="Up" right="Down" ticks=hours sub="Since nine o'clock" side=left
+MOOD Avery happy 0.5
+CAM 1 MEDIUM on Avery
+
+AVERY:
+Here she is on our plan. We do hope the gunmen aren't watching.
+
+SET set_hl_party
+BEAT watching_tv
+PLACE Kosta 1.4,5.0
+PLACE Ferrers 0.4,5.0
+TURN Ferrers camera
+TURN Kosta camera
+GIVE Kosta detonator
+MOOD Kosta smirking 0.6
+MOOD Ferrers amused 0.4
+CAM 1 TWO_SHOT Kosta Ferrers
+
+FERRERS:
+Kosta, there's something for you on the television.
+
+SLUG THE LIFT SHAFT | 11.31 PM
+
+MUSIC Hard Landing (No Shoes)
+MUSIC_END
+
+SET set_hl_shaft
+BEAT shaft_climb
+PLACE Mags cable hang
+TAKE Mags
+LIGHT dim
+MOOD Mags determined 0.7
+SFX cable after 0.6s
+CUT dip
+CAM 1 WIDE TILT on Mags LOW
+
+SHOT
+Mags is on a cable, thirty floors above the lobby, with her feet wrapped in somebody's tie.
+SHOT_END
+WAIT 3.2
+
+BEAT shaft_radio
+CAM 2 MEDIUM on Mags
+
+LEN:
+Sarge, get out of the lift shaft! It's on the television!
+
+MOOD Mags shocked 0.8
+CAM 3 CLOSE SNAP on Mags TOP
+
+MAGS:
+What do you mean, it's on the television?
+
+BEAT shaft_blast
+SFX beep
+SFX beep after 0.4s
+BLAST huge car after 1s
+FIRE big car after 1.4s
+SMOKE big car after 1.6s
+STUNT Mags swing ladder after 1.1s
+DEBRIS huge car after 1.3s high 4
+LIGHT fire over 0.4s after 1.1s
+SHAKE 1 for 1.8s after 1s
+SLOWMO 0.35 for 1.3s after 1.05s
+SFX cable after 1.3s
+CAM 3 FULL DROP
+
+SHOT
+The lift goes off like a cork.
+SHOT_END
+WAIT 2.3
+
+BEAT camera_down
+DEBRIS big car high 4
+SPARKS medium car after 0.3s high 3
+WAIT 1.2
+
+BEAT shaft_ladder
+STUNT Mags hang
+SHAKE 0.6 for 1.2s
+DEBRIS medium car after 0.3s high 5
+CAM 1 WIDE on Mags LOW
+
+SHOT
+She lets go of the cable and gets a hand to the ladder.
+SHOT_END
+WAIT 2.8
+
+CAM 3 FULL
+
+SHOT
+For a while there's only smoke.
+SHOT_END
+WAIT 1.8
+
+BEAT shaft_out
+STUNT Mags climb
+MOOD Mags angry 0.9
+LIGHT fire
+BLOOD Mags shoulder 0.5 already
+CAM 1 KNEES TILT on Mags
+
+MAGS:
+Len, who told them I was in the lift shaft?
+
+SET set_hl_precinct
+MOOD Len annoyed 0.7
+CAM 1 CLOSE on Len
+
+LEN:
+Deputy Chief Stokes, Sarge. He said it was an operational matter.
+
+SLUG THE STAFF PARTY | 11.38 PM
+
+MUSIC Hard Landing (Thirty Floors)
+MUSIC_END
+
+SET set_hl_party
+BEAT to_the_roof
+PLACE Ferrers centre
+PLACE Roth -4.4,4.0
+GIVE Roth rifle
+PLACE Kosta left
+GIVE Kosta rifle
+PLACE Prudence guest3
+PLACE Martin guest4
+PLACE Piers 1.4,7.2
+PLACE Daniel 1.5,5.2
+OPEN stairs
+TURN Ferrers Prudence
+MOOD Ferrers happy 0.6
+MOOD Prudence afraid 0.4
+MOOD Martin afraid 0.6
+MOOD Roth bored 0.4
+CAM 1 FULL DRIFT
+
+FERRERS:
+There's a helicopter coming to take you all home. Up to the roof, please. Bring your coats.
+
+CAM 3 MEDIUM on Prudence
+
+PRUDENCE:
+Do we bring the ham?
+
+BEAT bring_the_ham
+MOOD Ferrers confused 0.5
+CAM 1 CLOSE on Ferrers ROUND 20 1.8
+
+FERRERS:
+Yes. All right. Bring the ham.
+
+BEAT herded
+WALK Prudence instairs over 5s
+OFF Prudence after 5.1s
+WALK Martin stairs over 5s after 0.6s
+OFF Martin after 5.7s
+WALK Piers stairs over 4.6s after 0.4s
+WALK Kosta 1.4,4.1 over 2s
+AIM Kosta Piers
+STUNT Daniel stand
+MOOD Daniel afraid 0.4
+CAM 2 FULL PAN
+
+SHOT
+They file out to the stairs with their coats on, one ham each.
+SHOT_END
+WAIT 5.6
+
+TURN Ferrers Daniel
+AIM Kosta nobody
+MOOD Ferrers smug 0.5
+CAM 1 TWO_SHOT Ferrers Daniel
+
+FERRERS:
+Not you, Mr Haverley. You're with me.
+
+SLUG THE THIRTY-FIRST FLOOR | 11.44 PM
+
+SET set_hl_plant
+BEAT reads_notice
+PLACE Mags shaft
+OPEN lift
+GIVE Mags radio
+LIMP Mags -1.4,4.8 over 3.4s
+LIGHT neon
+SMOKE medium shaft
+MOOD Mags confused 0.4
+CAM 1 WIDE PAN on Mags
+
+SHOT
+She falls out of the lift doors and lies against the wall. There's a notice on it.
+SHOT_END
+WAIT 3.8
+
+BEAT reads_notice_2
+ANIM Mags read
+GFX full title="IN THE EVENT OF FIRE" sub="the vault will open automatically, for your safety" for 3.6
+CAM 2 CLOSE on Mags
+
+MAGS:
+Len, they're not revolutionaries. They want the building to burn down.
+
+LEN:
+Why would anybody want that?
+
+BEAT sees_charge
+RUN Mags 2.6,5.2 over 1.4s
+MOOD Mags shocked 0.5
+FOCUS charge
+CAM 3 KNEES SNAP on Mags
+
+MAGS:
+Because it opens the vault. There are charges on every post. They go all the way up.
+
+SET set_hl_precinct
+MOOD Len afraid 0.8
+CAM 1 CLOSE on Len
+
+LEN:
+There's a helicopter two minutes away. They're putting the hostages on the roof.
+
+SET set_hl_plant
+MOOD Mags angry 0.6
+CAM 3 TIGHT on Mags
+
+MAGS:
+Tell Stokes to keep it off.
+
+SET set_hl_precinct
+MOOD Len annoyed 0.6
+CAM 1 MEDIUM on Len
+
+LEN:
+He says you're on leave, Sarge.
+
+SLUG THE ROOF | 11.50 PM
+
+SET set_hl_roof
+BEAT roof_hostages
+PLACE Prudence guest1
+PLACE Martin guest2
+PLACE Piers guest3
+PLACE Kosta centre
+GIVE Kosta rifle
+AIM Kosta Piers
+LIGHT night
+BED wind
+BED party off
+MOOD Prudence tired 0.4
+MOOD Martin afraid 0.5
+MOOD Piers pouting 0.5
+MOOD Kosta sad 0.6
+CUT dissolve
+CAM 6 FULL CRANE
+
+MARTIN:
+I thought there was a helicopter.
+
+PRUDENCE:
+There was going to be a bonus, Martin.
+
+BEAT roof_mags
+OPEN stairs
+PLACE Mags stairs
+GIVE Mags baton
+SNEAK Mags right over 2.4s after 0.2s
+MOOD Mags determined 0.9
+CAM 3 KNEES FOLLOW on Mags LOW
+
+SHOT
+Mags comes up the last flight with a scaffolding pole.
+SHOT_END
+WAIT 3
+
+BEAT brother
+AIM Kosta Mags after 0.2s
+TURN Mags Kosta
+MOOD Kosta crying 0.7
+CAM 1 KNEES ARC on Kosta
+
+KOSTA:
+You killed my brother.
+
+CAM 3 MEDIUM on Mags ROUND 20 2.2
+
+MAGS:
+He came at me on the stairs.
+
+CAM 1 CLOSE on Kosta ROUND -15 1.8
+
+KOSTA:
+He had a bad knee.
+
+MOOD Mags sad 0.4
+CAM 3 CLOSE on Mags ROUND 20 1.8
+
+MAGS:
+I'm sorry. I didn't know that.
+
+BEAT roof_fight_1
+SHOOT Kosta Mags x4 MISS after 0.2s
+STUNT Mags roll -0.6,4.2 after 0.3s
+TAKE Mags baton after 0.2s
+SPARKS medium cooler2 after 0.6s high 1
+FIGHT Mags Kosta shove after 1.3s
+TAKE Kosta after 1.9s
+FIGHT Kosta Mags punch after 2.8s
+MOOD Kosta angry 1
+MOOD Mags angry 0.9
+CAM 1 WIDE HANDHELD on Mags Kosta
+
+SHOT
+Neither of them wants to talk any more.
+SHOT_END
+WAIT 4.4
+
+BEAT roof_fight_2
+FIGHT Kosta Mags combo
+BLOOD Mags head 0.6 after 0.8s
+FIGHT Kosta Mags punch MISS after 1.8s
+FIGHT Mags Kosta jab after 2.8s
+FIGHT Mags Kosta punch after 3.7s
+STUNT Kosta blown -5.0,5.0 over 1.2s after 4.7s
+SPARKS huge cooler after 5.6s high 0.8
+SFX bodyfall after 5.7s
+SLOWMO 0.4 for 1.2s after 4.7s
+CAM 4 KNEES HANDHELD on Mags Kosta DUTCH 12
+
+SHOT
+She puts him into the cooling plant. It throws him back out again, and he stays down.
+SHOT_END
+WAIT 8
+
+BEAT clear_roof
+WALK Mags -1.8,7.6 over 2s
+GIVE Mags rifle after 1s
+TURN Mags Prudence after 2.1s
+MOOD Prudence confused 0.4
+CAM 1 WIDE on Mags
+
+MAGS:
+Everybody back down the stairs! Go!
+
+TURN Prudence Mags
+CAM 1 MEDIUM on Prudence
+
+PRUDENCE:
+He said there was a helicopter.
+
+MOOD Mags annoyed 0.7
+CAM 4 MEDIUM on Mags LOW
+
+MAGS:
+There is. The roof's going to blow up.
+
+MOOD Martin thinking 0.7
+TURN Martin Mags
+CAM 1 MEDIUM on Martin
+
+MARTIN:
+Which part?
+
+BEAT shoots_mast
+SHOOT Mags mast x5 MISS after 0.2s
+SPARKS big mast after 0.5s high 3
+RUN Prudence stairs over 3s after 0.8s
+RUN Martin stairs over 3s after 0.9s
+RUN Piers stairs over 2.4s after 0.6s
+OFF Piers after 3.1s
+OFF Prudence after 3.9s
+OFF Martin after 4s
+SFX scream after 0.7s
+MOOD Prudence afraid 0.9
+MOOD Martin afraid 0.9
+MOOD Piers afraid 1
+CAM 6 FULL PULL
+
+SHOT
+She fires over their heads, and that clears it up for everybody.
+SHOT_END
+WAIT 4.2
+
+BEAT helicopter_in
+DRIVE sky9 a helicopter skyw
+DRIVE sky9 padair over 3.6s
+BED rotor
+DUST huge pad after 2s
+LOOK Mags padair
+STUNT Mags duck after 2.6s
+CAM 1 FULL FOLLOW
+
+PILOT:
+Sky Nine to control. There's a woman on the roof with a rifle. She's shooting at the hostages.
+
+SET set_hl_street
+BEAT shoot_her
+PLACE Stokes line2
+GIVE Stokes radio
+TURN Stokes entrance
+MOOD Stokes determined 0.8
+CAM 1 CLOSE SNAP on Stokes ROUND 150 1.8
+
+STOKES:
+Then shoot her!
+
+SET set_hl_precinct
+BEAT len_shouts
+STUNT Len stand
+PLACE Len 0.5,5.0
+MOOD Len angry 0.8
+CAM 1 MEDIUM JOLT on Len
+
+LEN:
+Sir, that's Sergeant Renwick!
+
+SET set_hl_street
+CAM 1 TIGHT on Stokes ROUND 150 1.5
+
+STOKES:
+Renwick's on leave!
+
+BEAT strafed
+SET set_hl_roof
+SPARKS big -1.2,6.6 after 0.2s high 0.1
+SPARKS big -1.9,5.8 after 0.45s high 0.1
+SPARKS big -2.4,5.0 after 0.7s high 0.1
+DEBRIS big cooler after 0.9s high 1
+SFX burst after 0.2s
+SFX burst after 0.7s
+RUN Mags cooler2 over 1.2s after 0.1s
+STUNT Mags hit after 0.9s
+STUNT Mags duck after 1.6s
+SHAKE 0.4 for 1.4s after 0.2s
+MOOD Mags angry 0.8
+CAM 5 FULL HANDHELD
+
+SHOT
+The helicopter opens fire on the only person up there trying to help.
+SHOT_END
+WAIT 3
+
+BEAT ways_off
+GIVE Mags radio
+CAM 4 CLOSE on Mags
+
+MAGS:
+Len, how many ways off this roof?
+
+LEN:
+One, Sarge. The stairs.
+
+BEAT the_banner
+STUNT Mags stand
+RUN Mags edge over 2.2s after 0.2s
+LOOK Mags edge
+MOOD Mags thinking 0.7
+CAM 5 MEDIUM on Mags
+
+MAGS:
+Two.
+
+LEN:
+What's the other one?
+
+MOOD Mags afraid 0.6
+CAM 5 CLOSE VERTIGO on Mags
+
+MAGS:
+Premiums.
+
+SET set_hl_vault
+BEAT detonate
+PLACE Ferrers centre
+GIVE Ferrers detonator
+PLACE Daniel left
+PLACE Tully drill
+TURN Ferrers camera
+TURN Tully Ferrers
+TURN Daniel Ferrers
+MOOD Ferrers happy 0.7
+MOOD Daniel afraid 0.7
+CAM 1 INSERT Ferrers
+
+FERRERS:
+Happy New Year, Mr Tully.
+
+SET set_hl_roof
+BEAT cuts_banner
+TAKE Mags
+GIVE Mags knife
+STUNT Mags duck
+LOOK Mags over
+MOOD Mags grimacing 0.7
+CAM 5 MEDIUM HANDHELD on Mags ROUND 35 2.1
+
+SHOT
+Mags cuts one corner of the banner loose and ties it round her wrist.
+SHOT_END
+WAIT 2.6
+
+BEAT roof_run
+PLACE Mags -1.4,6.6,0 stand
+TAKE Mags
+RUN Mags -1.4,11.2 over 1.5s after 0.1s
+BLAST huge cooler after 0.5s
+BLAST huge pad after 0.8s
+FIRE huge cooler after 0.8s
+FIRE huge pad after 1.1s
+DRIVE sky9 skye over 2.6s after 0.6s
+LIGHT fire over 0.3s after 0.5s
+SLOWMO 0.32 for 2.2s after 0.75s
+SHAKE 0.9 for 2.6s after 0.5s
+MOOD Mags shocked 0.8
+CAM 5 WIDE FOLLOW on Mags ROUND 8 4.4 1.2
+
+SHOT
+She takes a run at it.
+SHOT_END
+WAIT 3.4
+
+BEAT mags_jumps
+STUNT Mags jump over after 0.1s
+BLAST huge mast after 0.4s
+DEBRIS huge pad after 0.3s
+SMOKE huge pad after 0.8s
+SLOWMO 0.3 for 1.8s after 0.25s
+SFX slow after 0.2s
+SHAKE 1 for 1.6s after 0.4s
+CAM 5 WIDE on Mags ROUND 60 4 1.2
+
+SHOT
+Mags Renwick jumps off the Solenne.
+SHOT_END
+WAIT 2.3
+
+BEAT roof_blows
+BLAST huge 0,9 after 0.2s
+SFX blast_far after 1.2s
+BED rotor off after 1.6s
+CAM 1 FULL TOPPLE
+WAIT 2.6
+
+SET set_hl_street
+BEAT banner_street
+STUNT Stokes cower after 0.3s
+STUNT Officer duck after 0.3s
+PLACE Candace press
+TURN Candace entrance
+DEBRIS huge 0,8,9 after 0.6s
+PAPERS huge 0,8,9 after 0.8s
+LIGHT fire
+MOOD Candace shocked 0.9
+SFX blast_far
+CAM 4 FULL TILT
+
+CANDACE:
+Somebody's coming down the premiums!
+
+SLUG THE STAFF PARTY | MIDNIGHT
+
+SET set_hl_party
+BEAT crash_in
+PLACE Mags ledge hang
+OFF Roth
+OFF Ferrers
+OFF Daniel
+OFF Kosta
+OFF Piers
+STUNT Mags swing window after 0.35s
+GLASS huge glass after 0.6s
+FIRE big table2
+FIRE medium -6.6,3.0
+SMOKE big 0,9
+LIGHT alarm
+BED fire
+BED alarm
+SLOWMO 0.25 for 1.8s after 0.45s
+SHAKE 0.8 for 0.8s after 0.6s
+MOOD Mags grimacing 1
+CUT cut
+CAM 1 WIDE HANDHELD on Mags ROUND 14 4.4 1.1
+
+SHOT
+She comes back in on the thirtieth floor, through a window that's very new.
+SHOT_END
+WAIT 3
+
+BEAT crash_land
+STUNT Mags roll floor2
+STUNT Mags collapse after 1.2s
+PAPERS big floor2 after 0.4s
+SFX bodyfall after 0.5s
+SHAKE 0.4 for 0.5s after 0.5s
+CAM 5 WIDE on Mags ROUND 150 3.2 1.1
+WAIT 3
+
+BEAT happy_new_year
+BLOOD Mags torso 0.5 already
+MOOD Mags tired 0.9
+CAM 6 TIGHT on Mags TOP
+
+MAGS:
+Happy New Year.
+
+SLUG THE VAULT | A MINUTE PAST
+
+MUSIC Hard Landing (The Vault)
+MUSIC_END
+
+SET set_hl_vault
+BEAT vault_voice
+LIGHT alarm
+BED alarm
+STUNT Tully duck
+STUNT Ferrers stand
+STUNT Daniel cower
+DUST big 0,5 high 3
+SHAKE 0.4 for 1.6s
+MOOD Tully afraid 0.6
+CAM 1 WIDE HANDHELD on Tully
+
+HELPLINE:
+Fire has been detected. This door is opening for your safety.
+
+BEAT vault_opens
+OPEN vault over 5s
+SFX vault
+LIGHT gold over 4s after 0.8s
+BED alarm off
+STUNT Tully stand after 0.6s
+TURN Tully vault
+TURN Ferrers vault
+STUNT Daniel stand after 2s
+MOOD Tully happy 1
+MOOD Ferrers happy 0.9
+DUST big door after 0.6s
+CAM 1 FULL PUSH
+
+SHOT
+Forty tons of door rolls out of the way, as gently as a curtain.
+SHOT_END
+WAIT 6
+
+CAM 4 KNEES on Tully
+
+TULLY:
+Oh, you beauty.
+
+HELPLINE:
+Please leave calmly. Naismith Mutual accepts no liability for calm.
+
+BEAT filling_case
+WALK Ferrers inside over 1.4s
+WALK Tully -0.6,7.2 over 1.4s
+GIVE Ferrers case after 1.6s
+PAPERS medium inside after 1.8s high 1.2
+GIVE Tully sword
+WALK Daniel -0.9,5.9 over 2s after 0.6s
+MOOD Daniel thinking 0.4
+CAM 4 FULL
+
+TULLY:
+What about Kosta and Roth?
+
+MOOD Ferrers bored 0.4
+CAM 1 MEDIUM on Ferrers
+
+FERRERS:
+Who?
+
+BEAT hold_this
+TURN Tully Daniel
+TAKE Tully after 1.2s
+GIVE Daniel sword after 1.2s
+MOOD Tully neutral
+CAM 1 TWO_SHOT Tully Daniel
+
+TULLY:
+Hold this a second, would you?
+
+BEAT looks_at_sword
+TURN Tully vault
+LOOK Daniel nobody
+MOOD Daniel determined 0.6
+CAM 3 MEDIUM TILT on Daniel
+
+DANIEL:
+Ten years' service.
+
+BEAT sword_swing
+TURN Daniel Tully
+FIGHT Daniel Tully swing DOWN after 0.3s
+MOOD Tully shocked 1
+SFX ricochet after 0.8s
+CAM 1 KNEES JOLT on Daniel Tully
+
+SHOT
+He hits Tully with the flat of it. It's the first use anybody's ever got out of one.
+SHOT_END
+WAIT 2.8
+
+BEAT ferrers_has_him
+TAKE Daniel
+GIVE Ferrers pistol
+WALK Ferrers -0.4,6.8 over 0.8s
+AIM Ferrers Daniel after 0.9s
+PLACE Daniel -0.9,5.7 handsUp after 0.6s
+MOOD Ferrers annoyed 0.7
+MOOD Daniel afraid 0.6
+FOCUS Ferrers
+CAM 1 OVER_SHOULDER Daniel Ferrers
+
+FERRERS:
+Very good, Mr Haverley. After you.
+
+SLUG THE STAFF PARTY | 12.06 AM
+
+MUSIC Hard Landing (No Shoes)
+MUSIC_END
+
+SET set_hl_party
+BEAT roth_stalks
+PLACE Mags pillar crouch
+GIVE Mags pistol
+PLACE Roth instairs
+GIVE Roth knife
+TAKE Roth pistol
+OPEN stairs
+SNEAK Roth -4.6,4.4 over 3s after 0.2s
+MOOD Roth determined 0.9
+MOOD Mags tired 0.8
+CAM 2 KNEES FOLLOW on Roth LOW
+
+ROTH:
+I'd still like that bonus.
+
+BEAT roth_fight
+STUNT Mags stand
+TURN Mags Roth after 0.2s
+FIGHT Roth Mags stab after 0.6s
+BLOOD Mags arm 0.6 after 1s
+FIGHT Roth Mags stab MISS after 1.8s
+FIGHT Mags Roth whip after 2.7s
+FIGHT Mags Roth punch DOWN after 3.9s
+DEBRIS big table after 4.6s high 0.8
+PAPERS medium table after 4.7s high 0.9
+CAM 1 KNEES HANDHELD on Mags Roth
+
+SHOT
+It isn't a long fight. They're both too tired for a long fight.
+SHOT_END
+WAIT 6
+
+CAM 1 CLOSE on Mags LOW
+
+MAGS:
+Happy New Year, Helen.
+
+MUSIC Hard Landing (Thirty Floors)
+MUSIC_END
+
+BEAT standoff
+OPEN lift
+PLACE Daniel inlift handsUp
+PLACE Ferrers inlift2
+GIVE Ferrers case
+GIVE Ferrers pistol
+TURN Mags lift
+WALK Daniel 2.9,6.6 over 2.8s after 0.2s
+WALK Ferrers 3.3,7.6 over 3.2s after 0.4s
+MOOD Ferrers annoyed 0.5
+MOOD Daniel afraid 0.6
+CAM 3 WIDE FOLLOW on Daniel ROUND 24 3.8
+
+SHOT
+The lift opens on the last of the party. Two people walk out into it, and one of them has a case.
+SHOT_END
+WAIT 3.6
+
+BEAT standoff_2
+WALK Mags 0.0,6.9 over 1.3s
+AIM Ferrers Daniel after 0.3s
+AIM Mags Ferrers after 1.3s
+MOOD Mags determined 0.8
+CAM 1 WIDE ARC on Mags Ferrers
+WAIT 2.8
+
+CAM 3 KNEES on Ferrers
+
+FERRERS:
+Put it down, Sergeant. You've had a long evening.
+
+CAM 2 MEDIUM on Mags ROUND 20 2.2
+
+MAGS:
+You've got your policies. Let him go.
+
+CAM 1 CLOSE on Ferrers
+
+FERRERS:
+I will, once we're past your friends downstairs.
+
+MOOD Mags tender 0.4
+LOOK Mags Daniel
+CAM 2 CLOSE on Mags ROUND 20 1.8
+
+MAGS:
+Daniel, did you sign those papers?
+
+MOOD Daniel confused 0.7
+LOOK Daniel Mags
+CAM 3 CLOSE on Daniel
+
+DANIEL:
+What? No. Did you?
+
+CAM 2 TIGHT PUSH SLOW on Mags ROUND 15 1.5
+
+MAGS:
+I didn't bring a pen.
+
+MOOD Daniel tender 0.8
+CAM 3 TIGHT on Daniel
+
+DANIEL:
+You said you had one.
+
+MAGS:
+I know I did.
+
+MOOD Ferrers confused 0.6
+CAM 1 KNEES on Ferrers Daniel
+
+FERRERS:
+I'm sorry, is this about the building?
+
+BEAT the_shoe
+GIVE Daniel shoe
+MOOD Daniel angry 0.7
+FOCUS Daniel
+CAM 1 INSERT Daniel
+
+DANIEL:
+You left this in my office.
+
+MUSIC Hard Landing (Main Theme)
+MUSIC_END
+
+BEAT shoe_stab
+FIGHT Daniel Ferrers stab after 0.2s
+TAKE Ferrers pistol after 0.7s
+SFX empty after 0.8s
+BLOOD Ferrers shoulder 0.6 after 0.6s
+MOOD Ferrers shocked 1
+CAM 5 TWO_SHOT HANDHELD Daniel Ferrers
+
+SHOT
+He puts four inches of his sister-in-law's heel into Julian Ferrers.
+SHOT_END
+WAIT 2.2
+
+BEAT mags_fires
+STUNT Daniel dive 0.9,5.4
+SHOOT Mags Ferrers x2 after 0.6s
+SLOWMO 0.35 for 1.4s after 0.5s
+BLOOD Ferrers belly 0.8 after 0.7s
+STUNT Ferrers stagger window2 after 1.5s
+MOOD Mags angry 0.8
+CAM 5 WIDE HANDHELD on Mags Ferrers
+WAIT 3.4
+
+BEAT through_window
+RUN Mags 2.8,8.4 over 0.7s
+TAKE Mags after 0.7s
+FIGHT Mags Ferrers shove after 0.8s
+GLASS huge glass2 after 1.5s
+STUNT Ferrers stumble 3.6,10.2 after 1.7s
+SLOWMO 0.3 for 1.4s after 1.5s
+SHAKE 0.6 for 0.8s after 1.5s
+CAM 3 WIDE HANDHELD on Ferrers ROUND -40 3.4
+
+SHOT
+He leans on the window. It's very new.
+SHOT_END
+WAIT 3.8
+
+BEAT he_hangs
+STUNT Ferrers hang
+SFX bodyfall after 0.2s
+CAM 5 KNEES on Ferrers HIGH
+WAIT 2.2
+
+BEAT hanging
+PLACE Mags 3.4,9.4 crouch
+TURN Mags glass2
+WALK Daniel 1.7,8.2 over 1.6s
+MOOD Ferrers afraid 0.8
+MOOD Mags determined 0.6
+CAM 5 MEDIUM on Ferrers HIGH
+
+FERRERS:
+Pull me up.
+
+CAM 5 CLOSE on Mags
+
+MAGS:
+Drop the case and give me your hand.
+
+MOOD Ferrers thinking 0.6
+CAM 5 CLOSE on Ferrers HIGH
+
+FERRERS:
+Have you any idea what this is worth?
+
+CAM 5 TIGHT on Mags
+
+MAGS:
+You need that hand, Julian.
+
+BEAT case_opens
+PAPERS huge 3.6,10.4 high 0.6
+PAPERS huge 3.6,10.4 after 0.7s high 1
+TAKE Ferrers after 0.3s
+MOOD Ferrers shocked 1
+SFX sting
+CAM 5 EXTREME SIDE on Ferrers
+
+FERRERS:
+No. No, no, no.
+
+BEAT ferrers_falls
+STUNT Ferrers fall after 0.5s
+PAPERS huge 3.6,10.6 after 0.4s high 0.4
+SLOWMO 0.3 for 2.4s after 0.5s
+SFX slow after 0.4s
+SFX scream after 0.9s
+CAM 5 KNEES on ledge2 HIGH
+
+SHOT
+The case comes open. Ferrers lets go of the ledge to catch what's in it, with both hands.
+SHOT_END
+WAIT 3.6
+
+BEAT the_lot
+STUNT Mags stand
+TURN Mags Daniel after 0.6s
+TURN Daniel Mags
+MOOD Daniel shocked 0.5
+MOOD Mags tired 0.7
+CAM 1 KNEES on Mags Daniel
+
+DANIEL:
+He only had to hold on to one.
+
+MOOD Mags sad 0.4
+CAM 5 CLOSE on Mags
+
+MAGS:
+He went for the lot.
+
+SLUG THE STREET | NEXT YEAR
+
+SET set_hl_street
+BEAT policies_fall
+DRIVE medic an ambulance 9.4,8.4
+DRIVE unit2 away
+DRIVE unit3 9.8,4.4
+DRIVE ram1 away
+FIRE big crash out
+SMOKE big crash out
+PAPERS huge -2,8,8
+PAPERS huge 2,7,9 after 0.8s
+PAPERS huge 0,5,8 after 1.8s
+PLACE Prudence -2.6,6.4
+PLACE Martin -3.4,6.0
+PLACE Piers 2.6,6.4
+PLACE Stokes 1.4,4.6
+PLACE Officer 3.4,5.4
+PLACE Candace 4.4,4.4
+GIVE Candace mic
+TAKE Officer
+TAKE Stokes
+LIGHT police
+BED wind
+BED fire off
+MOOD Prudence happy 0.5
+MOOD Martin surprised 0.6
+MOOD Piers smug 0.6
+MOOD Stokes annoyed 0.7
+CUT dissolve
+CAM 6 FULL CRANE
+
+SHOT
+Four hundred policies come down over the street like snow. Everybody in it catches one.
+SHOT_END
+WAIT 6
+
+ANIM Martin read
+MOOD Martin drunk 0.6
+TURN Martin Prudence
+TURN Prudence Martin
+CAM 1 TWO_SHOT Prudence Martin
+
+MARTIN:
+Is this the bonus?
+
+BEAT they_come_out
+OPEN entrance
+PLACE Mags -0.4,12.8
+PLACE Daniel 0.5,12.9
+LIMP Mags -0.4,8.0 over 4.6s
+WALK Daniel 0.5,8.1 over 4.6s
+BLOOD Mags head 0.6 already
+TURN Stokes Mags
+MOOD Mags tired 0.8
+MOOD Daniel tired 0.4
+CAM 1 WIDE PULL on Mags Daniel
+
+SHOT
+Mags and Daniel come out of the front doors, holding each other up.
+SHOT_END
+WAIT 5
+
+BEAT stokes_complains
+WALK Stokes -0.2,6.6 over 1.6s
+TURN Stokes Mags after 1.7s
+TURN Mags Stokes
+MOOD Stokes angry 0.7
+CAM 1 KNEES on Stokes Mags
+
+STOKES:
+Renwick! You've cost me a roof, an armoured car and most of a helicopter.
+
+MOOD Mags amused 0.4
+CAM 3 CLOSE on Mags ROUND 20 1.8
+
+MAGS:
+I'm on leave, sir.
+
+BEAT piers_statement
+WALK Piers 1.9,6.9 over 1.2s
+TURN Piers Candace
+TURN Candace Piers
+TURN Daniel Piers
+GFX lower text="Piers Selwyn" sub="Acting Chairman, he says" for 4
+CAM 1 MEDIUM on Piers
+
+PIERS:
+As acting chairman, I'd like to say I never lost hope.
+
+BEAT daniel_punches
+WALK Daniel 1.1,7.2 over 0.9s
+FIGHT Daniel Piers punch DOWN after 1s
+SLOWMO 0.4 for 0.9s after 1.4s
+MOOD Piers shocked 1
+MOOD Daniel determined 0.8
+MOOD Candace happy 0.7
+CAM 1 KNEES JOLT on Daniel Piers
+
+SHOT
+Daniel hits him in front of the whole city.
+SHOT_END
+WAIT 3.6
+
+MOOD Stokes shocked 0.7
+TURN Stokes Mags
+CAM 1 MEDIUM on Stokes
+
+STOKES:
+Did you see that, Sergeant?
+
+CAM 3 CLOSE on Mags ROUND 20 1.8
+
+MAGS:
+I'm on leave, sir.
+
+MUSIC Hard Landing (Desk Officer)
+MUSIC_END
+
+BEAT len_arrives
+DRIVE lencar a police_car east
+DRIVE lencar 6.6,3.4 over 1.4s
+PLACE Len 5.4,4.6 after 1.5s
+HURRY Len 0.7,6.2 over 3.4s after 1.6s
+OFF Stokes
+GIVE Len pistol
+TAKE Len
+TURN Mags Len after 2s
+MOOD Len afraid 0.3
+CAM 1 WIDE PAN on Len
+
+LEN:
+Sarge?
+
+MOOD Mags surprised 0.7
+CAM 3 CLOSE PUSH on Mags ROUND 20 1.8
+
+MAGS:
+Len. You're not at the desk.
+
+TURN Len Mags
+MOOD Len happy 0.4
+CAM 1 MEDIUM on Len
+
+LEN:
+No. I thought I'd come and see the building.
+
+BEAT hug
+WALK Len -0.1,7.1 over 1s
+WALK Mags -0.2,7.6 over 0.8s
+MOOD Mags crying 0.5
+MOOD Len crying 0.5
+CAM 1 KNEES ORBIT SLOW on Mags Len
+
+SHOT
+Neither of them is a hugger. They do it anyway.
+SHOT_END
+WAIT 4
+
+BEAT kosta_walks_out
+PLACE Kosta 0.4,13.2
+WALK Kosta 1.0,9.4 over 3.4s
+BLOOD Kosta head 0.8 already
+TAKE Kosta
+TURN Officer Kosta after 2s
+MOOD Kosta tired 0.6
+CAM 5 KNEES FOLLOW on Kosta
+
+KOSTA:
+Excuse me. Which way's the ambulance?
+
+BEAT that_voice
+LOOK Len nobody
+MOOD Len shocked 0.7
+FOCUS Len
+CAM 1 EXTREME DOLLY on Len
+
+LEN:
+Say that again?
+
+BEAT len_shoots
+GIVE Kosta pistol after 0.2s
+AIM Kosta Mags after 0.4s
+MOOD Kosta angry 1
+GIVE Len pistol after 0.5s
+TURN Len Kosta after 0.4s
+STUNT Mags flinch after 0.9s
+SHOOT Len Kosta x3 DOWN after 1.1s
+SLOWMO 0.28 for 2.4s after 0.7s
+SFX slow after 0.7s
+CAM 1 WIDE HANDHELD on Len Kosta
+
+SHOT
+Len Purdy turns round and fires three times.
+SHOT_END
+WAIT 7
+
+BEAT listening_all_night
+MOOD Len afraid 0.5
+TURN Mags Len
+CAM 1 CLOSE PUSH SLOW on Len
+
+LEN:
+I've been listening to that voice all night.
+
+TAKE Len
+TURN Len Mags
+MOOD Mags tender 0.6
+CAM 3 CLOSE on Mags
+
+MAGS:
+Who's on the desk, Len?
+
+MOOD Len surprised 0.3
+CAM 1 CLOSE on Len
+
+LEN:
+Nobody.
+
+MOOD Mags happy 0.7
+CAM 3 TIGHT on Mags
+
+MAGS:
+Good.
+
+MUSIC Hard Landing (Main Theme)
+MUSIC_END
+
+BEAT papers
+PLACE Daniel 0.9,7.9
+WALK Daniel 0.6,7.7 over 0.8s
+TURN Mags Daniel
+TURN Daniel Mags
+OFF Len
+LIGHT dawn over 4s
+MOOD Daniel tender 0.5
+CUT dissolve
+CAM 1 KNEES on Mags Daniel
+
+DANIEL:
+I've still got the papers. There's a hole in them.
+
+CAM 3 CLOSE on Mags ROUND 20 1.8
+
+MAGS:
+Where?
+
+CAM 2 CLOSE on Daniel ROUND -20 1.8
+
+DANIEL:
+Where you sign.
+
+MOOD Mags amused 0.5
+
+MAGS:
+You could get another copy.
+
+MOOD Daniel amused 0.5
+
+DANIEL:
+Nothing's open till Thursday.
+
+MOOD Daniel tender 0.7
+
+DANIEL:
+Do you want your shoe back?
+
+MOOD Mags laughing 0.6
+CAM 1 KNEES ORBIT SLOW on Mags Daniel
+
+MAGS:
+God, no.
+
+BEAT kiss
+WALK Mags 0.2,7.8 over 0.6s
+TURN Mags Daniel after 0.7s
+MOOD Mags kissing 0.8
+MOOD Daniel kissing 0.6
+FOCUS Mags
+CAM 3 TIGHT ORBIT SLOW on Mags ROUND 30 1.7
+
+SHOT
+She kisses him. It's the smoke, she'll say later.
+SHOT_END
+WAIT 3.2
+
+BEAT to_the_car
+TAKE Daniel
+LIMP Mags -4.4,6.9 over 4.4s
+WALK Daniel -4.2,7.6 over 4.4s after 0.2s
+LIGHT dawn
+CAM 1 FULL DRIFT
+
+SHOT
+They walk back to car nine through the paper. Somebody's still asleep in it.
+SHOT_END
+WAIT 5
+
+CAM 2 MEDIUM on Mags
+
+MAGS:
+Bell. Move over.
+
+BEAT drive_away
+OFF Mags
+OFF Daniel
+DRIVE bell west over 5s after 0.4s
+PAPERS huge park1 after 1s
+CAM 6 FULL RISE
+
+NARRATOR:
+Arthur Naismith was back at his desk on Thursday. He cancelled the ham.
+
+SET set_ksab5_desk
+BEAT sign_off
+PLACE Avery a
+WALL HAPPY NEW YEAR
+MOOD Avery happy 0.5
+GFX stars title="Last night's heroes" list=heroes row="{note}" limit=3 side=right
+CUT dissolve
+CAM 1 MEDIUM on Avery
+
+AVERY:
+And in sport, there isn't any. Happy New Year from all of us at KSAB Five.
+
+BEAT line_score
+GFX grid title="The Solenne, by floor" cols=floors left="Common Ledger" right="Renwick" totals="T: 1|5" for 5
+CAM 1 WIDE PULL on Avery
+
+SHOT
+The lights go down on the news desk.
+SHOT_END
+WAIT 5
+
+FADE out 3
+
+LETTERBOX off
+
+CREDITS 24
+HARD LANDING
+
+Mags Renwick ............ no shoes
+Daniel Haverley ......... Head of Claims
+Julian Ferrers .......... had one hand free
+Kosta ................... brother of Gant
+Gant .................... brother of Kosta
+Roth .................... not Helen
+Tully ................... safes
+Len Purdy ............... Precinct 9
+Roland Stokes ........... an operational matter
+Piers Selwyn ............ never lost hope
+Arthur Naismith ......... returned Thursday
+Prudence Abbot .......... Accounts
+Martin Eccles ........... Claims
+Wes Tilbury ............. front desk
+Candace Wray ............ outside
+Avery Blount ............ inside
+Brick Hardline .......... himself
+Sergeant Bell ........... asleep
+
+The ham was real.
+
+A KSAB PICTURE
+END_CREDITS
+
+END

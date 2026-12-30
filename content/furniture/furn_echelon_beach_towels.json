@@ -1,0 +1,37 @@
+{
+  "description": "A heated rail of thick white towels.",
+  "flags": {
+    "aliases": [
+      "towel rail",
+      "towels",
+      "towel"
+    ],
+    "interactions": [
+      "examine"
+    ],
+    "look": {
+      "arche": "prop",
+      "dims": [
+        0.7,
+        0.16,
+        1.05
+      ],
+      "form": "towelrail",
+      "wear": 0.04
+    },
+    "spot": {
+      "along": 6.25,
+      "wall": "left"
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_echelon_beach_towels",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "the towel rail",
+  "object_type": "furniture",
+  "power_draw_kw": null,
+  "price": null,
+  "zone_id": "zone_echelon_beach"
+}

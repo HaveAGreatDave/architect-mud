@@ -56,9 +56,9 @@ export function createReplay(W) {
   const src = {
     t: 0, replayOn: true, kits: W.kits, rand: Math.random,
     cam: { mode: 'replay', focus: [100, 42], cut: 0, net: null, since: 0 },
-    puck: { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, hidden: false, tail: null, carrier: null, held: null, inNet: null, rot: 0 },
+    puck: { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, hidden: false, tail: null, carrier: null, held: null, inNet: null, rot: 0, spin: 0, tilt: 0, ax: 0 },
     debris: [], limbs: [], parts: [], glassBlood: [], cracks: [],
-    flex: new Array(PANELS).fill(0), broken: new Set(), netBulge: { a: 0, h: 0 },
+    flex: new Array(PANELS).fill(0), broken: new Set(), netBulge: { a: 0, h: 0 }, netDent: null,
     lamp: 0, lampSide: null, crowd: 0.5, mourning: 0, shake: 0, boardShake: 0,
     zamboni: null, stretcher: null, fight: null, banner: null, label: null, xray: null, comic: null, _bodies: [], live: W,
     bodies() { return this._bodies; },
@@ -86,12 +86,12 @@ export function createReplay(W) {
         rag: b.rag ? { pts: [{ x: b.rag.pts[0].x, y: b.rag.pts[0].y }] } : null,
         J: copyJ(W.rigOf(b)),
       })),
-      puck: { x: pk.x, y: pk.y, z: pk.z, vx: pk.vx, vy: pk.vy, vz: pk.vz, hidden: !!pk.hidden, inNet: pk.inNet, rot: pk.rot || 0,
+      puck: { x: pk.x, y: pk.y, z: pk.z, vx: pk.vx, vy: pk.vy, vz: pk.vz, hidden: !!pk.hidden, inNet: pk.inNet, rot: pk.rot || 0, spin: pk.spin || 0, tilt: pk.tilt || 0, ax: pk.ax || 0,
         tail: pk.tail && pk.tail.pts.length ? { k: pk.tail.k, fade: pk.tail.fade || 0, pts: pk.tail.pts.map((q) => q.slice()) } : null },
       debris: W.debris.map((d) => ({ kind: d.kind, x: d.x, y: d.y, z: d.z, rot: d.rot, side: d.side })),
       limbs: W.limbs.map((l) => ({ part: l.part, side: l.side, rot: l.rot, owner: l.owner, pts: l.pts.map((q) => ({ x: q.x, y: q.y, z: q.z, r: q.r })) })),
       lamp: W.lamp, lampSide: W.lampSide, crowd: W.crowd, mourning: W.mourning,
-      netBulge: { a: W.netBulge.a, h: W.netBulge.h }, flex: W.flex.slice(), broken: [...W.broken],
+      netBulge: { a: W.netBulge.a, h: W.netBulge.h }, netDent: { a: { ...W.netDent.a }, h: { ...W.netDent.h } }, flex: W.flex.slice(), broken: [...W.broken],
       glassBlood: W.glassBlood.slice(), cracks: W.cracks.slice(),
     };
     frames.push(f);
@@ -235,12 +235,14 @@ export function createReplay(W) {
     }
     src._bodies = clearView(R.comic, bodies);
     const pa = a.puck, pb = b.puck, jump = Math.hypot(pb.x - pa.x, pb.y - pa.y) > 6;
-    Object.assign(src.puck, jump ? pb : { ...pa, x: lerp(pa.x, pb.x, k), y: lerp(pa.y, pb.y, k), z: lerp(pa.z, pb.z, k) });
+    Object.assign(src.puck, jump ? pb : { ...pa, x: lerp(pa.x, pb.x, k), y: lerp(pa.y, pb.y, k), z: lerp(pa.z, pb.z, k), rot: lerp(pa.rot || 0, pb.rot || 0, k), tilt: lerp(pa.tilt || 0, pb.tilt || 0, k) });
+    // (slowed down, a spin that was a blur is one you can follow)
+    src.puck.spin = (src.puck.spin || 0) * Math.min(1, R.speed || 1);
     src.puck.tail = k < 0.5 ? pa.tail : pb.tail;
     const near = k < 0.5 ? a : b;
     src.debris = near.debris; src.limbs = near.limbs; src.glassBlood = near.glassBlood; src.cracks = near.cracks;
     src.lamp = near.lamp; src.lampSide = near.lampSide; src.crowd = near.crowd; src.mourning = near.mourning;
-    src.netBulge.a = near.netBulge.a; src.netBulge.h = near.netBulge.h;
+    src.netBulge.a = near.netBulge.a; src.netBulge.h = near.netBulge.h; src.netDent = near.netDent || null;
     for (let p = 0; p < PANELS; p++) src.flex[p] = near.flex[p] || 0;
     src.broken = new Set(near.broken);
     src.kits = W.kits;

@@ -3,11 +3,18 @@
     "What grows in the wildlands (docs/systems-wildlands-ground.md#flora). Baked into client/shared/wildlands-field.js by npm run wildlands:bake and read by client/shared/flora.js.",
     "`form` is a growth form the renderer knows how to draw (FLORA_FORMS in client/shared/flora.js). `where` is the ground a species grows on, as relief biomes, each with a weight.",
     "`wet` and `slope` are the moisture (0..1) and step (tier units per tile) it tolerates; it does best in the middle of each range. `patch` is how tightly it grows in stands (0 is evenly spread).",
+    "`halo` keeps a species to the country round the regions of that ground: scrub is the Reach. `thicker` is how much more grows inside a halo. `under` is the low growth between the plants, drawn only close to the eye: how much on each ground, how big beside its species, and which.",
     "`density` is plants per tile on each kind of ground before moisture. `line` is what a walker reads; keep it to one plain sentence."
   ],
   "density": {
     "prairie": 2.4, "scrub": 1.5, "badlands": 1.0, "redrock": 0.85, "wash": 1.9, "scree": 0.75,
     "ramp": 0.9, "cliff": 0.35, "hardpan": 0.3, "alkali": 0.1, "ash": 0.4, "basalt": 0.3, "plateau": 1.0, "marsh": 2.6
+  },
+  "thicker": { "scrub": 0.7 },
+  "under": {
+    "halo": "scrub", "size": [0.75, 1],
+    "density": { "scrub": 17, "badlands": 12, "redrock": 8, "wash": 15, "ramp": 8, "scree": 6 },
+    "species": { "bunchgrass": 3.2, "bursage": 2, "brittlebush": 1, "hedgehog": 0.9, "globemallow": 1.1, "beavertail": 0.5, "prickly_pear": 0.35 }
   },
   "species": {
     "creosote": {
@@ -53,7 +60,7 @@
       "line": "Prickly pear in clumps, the fruit gone purple."
     },
     "cholla": {
-      "name": "cholla", "form": "cholla", "rgb": [196, 190, 150], "size": [0.6, 1.0],
+      "name": "cholla", "form": "cholla", "rgb": [196, 190, 150], "accent": [206, 176, 88], "size": [0.6, 1.0],
       "where": { "badlands": 1, "scrub": 0.6, "redrock": 0.5, "scree": 0.6 },
       "wet": [0, 0.4], "slope": [0, 0.3], "weight": 1.6, "patch": 0.08,
       "line": "A cholla stand. The joints break off at a touch and ride along in your boot."
@@ -65,7 +72,7 @@
       "line": "Barrel cactus wedged between the rocks, leaning south."
     },
     "agave": {
-      "name": "agave", "form": "rosette", "rgb": [104, 132, 120], "size": [0.6, 1.0],
+      "name": "agave", "form": "rosette", "rgb": [104, 132, 120], "accent": [214, 186, 72], "size": [0.6, 1.0],
       "where": { "scree": 1, "ramp": 1, "cliff": 0.8, "redrock": 0.3 },
       "wet": [0.05, 0.5], "slope": [0.06, 0.45], "weight": 2, "patch": 0.06,
       "line": "Agave on the broken ground, every leaf ending in a spike."
@@ -84,7 +91,7 @@
     },
     "ocotillo": {
       "name": "ocotillo", "form": "ocotillo", "rgb": [94, 86, 66], "accent": [222, 64, 38],
-      "size": [0.7, 1.2], "where": { "ramp": 1, "scree": 0.8, "badlands": 0.5, "redrock": 0.4 },
+      "size": [0.7, 1.2], "where": { "ramp": 1, "scree": 0.8, "badlands": 0.5, "redrock": 0.4, "scrub": 2 },
       "wet": [0, 0.45], "slope": [0.05, 0.4], "weight": 1.2, "patch": 0.06,
       "line": "Ocotillo canes on the hillside, red at the tips."
     },
@@ -161,6 +168,78 @@
     "willow": {
       "name": "willow", "form": "weeping", "rgb": [104, 132, 70], "size": [1.8, 2.7], "where": { "marsh": 0.35, "wash": 0.3 }, "wet": [0.6, 1], "slope": [0, 0.2], "weight": 1.2, "patch": 0.07,
       "line": "Willows grow out of the wet ground with their roots half in the water."
+    },
+    "organ_pipe": {
+      "name": "organ pipe cactus", "form": "organpipe", "rgb": [92, 118, 74], "accent": [232, 204, 212],
+      "size": [0.7, 1.15], "where": { "scrub": 1, "badlands": 0.5, "ramp": 0.7, "scree": 0.6, "redrock": 0.3 },
+      "wet": [0.02, 0.6], "slope": [0, 0.35], "weight": 1.5, "patch": 0.09, "halo": "scrub",
+      "line": "Organ pipe cactus grows here, twenty stems to a root and most of them taller than you."
+    },
+    "hedgehog": {
+      "name": "hedgehog cactus", "form": "hedgehog", "rgb": [88, 118, 70], "accent": [214, 48, 124],
+      "size": [0.8, 1.4], "where": { "scrub": 0.8, "badlands": 0.8, "scree": 1, "redrock": 0.8, "ramp": 0.6 },
+      "wet": [0, 0.6], "slope": [0, 0.4], "weight": 1.2, "patch": 0.11, "halo": "scrub",
+      "line": "Hedgehog cactus grows in clumps at ankle height, with bright pink flowers on it."
+    },
+    "staghorn": {
+      "name": "staghorn cholla", "form": "cholla", "rgb": [142, 152, 104], "accent": [204, 84, 44],
+      "size": [0.9, 1.4], "where": { "scrub": 1, "badlands": 0.7, "wash": 0.5, "ramp": 0.5 },
+      "wet": [0.02, 0.6], "slope": [0, 0.3], "weight": 1.3, "patch": 0.1, "halo": "scrub",
+      "line": "Staghorn cholla grows head high here, and every arm of it forks into more arms."
+    },
+    "beavertail": {
+      "name": "beavertail cactus", "form": "paddle", "rgb": [124, 146, 134], "accent": [222, 72, 150],
+      "size": [0.4, 0.65], "where": { "scrub": 0.6, "badlands": 1, "redrock": 1, "wash": 0.4 },
+      "wet": [0, 0.5], "slope": [0, 0.25], "weight": 1.3, "patch": 0.08, "halo": "scrub",
+      "line": "Beavertail cactus, low and blue-grey, with pink flowers along the top of the pads."
+    },
+    "fishhook_barrel": {
+      "name": "fishhook barrel", "form": "barrel", "rgb": [104, 124, 70], "accent": [236, 128, 40],
+      "size": [0.9, 1.5], "where": { "scrub": 1, "badlands": 0.7, "redrock": 0.5, "wash": 0.4, "scree": 0.6 },
+      "wet": [0, 0.6], "slope": [0, 0.35], "weight": 1.5, "patch": 0.09, "halo": "scrub",
+      "line": "Fishhook barrel cactus, waist high, with spines that go in easily and don't come out."
+    },
+    "century_plant": {
+      "name": "century plant", "form": "rosette", "rgb": [112, 142, 134], "accent": [224, 192, 70],
+      "size": [0.8, 1.25], "where": { "scrub": 0.8, "redrock": 0.7, "badlands": 0.5, "ramp": 0.8, "scree": 0.7 },
+      "wet": [0, 0.55], "slope": [0, 0.4], "weight": 1.4, "patch": 0.08, "halo": "scrub",
+      "line": "Century plants grow here, and the ones with a flower stalk are about to die."
+    },
+    "sotol": {
+      "name": "sotol", "form": "sotol", "rgb": [130, 150, 116], "accent": [214, 190, 134],
+      "size": [0.75, 1.1], "where": { "scrub": 0.7, "ramp": 1, "badlands": 0.5, "redrock": 0.5, "scree": 0.6 },
+      "wet": [0.02, 0.6], "slope": [0, 0.4], "weight": 1.2, "patch": 0.07, "halo": "scrub",
+      "line": "Sotol, a ball of saw-edged leaves with a dry pole twice your height out of the middle."
+    },
+    "palo_verde": {
+      "name": "palo verde", "form": "paloverde", "rgb": [136, 156, 78], "accent": [240, 206, 56],
+      "size": [0.7, 1.1], "where": { "wash": 1, "scrub": 0.8, "badlands": 0.25 },
+      "wet": [0.05, 0.85], "slope": [0, 0.2], "weight": 1.5, "patch": 0.08, "halo": "scrub",
+      "line": "Palo verde trees grow here, green down to the ground and covered in yellow flowers."
+    },
+    "brittlebush": {
+      "name": "brittlebush", "form": "shrub", "rgb": [158, 166, 140], "accent": [244, 200, 40],
+      "size": [0.5, 0.85], "where": { "scrub": 1, "badlands": 0.8, "redrock": 0.7, "scree": 0.7, "ramp": 0.6 },
+      "wet": [0, 0.6], "slope": [0, 0.35], "weight": 2, "patch": 0.09, "halo": "scrub",
+      "line": "Brittlebush, round and grey, with yellow daisies all over it."
+    },
+    "globemallow": {
+      "name": "globemallow", "form": "flowers", "rgb": [122, 136, 96], "accent": [238, 116, 56],
+      "size": [1, 1.6], "where": { "scrub": 0.8, "badlands": 0.6, "wash": 0.8, "redrock": 0.3 },
+      "wet": [0.02, 0.7], "slope": [0, 0.2], "weight": 1.2, "patch": 0.13, "halo": "scrub",
+      "line": "Orange globemallow flowers grow all over this bit of ground."
+    },
+    "smoke_tree": {
+      "name": "smoke tree", "form": "feathery", "rgb": [152, 162, 156], "accent": [104, 84, 176],
+      "size": [0.6, 0.95], "where": { "wash": 1, "scrub": 0.15 },
+      "wet": [0.05, 0.8], "slope": [0, 0.15], "weight": 1.2, "patch": 0.08, "halo": "scrub",
+      "line": "Smoke trees stand in the dry channel, grey enough to look like something's burning."
+    },
+    "saguaro_ribs": {
+      "name": "dead saguaro", "form": "ribs", "rgb": [156, 134, 106],
+      "size": [0.7, 1.2], "where": { "scrub": 1, "badlands": 0.6, "ramp": 0.5, "redrock": 0.3 },
+      "wet": [0, 0.6], "slope": [0, 0.35], "weight": 0.7, "patch": 0.05, "halo": "scrub",
+      "line": "A dead saguaro, with nothing left of it but the wooden ribs."
     }
   }
 }

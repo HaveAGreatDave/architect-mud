@@ -789,6 +789,37 @@ export default async function regress({ run, check, getPlayer }) {
       }
     }
 
+    // a stairs door into ANOTHER building (Blackdamp's listening hall and the Mast House over it): the opening says where it
+    // goes, and going through it the view goes with you
+    {
+      const MA = '__roomstage_test_lmapa__', MB = '__roomstage_test_lmapb__', TA = '__roomstage_test_ltilea__', TB = '__roomstage_test_ltileb__', A = '__roomstage_test_la__', B = '__roomstage_test_lb__';
+      const mkl = (id, map, flags, exits) => world.zones.set(id, { id, name: id === B ? 'Test Shed: Loft' : id, description: `Room ${id}.`, map_id: map, flags, exits, players: new Set(), npcs: new Set(), enemies: new Set(), corpses: new Set() });
+      const base = { w: 6, d: 8, h: 3, face: 0, studio: false, balcony: false, doors: { south: 0 }, stairwell: { wall: 'left', at: 5 } };   // (a building of one room is walked once it says where its door is)
+      mkl(TA, 'map_world', {}, { north: A }); mkl(TB, 'map_world', {}, { north: B });
+      mkl(A, MA, { room: base }, { south: TA, up: B }); mkl(B, MB, { room: base }, { south: TB, down: A });
+      world.maps.set(MA, { id: MA, name: 'Test House', parent_zone_id: TA, entry_zone_id: A }); world.maps.set(MB, { id: MB, name: 'Test Shed', parent_zone_id: TB, entry_zone_id: B });
+      const sent = [], was = getBroadcast(), saved = p.current_zone, rung = p.displayRung;
+      setBroadcast((z, msg, ex, to) => { if (to === p.id) sent.push(msg); return was?.(z, msg, ex, to); });
+      try {
+        _test.clearBuildings(); p.displayRung = 'visual';
+        const o = ((await _test.viewPayload(p, A, _test.specOf(A))).spec.openings || []).filter((q) => q.kind === 'stairwell');
+        check('a stairs door into another building is there, and says where it goes', o.length === 1 && o[0].dir === 'up' && o[0].to === B && /Loft/.test(o[0].name || ''), JSON.stringify(o));
+        world.zones.get(p.current_zone)?.players.delete(p.id);
+        p.current_zone = A; world.zones.get(A).players.add(p.id);
+        await run('room'); sent.length = 0; await run('up');
+        for (let i = 0; i < 80 && p.current_zone !== B; i++) await new Promise((res) => setTimeout(res, 50));
+        await new Promise((res) => setTimeout(res, 80));
+        const v = sent.find((m) => m.type === 'room_view');
+        check('and through it the view opens on the other building\'s room', p.current_zone === B && v?.zone === B && v.via === A && !sent.some((m) => m.type === 'room_close'), JSON.stringify(sent.map((m) => [m.type, m.zone, m.via])));
+      } finally {
+        setBroadcast(was); p.displayRung = rung;
+        for (const id of [A, B]) { world.zones.get(id)?.players.delete(p.id); _test.viewers.delete(id); world.zones.delete(id); }
+        for (const id of [TA, TB]) world.zones.delete(id);
+        for (const id of [MA, MB]) world.maps.delete(id);
+        _test.clearBuildings(); p.current_zone = saved; world.zones.get(saved)?.players.add(p.id);
+      }
+    }
+
     // a flight of stairs between two floors (docs/proposals/building-stage.md "Stairs"): both rooms get it, each sees
     // the other through the well, and going up it is the ordinary `up`, with the Stage kept open
     {

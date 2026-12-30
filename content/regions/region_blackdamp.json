@@ -1,0 +1,14 @@
+{
+  "base_terrain": "ash",
+  "climate_bias": {
+    "dryness": 0.5,
+    "temp": 6
+  },
+  "defaults": {},
+  "doors": {
+    "style": "plate"
+  },
+  "grid_z": 0,
+  "id": "region_blackdamp",
+  "name": "Blackdamp"
+}

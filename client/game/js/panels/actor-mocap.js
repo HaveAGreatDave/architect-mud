@@ -18,19 +18,31 @@
 import { MOCAP_CLIPS } from './mocap-clips.js';
 import { GAIT_ALIAS, gaitDir } from './actor-gait.js';
 import { readGait, gaitPoser } from './actor-gait-mocap.js';
+import { NAMED, addStyle, shareStyle } from './actor-gait-style.js';
 
 export const MOCAP = { on: false };   // (actor3d.js turns it on once its clips are there)
 
 // Which captured gait is walked for each hand-written one (actor-gait.js GAITS). What isn't here has no capture that's
-// it: Shuffle and Hobble (100STYLE's Old goes at 0.2 m/s), Poise, Sashay, Stroll, Timid, Tipsy, Waddle, Bouncy.
+// it is walked as a style over the nearest one that has (FROM, below; actor-gait-style.js NAMED).
 export const GAIT_FROM = {
   walkEasy: 'walkMocap', walkBrisk: 'walkRushedMocap', walkHurry: 'walkRushedMocap', walkStomp: 'walkAngryMocap', walkGlum: 'walkDepressedMocap', walkJaunty: 'walkElatedMocap',
   walkDrunk: 'walkDrunkMocap', walkHeavy: 'walkHeavysetMocap', walkMarch: 'walkMarchMocap', walkProud: 'walkProudMocap', walkSwagger: 'walkStruttingMocap', walkStrut: 'walkStruttingMocap',
   walkLimp: 'walkLimpMocap', walkSneak: 'walkCrouchedMocap', walkRun: 'walkRunMocap', walkChase: 'walkChaseMocap',
+  walkStroll: 'walkStrollMocap', walkPoise: 'walkPoiseMocap', walkSashay: 'walkSashayMocap', walkTimid: 'walkTimidMocap', walkShuffle: 'walkShuffleMocap', walkHobble: 'walkHobbleMocap',
+  walkWaddle: 'walkWaddleMocap', walkBouncy: 'walkBouncyMocap', walkTipsy: 'walkTipsyMocap',
 };
 // Played off another's capture, at a stride of its own: an officer after somebody goes at 4.5 m/s, faster than anybody ran
 // on the capture's floor, so it's that run with a longer step.
-const FROM = { walkChaseMocap: { of: 'walkRunMocap', sk: 1.6, dur: 0.62 } };
+// The rest are the ordinary walks held another way. Hand-written, these walked on knees bent 25 degrees all through the
+// step; off a capture they have a person's legs. (100STYLE's Old goes at 0.2 m/s, too slow to cross a room in.)
+const FROM = {
+  walkChaseMocap: { of: 'walkRunMocap', sk: 1.6, dur: 0.62 },
+  walkStrollMocap: { of: 'walkMocap', sk: 0.98, dur: 1.4, style: NAMED.Stroll }, walkPoiseMocap: { of: 'walkMocap', sk: 1, dur: 1.24, style: NAMED.Poise }, walkSashayMocap: { of: 'walkMocap', sk: 1, dur: 1.22, style: NAMED.Sashay },
+  walkTimidMocap: { of: 'walkMocap', sk: 0.84, dur: 1.12, style: NAMED.Timid }, walkShuffleMocap: { of: 'walkMocap', sk: 0.68, dur: 1.2, style: NAMED.Shuffle }, walkHobbleMocap: { of: 'walkLimpMocap', sk: 0.95, dur: 1.2, style: NAMED.Hobble },
+  walkWaddleMocap: { of: 'walkHeavysetMocap', sk: 0.72, dur: 1.02, style: NAMED.Waddle }, walkBouncyMocap: { of: 'walkElatedMocap', sk: 0.8, dur: 1.02, style: NAMED.Bouncy }, walkTipsyMocap: { of: 'walkDrunkMocap', sk: 0.95, dur: 1.25, style: NAMED.Tipsy },
+};
+// How much of their own style somebody keeps in a gait that's already a manner of its own (1 where it isn't here)
+const KEEP = { walkRunMocap: 0.45, walkJogMocap: 0.6, walkRunAngryMocap: 0.45, walkRunElatedMocap: 0.45, walkCrouchedMocap: 0.3, walkMarchMocap: 0.4, walkLimpMocap: 0.6, walkDrunkMocap: 0.8, walkAngryMocap: 0.8, walkRushedMocap: 0.85, walkHeavysetMocap: 0.8, walkDepressedMocap: 0.7 };
 // How far a captured gait's step may be shortened and lengthened for somebody slower or faster than it was walked
 // (gl/room-people.js strideOf). Longer, the hips come down as the legs open, so it stops where a person would run.
 // The longest stride each captured walk is taken at, metres: past it the hips drop 9 cm or more at every step
@@ -73,16 +85,19 @@ function wayMix(gaits, a, f = 0) {
 export function mocapClips(K) {
   const { newPose, plant, B } = K, poseGait = gaitPoser({ ...K, UPPER }), byName = new Map(MOCAP_CLIPS.map((c) => [c.name, c])), read = new Map();
   const gait = (n) => { let g = read.get(n); if (!g) { const c = byName.get(n); g = readGait(c, decode(c.data)); read.set(n, g); } return g; };
-  const gaitClip = (name, of, dur, k = 1) => {
+  const gaitClip = (name, of, dur, k = 1, held = null) => {
     let G = null;
     const run = isRun(name), base = run ? 'walkRunMocap' : 'walkMocap', quick = FASTER[of], own = byName.get(of).stride, K0 = (run ? RUN_K : WALK_K).slice();
     const gaits = () => (G ||= { ahead: gait(of), back: gait(base + 'Back'), left: gait(base + 'Left'), right: gait(base + 'Right'), ...(quick?.to ? { fast: gait(quick.to) } : {}) });
     const way = (a) => wayMix(gaits(), a);
-    const at = (p, a = 0, sk = 1) => {
+    const keep = KEEP[of] ?? 1;
+    // `who` ({ style, seed, at }): the person walking it and which stride they're on (actor-gait-style.js)
+    const at = (p, a = 0, sk = 1, who = null) => {
+      const ahead = a ? Math.max(0.3, Math.cos(a)) : 1, s = held || who ? { style: shareStyle(addStyle(held, who && shareStyle(who.style, keep)), ahead), seed: who?.seed || 0, at: who?.at } : null;
       const f = quick?.to ? Math.max(0, Math.min(1, (own * sk - own) / (quick.at - own))) : 0, w = way(a);
-      if (!f) return poseGait(w.mix, p, { h: w.h, sk: sk * k, run });
+      if (!f) return poseGait(w.mix, p, { h: w.h, sk: sk * k, run, ...s });
       const q = wayMix(gaits(), a, f);
-      return poseGait(q.mix, p, { h: q.h, sk: (sk * k * w.stride) / q.stride, run });
+      return poseGait(q.mix, p, { h: q.h, sk: (sk * k * w.stride) / q.stride, run, ...s });
     };
     // where in the cycle each foot comes down, going that way at that stride: the same mix the pose takes (actor3d.js actorStrikes)
     const strikes = (a = 0, sk = 1) => {
@@ -91,10 +106,11 @@ export function mocapClips(K) {
       return o;
     };
     if (!run) K0[1] = Math.min(K0[1], (quick?.at || WALK_MOST[of] || WALK_MOST_ANY) / own);
+    if (held) K0[1] = Math.min(K0[1], k * 1.15);   // (somebody shuffling who has to hurry takes more steps, not strides)
     return { name, dur, walk: true, mocap: true, fn: (p) => at(p), dirFn: at, strideAt: (a, sk) => way(a).stride * sk * k, strikes, strideK: [K0[0] / k, K0[1] / k], ...(run ? { fly: true, lifts: true, strideBy: 1 } : {}) };
   };
   return [...MOCAP_CLIPS.filter((c) => c.kind === 'gait' && !c.part).map((c) => gaitClip(c.name, c.name, c.dur)),
-    ...Object.entries(FROM).map(([n, f]) => gaitClip(n, f.of, f.dur, f.sk)),
+    ...Object.entries(FROM).map(([n, f]) => gaitClip(n, f.of, f.dur, f.sk, f.style)),
     ...MOCAP_CLIPS.filter((c) => c.kind === 'idle').map((c) => {
     let data = null;
     const idx = c.bones.map((b) => B[b] * 3), w = c.width;

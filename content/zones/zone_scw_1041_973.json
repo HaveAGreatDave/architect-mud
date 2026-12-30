@@ -1,14 +1,13 @@
 {
+  "ambient_events": [],
   "ambient_theme": "wasteland",
-  "description": "Homes built into and onto each other over a long time, so it isn't clear where one stops. Numbers have been painted on the doors by somebody with strong opinions about numbers.",
-  "exits": {
-    "east": "zone_scw_1042_973",
-    "north": "zone_scw_1041_972",
-    "south": "zone_scw_1041_974",
-    "west": "zone_scw_1040_973"
-  },
+  "description": "A road tanker on the ground with a stovepipe through the top. Somebody has cut a window in the side of it and put beans to soak on the sill.",
+  "exits": {},
   "flags": {
-    "ambient_pool": "scarletwastes_tank_row",
+    "building_name": "Scrap Shanty",
+    "building_type": "ruins",
+    "entrance": "south",
+    "floors": 2,
     "no_spawn": true,
     "radiation": 12,
     "region_id": "region_scarletwastes",
@@ -19,6 +18,6 @@
   "grid_z": 0,
   "id": "zone_scw_1041_973",
   "map_id": "map_world",
-  "name": "The Narrow",
+  "name": "Scrap Shanty",
   "parent_zone": null
 }

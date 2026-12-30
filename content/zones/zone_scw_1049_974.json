@@ -1,13 +1,13 @@
 {
+  "ambient_events": [],
   "ambient_theme": "wasteland",
-  "description": "Workshops open to the lane: a wheelwright, a stitcher, somebody rebuilding a pump on a trestle with the parts laid out on a cloth in the order they came off.",
-  "exits": {
-    "east": "zone_scw_1050_974",
-    "north": "zone_scw_1049_973",
-    "west": "zone_scw_1048_974"
-  },
+  "description": "A road tanker on the ground with a stovepipe through the top. Somebody has cut a window in the side of it and put beans to soak on the sill.",
+  "exits": {},
   "flags": {
-    "ambient_pool": "scarletwastes_tank_row",
+    "building_name": "Scrap Shanty",
+    "building_type": "ruins",
+    "entrance": "west",
+    "floors": 2,
     "no_spawn": true,
     "radiation": 12,
     "region_id": "region_scarletwastes",
@@ -18,6 +18,6 @@
   "grid_z": 0,
   "id": "zone_scw_1049_974",
   "map_id": "map_world",
-  "name": "The Yard",
+  "name": "Scrap Shanty",
   "parent_zone": null
 }

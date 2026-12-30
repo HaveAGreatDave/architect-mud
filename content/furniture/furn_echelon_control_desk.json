@@ -1,0 +1,40 @@
+{
+  "description": "A grey steel desk under the windows with the engine log open on it. Each entry is a time, a temperature and a pair of initials.",
+  "flags": {
+    "aliases": [
+      "watch desk",
+      "desk",
+      "log",
+      "engine log"
+    ],
+    "interactions": [
+      "examine",
+      "lean"
+    ],
+    "look": {
+      "arche": "surface",
+      "dims": [
+        1.8,
+        0.6,
+        0.76
+      ],
+      "dress": "ship",
+      "form": "desk",
+      "wear": 0.04
+    },
+    "spot": {
+      "along": 0,
+      "wall": "front"
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_echelon_control_desk",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "the watch desk",
+  "object_type": "furniture",
+  "power_draw_kw": null,
+  "price": null,
+  "zone_id": "zone_echelon_control"
+}

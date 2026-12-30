@@ -21,7 +21,8 @@ import { emit } from '../../server/engine/events.js';
 import { sendToPlayer, sendToZone, teachVerb } from '../../server/engine/messaging.js';
 import { query } from '../../server/models/db.js';
 import { mapWindow, surfaceAt, isRoadCell, skyState, farRoadsNear, FAR_ROAD_R, worldContactsNear, skylineNear, shipsKey, nearbyRegions } from '../flight/state.js';
-import { getWeatherTypeAtGrid } from '../../server/engine/environment.js';
+import { getWeatherTypeAtGrid, getAshAtGrid } from '../../server/engine/environment.js';
+import { ASH_WORD } from '../../client/shared/fallout.js';
 // The weather words filth.js keys on, from the full WEATHER_TYPES vocabulary.
 const GRIME_WX = { thunderstorm: 'storm', blizzard: 'snow', sleet: 'rain' };
 import { corridorFor, corridorAt, corridorLocate, corridorPos, corridorProvider, TILES_PER_ROOM,
@@ -1249,6 +1250,8 @@ export function reconcileTruck(rig, d, now = Date.now()) {
     // truck on the road whether or not it was raining on it. Folded onto filth.js's five words.
     const wxHere = getWeatherTypeAtGrid(Math.round(rig.x), Math.round(rig.y));
     accrueGrime(rig, moved, { surface: surfaceUnder(rig), weather: GRIME_WX[wxHere] || wxHere });
+    // Ash off an eruption is ground glass going in at the air filter: the engine wears about two and a half times as fast.
+    if (getAshAtGrid(Math.round(rig.x), Math.round(rig.y)) >= ASH_WORD) applyDamage(rig, { engine: 0.55 * 1.5 * wearFor(moved, { surface: surfaceUnder(rig), condition: rig.condition ?? 1 }) });
     // A GAUGE THAT NEVER BITES IS DECORATION. For a long time this counted down to zero and the
     // truck simply carried on, which made every tank number in the fleet a label rather than a
     // constraint. Running dry now stops it dead, and the low warning fires once on the way past so

@@ -11,9 +11,9 @@
 //
 // The body gives a little: the hips come down for a leg that can't reach, but by no more than `drop` and no faster than
 // `sink` metres a second. Past that the foot is picked up early, up to `clear`, so it leaves the floor and isn't dragged
-// along it. Two-bone IK, by actor-plant.js replant. docs/proposals/mocap-clips.md.
+// along it (`peel`, metres a second, at the most when it's all they're stood on). Two-bone IK, by actor-plant.js replant. docs/proposals/mocap-clips.md.
 
-export const FOOT_LOCK = { on: true, drop: 0.06, sink: 0.6, half: 0.05, land: 0.12, step: 0.3, after: 0.22, lift: 0.055, clear: 0.06, most: 0.45 };
+export const FOOT_LOCK = { on: true, drop: 0.06, sink: 0.6, half: 0.05, land: 0.12, step: 0.3, after: 0.22, lift: 0.055, clear: 0.06, peel: 0.5, most: 0.45 };
 if (typeof globalThis !== 'undefined') globalThis.__footLock = FOOT_LOCK;
 
 const SIDES = ['L', 'R'], smooth = (x) => { const u = x < 0 ? 0 : x > 1 ? 1 : x; return u * u * (3 - 2 * u); };
@@ -88,7 +88,9 @@ export function footLock(K) {
         for (let i = 0; i < 9; i++) { const m = (a + b) / 2; if (short(A1, s, T(m)) > most) b = m; else a = m; }
         // (what it's let go by it's picked up for, a little, so it's a foot leaving early and not one dragged)
         const go = Math.hypot(e[0], e[2]) * (1 - a);
-        if (st[s].down) e[1] = Math.max(e[1], Math.min(FOOT_LOCK.clear, st[s].up += go * 1.5));
+        // (the only one on the floor goes up no faster than `peel`: the body's stood on its lowest sole, so picked up all at
+        // once it dropped the whole body 17 mm in a frame and put it back in the next, setting off round a sharp corner)
+        if (st[s].down) e[1] = Math.max(e[1], Math.min(FOOT_LOCK.clear, st[s].up += st[s === 'L' ? 'R' : 'L'].down ? go * 1.5 : Math.min(go * 1.5, FOOT_LOCK.peel * dt)));
         st[s].o[0] += e[0] * (a - 1); st[s].o[1] += e[2] * (a - 1); e[0] *= a; e[2] *= a;
       } else if (!st[s].down) st[s].up = 0;
       move[s] = e;

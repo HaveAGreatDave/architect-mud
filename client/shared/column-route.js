@@ -1,202 +1,181 @@
-// THE COLUMN'S ROUTE AND TIMETABLE: where the three Wildblood rigs and Bracken's hounds are, worked
-// out from the clock.
+// THE COLUMN: the nine vehicles of the Wildblood war party, how they stand on the road, and
+// Bracken's hounds in front of them. Pure: no DOM, no server, nothing kept between calls.
 //
-// The column is a pure function of the wall clock, like a flock (client/shared/birds.js): nothing is
-// stored, nothing is queried, and any process that asks at the same instant gets the same answer. A
-// restart loses nothing, because there is nothing to lose. It lives in client/shared/ because two
-// programs ask: plugins/column puts the rigs in `vehicle.contacts` and on the text rung, and the
-// renderer works out the hounds for itself (`houndsAt`), the way it works out a flock.
+// Where the column IS lives on the server (plugins/column), because only the server knows this
+// week's roads and only the server knows who the column is chasing. What's here is what both sides
+// need: the table of vehicles, the arithmetic of a point on a road, and the hounds, which the
+// renderer works out for itself from the stretch of road the Howl's contact carries (`way`).
 //
-// THE LOOP. Out of the Deadleg yard south over the scrub to the Slake's north shore, where the cart
-// fills; back up to the highway on row 957; east to the 1053 road and south to row 967; west along
-// 967 to the North Gate apron, where they halt because the gate is shut; then back the way they came
-// to the Deadleg. The lead rig's distance along the loop is the timetable; the other two follow at a
-// fixed gap, so at a stop they close up behind it.
+// The design is docs/proposals/scarletwastes-rebuild.md.
+import { MPH_MS, tileMph } from './world-scale.js';
+
+// The dial speed that crosses one tile a second, the same number the player's own truck uses.
+export const TILE_MPH = tileMph('road');
+export const mphToTiles = (mph) => mph / TILE_MPH;
+export const mphToMs = (mph) => +(mph * MPH_MS).toFixed(1);
+
+// What the column cruises at, and what it does when it has lost the Howl and is running for home.
+export const CRUISE_MPH = 60;
+export const ROUT_MPH = 76;
+
+// ── THE NINE ──────────────────────────────────────────────────────────────────
 //
-// ⚠ THE 1053 ROAD BETWEEN ROWS 968 AND 984 IS INSIDE THE WALL, and the plateau north of the Slake is
-// ringed with cliff, which is why the water leg goes round by the west. The regress walks every leg
-// against the zone files: no cliff, no `building_type` (the thorn wall is one), no water.
+// `ahead` is tiles along the road in front of the Howl (negative is behind it) and `lane` which of
+// the two lines on the right-hand side of the road it holds. `mph` is what it can do in a chase: a
+// hunter catches most trucks and doesn't catch the fastest one, which is the race. `role` is what it
+// does in a chase:
 //
-// ⚠ THEY KEEP TO THE RIGHT. Two legs are out and back on one road, so each sample is offset to the
-// right of travel; the rigs pass each other on the way to and from the gate instead of through.
+//   ram     runs you down and hits you
+//   board   comes alongside once you've stopped, and its riders come through the door
+//   lead    the Howl: never leaves the road
+//   guard   stays with the Howl
+//
+// `variant` picks the mesh (content/vehicle_models/mesh_column.json `variants`).
+export const VEHICLES = Object.freeze([
+  { id: 'column_howl', variant: 'howl', name: 'the Howl', words: ['howl', 'rig', 'war rig'], hp: 900, mph: 60, ahead: 0, lane: 'in', role: 'lead', mass: 3 },
+  { id: 'column_bike', variant: 'bike', name: 'the scout bike', words: ['bike', 'scout'], hp: 100, mph: 118, ahead: 4.4, lane: 'out', role: 'ram', mass: 0.3 },
+  { id: 'column_hunter_1', variant: 'hunter', name: 'the first hunter', words: ['hunter', 'car', 'first hunter'], hp: 220, mph: 100, ahead: 2.9, lane: 'in', role: 'ram', mass: 0.8 },
+  { id: 'column_hunter_2', variant: 'hunter', name: 'the second hunter', words: ['hunter', 'car', 'second hunter'], hp: 220, mph: 100, ahead: 3.1, lane: 'out', role: 'ram', mass: 0.8 },
+  { id: 'column_drum', variant: 'drum', name: 'the drum wagon', words: ['drum', 'wagon', 'drums'], hp: 400, mph: 76, ahead: -2, lane: 'in', role: 'guard', mass: 1.8 },
+  { id: 'column_cart', variant: 'cart', name: 'the Slake cart', words: ['cart', 'tanker', 'slake'], hp: 500, mph: 76, ahead: -3.7, lane: 'in', role: 'guard', mass: 2 },
+  { id: 'column_pole_1', variant: 'pole', name: 'the first pole truck', words: ['pole', 'first pole'], hp: 260, mph: 92, ahead: -5.2, lane: 'in', role: 'board', mass: 1.2 },
+  { id: 'column_pole_2', variant: 'pole', name: 'the second pole truck', words: ['pole', 'second pole'], hp: 260, mph: 92, ahead: -5.4, lane: 'out', role: 'board', mass: 1.2 },
+  { id: 'column_runner', variant: 'runner', name: 'the hound-runner', words: ['runner', 'hound-runner', 'cage'], hp: 120, mph: 84, ahead: -6.7, lane: 'in', role: 'guard', mass: 0.4 },
+]);
+export const VEHICLE = Object.freeze(Object.fromEntries(VEHICLES.map((v) => [v.id, v])));
 
-// Waypoints in tiles, in driving order, closing back on the first.
-export const WAYPOINTS = [
-  [1024, 957],   // the Deadleg yard
-  [1024, 966],
-  [1026, 972],
-  [1030, 974],   // the Slake's north shore
-  [1028, 972],   // back west of the plateau's cliff at x 1030
-  [1028, 958],
-  [1028, 957],
-  [1053, 957],   // the 1053 road
-  [1053, 967],
-  [1046, 967],   // the North Gate apron
-  [1053, 967],
-  [1053, 957],
-];
+// The two lines, in tiles to the right of the road's middle. The void highway is nearly two tiles
+// wide and a region's road is one, so there are two sets.
+//
+// ⚠ BOTH LINES ARE ON THE RIGHT. The column turns round in the road outside a gate and comes back
+// past its own tail, so a vehicle on the left would drive through the Howl.
+export const LANES = Object.freeze({
+  void: { in: 0.2, out: 0.5 },
+  region: { in: 0.16, out: 0.36 },
+});
 
-// Where the lead rig stops and for how long, by waypoint index.
-export const STOPS = { 0: 6 * 60, 3: 4 * 60, 9: 3 * 60 };   // seconds: the yard, the shore, the gate
-export const STOP_NAMES = { 0: 'the Deadleg', 3: 'the Slake', 9: 'the North Gate' };
-
-export const MPH = 28;                 // a rotgas rig with no muffler, flat out on a graded track
-export const TILE_MPH = 80;            // plugins/trucking/state.js: the road speed that covers a tile a second
-export const TILES_PER_S = MPH / TILE_MPH;
-export const MPH_MS = 0.44704;
-export const LANE = 0.16;              // tiles to the right of travel
-export const GAP = 1.3;                // tiles between rigs
-
-// The rigs in column order. `variant` picks the mesh (mesh_column.json `variants`).
-export const RIGS = [
-  { id: 'column_howl', variant: 'howl', name: 'the Howl' },
-  { id: 'column_cart', variant: 'cart', name: 'the Slake cart' },
-  { id: 'column_runner', variant: 'runner', name: 'the hound-runner' },
-];
-
-// ── The loop, measured once ───────────────────────────────────────────────────
-const SEGS = [];
-let LOOP = 0;
-for (let i = 0; i < WAYPOINTS.length; i++) {
-  const a = WAYPOINTS[i], b = WAYPOINTS[(i + 1) % WAYPOINTS.length];
-  const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
-  SEGS.push({ i, a, b, len, at: LOOP });
-  LOOP += len;
-}
-export const LOOP_TILES = LOOP;
-
-// The lead's timetable: a list of phases, each moving along a stretch or standing at a stop. A moving
-// phase also carries where the next stop is along the loop and when the column last pulled away,
-// which is all the hounds need (houndsAt).
-const PHASES = [];
-let PERIOD = 0;
-for (const s of SEGS) {
-  const dwell = STOPS[s.i];
-  if (dwell) { PHASES.push({ t0: PERIOD, dur: dwell, s0: s.at, s1: s.at, stop: s.i }); PERIOD += dwell; }
-  const dur = s.len / TILES_PER_S;
-  PHASES.push({ t0: PERIOD, dur, s0: s.at, s1: s.at + s.len, stop: null });
-  PERIOD += dur;
-}
-export const PERIOD_S = PERIOD;
-// Each moving phase learns where the next stop is along the loop and when the column last pulled away
-// from one. The first phase is the yard's stop, so every moving phase has a stop behind it in the list;
-// the legs after the gate run on to the yard, which is stop 0 again at the far end of the loop, LOOP.
-for (let k = 0; k < PHASES.length; k++) {
-  const p = PHASES[k];
-  if (p.stop != null) continue;
-  let j = k - 1;
-  while (PHASES[j].stop == null) j--;
-  p.departT = PHASES[j].t0 + PHASES[j].dur;
-  j = k + 1;
-  while (j < PHASES.length && PHASES[j].stop == null) j++;
-  p.nextStopS = j < PHASES.length ? PHASES[j].s0 : LOOP;
-}
-
-// The lead's distance along the loop at second `t` of the period, whether it is standing, and the
-// phase it is in.
-function leadAt(t) {
-  for (const p of PHASES) {
-    if (t < p.t0 + p.dur) return { s: p.s0 + (p.s1 - p.s0) * ((t - p.t0) / (p.dur || 1)), stop: p.stop, p };
+// ── A ROAD AS A LINE OF POINTS ────────────────────────────────────────────────
+//
+// `makePath` measures a polyline once; `pathPoint` reads a point off it. A closed path wraps, an open
+// one stops at its ends.
+export function makePath(points, closed = false) {
+  const segs = [];
+  let at = 0;
+  const n = points.length;
+  for (let i = 0; i < n - 1 + (closed ? 1 : 0); i++) {
+    const a = points[i], b = points[(i + 1) % n];
+    const dx = b[0] - a[0], dy = b[1] - a[1], len = Math.hypot(dx, dy);
+    if (len < 1e-6) continue;
+    segs.push({ x: a[0], y: a[1], ux: dx / len, uy: dy / len, len, at });
+    at += len;
   }
-  return { s: 0, stop: 0, p: PHASES[0] };
+  return { segs, L: at, closed };
 }
-// A point a distance `s` along the loop, `lane` tiles to the right of travel, with the heading of
-// travel there. `out` is filled in place when given, so a caller on a frame allocates nothing.
-function pointAt(s, lane = LANE, out = {}) {
-  s = ((s % LOOP) + LOOP) % LOOP;
-  let seg = SEGS[SEGS.length - 1];
-  for (const q of SEGS) if (s < q.at + q.len) { seg = q; break; }
-  const t = seg.len ? (s - seg.at) / seg.len : 0;
-  const dx = seg.b[0] - seg.a[0], dy = seg.b[1] - seg.a[1], L = seg.len || 1;
-  // Right of travel in map axes (x east, y south) is (-dy, dx) normalised.
-  const rx = -dy / L, ry = dx / L;
-  out.x = seg.a[0] + dx * t + rx * lane;
-  out.y = seg.a[1] + dy * t + ry * lane;
-  out.hdg = ((Math.atan2(dx, -dy) * 180 / Math.PI) + 360) % 360;   // 0 north, clockwise
-  out.seg = seg.i;
-  return out;
+function segIndex(path, s) {
+  let lo = 0, hi = path.segs.length - 1;
+  while (lo < hi) { const m = (lo + hi + 1) >> 1; if (path.segs[m].at <= s) lo = m; else hi = m - 1; }
+  return lo;
 }
 
-// The same, with the lane eased round each corner. `pointAt` keeps the lane square to its own
-// segment, so at a corner the offset swings from one side of the turn to the other in one step: about
-// a third of a tile at the two turnarounds, where the right of travel reverses. A rig only crosses a
-// turnaround a gap behind the lead, but a hound runs through one at full stretch, so over the last
-// HOUND_CORNER tiles into a corner and the first out of it its right-hand vector is blended with the
-// next segment's. Unnormalised, so the dog cuts inside a bend and swings round the end of a U-turn.
-const HOUND_CORNER = 0.3;
-function lanePoint(s, lane, out) {
-  s = ((s % LOOP) + LOOP) % LOOP;
-  let k = SEGS.length - 1;
-  for (let j = 0; j < SEGS.length; j++) if (s < SEGS[j].at + SEGS[j].len) { k = j; break; }
-  const seg = SEGS[k], d = s - seg.at, L = seg.len || 1;
-  const ux = (seg.b[0] - seg.a[0]) / L, uy = (seg.b[1] - seg.a[1]) / L;
-  let fx = ux, fy = uy;
-  let hdg = Math.atan2(ux, -uy) * 180 / Math.PI;
-  const nb = d < HOUND_CORNER ? SEGS[(k + SEGS.length - 1) % SEGS.length] : L - d < HOUND_CORNER ? SEGS[(k + 1) % SEGS.length] : null;
+// The lane is eased round each corner. Kept square to its own segment, a lane swings from one side of
+// a corner to the other in one step, about a third of a tile where the road doubles back; so over the
+// last CORNER tiles into a corner and the first out of it the right-hand vector is blended with the
+// next segment's. Unnormalised, so a line cuts inside a bend and swings round the end of a U-turn.
+const CORNER = 0.3;
+/**
+ * The point `s` tiles along, `lane` tiles to the right of travel, with the heading there (degrees, 0
+ * north, clockwise). `out` is filled in place, so a caller on a frame allocates nothing.
+ */
+export function pathPoint(path, s, lane = 0, out = {}) {
+  const { segs, L, closed } = path;
+  if (!segs.length) { out.x = 0; out.y = 0; out.hdg = 0; return out; }
+  s = closed ? ((s % L) + L) % L : Math.max(0, Math.min(L, s));
+  const k = segIndex(path, s), seg = segs[k], d = Math.min(seg.len, s - seg.at);
+  let fx = seg.ux, fy = seg.uy, hdg = Math.atan2(seg.ux, -seg.uy) * 180 / Math.PI;
+  const end = Math.min(CORNER, seg.len / 2);
+  const back = d < end, fwd = seg.len - d < end;
+  const j = back ? k - 1 : fwd ? k + 1 : -1;
+  const nb = back || fwd ? (closed ? segs[(j + segs.length) % segs.length] : segs[j]) : null;
   if (nb) {
-    const w = 0.5 - 0.5 * Math.min(d, L - d) / HOUND_CORNER;      // the neighbour's share: a half at the corner, none HOUND_CORNER away
-    const nL = nb.len || 1, nx = (nb.b[0] - nb.a[0]) / nL, ny = (nb.b[1] - nb.a[1]) / nL;
-    fx = ux * (1 - w) + nx * w; fy = uy * (1 - w) + ny * w;
-    // The heading turns through the corner rather than flipping at it. A U-turn from the right-hand
-    // lane goes round to the left, which is the way the blended offset crosses the road.
-    const exit = d < HOUND_CORNER, nh = Math.atan2(nx, -ny) * 180 / Math.PI;
-    let turn = exit ? hdg - nh : nh - hdg;                            // the corner's own turn, into it
+    const w = 0.5 - 0.5 * Math.min(d, seg.len - d) / end;      // the neighbour's share: a half at the corner
+    fx = seg.ux * (1 - w) + nb.ux * w; fy = seg.uy * (1 - w) + nb.uy * w;
+    const nh = Math.atan2(nb.ux, -nb.uy) * 180 / Math.PI;
+    let turn = back ? hdg - nh : nh - hdg;                     // the corner's own turn, into it
     turn = ((turn % 360) + 540) % 360 - 180;
-    if (Math.abs(turn) > 179.5) turn = lane > 0 ? -180 : 180;
-    hdg += (exit ? -turn : turn) * w;
+    if (Math.abs(turn) > 179.5) turn = lane > 0 ? -180 : 180;  // a U-turn from the right-hand lane goes left
+    hdg += (back ? -turn : turn) * w;
   }
-  out.x = seg.a[0] + ux * d - fy * lane;
-  out.y = seg.a[1] + uy * d + fx * lane;
-  out.hdg = (hdg + 360) % 360;
+  out.x = seg.x + seg.ux * d - fy * lane;
+  out.y = seg.y + seg.uy * d + fx * lane;
+  out.hdg = ((hdg % 360) + 360) % 360;
   return out;
 }
-
-const periodT = (nowMs) => ((nowMs / 1000) % PERIOD + PERIOD) % PERIOD;
-
-// Every rig at `nowMs`: `{ id, variant, name, x, y, hdg, ias, stop }`. `ias` is m/s, as a contact
-// carries it; `stop` names the waypoint index the column is standing at, or null.
-export function columnAt(nowMs = Date.now()) {
-  const lead = leadAt(periodT(nowMs));
-  const moving = lead.stop == null;
-  return RIGS.map((r, i) => {
-    const p = pointAt(lead.s - i * GAP);
-    return { id: r.id, variant: r.variant, name: r.name, x: p.x, y: p.y, hdg: p.hdg,
-      ias: moving ? +(MPH * MPH_MS).toFixed(1) : 0, stop: lead.stop };
-  });
+// The nearest point on a path to (x, y): `{ s, d }`. Walks every segment, so it's for a sighting or a
+// test, never for a frame.
+export function nearestOn(path, x, y) {
+  let s = 0, d = Infinity;
+  for (const q of path.segs) {
+    const u = Math.max(0, Math.min(q.len, (x - q.x) * q.ux + (y - q.y) * q.uy));
+    const e = Math.hypot(x - (q.x + q.ux * u), y - (q.y + q.uy * u));
+    if (e < d) { d = e; s = q.at + u; }
+  }
+  return { s, d };
 }
 
-// The tiles a loop passes through, sampled every `step` tiles on the driven lane: what the regress
-// walks against the zone files.
-export function routeTiles(step = 0.1) {
-  const out = new Set();
-  for (let s = 0; s < LOOP; s += step) { const p = pointAt(s); out.add(Math.round(p.x) + ',' + Math.round(p.y)); }
-  return [...out].map((k) => k.split(',').map(Number));
+// ── THE STRETCH OF ROAD A CONTACT CARRIES ─────────────────────────────────────
+//
+// The Howl's contact has `way`: the road from WAY_BACK tiles behind it to WAY_AHEAD in front, and how
+// it's moving along it. That's all the hounds need, so nothing about them is on the wire.
+//
+//   { at, s, v, lane, stop, since, hold?, pts: [[x, y], …] }
+//
+//   at      the server instant it was worked out
+//   s       where the Howl is along `pts`, in tiles
+//   v       its speed, tiles a second
+//   lane    the line it's holding, tiles right of the middle
+//   stop    whether it's standing
+//   since   seconds since it last pulled away
+//   hold    where along `pts` it's about to stop, when that's in the stretch
+export const WAY_BACK = 2, WAY_AHEAD = 5;
+const r3 = (n) => Math.round(n * 1000) / 1000;
+export function wayAt(path, s, { at, v, lane, stop, since, holdAt = null }) {
+  const pts = [], p = {};
+  const push = (d) => { pathPoint(path, d, 0, p); const l = pts[pts.length - 1]; if (!l || Math.hypot(p.x - l[0], p.y - l[1]) > 0.02) pts.push([r3(p.x), r3(p.y)]); };
+  const a = s - WAY_BACK, b = s + WAY_AHEAD;
+  push(a);
+  // Every corner between the two ends, so the short line turns where the road does.
+  const { segs, L, closed } = path;
+  for (let k = closed ? Math.floor(a / L) : 0; k <= (closed ? Math.floor(b / L) : 0); k++) {
+    for (const q of segs) { const c = q.at + (closed ? k * L : 0); if (c > a + 0.02 && c < b - 0.02) push(c); }
+  }
+  push(b);
+  const out = { at, s: WAY_BACK, v: r3(v), lane, stop: !!stop, since: Math.round(since * 10) / 10, pts };
+  if (holdAt != null && holdAt - s < WAY_AHEAD) out.hold = r3(WAY_BACK + holdAt - s);
+  return out;
 }
 
 // ── BRACKEN'S HOUNDS ──────────────────────────────────────────────────────────
 //
-// A pack that runs out in front of the Howl. Like a flock, the pack is arithmetic rather than an
-// entity: each hound's place is its share of a fixed seed and the column's own timetable, so the
-// seat that draws them and anything else that asks get the same dogs with nothing on the wire. They
-// are not vehicle contacts, because an animal is not a vehicle (see the ⚠ in fauna-model-schema.js).
+// A pack that runs out in front of the Howl. Each hound's place is its share of a fixed seed and the
+// Howl's own way, so every seat draws the same dogs with nothing on the wire. They aren't vehicle
+// contacts, because an animal isn't a vehicle (see the ⚠ in fauna-model-schema.js).
 //
-// ⚠ THEY RUN AHEAD ALONG THE LOOP, NOT AHEAD IN A STRAIGHT LINE. A hound's place is a distance along
-// the route past the Howl's, so it turns the corner before the rig does, the way a dog that knows the
-// road does, and it never cuts across ground the rigs don't drive.
+// ⚠ THEY RUN AHEAD ALONG THE ROAD, NOT AHEAD IN A STRAIGHT LINE, so a hound turns the corner before
+// the rig does, and never cuts across ground the rigs don't drive.
 //
 // ⚠ AT A STOP THEY COME BACK AND LIE DOWN, AND THE MOVE INTO IT IS CONTINUOUS. A hound's distance
 // ahead is held short of the stop the column is coming up to, so the pack gathers there as the Howl
-// closes and stands waiting; once the column stands, they lie down in front of it. When the column
-// pulls away the pack runs back out to its spread over HOUND_SPREAD_S, a little faster than the rig,
-// so nothing ever jumps. The cage on the hound-runner stays empty: the dogs run, they don't ride.
+// closes and stands waiting; once it stands, they lie down in front of it. When it pulls away the
+// pack runs back out over HOUND_SPREAD_S. The cage on the hound-runner stays empty: the dogs run.
 export const HOUND_SEED = 0x6b7a;
 export const HOUND_COUNT_MIN = 4, HOUND_COUNT_MAX = 6;
-export const HOUND_AHEAD = [0.8, 1.5];     // tiles along the loop in front of the Howl, while running
-export const HOUND_REST = [0.5, 0.85];     // ...and lying at a stop; the Howl's plough is 0.35 tiles out
+export const HOUND_AHEAD = [1.1, 1.9];     // tiles along the road in front of the Howl, while running
+export const HOUND_REST = [0.85, 1.25];    // ...and lying at a stop, clear of the plough
 export const HOUND_SIDE = 0.07;            // the widest a hound's own line strays across the lane, tiles
 export const HOUND_WEAVE = 0.035;          // how far it weaves about that line as it runs
 export const HOUND_SPREAD_S = 9;           // seconds to run back out to the spread after a stop
 export const HOUND_STRIDE_HZ = [2.1, 2.7]; // gallop strides a second, per hound
+export const HOUND_SURGE = 0.06;           // tiles of surge either way along the road
 
 // A hash of the seed and an index into [0, 1).
 function h01(i, k) {
@@ -224,85 +203,73 @@ export const HOUNDS = (() => {
       surgeP: h01(i, 7) * 2 * Math.PI,
       hz: lerp(HOUND_STRIDE_HZ, h01(i, 8)),
       strideP: h01(i, 9),
-      lieTurn: (h01(i, 10) * 2 - 1) * 70,             // degrees off the road it lies facing
+      lieTurn: (h01(i, 10) * 2 - 1) * 70,              // degrees off the road it lies facing
     });
   }
   return out;
 })();
-export const HOUND_SURGE = 0.06;           // tiles of surge either way along the loop
+
+// The measured line of the way last asked about. A seat asks sixty times a second about one `way`
+// object that changes once a second, so one slot is the whole cache.
+let _wayOf = null, _wayPath = null;
+const pathOf = (way) => { if (_wayOf !== way) { _wayOf = way; _wayPath = makePath(way.pts); } return _wayPath; };
+// Where along its way the Howl is at `nowMs`, carried on from when the way was sent. Two seconds at
+// most: past that the feed has stopped, and a pack running on into the distance is worse than one
+// that has caught up with itself.
+const COAST_S = 2;
+export function leadOn(way, nowMs) {
+  const dt = Math.max(-COAST_S, Math.min(COAST_S, (nowMs - way.at) / 1000));
+  if (way.stop) return { s: way.s, since: 0, dt };
+  let s = way.s + way.v * dt;
+  if (way.hold != null) s = Math.min(s, way.hold);
+  return { s, since: Math.max(0, way.since + dt), dt };
+}
 
 const _pt = {};
 /**
- * Every hound at `nowMs`: `{ id, x, y, hdg, state, stride, hz }`, with `hdg` in degrees, 0 north and
- * clockwise like the rigs; `state` is 'run' while the column drives, 'walk' (standing) while a hound
- * waits at the stop it has reached and the Howl hasn't, and 'lie' while the column stands; `stride`
- * is the gallop's phase, 0 to 1. Pure arithmetic: `out`, when given, is filled in place and handed
- * back, so a renderer calling this every frame allocates nothing after the first.
+ * Every hound at `nowMs` in front of the Howl whose contact carried `way`: `{ id, x, y, hdg, state,
+ * stride, hz }`, with `hdg` in degrees, 0 north and clockwise like the rigs; `state` is 'run' while
+ * the column drives, 'walk' (standing) while a hound waits at the stop it has reached and the Howl
+ * hasn't, and 'lie' while the column stands; `stride` is the gallop's phase, 0 to 1. With no `way`
+ * there are no hounds. `out`, when given, is filled in place and handed back.
  */
-export function houndsAt(nowMs = Date.now(), out = []) {
-  const t = periodT(nowMs);
-  const lead = leadAt(t);
-  const p = lead.p;
-  const sec = nowMs / 1000;
+export function houndsAt(nowMs = Date.now(), out = [], way = null) {
+  if (!way || !way.pts || way.pts.length < 2) { out.length = 0; return out; }
+  const path = pathOf(way), LANE = way.lane ?? LANES.void.in;
+  const lead = leadOn(way, nowMs), sec = nowMs / 1000;
   out.length = HOUNDS.length;
   for (let i = 0; i < HOUNDS.length; i++) {
     const H = HOUNDS[i];
     const o = out[i] || (out[i] = {});
     o.id = H.id; o.hz = H.hz;
-    if (lead.stop != null) {
+    if (way.stop) {
       // Lying in front of the Howl, which stands at the stop.
-      lanePoint(lead.s + H.rest, LANE + H.side, _pt);
+      pathPoint(path, lead.s + H.rest, LANE + H.side, _pt);
       o.x = _pt.x; o.y = _pt.y; o.hdg = ((_pt.hdg + H.lieTurn) % 360 + 360) % 360;
       o.state = 'lie'; o.stride = 0;
       continue;
     }
     // Out to the spread, eased from the rest spot over the first seconds after a stop.
-    const since = t - p.departT;
-    const k = Math.min(1, Math.max(0, since / HOUND_SPREAD_S));
+    const k = Math.min(1, lead.since / HOUND_SPREAD_S);
     const ease = k * k * (3 - 2 * k);
     const want = H.rest + (H.ahead - H.rest) * ease + HOUND_SURGE * Math.sin(sec * H.surgeW + H.surgeP) * ease;
     let s = lead.s + want;
     // ...and never past where it will lie at the stop coming up.
-    const hold = p.nextStopS + H.rest;
+    const hold = way.hold != null ? way.hold + H.rest : Infinity;
     const waiting = s >= hold;
     if (waiting) s = hold;
     // The weave comes in with the spread and dies away over the last stretch before the hold, so a
     // hound running up to its place at the stop stops on its own line rather than stepping onto it.
     const wf = ease * Math.min(1, (hold - s) / 0.3);
     const lane = LANE + H.side + HOUND_WEAVE * Math.sin(sec * H.weaveW + H.weaveP) * wf;
-    lanePoint(s, lane, _pt);
+    pathPoint(path, s, lane, _pt);
     o.x = _pt.x; o.y = _pt.y;
     if (waiting) { o.hdg = _pt.hdg; o.state = 'walk'; o.stride = 0; continue; }
     // The weave turns the dog a little off the road's own heading: its sideways speed over its speed.
     const sideV = HOUND_WEAVE * H.weaveW * Math.cos(sec * H.weaveW + H.weaveP) * wf;
-    o.hdg = ((_pt.hdg + Math.atan2(sideV, TILES_PER_S) * 180 / Math.PI) % 360 + 360) % 360;
+    o.hdg = ((_pt.hdg + Math.atan2(sideV, Math.max(0.1, way.v)) * 180 / Math.PI) % 360 + 360) % 360;
     o.state = 'run';
     o.stride = ((sec * H.hz + H.strideP) % 1 + 1) % 1;
   }
   return out;
-}
-
-// How far a point is from the loop's centreline, in tiles: what the regress holds the pack to.
-export function offRoute(x, y) {
-  let best = Infinity;
-  for (const q of SEGS) {
-    const dx = q.b[0] - q.a[0], dy = q.b[1] - q.a[1], L2 = q.len * q.len || 1;
-    const u = Math.min(1, Math.max(0, ((x - q.a[0]) * dx + (y - q.a[1]) * dy) / L2));
-    const d = Math.hypot(x - (q.a[0] + dx * u), y - (q.a[1] + dy * u));
-    if (d < best) best = d;
-  }
-  return best;
-}
-
-// A hound's distance along the loop in front of the Howl, for the regress: the along-route distance
-// of the nearest sample to (x, y) minus the lead's own. Slow (it walks the loop), and never on a frame.
-export function aheadOfLead(nowMs, x, y) {
-  const lead = leadAt(periodT(nowMs));
-  let bestS = 0, bestD = Infinity;
-  for (let s = lead.s - 1; s < lead.s + 3; s += 0.005) {
-    lanePoint(s, LANE, _pt);
-    const d = Math.hypot(_pt.x - x, _pt.y - y);
-    if (d < bestD) { bestD = d; bestS = s; }
-  }
-  return bestS - lead.s;
 }

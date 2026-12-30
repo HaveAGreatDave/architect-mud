@@ -238,6 +238,8 @@ async function cmdTablet(args, raw, player) {
 // client's own nav both come through. Returning the refusal from all of them means
 // there is no verb that can put a device in the player's hands early.
 function noTablet(player) {
+  // (a room with nothing electrical working in it: plugins/blackdamp's copper one)
+  if (player.deadAir) return { type: 'system', message: `<span class="hint">You take out your tablet. In here it's a piece of black glass with your face in it.</span>` };
   if (!getZone(player.current_zone)?.flags?.prologue) return null;
   return { type: 'system', message: `<span class="hint">You have no tablet. Whatever you were carrying, you weren't carrying it here.</span>` };
 }

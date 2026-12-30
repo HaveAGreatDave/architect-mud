@@ -30,6 +30,7 @@
 import { TYPES } from './flight-model.js';
 import { HOVER_CARS } from '../../../shared/hover-cars.js';
 import { hoverCraft } from '../../../shared/hover-bikes.js';
+import { altitudeTiles } from '../../../shared/flight-height.js';
 
 // Every hover car (client/shared/hover-cars.js) has the Merlin's four buttons on its own pair of
 // rows: the one it flies on and the one it drives on. Its state carries which car it is as `M.cls`;
@@ -65,6 +66,22 @@ const CAR_PARK_TYPES = new Set(['car_park', 'staff_lot']);
 const faceVec = (ent) => (ent === 'north' ? [0, -1] : ent === 'south' ? [0, 1] : ent === 'east' ? [1, 0] : ent === 'west' ? [-1, 0] : [0, 1]);
 // windshield.js `facePt`: model-local onto the world, turned to the entrance.
 const facePt = (dx, dy, lx, ly, E) => [dx + lx * E[1] + ly * E[0], dy - lx * E[0] + ly * E[1]];
+
+// THE EYE NEAR WHATEVER IT STANDS ON. The aircraft eye (altitudeTiles) is 0.24 tiles over the ground and its sqrt curve
+// adds 0.2 more by 3 ft, about 8 m: over the street lights at ride height. Under EYE_BLEND_FT over its floor (`groundFt`)
+// a hover craft's eye eases from the seat's own height (`seat`, tiles) to that curve. What comes back is spread into the
+// view: `eyeH` is the eye, and `standZ` how high the floor under it is, for the craft's own mesh (ownShipBaseWz).
+// ⚠ FROM THE FLOOR IT STANDS ON, NOT FROM THE STREET. A roof pad's floor is its roof: measured from the street, the seat
+// opened inside the building, in the showroom under the Carriage House's pad and in the dark under the Solenne's
+// (2026-12-29). On the street and the wildlands the height goes as 0 and the renderer adds the hill (groundLift).
+export const EYE_BLEND_FT = 30;
+export function seatEyeOver(s, seat, reliefFt = 0) {
+  const floor = s.groundFt || 0, agl = Math.max(0, s.altitude - floor);
+  if (agl >= EYE_BLEND_FT) return {};
+  const u = agl / EYE_BLEND_FT, k = u * u * (3 - 2 * u), z0 = altitudeTiles(0), z = altitudeTiles(s.altitude), fz = altitudeTiles(floor) - z0;
+  const eye = seat + (z - fz - seat) * k;   // over the floor, tiles
+  return floor > 0 && floor > (reliefFt || 0) ? { eyeH: eye + fz - (z - z0), standZ: fz } : { height: 0, highZ: 0, eyeH: eye };
+}
 
 export const newMerlinState = (cls = 'merlin') => ({ cls: hoverCraft(cls) ? cls : 'merlin', mode: 'air', t: 0, heat: 0, over: 0, key: false, tap: 0, pit: false, lock: null, near: null, lit: 0, flame: 0 });
 export const merlinRoad = (F) => !!F.mr && (F.mr.mode === 'road' || F.mr.mode === 'down');
@@ -113,6 +130,10 @@ export function hoverDownRefusal(F, s) {
 export const settleMaxKt = (F) => airRow(F).vne * MR.SETTLE_VNE;
 export const merlinSettle = (F) => (F.mr && F.mr.mode === 'air' && !F.mr.lock && F.engineOn && !F.deadStick && F.s
   && Math.abs(F.s.airspeed) <= settleMaxKt(F) ? settleMaxKt(F) : 0);
+
+// The dash's STALL lamp: the fans have wound down in the air. That's the lever let down too fast to settle,
+// or pulled up with the engine off. The settle never lets them, and a hard climb's droop isn't it.
+export const fansStalled = (F) => !!(F.mr && F.mr.mode === 'air' && !F.mr.lock && F.s && !F.s.onGround && F.s.rpm < 0.3);
 
 // Down onto the cushion: the road row from here. The lever is the accelerator now, so whatever the
 // collective was at is let go of, or it would drive itself off.

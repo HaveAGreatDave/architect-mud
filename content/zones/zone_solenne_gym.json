@@ -48,6 +48,10 @@
       ],
       "ground": "rubber",
       "h": 3.6,
+      "mood": {
+        "air": 0.2,
+        "gain": 1.15
+      },
       "studio": false,
       "tone": {
         "ceiling": "#f1f2f2",

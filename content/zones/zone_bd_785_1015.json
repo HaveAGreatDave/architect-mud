@@ -1,0 +1,22 @@
+{
+  "ambient_theme": "wasteland",
+  "description": "Black rock with a skin on it like glass. One of the pins that hold the cable is half a truck's axle.",
+  "exits": {
+    "north": "zone_bd_785_1014",
+    "south": "zone_bd_785_1016"
+  },
+  "flags": {
+    "ambient_pool": "blackdamp_trail",
+    "emp_shadow": true,
+    "lawless": true,
+    "no_spawn": true,
+    "region_id": "region_blackdamp",
+    "terrain": "basalt"
+  },
+  "grid_x": 785,
+  "grid_y": 1015,
+  "grid_z": 0,
+  "id": "zone_bd_785_1015",
+  "map_id": "map_world",
+  "parent_zone": null
+}

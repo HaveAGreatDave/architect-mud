@@ -1,14 +1,13 @@
 {
+  "ambient_events": [],
   "ambient_theme": "wasteland",
-  "description": "A bank of catchment tanks on stone footings, lidded and numbered, with the run of guttering coming off six roofs into the top of them.",
-  "exits": {
-    "east": "zone_scw_1052_981",
-    "north": "zone_scw_1051_980",
-    "south": "zone_scw_1051_982",
-    "west": "zone_scw_1050_981"
-  },
+  "description": "Half an aircraft, set down at an angle and shored up with cars. There's hide laced across the open end, and a lamp behind the hide.",
+  "exits": {},
   "flags": {
-    "ambient_pool": "scarletwastes_tank_row",
+    "building_name": "Scrap Shanty",
+    "building_type": "ruins",
+    "entrance": "east",
+    "floors": 2,
     "no_spawn": true,
     "radiation": 12,
     "region_id": "region_scarletwastes",
@@ -19,6 +18,6 @@
   "grid_z": 0,
   "id": "zone_scw_1051_981",
   "map_id": "map_world",
-  "name": "The Drains",
+  "name": "Scrap Shanty",
   "parent_zone": null
 }

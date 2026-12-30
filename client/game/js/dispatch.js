@@ -38,7 +38,7 @@ import {
   openTextVault, isTextVaultActive, openBombRig, openBombDefuse, openTextBombRig, openTextBombDefuse, isTextDemolitionActive,
   openTextSignal, isTextSignalActive, openTextFishing, isTextFishingActive, openHololock, openSignalHijack,
   openPirateConsole, closePirateConsole, openFishing, armFishFight, receiveCbMsg, applyCbContext, clearCbContext,
-  setYachtAmbience, yachtUnderway, yachtSettled, openVaultCrack, openSynthMinigame, openCookMenu,
+  setYachtAmbience, yachtUnderway, yachtSettled, yachtHorn, freelookHelmWheel, freelookHelmPlot, freelookShipPlant, freelookEngineBoard, worksState, cloakState, yachtPlant, telegraphBell, openVaultCrack, openSynthMinigame, openCookMenu,
   openTvPanel, isTvOpen, shutdownTvPanel, renderTvDeck, tvViewsForChannel, tvOpenViews, applyAmpUnlocks, addAmpUnlock,
 } from './panels/lazy-views.js';
 import { openLootPanel, closeLootPanel } from './panels/loot.js';
@@ -64,15 +64,16 @@ import { pullConfig, receiveConfig } from './configsync.js';
 import { setTabletAccess, showTabletOffer } from './panels/smartbar.js';
 import { offerInterfaceTour, startInterfaceTour, startTabletTour, consumeTourHandoff } from './panels/tour.js';
 import { playIntroCinematic, abortIntroCinematic } from './panels/lazy-views.js';
-import { updateCockpit, closeCockpit, holdForDoors, leaveSeat, cabinAudio, openTargeting, openFlightSim, flightSimContext, flightSimGps, drakeSubmerged, drakeChampagne, flightBurst, flightSimContacts, flightSimHopper, flightSimAirHit, flightSimKill, flightSimAaTracer, flightSimAirThreat, flightSimFireworks, isFlightSimActive, isCockpitHudActive, resumeFlightAfterLogin } from './panels/lazy-views.js';
-import { openHelm, closeHelm, isHelmActive, helmSetSky, helmSetWorld, helmSetContacts, helmSetFar, helmEndTransit, helmBeginTransit } from './panels/lazy-views.js';
+import { updateCockpit, closeCockpit, seatLeft, holdForDoors, leaveSeat, cabinAudio, openTargeting, openFlightSim, flightSimContext, flightSimGps, drakeSubmerged, drakeChampagne, flightBurst, flightSimContacts, flightSimHopper, flightSimAirHit, flightSimKill, flightSimAaTracer, flightSimAirThreat, flightSimFireworks, isFlightSimActive, isCockpitHudActive, resumeFlightAfterLogin } from './panels/lazy-views.js';
+import { openHelm, closeHelm, isHelmActive, helmSetSky, helmSetWorld, helmSetContacts, helmSetFar, helmSetWay, helmHold } from './panels/lazy-views.js';
 import { openCab, closeCab, cabContext, cabGalley, isCabActive } from './panels/lazy-views.js';
+import { columnAlert } from './panels/lazy-views.js';
 import { openBoat, closeBoat, boatSetWorld, isBoatActive } from './panels/lazy-views.js';
 import { openSkydive, skydiveMsg, isSkydiveActive, skydiveHandOver, closeSkydive, leaveSeatFalling } from './panels/lazy-views.js';
 import { openPodracer, closePodracer, podracerSetWorld, isPodracerActive, isPodracerDepotActive, openPodracerDepot, closePodracerDepot, closePodracerBay } from './panels/lazy-views.js';
 import { openMarina, closeMarina, marinaSetData, isMarinaActive, openMarinaService, closeMarinaService } from './panels/lazy-views.js';
 import { freelookJumped, freelookNear, freelookLift, freelookLiftWait, freelookRejoin, freelookHop, freelookRideOff, freelookPlumbing, freelookHere, freelookTickets, freelookRink, openFreelook, closeFreelook, parkFreelook, warmFreelookReady, openUnderLook, closeUnderLook, isFreelookActive, freelookSetSky, freelookGlass, freelookSetActors, freelookSetWalkers, freelookSeen, freelookPeek, freelookSetFoes, freelookCombatBeat, freelookTape, freelookSetHere, freelookSetContacts, freelookStep, freelookDoors, freelookTakeRoom, freelookOutlook, freelookVeiled, freelookRoomsReady, freelookInside, freelookLocks, freelookRide, freelookLockHack, freelookPeople, freelookPower, freelookWalls, freelookVehicles, freelookHangarBay, freelookSaid, freelookVat, freelookVatPending, freelookPiece, freelookInteriors, freelookBoard, freelookSlotSpin, freelookPokerPane, freelookCanTake, freelookComing, freelookMorphex, freelookArrange, freelookSet, freelookScene, freelookPack, freelookPackDirty, freelookWardrobe, freelookGreeted, freelookAttFx, freelookHeldLook } from './panels/lazy-views.js';
-import { noteFirework, noteAAState, noteAAFire, noteVenueLit, noteVenueRoof, noteVenuePlay, notePadLift } from './panels/world-feed.js';
+import { noteFirework, noteAAState, noteAAFire, noteVenueLit, noteVenueRoof, noteVenuePlay, notePadLift, notePoundRun, takeFarColumn } from './panels/world-feed.js';
 import { airHorn, loadTv } from './panels/lazy-views.js';
 import { openTruckDepot, closeTruckDepot, closeBayService, isTruckDepotActive } from './panels/lazy-views.js';
 import { setDrugFx, clearDrugFx } from './panels/flight-drugfx.js';
@@ -1677,7 +1678,9 @@ const handlers = {
   // from outside you're told where it is. The pane is for a field with none, a browser with no 3-D, and the bench docked
   // on a cockpit.
   hangar_bay_open: (msg) => {
-    const d = msg.data;
+    // (`service` is the bench docked on a cockpit. With the seat already shut, as after a landing the server hadn't got you
+    // out of yet, there's nothing to dock it on, and it opened the old pane over the Echelon's deck: 2026-12-29)
+    const d = msg.data?.service && !isFlightSimActive() && !isCockpitHudActive() ? { ...msg.data, service: false, select: msg.data.serviceId } : msg.data;
     if (freelookHangarBay(d)) return;
     if (d?.display && !d.service && typeof WebGL2RenderingContext !== 'undefined' && !isHangarBayActive()) {
       if (d.refreshOnly || d.arrived) return;
@@ -1686,9 +1689,9 @@ const handlers = {
       else if (d.asked) appendMsg(`Service, sales and hire are at the screen in the ${d.display.name}.`, 'system');
       return;
     }
-    if (msg.data?.arrived && isFreelookActive()) return;
-    if (!msg.data?.refreshOnly && !msg.data?.service && freelookInside()) closeFreelook();
-    openHangarBay(msg.data);
+    if (d?.arrived && isFreelookActive()) return;
+    if (!d?.refreshOnly && !d?.service && freelookInside()) closeFreelook();
+    openHangarBay(d);
   },
   charter_open: (msg) => { if (msg.message) appendHtml(msg.message, 'system'); openCharterScreen(msg.data); },
   // Fires when the player walks out of a walk-in hangar (server-side zone.entered
@@ -2129,6 +2132,7 @@ const handlers = {
   // loading screen: lazy-views.js leaveSeat. Every seat's close carries it. Off a hover craft on to a street the doors
   // are seen from outside, by the shot freelook_open plays of you getting off, so the seat doesn't wait to swing its own)
   cockpit_close: (msg) => {
+    seatLeft(msg?.view || null);   // (a pad landing waits for this: cockpit.js handToDeck)
     const out = () => seatShut(msg, () => { closeCockpit(); closeTextCockpit(); sendCmdSilent('look'); });
     if (msg?.view === 'street' || !holdForDoors(out)) out();
   },   // hand the area pane back to the room view; a landed Merlin opens its doors first
@@ -2155,10 +2159,10 @@ const handlers = {
   skydive_close: () => { closeSkydive(); sendCmdSilent('look'); },
   // Echelon helm console — takes over the client like the flight sim. Engaging the telegraph fires
   // the real `sail`; the ✕/Esc exit closes it and re-looks so the room description comes back cleanly.
-  // `sky` seeds the real sim weather field; `transitMs` restores the lock if opened mid-passage.
+  // `sky` seeds the real sim weather field; `way` is what she's been told, if she's already under way.
   // ✕/Esc exit → `helm` toggles the server-side console closed (drops us from the viewer set), so a
   // later `helm` re-opens cleanly; the server's helm_close hands the pane back with a `look`.
-  helm_open: (msg) => { openHelm({ gx: msg.gx, gy: msg.gy, heading: msg.heading, sky: msg.sky, map: msg.map, skyline: msg.skyline, roads: msg.roads, regions: msg.regions, actors: msg.actors, transitMs: msg.transitMs, transitTotal: msg.transitTotal, transitTiles: msg.transitTiles, cruise: msg.cruise, onSail: (dir, bell) => sendCmdSilent('sail ' + dir + (bell != null ? ' ' + bell : '')), onSailTo: (gx, gy, bell) => sendCmdSilent('sailto ' + gx + ' ' + gy + (bell != null ? ' ' + bell : '')), onStop: () => sendCmdSilent('stop'), onExit: () => sendCmdSilent('helm close') }); },
+  helm_open: (msg) => { openHelm({ gx: msg.gx, gy: msg.gy, heading: msg.heading, sky: msg.sky, map: msg.map, skyline: msg.skyline, roads: msg.roads, regions: msg.regions, actors: msg.actors, way: msg.way, onSail: (dir, bell) => sendCmdSilent('sail ' + dir + (bell != null ? ' ' + bell : '')), onSailTo: (gx, gy, bell) => sendCmdSilent('sailto ' + gx + ' ' + gy + (bell != null ? ' ' + bell : '')), onStop: () => sendCmdSilent('stop'), onWheel: () => sendCmdSilent('helm wheel'), onExit: () => sendCmdSilent('helm close') }); },
   helm_close: () => { closeHelm(); sendCmdSilent('look'); },
 
   // The staff camera with no vehicle under it (plugins/freelook). Same three-message shape the helm
@@ -2168,6 +2172,8 @@ const handlers = {
   // message with a new window, and openFreelook swaps the ground under the camera rather than
   // rebuilding the view — which is what keeps the shot you had while the world moves to meet it.
   freelook_open: (msg) => {
+    // the next window for a ship under way, and you're at her helm or in some other seat, which has its own
+    if (msg.aboard && (isFlightSimActive() || isCabActive() || isHelmActive() || isBoatActive() || isPodracerActive())) return;
     // 'room' on a street opens the street on foot, under GLASS's own veil
     // ⚠ NOT FOR THE ROOM BUTTON'S STREET (`worldin`): that street is only the room's backdrop, and dropping the veil
     // here showed it loading, then the room loading into it, two loads for one place. The room's veil stays over
@@ -2255,10 +2261,27 @@ const handlers = {
   map_peers: (msg) => setAerialPeers(msg.peers),   // you and your party to the metre, for the aerial minimap (plugins/aerialmap)
   helm_sky: (msg) => { if (!isHelmActive()) return; helmSetSky(msg.sky); if (msg.actors !== undefined) helmSetFar({ actors: msg.actors }); },   // live sim weather field, streamed like the flight sim's
   helm_contacts: (msg) => { if (isHelmActive()) helmSetContacts(msg.contacts); },   // planes over the Basin, drawn in the chase view
-  // Passage complete → re-centre the chase view on the new tile's real world window, then unlock.
-  helm_underway: (msg) => { if (isHelmActive()) helmBeginTransit(msg.dir, msg.tiles, msg.ms, msg.cruise, msg.path); },   // authoritative passage vector (+ bell + charted path) → chase view glides the full distance at the right speed
-  helm_hold: (msg) => { if (isHelmActive()) helmEndTransit(msg.gx, msg.gy); },   // order refused (land ahead) → cancel the optimistic local glide, she stays put
-  helm_arrived: (msg) => { if (!isHelmActive()) return; if (msg.map) helmSetWorld(msg.map, msg.gx, msg.gy); helmSetFar(msg); helmEndTransit(msg.gx, msg.gy); },
+  // where a ship is and what she's doing, for every view of her (panels/glass/ships.js). ⚠ Kept with no 3-D up too: the one opened next needs it
+  ship_knot: (msg) => { const at = Date.now(); import('./panels/glass/ships.js').then((m) => m.takeKnot(msg.kn, at)).catch(() => {}); import('./panels/glass/foot-host.js').then((m) => m.footShipKnot(msg.kn, at)).catch(() => {}); },
+  helm_underway: (msg) => { if (isHelmActive()) helmSetWay(msg.way); },   // what she's been told
+  helm_hold: (msg) => { if (isHelmActive()) helmHold(msg.way); },         // …and an order she was refused
+  helm_world: (msg) => { if (!isHelmActive()) return; if (msg.map) helmSetWorld(msg.map, msg.gx, msg.gy); helmSetFar(msg); },   // a new window round her on a passage
+  helm_arrived: (msg) => { if (!isHelmActive()) return; if (msg.map) helmSetWorld(msg.map, msg.gx, msg.gy); helmSetFar(msg); helmSetWay(null); },
+  // your hands on her wheel in the room, or off it; with no room up to stand in, the chase view does instead. (`soon`: from
+  // the chase console, whose closing is what puts the room back up, so the wish waits for it)
+  helm_wheel: (msg) => { if (!freelookHelmWheel(msg) && msg.on) sendCmdSilent('helm chase'); },
+  helm_plot: (msg) => { freelookHelmPlot(msg); },   // what her bridge's displays are told, to everybody standing on it
+  // how her engines and generators are (plugins/yacht/index.js plantMsg), the bell rung below, and a hand on the board there
+  yacht_plant: (msg) => { freelookShipPlant(msg); yachtPlant(msg); },
+  // Blackdamp (plugins/blackdamp, plugins/cloak): whether its engine is running, what its pens read, its cloak switched off or
+  // on, and a copper room with its door shut, where a tablet is a piece of glass
+  works_state: (msg) => { worksState(msg); },
+  works_pens: (msg) => { worksState(msg); },
+  cloak_state: (msg) => { cloakState(msg); },
+  dead_air: (msg) => { if (msg.on) closeTabletPanel(); setTabletAccess(!msg.on); worksState(msg); },
+  yacht_bell: () => { telegraphBell(); },
+  engine_board: () => { freelookEngineBoard(); },
+  yacht_horn: (msg) => { yachtHorn(msg.m, !!msg.in); },
   yacht_underway: (msg) => { yachtUnderway(msg.level, msg.durationMs); },   // roar to life for the passage, at this zone's loudness
   yacht_settled: () => { yachtSettled(); },   // she's arrived — let the engine roar fall away
   // THE LONG HAUL. `truck_sim` opens the cab over the area pane (the same slot the cockpit and the
@@ -2376,6 +2399,8 @@ const handlers = {
   // A venue's roof has started to open or close (the Hughson Coliseum's, on the weather).
   venue_roof: (msg) => { noteVenueRoof(msg); standsMod?.then((m) => m.setStandsRoof(msg)).catch(() => {}); freelookRink({ move: msg }); },
   pad_lift: (msg) => { notePadLift(msg); },
+  // A vehicle pound's carousel is bringing somebody's up (plugins/towing)
+  pound_run: (msg) => { notePoundRun(msg); },
   aa_fire: (msg) => { noteAAFire(msg); },
   // A shell climbing before it bursts: one tile away (or on the launch tile) on-foot players see
   // a streaking trail rise and detonate at its apex — the whistle is tuned to peak there. Farther
@@ -2536,6 +2561,9 @@ const handlers = {
 
   // what the server said a cook or splice came to, for the Chem Stage to play (plugins/synthesis tellOutcome)
   chem_outcome: (msg) => { chemOutcome(msg); },
+
+  // the Wildblood column wants something: the toll, the chase, the raiders, the Cages (panels/column-card.js)
+  column_alert: (msg) => { columnAlert(msg); },
 
   cook_menu: (msg) => { openCookMenu(msg); },
 
@@ -2840,6 +2868,7 @@ function flashFirework(rgb, intensity) {
 
 export function handleServerMsg(msg) {
   const handler = handlers[msg.type];
+  takeFarColumn(msg);   // the war party's smoke over the horizon isn't a contact: out of every feed before a seat reads one
   // the text of every line, remembered a moment so a view can act out one it knows (heard-lines.js)
   if (typeof msg.message === 'string') noteLine(msg.message); else if (typeof msg.text === 'string') noteLine(msg.text);
   // A message with no handler is DROPPED SILENTLY, and that silence is why

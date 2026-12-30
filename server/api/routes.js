@@ -39,7 +39,7 @@ import { vendorSafeRow, vendorHasSafe } from '../engine/vendor-safe-furniture.js
 import { decideSex } from '../engine/npc-sex.js';
 import { loadBanterLibrary } from '../engine/npc-banter.js';
 import { OPPOSITE } from '../engine/directions.js';
-import { DISTRICTS, DISTRICT_PREFIX } from '../engine/districts.js';
+import { DISTRICTS, DISTRICT_PREFIX, DISTRICT_REGION } from '../engine/districts.js';
 
 // Base URL for links we mail out (verification, password reset). CLIENT_BASE_URL
 // wins where it's set; otherwise prod gets the live domain and dev gets localhost.
@@ -956,7 +956,7 @@ async function apiGetDistricts() {
     Object.entries(DISTRICTS).map(([k, d]) => [k, {
       name: d.name, label: d.name, color: d.color, sort: d.sort ?? 0,
     }]));
-  return { status: 200, body: { districts, prefix: DISTRICT_PREFIX } };
+  return { status: 200, body: { districts, prefix: DISTRICT_PREFIX, region: DISTRICT_REGION } };
 }
 async function apiGetZone(id) {
   const {rows} = await query('SELECT * FROM zones WHERE id=$1',[id]);

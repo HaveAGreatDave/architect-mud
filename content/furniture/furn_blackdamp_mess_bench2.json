@@ -1,0 +1,35 @@
+{
+  "description": "A plank bench. This one has been bolted down.",
+  "flags": {
+    "aliases": [
+      "bench"
+    ],
+    "interactions": [
+      "examine",
+      "sit"
+    ],
+    "look": {
+      "arche": "bench",
+      "dims": [
+        3.5,
+        0.34,
+        0.46
+      ],
+      "form": "bench"
+    },
+    "spot": {
+      "at": [
+        0.98,
+        4.5
+      ],
+      "turn": -90
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_blackdamp_mess_bench2",
+  "name": "a bench",
+  "object_type": "fixture",
+  "price": 0,
+  "zone_id": "zone_blackdamp_mess"
+}

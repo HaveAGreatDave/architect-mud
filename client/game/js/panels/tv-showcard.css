@@ -119,25 +119,88 @@
 .sc-when, .sc-mini, .sc-count { font: 0.7rem/1.4 'K7 Audiowide', sans-serif; letter-spacing: 0.06em; opacity: 0.8; }
 .sc-when { opacity: 0.85; }
 .sc-count { opacity: 0.5; }
-/* the live replay */
-.page-replay:has(.is-live) .sc-body { padding: 0; }
-.sc-replay.is-live { position: absolute; inset: 0; display: block; }
-.sc-replay.is-live .sc-pic { position: absolute; inset: 0; padding: 0; box-shadow: none; animation: sc-fade-in 0.4s 0.7s both; }
-@keyframes sc-fade-in { from { opacity: 0; } }
-.sc-replay.is-live .sc-brk { display: none; }
-.sc-replay.is-live .sc-rec { top: 0.7rem; left: auto; right: 0.8rem; }
-.sc-replay.is-live .sc-play { position: absolute; left: 0; bottom: 0.8rem; max-width: 62%; padding: 0.5rem 4rem 0.55rem 0.9rem; background: rgba(13, 15, 20, 0.94);
-  clip-path: polygon(0 0, 100% 0, calc(100% - 1.2rem) 100%, 0 100%); }
-.sc-replay.is-live .sc-play::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 3px; background: var(--club); }
-.sc-replay.is-live .sc-mini, .sc-replay.is-live .sc-count { display: none; }
-.sc-replay.is-live .sc-play .sc-crest { top: 50%; translate: 0 -50%; right: 1.6rem; }
+/* the live replay (tv-replay.js): the play full frame, and the graphics over it. Everything's sized off the picture. */
+.fx-show .sc-card.page-replay:has(.is-live) { inset: 0; border: 0; box-shadow: none; }
+.fx-show .page-replay:has(.is-live) .sc-wipe { inset: 0; }
+.page-replay:has(.is-live) .sc-bar, .page-replay:has(.is-live) .sc-bg { display: none; }
+.page-replay:has(.is-live) .sc-body { position: absolute; inset: 0; padding: 0; }
+.sc-replay.is-live { position: absolute; inset: 0; display: block; container-type: size; }
+.sc-replay.is-live .sc-pic { position: absolute; inset: 0; padding: 0; box-shadow: none; animation: none; }
+.rp-top { position: absolute; z-index: 4; left: 2.6cqw; right: 2.6cqw; top: 3cqh; display: flex; justify-content: space-between; align-items: flex-start; }
+.rp-bug { display: flex; align-items: stretch; height: 5.6cqh; background: rgba(13, 15, 20, 0.92); font: 800 2.5cqh/1 'K7 Audiowide', 'Segoe UI', sans-serif; letter-spacing: 0.12em; text-transform: uppercase; }
+.rp-bug em { font: 800 3.4cqh/1 'K7 Shoulders', 'Arial Narrow', Impact, sans-serif; letter-spacing: 0.08em; background: var(--brand); color: #0b0b0b; display: flex; align-items: center; padding: 0 1.3cqw 0 1cqw; }
+.rp-bug b { display: flex; align-items: center; gap: 0.6cqw; padding: 0 1cqw; background: #f4f4f4; color: #0d0f14; }
+.rp-bug b i { width: 1.5cqh; height: 1.5cqh; border-radius: 50%; background: #e02a2a; animation: sc-blink 1s steps(2) infinite; }
+.rp-angle { display: flex; align-items: center; padding: 0 1cqw; min-width: 11cqw; }
+.rp-bug u { display: flex; align-items: center; gap: 0.35cqw; padding-right: 1cqw; text-decoration: none; }
+.rp-bug u i { width: 1.6cqw; height: 0.8cqh; background: rgba(255, 255, 255, 0.28); } .rp-bug u i.on { background: var(--brand); }
+.rp-sb { display: flex; align-items: stretch; height: 5.6cqh; font: 800 3cqh/1 'K7 Shoulders', 'Arial Narrow', sans-serif; text-transform: uppercase; background: rgba(13, 15, 20, 0.92); }
+.rp-club { display: flex; align-items: center; gap: 0.6cqw; padding-left: 0.6cqw; box-shadow: inset 0 0.6cqh 0 var(--club); color: #c9ced8; }
+.rp-club i { font-style: normal; letter-spacing: 0.04em; } .rp-club.up { color: #fff; }
+.rp-club b { min-width: 2.6cqw; padding: 0 0.7cqw; align-self: stretch; display: flex; align-items: center; justify-content: center; font: 3.4cqh/1 'K7 Bungee', Impact, sans-serif; background: rgba(255, 255, 255, 0.12); }
+.rp-club.up b { background: #f4f4f4; color: #0d0f14; }
+.rp-club .sc-crest { display: flex; } .rp-club .sc-crest svg { width: 3.8cqh; height: 3.8cqh; }
+.rp-when { display: flex; align-items: center; padding: 0 1cqw; font: 800 2.2cqh/1 'K7 Audiowide', sans-serif; letter-spacing: 0.08em; }
+/* who did it: his name on the club's colour, and his numbers under it once the slow motion starts */
+.rp-l3 { position: absolute; z-index: 4; left: 2.6cqw; bottom: calc(var(--foot, 0px) + 3cqh); max-width: 62cqw; display: flex; align-items: stretch; animation: sc-l3 0.5s 1.4s cubic-bezier(0.2, 0.9, 0.3, 1.05) both; }
+.rp-rank { flex: none; min-width: 9cqw; display: flex; flex-direction: column; align-items: center; justify-content: center; background: var(--brand); color: #0b0b0b; padding: 0 1cqw; }
+.rp-rank i { font: 800 2.2cqh/1 'K7 Audiowide', sans-serif; font-style: normal; } .rp-rank b { font: 9.5cqh/0.95 'K7 Bungee', Impact, sans-serif; }
+.rp-who { min-width: 34cqw; background: rgba(13, 15, 20, 0.93); border-left: 0.8cqw solid var(--club); }
+.rp-kind { display: flex; align-items: stretch; font: 800 2.3cqh/1 'K7 Audiowide', sans-serif; letter-spacing: 0.1em; text-transform: uppercase; }
+.rp-kind b { background: #f4f4f4; color: #0d0f14; padding: 1cqh 1.1cqw; } .rp-kind i { font-style: normal; color: #fff; padding: 1cqh 1.1cqw; background: color-mix(in srgb, var(--club) 80%, #000 20%); }
+.rp-man { display: flex; align-items: center; gap: 1cqw; padding: 1cqh 1.4cqw; font-family: 'K7 Shoulders', 'Arial Narrow', Impact, sans-serif; text-transform: uppercase; white-space: nowrap; }
+.rp-man .sc-crest { display: flex; } .rp-man .sc-crest svg { width: 7cqh; height: 7cqh; }
+.rp-man b { font-size: 6.4cqh; line-height: 1; font-weight: 800; letter-spacing: 0.02em; } .rp-man span:last-child { font-size: 3cqh; opacity: 0.75; overflow: hidden; text-overflow: ellipsis; }
+/* (shut is see-through too: the wall set doesn't clip a box with no height) */
+.rp-chips { display: flex; max-height: 0; opacity: 0; overflow: hidden; background: rgba(255, 255, 255, 0.08); transition: max-height 0.45s cubic-bezier(0.2, 0.9, 0.3, 1); }
+.sc-replay.is-live[data-pass]:not([data-pass="0"]) .rp-chips { max-height: 9cqh; opacity: 1; }
+.rp-chips span { display: flex; align-items: baseline; gap: 0.6cqw; padding: 1cqh 1.4cqw; border-right: 1px solid rgba(255, 255, 255, 0.16); white-space: nowrap; }
+.rp-chips b { font: 800 3.9cqh/1 'K7 Shoulders', 'Arial Narrow', sans-serif; color: #fff; text-transform: uppercase; } .rp-chips i { font: 2cqh/1 'K7 Audiowide', sans-serif; font-style: normal; letter-spacing: 0.08em; text-transform: uppercase; opacity: 0.75; }
+/* the man it's about, ringed where the picture stops */
+.rp-ring { position: absolute; z-index: 3; width: calc(var(--tall) * 78cqh); height: calc(var(--tall) * 24cqh); margin: calc(var(--tall) * -12cqh) 0 0 calc(var(--tall) * -39cqh); border: max(2px, 0.7cqh) solid var(--brand); border-radius: 50%; box-shadow: 0 0 0 max(1px, 0.25cqh) rgba(0, 0, 0, 0.65), inset 0 0 0 max(1px, 0.25cqh) rgba(0, 0, 0, 0.65); animation: rp-ring 0.35s cubic-bezier(0.2, 0.9, 0.3, 1) both; }
+@keyframes rp-ring { from { scale: 1.9; opacity: 0; } }
+.rp-name { position: absolute; z-index: 3; width: 0; height: 0; }
+.rp-name b { position: absolute; bottom: 4cqh; left: 0; translate: -50% 0; white-space: nowrap; background: var(--brand); color: #0b0b0b; font: 800 3.6cqh/1 'K7 Shoulders', 'Arial Narrow', sans-serif; text-transform: uppercase; letter-spacing: 0.05em; padding: 0.8cqh 1cqw; }
+.rp-name::after { content: ''; position: absolute; left: -0.15cqw; bottom: 0.8cqh; width: 0.3cqw; height: 3.2cqh; background: var(--brand); }
+.rp-ring[hidden], .rp-name[hidden], .rp-wipe[hidden] { display: none; }
+/* the wipe between two angles; tv-replay.js moves the slabs */
+.rp-wipe { position: absolute; inset: 0; z-index: 5; overflow: hidden; }
+.rp-wipe i { position: absolute; top: -10%; height: 120%; left: -150%; width: 130%; transform: skewX(-18deg); background: var(--brand); }
+.rp-wipe i:nth-child(1) { background: var(--club); } .rp-wipe i:nth-child(2) { background: #0d0f14; width: 118%; } .rp-wipe i:nth-child(3) { width: 104%; }
+/* the title plate, up till the play is ready */
+.rp-plate { position: absolute; inset: 0; z-index: 2; display: flex; align-items: center; padding-left: 7cqw; background: #0d0f14 linear-gradient(105deg, #0d0f14 0% 52%, color-mix(in srgb, var(--club) 70%, #0d0f14 30%) 52% 53%, color-mix(in srgb, var(--club) 45%, #0d0f14 55%) 53%); transition: opacity 0.3s; }
+.sc-replay.is-live.up .rp-plate { opacity: 0; pointer-events: none; }
+.sc-replay.is-live:not(.up) .rp-l3 { visibility: hidden; }
+.rp-plate-in { display: flex; align-items: center; gap: 2.4cqw; max-width: 56cqw; text-transform: uppercase; font-family: 'K7 Shoulders', 'Arial Narrow', Impact, sans-serif; }
+.rp-plate-in .sc-crest svg { width: 24cqh; height: 24cqh; } .rp-plate-in > div { display: flex; flex-direction: column; }
+.rp-plate-in i { font: 2.6cqh/1.4 'K7 Audiowide', sans-serif; font-style: normal; letter-spacing: 0.12em; opacity: 0.8; } .rp-plate-in b { font: 9cqh/1 'K7 Bungee', Impact, sans-serif; } .rp-plate-in span:last-child { font-size: 6cqh; line-height: 1.1; font-weight: 800; }
+/* the play squeezed to one side, with its numbers beside it */
+.sc-squeeze { position: absolute; inset: 2.2rem 0 0; display: grid; grid-template-columns: 1.75fr 1fr; }
+.sc-squeeze .sc-pic { padding: 0; box-shadow: none; animation: sc-squeeze 0.7s 0.3s cubic-bezier(0.6, 0, 0.2, 1) both; }
+@keyframes sc-squeeze { from { margin-right: -57%; } to { margin-right: 0; } }
+.sc-side { display: flex; flex-direction: column; justify-content: center; gap: 0.3rem; padding: 0.8rem 1rem; background: var(--panel); border-left: 6px solid var(--club); min-width: 0; z-index: 1; text-transform: uppercase; animation: sc-fromright 0.5s 0.5s cubic-bezier(0.2, 1.05, 0.3, 1) both; }
+.sc-side .sc-man { font: 800 clamp(1.3rem, 3.6vw, 2.1rem)/1 'K7 Shoulders', 'Arial Narrow', Impact, sans-serif; }
+.sc-chip { display: flex; justify-content: space-between; align-items: baseline; gap: 0.8rem; padding: 0.35rem 0; border-top: 1px solid rgba(255, 255, 255, 0.16); }
+.sc-chip i { font: 0.62rem/1.2 'K7 Audiowide', sans-serif; letter-spacing: 0.1em; opacity: 0.8; } .sc-chip b { font: 800 1.35rem/1 'K7 Shoulders', 'Arial Narrow', sans-serif; }
+/* the countdown's title */
+.sc-top { display: flex; align-items: center; justify-content: center; gap: 1.6rem; }
+.sc-top > b { font: clamp(6rem, 20vw, 12rem)/0.85 'K7 Bungee', Impact, sans-serif; color: var(--brand); animation: sc-slam 0.6s 0.7s cubic-bezier(0.2, 1.3, 0.3, 1) both; }
+.sc-top i { font: normal clamp(1.4rem, 4vw, 2.6rem)/1 'K7 Bungee', Impact, sans-serif; } .sc-top-clubs { display: flex; gap: 0.5rem; margin-top: 0.8rem; }
+/* a play going on off the page, for the set's monitor */
+.sc-air { position: absolute; inset: auto !important; left: -4000px !important; top: 0 !important; width: 640px; height: 360px; pointer-events: none; }
+/* the rail along the foot of the picture */
+.tv-rail { position: absolute; left: 0; right: 0; bottom: var(--tv-foot-h, 72px); height: 1.6rem; z-index: 58; display: flex; align-items: stretch; overflow: hidden; background: #0d0f14; color: #f4f4f4; border-top: 2px solid var(--brand); font: 800 0.86rem/1 'K7 Shoulders', 'Arial Narrow', sans-serif; letter-spacing: 0.06em; text-transform: uppercase; white-space: nowrap; pointer-events: none; }
+.tv-rail > * { display: flex; align-items: center; padding: 0 0.8rem; }
+.rl-show { background: var(--brand); color: #0b0b0b; } .rl-now { background: #f4f4f4; color: #0d0f14; } .rl-next { gap: 0.5rem; opacity: 0.85; } .rl-next i { font: 0.56rem/1 'K7 Audiowide', sans-serif; font-style: normal; color: var(--brand); }
+.rl-scores { margin-left: auto; padding: 0 !important; } .rl-scores > span { display: flex; align-items: center; align-self: stretch; gap: 0.6rem; padding: 0 0.8rem; border-left: 1px solid rgba(255, 255, 255, 0.2); }
+.rl-scores i { font-style: normal; opacity: 0.65; } .rl-scores i.w { opacity: 1; }
 .sc-live { position: absolute; inset: 0; background: #05070a; }
 .sc-live-box, .sc-live .gdr-wrap, .sc-live .gds-wrap { position: absolute; inset: 0; width: 100%; height: 100%; }
 .sc-live .gdr-rink, .sc-live .gds-park { position: absolute; inset: 0; width: 100%; height: 100%; }
-.sc-live canvas.gdr-canvas, .sc-live canvas.gds-canvas, .sc-live canvas.gdr-hud, .sc-live canvas.gds-hud, .sc-live canvas.gds-comic { width: 100% !important; height: 100% !important; }
+.sc-live canvas.gdr-canvas, .sc-live canvas.gds-canvas, .sc-live canvas.gds-comic { width: 100% !important; height: 100% !important; }
 /* the picture only: the game's own header, captions and buttons belong to a live game */
 .sc-live .gdr-head, .sc-live .gdr-strip, .sc-live .gdr-rush, .sc-live .gdr-cap, .sc-live .gds-cap,
-.sc-live button, .sc-live .gdr-jumbo, .sc-live .gdr-idle, .sc-live .gds-idle, .sc-live canvas.gds-hud { display: none !important; }
+.sc-live button, .sc-live .gdr-jumbo, .sc-live .gdr-idle, .sc-live .gds-idle, .sc-live canvas.gds-hud, .sc-live canvas.gdr-hud { display: none !important; }
 /* the diagrams */
 .sc-rink .ice { fill: #dfe8ee; stroke: #9aa; stroke-width: 2; }
 .sc-rink .red { stroke: #d03030; stroke-width: 2.5; } .sc-rink .blue { stroke: #3050d0; stroke-width: 2.5; }
@@ -203,27 +266,34 @@
 @keyframes sc-l3 { from { transform: translateX(-30px); opacity: 0; } to { transform: none; opacity: 1; } }
 
 .fx-show .sc-card .tv-pg-caption { position: static; flex: none; }
-/* (the play's name plate stands on the caption, and the show's own bar says whose show it is) */
-.page-replay:has(.tv-pg-caption) .is-live .sc-play { bottom: 2.4rem; }
 .fx-show .tv-fx-net { display: none; }
-.page-replay:has(.is-live) .tv-pg-caption { position: absolute; z-index: 4; left: 0; right: 0; bottom: 0; }
+/* a card has the whole picture: nothing of the log shows round it, and the rail has the scores the corner bug had */
+.fx-show:has(> .sc-card) { background: #07090d; animation: sc-behind 0.3s ease-out; }
+@keyframes sc-behind { from { background: transparent; } }
+:has(> .tv-rail) > [data-tv="scorebug"] { visibility: hidden; }
+.fx-show .page-replay:has(.is-live) .tv-pg-caption { position: absolute; z-index: 4; left: 0; right: 0; bottom: 1.6rem; margin: 0; padding: 0.4rem 0.9rem; background: rgba(6, 9, 14, 0.82); border: 0; }
+.fx-show .page-replay:has(.is-live) { --foot: 3.6rem; }
+/* the set's own corner buttons stand on the rail */
+:has(> .tv-rail) > .tv-corner { bottom: calc(var(--tv-foot-h, 72px) + 1.6rem + 8px) !important; }
 
 /* reduced motion: every card on its last frame */
 @media (prefers-reduced-motion: reduce) {
   .fx-show .sc-card, .fx-show .sc-card *, .fx-show .sc-wipe { animation: none !important; }
   .fx-show .sc-wipe, .sc-num::before { display: none; }
   .sc-tr, .sc-ld { opacity: 1; } .sc-ld .bar { width: var(--w); }
+  .rp-chips, .rp-plate { transition: none; }
 }
 [data-motion="off"] .fx-show .sc-card, [data-motion="off"] .fx-show .sc-card * { animation: none !important; }
 [data-motion="off"] .fx-show .sc-wipe, [data-motion="off"] .sc-num::before { display: none; }
 [data-motion="off"] .sc-tr, [data-motion="off"] .sc-ld { opacity: 1; }
 [data-motion="off"] .sc-ld .bar { width: var(--w); }
+[data-motion="off"] .rp-chips, [data-motion="off"] .rp-plate { transition: none; }
 
 @media (max-width: 600px) {
   .fx-show .sc-card, .fx-show .sc-wipe { inset: 2% 2% 12% 2%; }
   .sc-club { padding: 0.4rem; gap: 0.4rem; }
   .sc-replay { flex-direction: column; }
-  .sc-replay.is-live .sc-play { max-width: 90%; }
+  .rp-l3 { max-width: 90cqw; } .rp-bug em, .rl-next, .rp-when { display: none; }
   .sc-th, .sc-tr { grid-template-columns: 1.2rem 1.2rem 1fr 3.6rem 2.2rem; }
   .sc-th { grid-template-columns: 1fr 3.6rem 2.2rem; } .sc-tr .sc-pips, .sc-th b:last-child { display: none; }
 }

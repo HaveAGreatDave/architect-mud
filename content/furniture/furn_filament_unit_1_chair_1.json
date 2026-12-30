@@ -1,0 +1,23 @@
+{
+  "description": "A wooden kitchen chair with a cushion tied to the seat.",
+  "flags": {
+    "aliases": [
+      "chair"
+    ],
+    "interactions": [
+      "sit"
+    ],
+    "look": {
+      "arche": "seat",
+      "fabric": "#7a3b32",
+      "form": "chair",
+      "wear": 0.6,
+      "wood": "#6a4a2e"
+    }
+  },
+  "id": "furn_filament_unit_1_chair_1",
+  "name": "kitchen chair",
+  "object_type": "furniture",
+  "price": 0,
+  "zone_id": "zone_filament_unit_1"
+}

@@ -6,6 +6,11 @@
     ],
     "look": {
       "arche": "hob",
+      "dims": [
+        0.8,
+        0.62,
+        0.92
+      ],
       "form": "seam"
     },
     "stove_tier": "high"

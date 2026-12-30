@@ -1,0 +1,273 @@
+{
+  "ambient_events": [
+    "Forty pens scratch at forty strips of paper.",
+    "A reel runs out and flaps until a hand stops it.",
+    "Every dial on the west side leans over together, and then lets go.",
+    "One of the receivers says a word, quite clearly, in somebody's ordinary voice.",
+    "A pen stops, thinks about it and goes on."
+  ],
+  "ambient_theme": "indoors",
+  "description": "The biggest room in the tube, and people lower their voices in it. Receivers go up both walls in tiers, wound by hand and all of them running, with reels turning on the fronts. Forty pens draw forty lines across the far wall. There's one desk, out in the middle, facing the pens.",
+  "exits": {
+    "east": "zone_blackdamp_dark",
+    "north": "zone_blackdamp_lower",
+    "south": "zone_blackdamp_map",
+    "up": "zone_blackdamp_mast"
+  },
+  "flags": {
+    "building_name": "Blackdamp",
+    "emp_shadow": true,
+    "floor": "metal",
+    "is_interior": true,
+    "lawless": true,
+    "no_spawn": true,
+    "region_id": "region_blackdamp",
+    "room": {
+      "balcony": false,
+      "cave": {
+        "deck": {
+          "half": 6.3
+        },
+        "ribAt": [
+          1.4,
+          6.7,
+          11.7,
+          16.7,
+          20.9
+        ],
+        "rough": 1.1,
+        "rows": [
+          [
+            0,
+            5.2,
+            5.6,
+            0
+          ],
+          [
+            3,
+            6.5,
+            6.9,
+            0.1
+          ],
+          [
+            8,
+            7.4,
+            7.7,
+            0
+          ],
+          [
+            14,
+            7.5,
+            7.75,
+            -0.05
+          ],
+          [
+            19,
+            7.2,
+            7.2,
+            0
+          ],
+          [
+            22,
+            6.8,
+            6.6,
+            0
+          ]
+        ],
+        "seed": 77
+      },
+      "d": 22,
+      "decor": {
+        "downlights": false,
+        "rug": false,
+        "works": {
+          "lamps": [
+            {
+              "at": [
+                -1.1,
+                2.6
+              ],
+              "k": 2.28,
+              "kind": "bulb",
+              "y": 3.3
+            },
+            {
+              "at": [
+                0,
+                6.2
+              ],
+              "k": 2.09,
+              "kind": "bulb",
+              "y": 3.1
+            },
+            {
+              "at": [
+                -0.9,
+                12.9
+              ],
+              "k": 2.38,
+              "kind": "bulb",
+              "y": 2.75
+            },
+            {
+              "at": [
+                2.4,
+                9.6
+              ],
+              "k": 1.9,
+              "kind": "bulb",
+              "y": 3.4
+            },
+            {
+              "at": [
+                -4.6,
+                19.6
+              ],
+              "k": 2.28,
+              "kind": "bulb",
+              "y": 3.2
+            },
+            {
+              "at": [
+                0.4,
+                19.4
+              ],
+              "k": 2.28,
+              "kind": "bulb",
+              "y": 3.3
+            },
+            {
+              "at": [
+                3.6,
+                19.9
+              ],
+              "k": 1.9,
+              "kind": "bulb",
+              "y": 3.2
+            },
+            {
+              "k": 1.9,
+              "kind": "oil",
+              "side": "right",
+              "v": 4.6,
+              "y": 1.75
+            },
+            {
+              "k": 1.9,
+              "kind": "oil",
+              "side": "right",
+              "v": 8.3,
+              "y": 1.75
+            },
+            {
+              "k": 1.9,
+              "kind": "oil",
+              "side": "left",
+              "v": 1.7,
+              "y": 1.75
+            }
+          ],
+          "lines": [
+            {
+              "every": 2.1,
+              "kind": "cable",
+              "n": 6,
+              "side": "left",
+              "v0": 0.6,
+              "v1": 21,
+              "y": 3.9
+            },
+            {
+              "every": 2.1,
+              "kind": "cable",
+              "n": 6,
+              "side": "right",
+              "v0": 0.6,
+              "v1": 21,
+              "y": 3.5
+            },
+            {
+              "every": 2.6,
+              "kind": "knob",
+              "side": "right",
+              "v1": 9,
+              "y": 2.9
+            }
+          ],
+          "tags": [
+            {
+              "h": 0.12,
+              "side": "right",
+              "text": "Lamps out first",
+              "v": 6.5,
+              "y": 2.5
+            }
+          ],
+          "tubes": [
+            {
+              "side": "right",
+              "text": "Dark Room",
+              "v": 9.2
+            }
+          ]
+        }
+      },
+      "door_w": {
+        "east": 1.2,
+        "north": 1.5,
+        "south": 1.2
+      },
+      "doors": {
+        "east": 4.5,
+        "north": 0,
+        "south": 5.9
+      },
+      "face": 0,
+      "finish": "fine",
+      "h": 8,
+      "mood": {
+        "air": 0.045,
+        "bounce": 1.1,
+        "fill": 2.3,
+        "gain": 2.5
+      },
+      "stairwell": {
+        "at": 3.2,
+        "label": "Ladder",
+        "w": 0.95,
+        "wall": "front"
+      },
+      "studio": false,
+      "tone": {
+        "ceiling": "#4a4648",
+        "floor": "#dfe5ee",
+        "metal": "#b08d45",
+        "trim": "#5a5f66",
+        "wall": "#dde5f2"
+      },
+      "w": 16,
+      "windowless": true
+    },
+    "senses": {
+      "smell": [
+        "hot valves and pencil shavings",
+        6,
+        true
+      ],
+      "sound": [
+        "forty pens, and a lot of tape going round",
+        7,
+        true
+      ]
+    },
+    "works": "pens",
+    "world_exit_zone": "zone_bd_786_1029"
+  },
+  "grid_x": 0,
+  "grid_y": 3,
+  "grid_z": -1,
+  "id": "zone_blackdamp_hall",
+  "map_id": "map_int_blackdamp",
+  "name": "The Listening Hall",
+  "parent_zone": "zone_bd_786_1029"
+}

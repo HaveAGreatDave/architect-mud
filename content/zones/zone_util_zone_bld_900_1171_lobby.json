@@ -9,6 +9,47 @@
     "floor": "concrete",
     "is_interior": true,
     "lawless": true,
+    "room": {
+      "balcony": false,
+      "d": 2.8,
+      "decor": {
+        "rug": false,
+        "strips": [
+          {
+            "at": [
+              -0.8,
+              1.4
+            ],
+            "cage": true
+          }
+        ]
+      },
+      "face": 180,
+      "ground": "concrete",
+      "h": 2.8,
+      "stair": {
+        "at": [
+          0.2,
+          1.1
+        ],
+        "climb": "back",
+        "form": "ladder",
+        "hatch": {
+          "coaming": 0.02,
+          "lid": "flush"
+        },
+        "pitch": 80,
+        "w": 0.6
+      },
+      "studio": false,
+      "tone": {
+        "ceiling": "#7a7a74",
+        "trim": "#3a3a36",
+        "wall": "#8a8a84"
+      },
+      "w": 2.8,
+      "windowless": true
+    },
     "world_exit_zone": "zone_the_reach_873_1954"
   },
   "grid_x": 0,

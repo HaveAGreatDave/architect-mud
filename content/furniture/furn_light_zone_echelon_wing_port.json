@@ -1,0 +1,14 @@
+{
+  "description": "A red hooded lamp over the docking controls.",
+  "flags": {},
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_light_zone_echelon_wing_port",
+  "light_type": "overhead",
+  "lumen_output": 150,
+  "name": "the wing console light",
+  "object_type": "light",
+  "power_draw_kw": 1,
+  "price": 0,
+  "zone_id": "zone_echelon_wing_port"
+}

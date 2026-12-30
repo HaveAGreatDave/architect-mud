@@ -14,7 +14,7 @@ THOMAS is the platform and Architect is one game built on it. Keeping that split
 
 In order. When two pieces of work compete, the higher one wins.
 
-1. **The orders, in sequence.** Long Watch and the Ascendants get fully developed first, then Wildblood, then the Null, then Exodus. Psionics is Exodus's discipline, so it stays provisional: fix it only when it breaks something for other players. See [systems-ideologies.md](systems-ideologies.md) and [systems-faction-arcs.md](systems-faction-arcs.md).
+1. **The orders, in sequence.** Long Watch and the Ascendants get fully developed first, then Wildblood, then the Null, then Exodus. The Null's places were brought forward on 2026-12-30 ([blackdamp.md](proposals/blackdamp.md)). Psionics is Exodus's discipline, so it stays provisional: fix it only when it breaks something for other players. See [systems-ideologies.md](systems-ideologies.md) and [systems-faction-arcs.md](systems-faction-arcs.md).
 2. **Fill the world that exists.** The canvas is built, so the work now is depth, not more tiles: the Glasshouse is thin for the Ascendants' seat, five districts have prose but no ground, and five built zone features are carried by no tile. The list is kept in [README.md#whats-next](../README.md#whats-next).
 3. **Split `windshield.js`.** GLASS is the one renderer: GLASS 1, the 2-D painter, was removed on 2026-11-23. What's left is splitting `windshield.js` (64k lines and growing again in December), building models first, and only on a clean tree. See [glass-notes.md](reference/glass-notes.md).
 4. **Stay inside the free tier.** Egress and round trips cost money. See [ops-usage-watch.md](ops-usage-watch.md) and the read tiers in [architecture.md](architecture.md#read-tiers-where-data-lives-at-runtime).

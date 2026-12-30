@@ -5,8 +5,7 @@
     "broadcast_receiver": true,
     "spot": {
       "along": 2.4,
-      "wall": "right",
-      "turn": 270
+      "wall": "right"
     },
     "tuned_channel": 7,
     "tv": true,

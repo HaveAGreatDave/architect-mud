@@ -282,6 +282,7 @@ async function stepOne(live) {
 
   for (let i = 0; i < SUBSTEPS; i++) {
     const input = controlsFor(live, p);
+    if (live.flameout) input.throttle = 0;   // choked on ash (volcano.js)
     if (!s.onGround) contactVs = s.vs;   // latch the sink rate BEFORE contact zeroes it
     fmStep(s, input, p, SUB_DT);
     // Advance the map position along the heading at a speed-proportional tile rate.

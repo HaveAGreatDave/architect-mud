@@ -2,7 +2,6 @@
   "ambient_theme": "wasteland",
   "description": "A hard red plain of stone. The wind pushes at your back and the rain rings underfoot crunch faintly where the crust has lifted.",
   "exits": {
-    "east": "zone_scw_1058_964",
     "north": "zone_scw_1057_963",
     "south": "zone_scw_1057_965",
     "west": "zone_scw_1056_964"

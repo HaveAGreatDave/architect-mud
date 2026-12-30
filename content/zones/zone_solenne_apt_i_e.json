@@ -25,6 +25,10 @@
         "back"
       ],
       "h": 3.28,
+      "mood": {
+        "air": 0.2,
+        "gain": 1.15
+      },
       "storeys": 32,
       "studio": false,
       "w": 5.12

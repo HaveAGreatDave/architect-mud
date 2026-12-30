@@ -24,8 +24,8 @@
     "peak": -1.4
   },
   "sfx_combat_reload": {
-    "lufs": -16,
-    "peak": -2.3
+    "lufs": -19.2,
+    "peak": -1.5
   },
   "sfx_combat_slash": {
     "lufs": -19.2,
@@ -44,8 +44,8 @@
     "peak": -4.6
   },
   "sfx_ice_break": {
-    "lufs": -15,
-    "peak": -4.4
+    "lufs": -19,
+    "peak": -1.6
   },
   "sfx_scanner": {
     "lufs": -15,
@@ -72,8 +72,8 @@
     "peak": -1.5
   },
   "sfx_tv_relay_click": {
-    "lufs": -23,
-    "peak": -4.6
+    "lufs": -25.7,
+    "peak": -1.5
   },
   "sfx_ui_button": {
     "lufs": -24,

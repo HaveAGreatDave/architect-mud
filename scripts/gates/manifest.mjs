@@ -70,11 +70,16 @@ export const GROUPS = [
       'scripts/client/automation-smoke.mjs',
       'scripts/client/bootscreen-smoke.mjs',
       'scripts/client/freelook-smoke.mjs',
+      'scripts/client/foot-vehicles.mjs',   // vehicles are solid on foot: every one walked at from all round, slid along, and put out of when it stops on you
+      'scripts/client/board-cover-smoke.mjs',   // getting on a bike off the street: the street's last frame laid where the street was, and held till the city's in
       'scripts/client/foot-worker-smoke.mjs',   // the street on foot's worker: what the host posts, when the page takes it back
       'scripts/client/live-movers.mjs',   // birds, K9s, drones and flocks move on every frame the street's worker draws
       'scripts/client/smoke-puffs.mjs',   // a stack's smoke is one source the smoke layer draws, and a wall's word stays up with one end behind you
       'scripts/client/fight-fx3d-smoke.mjs',   // what a blow throws into the street: each weapon's effects, postable to the worker (fight-fx-3d.md)
       'scripts/client/helm-smoke.mjs',   // the helm seat mounts, paints the chase pose, steers and comes down
+      'scripts/client/engine-room.mjs',  // her engine room: every key on the board through the server's engines to the ship, and a dark ship lit again
+      'scripts/client/helm-room.mjs',    // the helm you stand at in her bridge: every control pressed where it's drawn, through the server's wheel to her knot
+      'scripts/client/ship-sync.mjs',    // every page has a ship under way where the server says she is, on a slow line and a wrong clock
       'scripts/client/bigscreen-smoke.mjs',
       'scripts/client/seatkeys-smoke.mjs',
       'scripts/client/foot-jump.mjs',   // Space on foot: how high, how far and how long, what it gets you onto, a wall still a wall, no higher than the ceiling
@@ -117,6 +122,12 @@ export const GROUPS = [
       'scripts/content/build-tonight-band.mjs --check',   // and the house band's bits match their score
       'scripts/content/build-holo-ads.mjs --check',   // the hologram adverts baked for the client match their media_graphics rows
       'scripts/content/building-stage.mjs',   // every building whose entry has a Room Stage spec can be walked from its front door (docs/proposals/building-stage.md)
+      'scripts/content/room-pieces.mjs',   // nothing hangs over a doorway or stands in one in any walked room, and a home is laid out as one: the set watched, the kitchen together
+      'scripts/content/blackdamp-ground.mjs --check',   // Blackdamp's camp and trail are what their script says, and the trail can be walked
+      'scripts/content/blackdamp-rooms.mjs --check',   // and its fourteen rooms, their pieces and their doors
+      'scripts/content/echelon-fit.mjs --check',   // the Echelon's rooms, doors and stairs are what her hull table says (client/shared/yacht-hull.js)
+      'scripts/content/echelon-dress.mjs --check',   // her furniture stands clear of itself and of every way through, and each seat and station can be walked to
+      'scripts/content/echelon-crew.mjs --check',   // her five crew are what the script says, every spot of theirs can be walked to, and somebody has the watch at every hour
       'scripts/content/fit-stair-doors.mjs --check',   // no way up or down in a walked room that you have to type: a flight, a lift or a stairs door, and that door's wall and floor clear
       'scripts/content/fit-shop-locks.mjs --check',   // every way into a shop has a lock on its door, a store that never shuts included
       'scripts/content/scenes.mjs',   // every cutscene passes checkScene and its room and cast are in content/ (plugins/scenes)
@@ -161,6 +172,8 @@ export const GROUPS = [
       // nowhere else, because the capture harness holds `now` and never repeats a camera.
       'scripts/shapes/modeldiff.mjs --determinism',
       'scripts/shapes/modeldiff.mjs --ported',   // every portedFrom claim, against the arm it replaced, on 48 cameras and the mesh
+      'scripts/shapes/summitair.mjs', // the clouds on the range's peaks have a summit in them, the snow leaves from the rock, and the hot air stands on live lava
+      'scripts/shapes/mountainlight.mjs', // the mountains' shadows agree with a walk to the sun, and the fire's and the ash column's fall the right way
       'scripts/shapes/wildlands.mjs',
       'scripts/shapes/meshes.mjs',
       'scripts/shapes/vehicle-materials.mjs',
@@ -170,9 +183,15 @@ export const GROUPS = [
       'scripts/shapes/actors-hd.mjs',    // the street cut down from the close-up figure (ACTOR_BAKE.hd, off until stage 6): four silhouettes on budget and on one ground
       'scripts/client/precip-look-smoke.mjs', // the shared rain/snow look: sizes, colour by light, the 2D painters
       'scripts/client/room-window-smoke.mjs', // flights and lightning are pure functions of the clock; the shot masks find sky, sea and open ground
+      'scripts/client/room-worker-retry.mjs', // a room whose mesh worker failed is asked for again, so it isn't drawn on from the card with no lamps
       'scripts/client/interiors-smoke.mjs', // a room placed in GLASS where the window's eye says it is; near rooms whole, further ones boxes, far ones nothing
       'scripts/shapes/sequence.mjs',     // every set, sequence and show in media_graphics, built and checked
+      'scripts/shapes/stage-action.mjs', // an action film's cues: both compilers' words, every clip and sound, the set pieces, and Hard Landing built from its script with every feature in it
       'scripts/shapes/scene-editor.mjs', // the Broadcast Studio's scene editor: every piece boxed to pick, the ray, and its edits on a set, a skin and a dressed beat
+      'scripts/shapes/room-bake.mjs',   // the light baked into a room with a mood: it falls off, stops at a wall, and every such room in content/ bakes to something a shader can use
+      'scripts/shapes/lampspec.mjs',    // lamps and signs as highlights, and neon tubes as lights (gl/tube-light.js): never a wash on brick, and never on the road or the rain
+      'scripts/shapes/eye-adapt.mjs',   // the eye catching up with a change of light (gl/hdr.js EYE_TUNE): a settled picture is never changed, and the exposure never leaves its ends
+      'scripts/shapes/room-sun.mjs',    // the sun through a room's windows (gl/room-sun.js): it is where the city's shadows have it, comes in only by a pane that faces it, and the map holds every pane
       'scripts/shapes/room-stage.mjs',   // the suite's layout as frozen, every room form builds, placeSpot never stacks pieces
       'scripts/shapes/street-doors.mjs', // every model's recorded doorway is an opening, every Stage door resolves on its model, every door kind draws
       'scripts/client/door-walk.mjs 1/3',   // every street door walked in at and out of three ways, one of them with its room 1.5 s late: no cover, no jump, nothing in the way
@@ -180,8 +199,11 @@ export const GROUPS = [
       'scripts/client/door-walk.mjs 3/3',
       'scripts/client/door-sight.mjs',   // every door you can see from any room of any building is drawn, on a slow frame too: no empty doorway till you walk up
       'scripts/client/way-out.mjs',      // facing a wall with no way out in view the city isn't drawn, and from every room of every building that never hides one
+      'scripts/client/stair-walk.mjs',  // somebody going up and down every flight between two rooms, seen from both ends and as you change rooms on it: one body, no jumps, soles on the treads as drawn
+      'scripts/client/one-body.mjs',    // a person in a room is drawn once at every frame: sitting down at a board, a game starting, a walk to bed, whichever list has them
       'scripts/client/lift-walk.mjs',   // every lift called, waited for, ridden and got out of with W held: shut doors are a wall, and a car that goes as you step in puts you back
       'scripts/shapes/npc-doors.mjs',    // a person on the street goes in by a building's front only, at its model's doorway, and every type's door draws
+      'scripts/shapes/pad-lift.mjs',   // a roof pad's lift: the roof parts, she goes down and it shuts, up is down backwards, and no hole without the lift in it
       'scripts/shapes/room-stand.mjs',   // a depot's stand: each kind called up comes out into its box, blocks the walker and offers its key beside it
       'scripts/shapes/bake-depot-shed.mjs --check',   // the truck shed ROOM draws (client/shared/depot-shed.js) is GLASS's shed as it is now
       'scripts/shapes/chem-stage-smoke.mjs', // the Chem Stage: every stage scores a good hand well and a bad one badly; heap, slosh and each stage's pieces build
@@ -200,11 +222,20 @@ export const GROUPS = [
       'scripts/shapes/room-figlight.mjs', // a person's key light and shadow in a room (gl/room-figlight.js): the key under one lamp, between two and by a pane, never a jump; the shadow's angle and the floor's matrix; who casts
       'scripts/shapes/gaits.mjs',    // ROOM's IK gaits: no NaN, a person's stride, the planted foot planted
       'scripts/shapes/actor-layers.mjs', // the layer stack (actor-layers.js): off is off, the legs are the clip's, a run leans and puffs, the drift stays small
+      'scripts/shapes/actor-stairs.mjs', // walking up and down a flight (actor-stairs.js), every flight in content/ and a spread more: a foot on every tread, planted and not sliding, no shoe through a nose or a riser, the hips smooth
       'scripts/shapes/actor-turn.mjs', // a turn on the spot (actor-turn.js): past 35 degrees the feet step round and plant, the chest leads, and the plan is the clock's alone
       'scripts/shapes/actor-seat.mjs', // sitting down and standing up (actor-seat.js) as one path with planted feet, through a room too, and the ways of sitting: three a person, hips level, nobody alike
+      'scripts/shapes/room-stools.mjs', // got onto a bar stool from beside it, swivelled round on and got off (room-stools.js, actor-stool.js): one foot down and one on the ring, knees out of the bar, no jumps
+      'scripts/shapes/room-chairs.mjs', // a chair at a table drawn out, sat in, hitched in and put back (room-chairs.js): the hand on it, the feet planted, no jumps, and told the other thing at any point in it
       'scripts/shapes/actor-stand.mjs', // ways of standing (actor-stand.js): on one leg as often as people are, feet as far apart, the standing knee straight, the shoulders against the hips, and no slide or lurch changing over
+      'scripts/shapes/board-rest.mjs', // waiting at a chessboard (figure-rest.js): the ways to rest while the other one thinks, hands off the men, an elbow under a head that's propped, and never two the same running
+      'scripts/shapes/arm-rest.mjs',   // an arm on an armrest at every width of armchair and sofa: the elbow out over it and not pinned behind, and an armrest out of reach left alone
+      'scripts/shapes/ink-stand-in.mjs', // whoever the street draws close up is out of the ink's depth pass, so their crowd body leaves no loose lines on the ground
       'scripts/shapes/room-touch.mjs', // contact with the furniture (gl/room-touch.js): a bar, a table, an armrest and a wall found, and the palm laid flat where it says
       'scripts/shapes/clip-lab.mjs',    // the Clip Lab's edits over people's clips: baked fresh, feet planted, blows on their marks, a smear on one drawing
+      'scripts/shapes/gait-style.mjs',  // how each person walks: a person's knees, planted feet whatever the style, people who differ and no two strides alike
+      'scripts/shapes/club-dance.mjs',  // the club's dancing: feet planted, on the beat, weight in the hips, and dancers who differ
+      'scripts/shapes/hair-cloth.mjs',  // hair and long cloth: thrown by a walk, a turn and a dance, left behind by a turn, never by your own camera
       'scripts/shapes/balance.mjs',  // the weight over the feet: no captured walk, run or idle, nor the crouch, about to topple
       'scripts/shapes/foot-lock.mjs', // a planted foot held through a change of clip (actor-footlock.js), and a stop taken a foot at a time
       'scripts/shapes/actor-blend.mjs', // a change of clip, inertialized (client/shared/inertia.js): no pop, settled in 0.9 s, no NaN
@@ -220,6 +251,7 @@ export const GROUPS = [
       'scripts/shapes/slumpaint.mjs',
       'scripts/shapes/tagspace.mjs',
       'scripts/shapes/freecam.mjs',
+      'scripts/shapes/foot-plants.mjs',   // a walker's plants stay put as the frame governor falls, and up close
       'scripts/shapes/mousestick.mjs',
       'scripts/shapes/skypan.mjs',
       'scripts/shapes/frustum.mjs',
@@ -267,6 +299,8 @@ export const GROUPS = [
       'scripts/shapes/signband.mjs',
       'scripts/shapes/signsize.mjs',
       'scripts/shapes/signhand.mjs',
+      'scripts/shapes/road-signs.mjs',   // the highway's boards and posts as solid pieces: on the ground, read from both sides, and nothing of them queued for the canvas
+      'scripts/shapes/mark-solids.mjs',   // the South Gate, the inspection plaza and a no-fly block the same way, with the road through each one clear and the gate's doors across it in lockdown
       'scripts/shapes/signfloor.mjs',
       'scripts/shapes/signrange.mjs',
       'scripts/shapes/glao.mjs',
@@ -283,6 +317,7 @@ export const GROUPS = [
       'scripts/gl/night-sky-smoke.mjs',  // the night over a lit city keeps the measured order, and its sky meets the horizon the fog fades into
       'scripts/gl/cloud-bank-smoke.mjs', // the far cloud bank's light, weather and wrap hold at every hour, and the near deck's two noises share a histogram
       'scripts/gl/occ-turn.mjs',         // an occlusion answer held through a turn hides nothing past its own screen edge
+      'scripts/gl/blackdamp-smoke.mjs',  // Blackdamp's rooms build and bake with no NaN, under the vertices a room can arrive in; its engine, reels and pens move
       'scripts/shapes/gllampshadow.mjs', // which lamps get a shadow map, and where each looks
       'scripts/shapes/anchored.mjs',
       'scripts/shapes/buried.mjs',       // no window, balcony or fire escape left inside the building's own mass
@@ -329,6 +364,7 @@ export const GROUPS = [
       'scripts/shapes/glself.mjs',
       'scripts/shapes/glneighbour.mjs',
       'scripts/shapes/wind.mjs',
+      'scripts/shapes/dust.mjs',      // dust on the wind: the gust summed and never the clock times it, none in a calm or through a room, devils far off, the dust strip's boards on the ground
       'scripts/shapes/snow.mjs',
       'scripts/shapes/footfall.mjs',
       'scripts/shapes/groundblend.mjs',      // where two natural grounds meet on the floor: the table, the plane, the shares and the switch
@@ -386,17 +422,22 @@ export const GROUPS = [
       'scripts/shapes/statue.mjs',
       'scripts/shapes/park.mjs',
       'scripts/shapes/park-trees.mjs',       // the park trees grown leaf by leaf: the same tree everywhere, bent from its pivots, swapped in near the eye
+      'scripts/shapes/desert-plants.mjs',    // the Reach's cacti: each the size of its card, planted, inside its budget, and its species where they belong
       'scripts/shapes/groundcontact.mjs',
       'scripts/shapes/yacht.mjs',
+      'scripts/shapes/ship-motion.mjs',      // the Echelon's sea trials, against the Amels 180 and IMO MSC.137(76)
+      'scripts/shapes/ship-passage.mjs',     // and every passage round the real Basin, without touching it
       'scripts/shapes/chess3d-smoke.mjs',
       'scripts/shapes/room-chess-smoke.mjs',
       // one game each, side by side (see the file)
       'scripts/shapes/rink-smoke.mjs 37',
       'scripts/shapes/rink-smoke.mjs 289',
+      'scripts/shapes/rink-puck.mjs',       // Cluster Puck's puck physics: no energy from nowhere, nothing through the iron or the twine; every shot struck live ends as the server called it; the blade meets the puck
       'scripts/shapes/rink-strike.mjs',     // Rinkside's punches land on the head they're thrown at, misses go past, blows knock and settle, a shove leaves the stick alone
       'scripts/shapes/rink-rules.mjs',      // Rinkside's linesman: offside with the tag-up, hybrid icing, the dots they go to
-      'scripts/shapes/rink-onair.mjs',      // a sim v8 game timed as it airs: every shot on its line, every putback finds the puck still at the net
+      'scripts/shapes/rink-onair.mjs',      // a game at the newest sim version, timed as it airs: every shot on its line, every putback finds the puck still at the net
       'scripts/shapes/rink-delayed.mjs',     // sim v9's delayed penalty end to end, and the calls' graphics: the arm, PP and SH named, the box, the lower thirds
+      'scripts/shapes/rink-emptynet.mjs',    // sim v12's empty net: no save, freeze or save's rebound with nobody in it, the goalies back each period, and the booth's lines on a miss
       'scripts/shapes/arena-smoke.mjs',      // GLASS 2 rink: matrices match the 2-D camera, meshes and heads sound, ice tiles listed
       'scripts/shapes/kitchen-smoke.mjs',    // the Kitchen Stage: the matter table whole, the knife's pieces and evenness, every food, vessel and hob mesh sound
       'scripts/client/microwave-smoke.mjs',  // the Stage's microwave: the keypad's arithmetic, the START sequence's beats (one jab, one command), the lettering
@@ -440,8 +481,10 @@ export const GROUPS = [
       'scripts/shapes/rainceiling.mjs',
       'scripts/shapes/raincolumns.mjs',
       'scripts/shapes/moving.mjs',
+      'scripts/shapes/pound-carousel.mjs',  // the vehicle pound's rotary car park: no cradle touches another or the frame, and every one gets its turn at the ramp
       'scripts/shapes/cfitheight.mjs',
       'scripts/shapes/padcatch.mjs',
+      'scripts/shapes/roofpads.mjs',
       'scripts/shapes/medialot.mjs',
       'scripts/shapes/curtain.mjs',
       'scripts/shapes/curtainend.mjs',
@@ -505,7 +548,9 @@ export const GROUPS = [
       { run: 'scripts/audio/deadball-smoke.mjs', budget: 90, why: '61 to 68 s of CPU alone (2026-11-25), 878 checks green: the limited Sound Detail tier, the default, now plays every sound including footsteps and the park, so each tier scene renders the full mix. Make it cheaper by sharing the scene renders between the tier checks' },
       'scripts/audio/footstep-smoke.mjs',  // your own steps on the street on foot, by surface and gait
       'scripts/audio/ambience-smoke.mjs',  // the zone beds (city, land, weather) and the sounds off the buildings round you
+      'scripts/audio/mountain-smoke.mjs',  // Mount Cinder at rest and going off: by distance, off the clock, heard once
       'scripts/audio/horn-smoke.mjs',      // the cars' recorded horns: held loops with no click or throb, taps, doubles, one each
+      'scripts/audio/bike-engine-smoke.mjs', // the hover bikes' recorded engines: loops, revs, gears, BOOST, and the ride rendered
       'scripts/audio/foot-gait-smoke.mjs',  // a step sounds as the drawn foot lands; how much of the street gets into a room
       'scripts/audio/pool-smoke.mjs',      // many sounds at once: loops kept, the budget, the outside path, frames, rooms by size
       'scripts/audio/limiter-smoke.mjs',   // 1: the master limiter, and nothing around it
@@ -526,6 +571,7 @@ export const GROUPS = [
       'scripts/audio/modes-smoke.mjs',     // struck surfaces: metal rings longer than wood, peaks at the modes, as loud as the old path
       'scripts/audio/sfx-smoke.mjs',       // every preset and bed passes the critic; vary and rand density work
       'scripts/audio/room-sound-smoke.mjs',  // the view out of a room's cues pass the critic at their level; the bath is quieter than the balcony; stop stops
+      'scripts/audio/works-sound-smoke.mjs',  // Blackdamp's engine, pens and lava sit under a voice; two strokes a turn; the rock keeps more with every doorway
       'scripts/audio/field-smoke.mjs',     // the CC0 field recordings: rows, licences, seamless loops, slices; a sample layer plays the recording or its stand-ins
       'scripts/audio/kitchen-sound-smoke.mjs', // the Kitchen Stage's cues pass the critic; the hob's state follows the pan and dial, never a clock
       'scripts/audio/sound-match-smoke.mjs', // the matcher reads a bell's carrier and ratio and fits it; the composed loops pass the critic

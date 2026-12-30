@@ -81,22 +81,42 @@ ck('…centred on the tile it was given', !!lv && lv.mapCenter?.x === 897 && lv.
 ck('…and it rearmed the loop', typeof pending() === 'function');
 ck('…and the world actually drew', Object.keys(TALLY.ops).length > 0, 'no canvas ops at all');
 
-// ── the api moves the ship rather than throwing ────────────────────────────
+// ── the wheel asks for a course, and doesn't move her ──────────────────────
 for (const [name, run] of [
-  ['setHeading', () => api.setHeading(180)],
-  ['setCourse/steerBy', () => (api.steerBy ? api.steerBy(1) : api.setHeading(181))],
+  ['steerBy', () => api.steerBy(42)],
   ['setHour', () => api.setHour(3.5)],
   ['setWeather', () => api.setWeather('storm')],
-  ['setPosition', () => api.setPosition(900, 901)],
 ]) {
   let ok = true, why;
   try { run(); } catch (e) { ok = false; why = e.message; }
   ck(`${name} does not throw`, ok, why);
 }
 ck('a frame after all of that still draws', step(1016) === null, logged);
-const lv2 = ws.lastViewState();
-ck('…and the window followed setPosition', !!lv2 && lv2.mapCenter?.x === 900 && lv2.mapCenter?.y === 901,
-  JSON.stringify(lv2 && lv2.mapCenter));
+ck('the wheel clicks onto the point it was turned near', api.lockedDir() === 'SE' && api.demand() === 135, `${api.lockedDir()} ${api.demand()}`);
+ck('…and she lies as she did till an order goes', api.heading() === 90 && !api.steady() && !api.isSailing(), String(api.heading()));
+
+// ── where she is comes from her knot, never from this view ─────────────────
+// A window with her in the middle of it, under way north at 5 m/s since four seconds ago
+const { newShip, newOrders, leverFor } = await import('../../client/shared/ship-motion.js');
+const { TILE_M } = await import('../../client/shared/world-scale.js');
+const lever = leverFor(5), s0 = { ...newShip({ x: 900, y: 901, hdg: 0 }), u: 5, port: lever, stbd: lever };
+const kn = { id: 'zone_test_ship', t: Date.now() - 4000, s: s0, o: { ...newOrders(), port: lever, stbd: lever }, w: null };
+const water = () => ({ kind: 'outdoor', biome: 'water' });
+const rows = Array.from({ length: 21 }, (_, y) => Array.from({ length: 21 }, (_, x) => (x === 10 && y === 10 ? { ...water(), mark: 'yacht', heading: 0, kn } : water())));
+api.setWorld(rows, 900, 901);
+api.setWay({ to: [900, 890], course: [[900, 901], [900, 890]], bell: 0.6, left: 30000 });
+ck('a new window draws', step(1032) === null, logged);
+const lv2 = ws.lastViewState(), snap = api.mapSnapshot();
+ck('…round the tile it came with', lv2?.mapCenter?.x === 900 && lv2?.mapCenter?.y === 901, JSON.stringify(lv2 && lv2.mapCenter));
+ck('…and she is 20 m on from there, where her knot says', Math.abs(snap.sub.y * TILE_M + 20) < 1.5 && Math.abs(snap.sub.x) < 0.01, JSON.stringify(snap.sub));
+ck('…at the speed it says', Math.abs(api.knots() - 5 / 0.5144) < 0.3, String(api.knots()));
+ck('under way, with a course and a time', api.isSailing() && snap.path?.length === 2 && api.transitLeft() > 29000);
+api.steerBy(45);
+ck('…and the wheel still turns', api.lockedDir() === 'E' || api.lockedDir() === 'NE' || api.lockedDir() === 'S', String(api.lockedDir()));
+api.setWay({ to: null, course: null, hdg: 270, bell: 0.4, left: 0 });
+ck('told a heading, the wheel takes it up', api.demand() === 270, String(api.demand()));
+api.setWay(null);
+ck('told she is stopped, it goes to how she lies', api.demand() === 0 && api.way() === null, String(api.demand()));
 
 // ── it comes down, and comes back ──────────────────────────────────────────
 try { api.destroy(); } catch (e) { ck('destroy does not throw', false, e.message); }

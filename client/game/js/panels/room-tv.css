@@ -13,7 +13,8 @@
 .rs-tv.tv-touch .tv-corner, .rs-tv.tv-touch .gds-cam { opacity: 1; }
 /* full screen (the corner's button), the page is the whole window and takes the pointer */
 .rs-tv:fullscreen { pointer-events: auto; }
-.rs-tv-screen { position: relative; flex: 1 1 auto; min-height: 0; overflow: hidden; background: var(--tv-bg); font-weight: 600; }
+/* (the bars are outside the picture here, so nothing laid on it leaves room for them) */
+.rs-tv-screen { --tv-head-h: 0px; --tv-foot-h: 0px; position: relative; flex: 1 1 auto; min-height: 0; overflow: hidden; background: var(--tv-bg); font-weight: 600; }
 .rs-tv-screen [data-tv="content"] { position: absolute; inset: 0; overflow: hidden; padding: 18px 22px; transition: opacity .25s; }
 .rs-tv-screen [data-tv="content"].tv-hidden { opacity: 0; }
 .rs-tv-screen [data-tv="messages"] { display: flex; flex-direction: column; gap: 8px; }

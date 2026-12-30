@@ -5,13 +5,6 @@
     "interactions": [
       "lean"
     ],
-    "spot": {
-      "at": [
-        2.14,
-        3.6
-      ],
-      "turn": -90
-    },
     "water_source": true
   },
   "hp": null,

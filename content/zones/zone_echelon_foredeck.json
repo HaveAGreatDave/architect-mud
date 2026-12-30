@@ -1,0 +1,100 @@
+{
+  "ambient_events": [
+    "Spray comes over the bow and is gone before it lands.",
+    "The windlass ticks as the chain takes her weight.",
+    "Wind comes straight down the deck."
+  ],
+  "ambient_theme": "coast",
+  "bg_color": "#1b2530",
+  "color": "#cfe6f2",
+  "description": "The foredeck, inside a high bulwark that narrows to the stem. A windlass and two pairs of bollards are bolted down through the teak, and the suite's raked glass looks out over them. A hatch goes DOWN to the crew quarters.",
+  "exits": {
+    "down": "zone_echelon_crew"
+  },
+  "flags": {
+    "building_name": "The Echelon",
+    "echelon": true,
+    "floor": "boards",
+    "is_building": true,
+    "is_interior": true,
+    "naval_ambience": true,
+    "open_sky": true,
+    "room": {
+      "balcony": false,
+      "d": 9,
+      "decor": {
+        "downlights": false,
+        "rug": false
+      },
+      "doors": {
+        "down": [
+          0,
+          7.85
+        ]
+      },
+      "face": 0,
+      "finish": "fine",
+      "ground": "teak",
+      "h": 3,
+      "hull": {
+        "deck": true,
+        "rail": false,
+        "sides": [
+          [
+            0,
+            0.29,
+            0.29
+          ],
+          [
+            1.5,
+            0.71,
+            0.71
+          ],
+          [
+            3,
+            1.12,
+            1.12
+          ],
+          [
+            4.5,
+            1.51,
+            1.51
+          ],
+          [
+            6,
+            1.9,
+            1.9
+          ],
+          [
+            7.5,
+            2.26,
+            2.26
+          ],
+          [
+            9,
+            2.61,
+            2.61
+          ]
+        ]
+      },
+      "open": true,
+      "studio": false,
+      "tone": {
+        "accent": "#c9ced4",
+        "ceiling": "#1a1a1a",
+        "trim": "#e9e3d6",
+        "wall": "#d8d0c0"
+      },
+      "w": 5.22
+    },
+    "world_exit_zone": "zone_echelon_exterior",
+    "yacht": true
+  },
+  "grid_x": 0,
+  "grid_y": -3,
+  "grid_z": 1,
+  "id": "zone_echelon_foredeck",
+  "map_id": "map_echelon",
+  "name": "Echelon: Foredeck",
+  "parent_zone": "zone_echelon_exterior"
+}

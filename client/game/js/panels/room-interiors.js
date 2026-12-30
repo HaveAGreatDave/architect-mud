@@ -9,6 +9,7 @@ import { meshWorkerUp, askMeshWorker } from './room-mesh-pool.js';
 import { roomLayout, layRows } from '../../../shared/room-layout.js';
 import { buildRoom, paintRoomTexture, liftDoorBatch, ROOM_RUG, roomDetailOf, roomReliefFor } from './gl/room-mesh.js';
 import { roomBox, meanColour, linearHex, INTERIOR_LIGHT } from './gl/interiors.js';
+import { bakeRoomLight } from './gl/room-bake.js';
 import { ROOM_CHUNK, ownOf } from './gl/room-chunk.js';   // the worker sorts a room's parts into runs when asked
 import { bakedStill } from './lobby-still.js';
 import { roomToGlass, roomOrigin } from './room-view.js';
@@ -19,15 +20,16 @@ import { TILE_M } from '../../../shared/world-scale.js';
 import { messageSeenAt } from '../../../shared/self-look.js';
 // THE GLASS THAT BELONGS TO THE FURNITURE, out of a room's glass batch: bottles and the drink in them, a humidor's door, a
 // display case's lid. The batch also holds the window panes, which GLASS draws only under their shutters (the view's
-// already behind them), and a fire's sheets, which gl/room-sky.js draws. So nothing in it was drawn, and a bar's shelves
-// stood empty (2026-12-27). A pane says so in its uv (metres along it from 100, its middle); GLOSS 4 is glass and 44 a liquid (gl/lab-mesh.js).
+// already behind them). So nothing in it was drawn, and a bar's shelves stood empty (2026-12-27). A pane says so in its
+// uv (metres along it from 100, its middle); GLOSS 4 is glass, 44 a liquid (gl/lab-mesh.js) and 43 a fire: its flames, its
+// coals and its dial, which the room shader paints itself. Left out, every fireplace in GLASS was a dark box till 2026-12-29.
 // Its own batch, whose vertices still know their piece, or null with none.
 export function furnitureGlass(g) {
   if (!g?.n) return null;
   const S = 12, keep = [], own = ownOf(g);
   for (let i = 0; i + 2 < g.n; i += 3) {
     const m = g.data[i * S + 11];
-    if ((m === 4 || m === 44) && g.data[i * S + 6] < 50) keep.push(i);
+    if ((m === 4 || m === 43 || m === 44) && g.data[i * S + 6] < 50) keep.push(i);
   }
   if (!keep.length) return null;
   const data = new Float32Array(keep.length * 3 * S), mine = own && new Uint16Array(keep.length * 3);
@@ -66,6 +68,18 @@ export function placeOnVessel(room, { x = 0, y = 0, heading = 0, ride = null } =
   room.doorQuads = roomDoorQuads(room.L.spec, room.L, room.M);
   return room;
 }
+// AND TIPPED WITH HER as the sea has her, for the paint (freelook-view.js owLean): `T` turns a direction and `at` moves a
+// point, both on the map. Everything in the room hangs off its matrix, so it all goes together; `levelOnVessel` puts it back.
+export function leanOnVessel(room, T, at) {
+  const M = room.M, c = (i) => T([M[i], M[i + 1], M[i + 2]]), x = c(0), y = c(4), z = c(8), o = at([room.gx + M[12], room.gy + M[13], M[14]]);
+  room.level = { M, box: room.box, panes: room.panes, outWalls: room.outWalls, doorQuads: room.doorQuads };
+  room.M = [x[0], x[1], x[2], 0, y[0], y[1], y[2], 0, z[0], z[1], z[2], 0, o[0] - room.gx, o[1] - room.gy, o[2], 1];
+  room.box = roomBounds(room.L, room.M, room.gx, room.gy);
+  room.panes = roomPanes(room.L.spec, room.L, room.M);
+  room.outWalls = roomOutWalls(room.L.spec, room.L, room.M);
+  room.doorQuads = roomDoorQuads(room.L.spec, room.L, room.M);
+}
+export function levelOnVessel(room) { if (room.level) { Object.assign(room, room.level); room.level = null; } }
 // A room's openings onto a rink (`kind: 'open'` panes, which the mesh leaves as holes: gl/room-mesh.js), as two triangles
 // each in the room's frame, for the ice to be painted into (freelook-view.js owRinkTick). Null with none.
 // A glazed one (the Press Box: `rink.open` with `glass`) is a 'curtain' window like any other, and in a room at a rink
@@ -74,7 +88,7 @@ export function placeOnVessel(room, { x = 0, y = 0, heading = 0, ride = null } =
 const GLAZED_BACK = 0.16, GLAZED_PAST = 0.1;
 export function openHoles(L) {
   const S = L?.spec, W = S?.w || 4, D = S?.d || 4, ps = (S?.windows || []).filter((q) => q.kind === 'open' || (S.rink && q.kind === 'curtain'));
-  if (!ps.length) return null;
+  if (!ps.length || !S.rink) return null;
   const b = createBatch(ps.length * 6), n = [0, 1, 0], uv = [0, 0], col = [1, 1, 1];
   for (const q of ps) {
     const g = q.kind === 'curtain' ? GLAZED_PAST : 0, o = g && GLAZED_BACK, y0 = (q.y0 ?? 0) - g, y1 = (q.y1 ?? (S.h || 2.6)) + g;
@@ -106,7 +120,7 @@ const tintOf = (key, seed) => {
 // (`fogs`: a club's hazers, { p, dir } in the room's frame, gl/room-club.js, for gl/room-haze.js)
 // (`windows`: its panes as lights, for `winsNow`. Left out until 2026-12-24, so a room built here never had the day
 // through its panes, on its walls or on its people: only one built on the page did, which is the gates')
-const MESH_FIELDS = ['solid', 'screen', 'textured', 'lamps', 'windows', 'screens', 'liftDoors', 'landDoors', 'glass', 'bent', 'swing', 'fogs'];
+const MESH_FIELDS = ['solid', 'screen', 'textured', 'lamps', 'windows', 'screens', 'liftDoors', 'landDoors', 'glass', 'bent', 'swing', 'fogs', 'bake'];
 // and a clone vat hall's (gl/room-decor.js `vat` and `gantry`): its glass, its vats and its gantries, for the vats' fluid,
 // machines and sleepers drawn in GLASS as on the Stage (gl/interiors.js, one-world phase F)
 const VAT_FIELDS = [...MESH_FIELDS, 'glass', 'vats', 'gantries'];
@@ -201,6 +215,19 @@ export async function prepaintMaterials() {
   return keys.length;
 }
 const waiting = new Map();   // key -> the worker's promise for it, whose hurry() moves one asked ahead to the front
+// ⚠ A ROOM THE WORKER COULDN'T BUILD IS ASKED FOR AGAIN. Its mesh is null, and `parts` builds it here instead, but the
+// layer never asks for the parts of a room it still has on the card. So a room let go of here, whose worker then failed
+// (a server restarting, a dropped connection), went on being drawn with no lamps and no light baked into it till the page
+// was loaded again: the Lava Window stood cold grey beside its own lava (2026-12-30). RETRY_MS apart, RETRY_MAX times.
+const RETRY_MS = 4000, RETRY_MAX = 5, failed = new Map();   // key -> { n, at }
+function askAgain(k) {
+  if (!built.has(k) || built.get(k) || waiting.has(k) || !workerUp()) return false;
+  const f = failed.get(k) || { n: 0, at: performance.now() }, t = performance.now();
+  failed.set(k, f);
+  if (f.n >= RETRY_MAX || t - f.at < RETRY_MS) return false;
+  f.n++; f.at = t;
+  return true;
+}
 // ⚠ HELD BY BYTES AS WELL AS BY COUNT. 32 hallways are nothing and 32 furnished lobbies weren't: a room's mesh is
 // whatever its pieces make it. Past BUILT_BYTES of typed arrays the oldest go, but never the newest BUILT_MIN, so the
 // rooms round you always stand (2026-11-25).
@@ -231,6 +258,8 @@ const drop = (k) => { builtBytes -= sizes.get(k) || 0; sizes.delete(k); built.de
 // copy the room is dropped here too, so meshReady asks the worker for it again and it's a box meanwhile, as a room you
 // come to is. Another view on this thread that wants one already spent builds it on the spot (`parts`), which is rare:
 // a new view (a cockpit left for the street) is the only one. With no worker (the gates) both copies stay.
+// built here and not in the worker (the gates, a copy already spent): the same mesh, its light baked with it
+function buildHere(L, o) { const m = buildRoom(L, o); if (L.spec.mood) { try { m.bake = bakeRoomLight(m, L, L.spec.mood); } catch (err) { console.warn('[room bake]', err && err.message); } } return m; }
 const NOTHING = new Float32Array(0);
 function spend(k, m) {
   if (built.get(k) !== m || m.spent || !workerUp()) return;
@@ -284,7 +313,7 @@ export function interiorRoomsOf(data, { lampOn = () => true, lampLevel = () => 1
   // the rooms a doorway can open into: these, and the building's others the view already has (a tall one's come a few
   // at a time, and the next lot leaves out some of the last)
   const all = new Set(data.rooms.map((r) => r.zone)), out = [];
-  if (was) for (const r of was.values()) if (r.gx === data.tile.x && r.gy === data.tile.y) all.add(r.zone);
+  if (was) for (const r of was.values()) if (data.ship ? r.ship === data.ship : r.gx === data.tile.x && r.gy === data.tile.y) all.add(r.zone);
   for (const r of data.rooms) {
     // a vessel's room is placed on her hull each frame (placeOnVessel); here, as she'd sit pointing north on her tile
     const V = r.frame?.vessel || null;
@@ -305,16 +334,22 @@ export function interiorRoomsOf(data, { lampOn = () => true, lampLevel = () => 1
     // `doorsIn`: the street's glass doors stay in the room's batches, drawn shut. GLASS moves nothing in them, and
     // lifted out (as the Stage lifts them, to move them) nobody drew them: a doorway with no door in it
     const opts = { seed, lampOn: on, joined: all, doorsIn: true, ...(dr ? { drawn: true } : {}) }, vatRoom = (L.placed || []).some((p) => p.form === 'vat');
+    // ⚠ UNDER THE GROUND THE DARK IS DARK. Any other room with its lamps out is drawn flat and grey, by a day that isn't there
+    // in a room cut in rock (spec.cave), so one of those is lit as ever, by nothing, or by the lava in its wall (`molten`).
+    const dusk = !on && !!r.spec?.cave;
     const fields = vatRoom ? VAT_FIELDS : r.spec?.void ? VOID_FIELDS : MESH_FIELDS;
     // a mesh asked of the worker once: `k` its key in the cache, `ps` the pieces it's built from
     // `later`: asked ahead (interiors-near.js warmAhead), behind every room wanted now (room-mesh-pool.js)
-    const want = (k, ps, o = opts, later = false) => {
-      if (built.has(k) || !workerUp()) return;
+    // `again`: though it's marked as one the worker couldn't build (askAgain)
+    const want = (k, ps, o = opts, later = false, again = false) => {
+      if ((built.has(k) && !again) || !workerUp()) return;
       if (waiting.has(k)) { if (!later) waiting.get(k).hurry?.(); return; }
       const job = ask({ spec: r.spec, pieces: ps, opts: o, fields, chunk: ROOM_CHUNK.on && ROOM_CHUNK.worker ? [ROOM_CHUNK.min, ROOM_CHUNK.cells] : null, measure: ROOM_CHUNK.worker && INTERIOR_LIGHT.measureKeep !== 0 }, { later });
       waiting.set(k, job);
-      answer(job).then(async (m) => { if (m) await Promise.all([...m.textured.keys()].map((t) => (noteMaterial(t), ahead(t, seed)))); keep(k, m || null); })
-        .catch((e) => { console.warn('[interiors] a room would not build off the thread:', r.zone, e?.message); keep(k, null); })
+      // (a null never replaces a mesh `parts` built here meanwhile)
+      const none = () => { if (!built.get(k)) keep(k, null); };
+      answer(job).then(async (m) => { if (m) await Promise.all([...m.textured.keys()].map((t) => (noteMaterial(t), ahead(t, seed)))); if (m) { failed.delete(k); keep(k, m); } else none(); })
+        .catch((e) => { console.warn('[interiors] a room would not build off the thread:', r.zone, e?.message); none(); })
         .finally(() => waiting.delete(k));
     };
     // PIECES LEFT OUT while the kitchen draws its own of them (the fridge it opens, the microwave it cooks in; freelook-
@@ -325,7 +360,7 @@ export function interiorRoomsOf(data, { lampOn = () => true, lampLevel = () => 1
     out.push({
       // a lift car comes once for each landing it stops at (plugins/roomstage buildingRoomsNear): `key` the car and the
       // landing, `stop` the landing, so each copy is its own room here, its mesh kept apart (bk) since its doors differ
-      key: r.key || r.zone, zone: r.zone, stop: r.stop || null, gx: data.tile.x, gy: data.tile.y, M, L, bearing, vessel: V,
+      key: r.key || r.zone, zone: r.zone, stop: r.stop || null, gx: data.tile.x, gy: data.tile.y, M, L, bearing, vessel: V, ship: data.ship || null,
       // a place's room (plugins/roomstage placeRooms, docs/proposals/the-inbetween.md): laid out as a vessel's, on its own
       // patch of empty ground, and never moved after (freelook-view.js owVesselTick leaves it alone)
       place: !!data.place,
@@ -350,6 +385,8 @@ export function interiorRoomsOf(data, { lampOn = () => true, lampLevel = () => 1
         asked.set(bk, performance.now());
         if (cur() !== bk) asked.set(cur(), performance.now());
         if (hid) want(hid.bk, hid.pieces, hid.opts);
+        // one the worker couldn't build, asked for again: what's on the card is drawn meanwhile, so it's still ready
+        if (askAgain(bk)) want(bk, pieces, opts, later, true);
         // a mesh still drawn goes to the back of the line, so the cache lets go of the ones nobody's asked for (keep)
         if (built.has(bk)) { const m = built.get(bk); built.delete(bk); built.set(bk, m); }
         if (built.has(bk) || (cur() !== bk && built.has(cur()))) { if (!built.has(bk)) want(bk, pieces, opts, later); return true; }
@@ -374,7 +411,7 @@ export function interiorRoomsOf(data, { lampOn = () => true, lampLevel = () => 1
         const ps = pieces.filter((p) => !set.has(String(p.id))), o = { ...opts, ...(busy != null ? { busy } : {}), ...(swinging != null ? { swinging } : {}) };
         hid = { key, bk: bk + '|hide:' + key, pieces: ps, opts: o };
         this.hideLive = { ids: [...set], busy, swinging };   // (what was asked, for the street's worker to ask of its own copy: foot-worker.js putLive)
-        if (!workerUp() && !built.has(hid.bk)) keep(hid.bk, buildRoom(roomLayout(r.spec, ps), o));
+        if (!workerUp() && !built.has(hid.bk)) keep(hid.bk, buildHere(roomLayout(r.spec, ps), o));
         else want(hid.bk, ps, o);
       },
       // a mesh the host built itself, drawn instead of the room's own till it's taken off (null): the arrange mode's
@@ -389,7 +426,10 @@ export function interiorRoomsOf(data, { lampOn = () => true, lampLevel = () => 1
       swingNow: () => (hid && cur() === hid.bk ? built.get(hid.bk)?.swing || null : null),
       // its lamps once its whole mesh is built ({ p, k } in the room's frame, gl/room-mesh.js), lit or not; none in the
       // en-suite, which the layer doesn't light
-      lampsNow: () => (on ? (built.get(cur())?.lamps || []).filter((l) => !l.annex) : []),
+      lampsNow: () => (on ? (built.get(cur())?.lamps || []).filter((l) => !l.annex) : dusk ? (built.get(cur())?.lamps || []).filter((l) => l.molten) : []),
+      dusk,
+      // the light baked into it (gl/room-bake.js), for a room with a `mood`, lamps on: null in any other
+      bakeNow: () => (on && r.spec?.mood && INTERIOR_LIGHT.bake > 0 ? built.get(cur())?.bake || null : null),
       // its hazers once its whole mesh is built (gl/room-club.js K.fogs), with the room's plan for gl/room-haze.js to
       // march in: `L` its layout's axes and size (metres, y up, as the mesh), or null in a room with none
       hazeNow: () => {
@@ -441,7 +481,7 @@ export function interiorRoomsOf(data, { lampOn = () => true, lampLevel = () => 1
         if (over) return [{ batch: over.solid }, { batch: over.screen, screen: true }, ...[...over.textured].map(([key, b]) => ({ batch: b, tint: tintOf(key, seed), pic: picOf(key, seed), det: roomDetailOf(key) }))];
         const k = cur();
         let m = built.get(k);
-        if (!m || m.spent) keep(k, (m = buildRoom(k === bk ? L : hid && k === hid.bk ? roomLayout(r.spec, hid.pieces) : L, hid && k === hid.bk ? hid.opts : opts)));
+        if (!m || m.spent) keep(k, (m = buildHere(k === bk ? L : hid && k === hid.bk ? roomLayout(r.spec, hid.pieces) : L, hid && k === hid.bk ? hid.opts : opts)));
         // a vat hall's glass is drawn after the fluid (`glass`), less each vat's own static fill while the fluid layer runs (`cut`)
         // every other room's panes go too, for the shutters and blinds (gl/interiors.js draws glass parts only under them,
         // so bare glass still shows the view): without them a panel's shutters printed their line and nothing came down

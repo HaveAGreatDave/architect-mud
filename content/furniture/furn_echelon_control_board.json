@@ -1,0 +1,36 @@
+{
+  "description": "A grey steel board with three displays and four sets of keys, one for each engine and generator: START, STOP, TRIP and RESET. The TRIP keys are red, and worn less than you'd hope.",
+  "flags": {
+    "aliases": [
+      "board",
+      "control board",
+      "engine board",
+      "engine control board",
+      "panel",
+      "keys",
+      "displays"
+    ],
+    "interactions": [
+      "examine"
+    ],
+    "look": {
+      "arche": "surface",
+      "form": "engineboard",
+      "wear": 0.06
+    },
+    "spot": {
+      "along": 1.63,
+      "wall": "right"
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_echelon_control_board",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "the engine control board",
+  "object_type": "fixture",
+  "power_draw_kw": 1,
+  "price": null,
+  "zone_id": "zone_echelon_control"
+}

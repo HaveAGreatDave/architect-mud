@@ -1,0 +1,42 @@
+{
+  "description": "A walnut chart table with a lit glass top. The Basin is on it in soundings, with tomorrow's course in orange and a pair of brass dividers on the second leg.",
+  "flags": {
+    "aliases": [
+      "chart table",
+      "chart",
+      "dividers",
+      "table"
+    ],
+    "interactions": [
+      "examine",
+      "lean"
+    ],
+    "look": {
+      "arche": "surface",
+      "dims": [
+        1.6,
+        1,
+        0.94
+      ],
+      "form": "charttable",
+      "wear": 0.04
+    },
+    "spot": {
+      "at": [
+        -1.75,
+        1.55
+      ],
+      "turn": 180
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_echelon_sky_chart",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "the chart table",
+  "object_type": "fixture",
+  "power_draw_kw": null,
+  "price": null,
+  "zone_id": "zone_echelon_sky"
+}

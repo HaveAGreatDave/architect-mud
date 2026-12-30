@@ -2,6 +2,15 @@
   "base_terrain": null,
   "climate_bias": null,
   "defaults": {},
+  "doors": {
+    "districts": {
+      "ashway": "shutter",
+      "glasshouse": "deco",
+      "halcyon_fields": "deco",
+      "slum": "shutter"
+    },
+    "style": "steel"
+  },
   "grid_z": 0,
   "holo_ads": {
     "districts": {

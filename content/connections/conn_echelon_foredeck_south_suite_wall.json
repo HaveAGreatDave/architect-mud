@@ -1,0 +1,9 @@
+{
+  "a": "zone_echelon_foredeck",
+  "b": "zone_echelon_suite",
+  "blocked": true,
+  "dir": "south",
+  "id": "conn_echelon_foredeck_south_suite_wall",
+  "lockable": false,
+  "one_way": false
+}

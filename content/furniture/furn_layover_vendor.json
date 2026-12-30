@@ -1,0 +1,66 @@
+{
+  "description": "Half its rows are sold out and the rest are the ones nobody wants. A strip of tape says HIT HERE, with an arrow, and there's a dent at the end of the arrow.",
+  "flags": {
+    "aliases": "vending machine,drinks machine,machine",
+    "interactions": [
+      "vend"
+    ],
+    "look": {
+      "arche": "prop",
+      "dims": [
+        1,
+        0.8,
+        1.95
+      ],
+      "form": "vendor",
+      "label": "Cold Drinks",
+      "sub": "Hit Here",
+      "tint": "#6a2450"
+    },
+    "plugged_in": true,
+    "spot": {
+      "along": -3.61,
+      "wall": "back"
+    },
+    "vend_cooldown_s": 10,
+    "vend_line": "You hit it where the arrow says. Something inside gives up, and a can drops into the tray.",
+    "vend_menu": [
+      {
+        "item": "item_arcline_cola",
+        "label": "Cola",
+        "price": 6,
+        "tint": "#7a1c1c"
+      },
+      {
+        "item": "item_cream_soda",
+        "label": "Cream Soda",
+        "price": 7,
+        "tint": "#e6d3a0"
+      },
+      {
+        "item": "item_energy_drink",
+        "label": "GRID",
+        "price": 9,
+        "tint": "#38c06a"
+      },
+      {
+        "item": "item_barley_water",
+        "label": "Barley",
+        "price": 5,
+        "tint": "#b89a5a"
+      }
+    ],
+    "vend_price": 6,
+    "vends": "item_arcline_cola"
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_layover_vendor",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "a drinks machine",
+  "object_type": "furniture",
+  "power_draw_kw": 0.3,
+  "price": 0,
+  "zone_id": "zone_bld_900_1171_walk1"
+}

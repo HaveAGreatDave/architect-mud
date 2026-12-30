@@ -1,0 +1,37 @@
+{
+  "description": "Tins without labels. Somebody has scratched a guess into the lid of each one, and most of the guesses are beans.",
+  "flags": {
+    "aliases": [
+      "shelves",
+      "shelf",
+      "tins",
+      "stores"
+    ],
+    "interactions": [
+      "examine"
+    ],
+    "look": {
+      "arche": "store",
+      "dims": [
+        1.5,
+        0.42,
+        1.9
+      ],
+      "form": "shelves"
+    },
+    "spot": {
+      "at": [
+        -0.2,
+        8.6
+      ],
+      "turn": 0
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_blackdamp_mess_shelves",
+  "name": "the stores shelf",
+  "object_type": "fixture",
+  "price": 0,
+  "zone_id": "zone_blackdamp_mess"
+}

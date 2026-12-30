@@ -1,0 +1,556 @@
+{
+  "banter": [],
+  "behaviour_graph": {
+    "_start": "start",
+    "nodes": {
+      "check_work": {
+        "action_type": "CHECK_VENDOR_WORK",
+        "endShift": "go_home",
+        "goToWork": "go_to_work",
+        "haveLife": "go_home",
+        "offWork": "off_home_check",
+        "type": "action"
+      },
+      "go_home": {
+        "action_type": "GO_HOME",
+        "next": "check_work",
+        "type": "action"
+      },
+      "go_to_work": {
+        "action_type": "GO_TO_WORK",
+        "next": "work_wait",
+        "type": "action"
+      },
+      "home_idle": {
+        "action_type": "AT_HOME_LIFE",
+        "next": "check_work",
+        "type": "action"
+      },
+      "off_home_check": {
+        "condition_type": "AT_HOME",
+        "ifFalse": "go_home",
+        "ifTrue": "home_idle",
+        "type": "condition"
+      },
+      "player_check": {
+        "condition_type": "PLAYER_IN_ZONE",
+        "ifFalse": "check_work",
+        "ifTrue": "work_say",
+        "type": "condition"
+      },
+      "start": {
+        "next": "check_work",
+        "type": "start"
+      },
+      "work_say": {
+        "action_type": "VENDOR_CHITCHAT",
+        "next": "check_work",
+        "type": "action"
+      },
+      "work_wait": {
+        "next": "player_check",
+        "seconds": 60,
+        "type": "wait"
+      }
+    }
+  },
+  "chitchat": [
+    "\"It's quiet out there tonight.\"",
+    "\"Anybody want the other half of this?\"",
+    "yawns so hard his jaw clicks.",
+    "shines his torch out of the window at nothing much.",
+    "\"I saw a seal earlier. I think it was a seal.\"",
+    "checks the lines are still tight."
+  ],
+  "description": "A big lad in his twenties with a sunburnt nose and sandy curls, in a black polo shirt with ECHELON across the back. His hands are rough from the ropes. He has a radio clipped to his shorts and half a sandwich on the go, and he looks pleased that somebody's come to talk to him.",
+  "dialogue_tree": {
+    "ask_1": {
+      "options": [
+        {
+          "label": "Something else.",
+          "next": "root"
+        },
+        {
+          "label": "Thanks.",
+          "next": "bye"
+        }
+      ],
+      "text": "\"I watch the bridge, and I walk round and check nothing's come loose. If a line goes slack I tighten it. That's about it, really.\""
+    },
+    "ask_2": {
+      "options": [
+        {
+          "label": "Something else.",
+          "next": "root"
+        },
+        {
+          "label": "Thanks.",
+          "next": "bye"
+        }
+      ],
+      "text": "\"The captain brings her alongside, I drop the line over the post and pull it tight. Then the gangway goes down. It's easy if she comes in slow.\""
+    },
+    "ask_3": {
+      "options": [
+        {
+          "label": "Something else.",
+          "next": "root"
+        },
+        {
+          "label": "Thanks.",
+          "next": "bye"
+        }
+      ],
+      "text": "\"At night, yeah, if nobody else has the wheel. Beatriz taught me. I'm not allowed to do the parking.\""
+    },
+    "ask_4": {
+      "options": [
+        {
+          "label": "Something else.",
+          "next": "root"
+        },
+        {
+          "label": "Thanks.",
+          "next": "bye"
+        }
+      ],
+      "text": "\"It's the best job I've had. I used to be on the fish.\""
+    },
+    "bye": {
+      "options": [],
+      "text": "\"See you! Mind the ropes.\""
+    },
+    "root": {
+      "options": [
+        {
+          "label": "What do you do all night?",
+          "next": "ask_1"
+        },
+        {
+          "label": "How do you tie her up?",
+          "next": "ask_2"
+        },
+        {
+          "label": "Do you get to steer?",
+          "next": "ask_3"
+        },
+        {
+          "label": "Is it a good job?",
+          "next": "ask_4"
+        },
+        {
+          "label": "I'll let you get on.",
+          "next": "bye"
+        }
+      ],
+      "text": "\"Hey, you're back!\"",
+      "text_by_relation": {
+        "familiar": "\"Hey! Great, sit down, I've got crisps.\"",
+        "first": "\"Oh, hi! I'm Wim. I do the decks.\" He puts the sandwich behind his back. \"And the nights. It's mostly nights.\"",
+        "known": "\"Hey, you're back!\""
+      }
+    }
+  },
+  "faction": null,
+  "flags": {
+    "bunk": "furn_echelon_crew_bunk_1",
+    "clothing_layers": [
+      "a faded blue hoodie",
+      "a white T-shirt",
+      "grey joggers and bare feet"
+    ],
+    "no_outing": true,
+    "parley": {
+      "circle": [
+        "npc_echelon_captain",
+        "npc_echelon_engineer",
+        "npc_echelon_steward",
+        "npc_echelon_chef",
+        "npc_charter_echelon"
+      ],
+      "deflect": [
+        "Dunno, sorry. Ask the captain?",
+        "No idea, sorry!"
+      ],
+      "knows": {
+        "npc_echelon_captain": "boss",
+        "npc_echelon_chef": "friend",
+        "npc_echelon_engineer": "friend",
+        "npc_echelon_steward": "friend"
+      },
+      "react": {
+        "apologise": [
+          "It's all right."
+        ],
+        "ask_about:crew": [
+          "They're all really nice to me."
+        ],
+        "ask_about:engines": [
+          "That's Oskar's. He gets funny about his spanners."
+        ],
+        "ask_about:food": [
+          "Linh leaves me a plate. She's the best."
+        ],
+        "ask_about:nights": [
+          "I sleep in the day. You get used to it."
+        ],
+        "ask_about:owner": [
+          "Cyd's great. He learned my name on the first day."
+        ],
+        "ask_about:ropes": [
+          "Don't stand in the loop. That's the main thing."
+        ],
+        "ask_about:seal": [
+          "It had a face. I'm nearly sure it was a seal."
+        ],
+        "ask_about:ship": [
+          "She's massive, isn't she? I still get lost."
+        ],
+        "ask_about:steering": [
+          "I do nights. It's mostly going in a straight line."
+        ],
+        "ask_about:visitors": [
+          "Yeah, have a look round! The top deck's the best."
+        ],
+        "ask_about:weather": [
+          "I like it when it's rough. Don't tell Linh."
+        ],
+        "ask_feeling": [
+          "Good, yeah! Bit tired."
+        ],
+        "ask_job": [
+          "I'm the deckhand. Ropes and that."
+        ],
+        "ask_name": [
+          "I'm Wim!"
+        ],
+        "ask_news": [
+          "I saw a seal. Probably."
+        ],
+        "ask_origin": [
+          "Coldwater, down by the docks."
+        ],
+        "farewell": [
+          "See you!",
+          "Bye! Night."
+        ],
+        "flirt": [
+          "*drops the sandwich.*"
+        ],
+        "greet": {
+          "familiar": [
+            "Hey! You all right?"
+          ],
+          "hostile": [
+            "Um. Hi."
+          ],
+          "stranger": [
+            "Oh, hi!",
+            "Hello!"
+          ]
+        },
+        "insult": [
+          "That's a bit mean."
+        ],
+        "joke": [
+          "*laughs for quite a long time.*"
+        ],
+        "praise": [
+          "*goes pink.* Cheers."
+        ],
+        "thank": [
+          "No worries!"
+        ],
+        "threaten": [
+          "Woah, okay. Hang on."
+        ]
+      },
+      "topics": {
+        "crew": [
+          "crew",
+          "you all",
+          "captain",
+          "steward",
+          "chef",
+          "engineer",
+          "deckhand"
+        ],
+        "drink": [
+          "drink",
+          "drinks",
+          "bar",
+          "wine",
+          "beer"
+        ],
+        "engines": [
+          "engine",
+          "engines",
+          "engine room",
+          "generator",
+          "turbine",
+          "power"
+        ],
+        "food": [
+          "food",
+          "lunch",
+          "dinner",
+          "supper",
+          "eat",
+          "hungry",
+          "galley"
+        ],
+        "nights": [
+          "night",
+          "nights",
+          "sleep",
+          "tired"
+        ],
+        "owner": [
+          "cyd",
+          "owner",
+          "boss"
+        ],
+        "ropes": [
+          "rope",
+          "ropes",
+          "line",
+          "lines",
+          "tie"
+        ],
+        "seal": [
+          "seal",
+          "animal",
+          "fish"
+        ],
+        "ship": [
+          "echelon",
+          "ship",
+          "boat",
+          "yacht"
+        ],
+        "steering": [
+          "steer",
+          "helm",
+          "wheel",
+          "drive",
+          "bridge",
+          "con"
+        ],
+        "visitors": [
+          "visit",
+          "visitor",
+          "visitors",
+          "open house",
+          "look round",
+          "tour"
+        ],
+        "weather": [
+          "weather",
+          "storm",
+          "sea",
+          "waves",
+          "rain"
+        ]
+      }
+    },
+    "ship_crew": {
+      "does": "deck",
+      "rounds": [
+        {
+          "from": 20,
+          "to": 21,
+          "unless": "underway",
+          "zone": "zone_echelon_foredeck"
+        },
+        {
+          "from": 23,
+          "to": 24,
+          "unless": "underway",
+          "zone": "zone_echelon_helipad"
+        },
+        {
+          "from": 2,
+          "to": 3,
+          "unless": "underway",
+          "zone": "zone_echelon_beach"
+        },
+        {
+          "from": 4,
+          "to": 5,
+          "unless": "underway",
+          "zone": "zone_echelon_foredeck"
+        }
+      ],
+      "spots": {
+        "zone_echelon_beach": [
+          {
+            "at": "furn_echelon_beach_rack",
+            "clip": "tidy",
+            "doing": "putting the paddleboards away"
+          },
+          {
+            "at": "furn_echelon_beach_towels",
+            "clip": "tidy",
+            "doing": "folding towels"
+          }
+        ],
+        "zone_echelon_bridge": [
+          {
+            "clip": "idleWatch",
+            "doing": "at the wheel",
+            "stand": "furn_echelon_bridge_helm",
+            "when": "conn"
+          },
+          {
+            "clip": "sitEat",
+            "doing": "in the port pilot chair, eating a sandwich",
+            "sit": "furn_echelon_bridge_chair_port"
+          },
+          {
+            "clip": "idleWatch",
+            "doing": "looking out at the lights on the shore",
+            "face": [
+              0.5,
+              -0.87
+            ],
+            "xy": [
+              2.35,
+              1.5
+            ]
+          },
+          {
+            "clip": "sitPhone",
+            "doing": "in the port pilot chair, looking at his phone",
+            "sit": "furn_echelon_bridge_chair_port"
+          }
+        ],
+        "zone_echelon_foredeck": [
+          {
+            "clip": "tidy",
+            "doing": "coiling a rope",
+            "face": [
+              -0.8,
+              0.6
+            ],
+            "xy": [
+              -0.7,
+              6.6
+            ]
+          },
+          {
+            "clip": "wipe",
+            "doing": "wiping the salt off the rail",
+            "face": [
+              0.5,
+              -0.8
+            ],
+            "xy": [
+              0.8,
+              4.4
+            ]
+          }
+        ],
+        "zone_echelon_helipad": [
+          {
+            "at": "furn_echelon_helipad_fuel",
+            "clip": "machineLook",
+            "doing": "checking the fuel bowser"
+          },
+          {
+            "clip": "guardScan",
+            "doing": "walking round the pad with a torch",
+            "face": [
+              1,
+              0
+            ],
+            "xy": [
+              -3.4,
+              12.5
+            ]
+          }
+        ],
+        "zone_echelon_side_starboard": [
+          {
+            "clip": "wash",
+            "doing": "seeing to the lines",
+            "face": [
+              1,
+              0
+            ],
+            "xy": [
+              0.05,
+              5.6
+            ]
+          }
+        ]
+      },
+      "top": true
+    },
+    "trade": "dock",
+    "work_layers": [
+      "a black polo shirt with ECHELON across the back in white",
+      "black shorts",
+      "white deck shoes"
+    ]
+  },
+  "home_activities": [],
+  "home_zone": "zone_echelon_crew",
+  "hp": 24,
+  "hp_max": 24,
+  "id": "npc_echelon_deckhand",
+  "name": "Wim Sorrell",
+  "npc_type": "npc",
+  "sex": "male",
+  "studio_zone_id": null,
+  "vendor_inventory": [],
+  "vendor_restock_rate": 1,
+  "vendor_schedule": {
+    "fri": [
+      {
+        "from": 18,
+        "to": 6
+      }
+    ],
+    "mon": [
+      {
+        "from": 18,
+        "to": 6
+      }
+    ],
+    "sat": [
+      {
+        "from": 18,
+        "to": 6
+      }
+    ],
+    "sun": [
+      {
+        "from": 18,
+        "to": 6
+      }
+    ],
+    "thu": [
+      {
+        "from": 18,
+        "to": 6
+      }
+    ],
+    "tue": [
+      {
+        "from": 18,
+        "to": 6
+      }
+    ],
+    "wed": [
+      {
+        "from": 18,
+        "to": 6
+      }
+    ]
+  },
+  "vendor_shop_name": null,
+  "vendor_stock_size": 10,
+  "wander_zones": [],
+  "wanders": 0,
+  "work_zone_id": "zone_echelon_bridge"
+}

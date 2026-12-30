@@ -1,0 +1,9 @@
+{
+  "a": "zone_blackdamp_lookout",
+  "b": "zone_blackdamp_check",
+  "blocked": false,
+  "dir": "down",
+  "id": "conn_blackdamp_lookout_down",
+  "lockable": false,
+  "one_way": false
+}

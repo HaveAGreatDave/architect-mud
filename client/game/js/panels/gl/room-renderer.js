@@ -922,6 +922,11 @@ export function createRoomRenderer(canvas, { phone = false, see = false, quickFi
     function setPropsGlass(b) { upload(propsGlass, b || { data: new Float32Array(0), n: 0 }); }
     function setDoorGlass(b) { upload(doorGlass, b || { data: new Float32Array(0), n: 0 }); }
     function setStageHalos(b) { upload(stageHalos, b || { data: new Float32Array(0), n: 0 }); }
+    // An action scene's particles this frame (gl/stage-fx.js records, each with its `age`) and how lit the room is for
+    // them. The layer comes with the first one, so a room with none pays nothing.
+    // `make` is gl/stage-fx.js createStageFx, handed in so no other room loads it.
+    let stageFx = null, stageFxList = null, stageFxLook = null;
+    function setStageFx(make, list, look) { stageFxList = list?.length ? list : null; stageFxLook = look || null; if (stageFxList && !stageFx) stageFx = make(gl); }
     // up to eight { p: [x, y, z], c: [r, g, b], r } lighting the room this frame
     function setGlows(list) {
       const ls = (list || []).slice(0, 8);
@@ -1022,7 +1027,7 @@ export function createRoomRenderer(canvas, { phone = false, see = false, quickFi
       // `fn(cam, w, h)`: a picture under a see-through room (`see`) drawn from the room's camera in the same frame
       setUnder(fn) { under = typeof fn === 'function' ? fn : null; },
       get lost() { return lost; },
-      setRoom, prepareRoom, dropPrepared, vatLayer: () => vatLayer || null, setVatBodies, setVatScene, setScreen, setLive, setPeople, setProps, setLocks, setBeasts, setFigures, setMirrorFigures, setPropsGlass, setDoorGlass, setStageHalos, setGlows, setDecals,
+      setRoom, prepareRoom, dropPrepared, vatLayer: () => vatLayer || null, setVatBodies, setVatScene, setScreen, setLive, setPeople, setProps, setLocks, setBeasts, setFigures, setMirrorFigures, setPropsGlass, setDoorGlass, setStageHalos, setStageFx, setGlows, setDecals,
       // whether the room has a mirror, and whether one was drawn last frame (so the stage poses you only then)
       get hasMirror() { return !!room?.mirrors?.length; },
       get mirrorSeen() { return mirrorSeen; },
@@ -1391,6 +1396,8 @@ export function createRoomRenderer(canvas, { phone = false, see = false, quickFi
           draw(propsGlass);
           draw(doorGlass);
           drawGlass();
+          // smoke, blood, glass in the air and fire, over the room and through its windows
+          if (stageFxList) { stageFx.draw(vp, eye, h, stageFxList, { ...stageFxLook, fov: cam.fov || 70 }); gl.enable(gl.BLEND); gl.depthMask(false); }
           // the halos round what glows, added over everything, writing no depth
           if (halos.n > 0 || stageHalos.n > 0) {
             gl.blendFunc(gl.ONE, gl.ONE);
@@ -1467,6 +1474,7 @@ export function createRoomRenderer(canvas, { phone = false, see = false, quickFi
         try { dof?.dispose(); } catch { /* the context may be gone already */ }
         try { post?.dispose(); } catch { /* the context may be gone already */ }
         try { fig.dispose(); } catch { /* the context may be gone already */ }
+        try { stageFx?.dispose(); } catch { /* the context may be gone already */ }
         try { for (const h of [...catMeshes]) freeCatMesh(h); } catch { /* the context may be gone already */ }
         try { dropProbe(); } catch { /* the context may be gone already */ }
         try { dropMirror(); } catch { /* the context may be gone already */ }

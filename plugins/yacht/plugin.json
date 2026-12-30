@@ -1,17 +1,17 @@
 {
   "name": "yacht",
   "version": "1.0.0",
-  "description": "The Echelon — an invite-only admin superyacht in Coldwater Basin. Owns the invite list (Admin Console verbs), the yachtlock access lock, the yacht:board move gate, and the smite-on-entry backstop that erases any uninvited player who ends up aboard.",
-  "commands": ["invite", "uninvite", "invites", "sail", "sailto", "helm", "dock"],
+  "description": "The Echelon, Cyd's superyacht in Coldwater Basin: how she's sailed, her engines, her crew, who may come aboard (the invite list, open house and the con), and the smite-on-entry backstop for anybody who gets aboard uninvited.",
+  "commands": ["invite", "uninvite", "invites", "sail", "sailto", "helm", "dock", "engine", "con"],
   "after": ["powerboat"],
-  "hooks": ["zone.describeRoom", "vehicle.crewed"],
+  "hooks": ["zone.describeRoom", "vehicle.crewed", "furniture.acts", "furniture.describe", "room.npcStage", "room.barred"],
   "actions": {
     "tagGated": [
       { "verb": "use", "requiredTag": "teleporter" }
     ]
   },
   "events": {
-    "consumes": ["zone.entered", "player.stop"]
+    "consumes": ["zone.entered", "player.stop", "player.login", "player.logout", "zone.power.changed"]
   },
   "dependencies": ["doors"],
   "dataSchema": ["yacht_invites"]

@@ -24,6 +24,8 @@ import { compileMesh } from './vehicle-mesh.js';
 import { glyphRuns } from './glyph-runs.js';
 import { legendWidth } from './legend-font.js';
 import { HOVER_EMBLEMS } from './hover-car-emblems.js';
+import { clipHalf, subtractConvex, intersectConvex } from './cabin-hovercar.js';
+export { clipHalf };
 
 export const TAU = Math.PI * 2, DEG = Math.PI / 180;
 export const num = (v, d = 0) => (Number.isFinite(+v) ? +v : d);
@@ -112,32 +114,6 @@ export function turnAbout(q, pivot, axis, th) {
   const kxv = cross(axis, v), kv = dot(axis, v);
   return add(pivot, add(add(mul(v, c), mul(kxv, s)), mul(axis, kv * (1 - c))));
 }
-// A convex cell minus a convex hole, as disjoint convex pieces (interior-drake.js's own method).
-const area2 = (P) => { let s = 0; for (let i = 0; i < P.length; i++) { const a = P[i], b = P[(i + 1) % P.length]; s += a[0] * b[1] - b[0] * a[1]; } return s / 2; };
-export function clipHalf(poly, s) {
-  const out = [];
-  for (let i = 0; i < poly.length; i++) {
-    const a = poly[i], b = poly[(i + 1) % poly.length], sa = s(a), sb = s(b);
-    if (sa >= 0) out.push(a);
-    if ((sa >= 0) !== (sb >= 0)) {
-      const t = sa / (sa - sb);
-      out.push(a.map((v, k) => v + (b[k] - v) * t));
-    }
-  }
-  return out;
-}
-function subtractConvex(cell, hole) {
-  const pieces = [];
-  let rest = cell;
-  for (let i = 0; i < hole.length && rest.length >= 3; i++) {
-    const a = hole[i], b = hole[(i + 1) % hole.length];
-    const side = (p) => (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]);
-    const out = clipHalf(rest, (p) => -side(p));
-    if (out.length >= 3 && Math.abs(area2(out)) > 1e-12) pieces.push(out);
-    rest = clipHalf(rest, side);
-  }
-  return pieces;
-}
 const bbOf = (P) => [Math.min(...P.map((p) => p[0])), Math.min(...P.map((p) => p[1])), Math.max(...P.map((p) => p[0])), Math.max(...P.map((p) => p[1]))];
 const bbOverlap = (A, B) => { const a = bbOf(A), b = bbOf(B); return a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3]; };
 
@@ -192,7 +168,7 @@ function buildRoom(C, G, cfg) {
   for (const f of [...WAY.f, ...(WAY.roof ? WAY.roof.f : [])]) if (f > fB && f < fN && !FS.some((q) => Math.abs(q - f) < 1e-4)) FS.push(f);
   FS.sort((a, b) => a - b);
   const NA = 80;
-  const holes = PANES.map((p) => { const fe = p.f[1] + (p.id === 'windscreen' ? 0.01 : 0); return [[p.f[0], p.a[0]], [fe, p.a[0]], [fe, p.a[1]], [p.f[0], p.a[1]]]; });
+  const holes = PANES.map((p) => { if (p.outline) return p.outline; const fe = p.f[1] + (p.id === 'windscreen' ? 0.01 : 0); return [[p.f[0], p.a[0]], [fe, p.a[0]], [fe, p.a[1]], [p.f[0], p.a[1]]]; });
   for (let i = 0; i < FS.length - 1; i++) {
     for (let j = 0; j < NA; j++) {
       const f0 = FS[i], f1 = FS[i + 1], a0 = -90 + (j / NA) * 360, a1 = -90 + ((j + 1) / NA) * 360;
@@ -233,7 +209,8 @@ function buildRoom(C, G, cfg) {
   for (const p of PANES) {
     const cF = (p.f[0] + p.f[1]) / 2, cA = (p.a[0] + p.a[1]) / 2;
     sink = p.id === 'side' ? doorFaces[Math.cos(cA * DEG) > 0 ? 1 : -1] : faces;
-    reveal([...edge(p.f[0], p.a[0], p.f[1], p.a[0], 8), ...edge(p.f[1], p.a[0], p.f[1], p.a[1], 8).slice(1), ...edge(p.f[1], p.a[1], p.f[0], p.a[1], 8).slice(1), ...edge(p.f[0], p.a[1], p.f[0], p.a[0], 8).slice(1)], cF, cA);
+    if (p.outline) reveal(p.outline.flatMap((q, i, l) => { const r = l[(i + 1) % l.length]; return edge(q[0], q[1], r[0], r[1], Math.max(1, Math.ceil(Math.abs(r[0] - q[0]) / 0.05), Math.ceil(Math.abs(r[1] - q[1]) / 6))).slice(i ? 1 : 0); }), cF, cA);
+    else reveal([...edge(p.f[0], p.a[0], p.f[1], p.a[0], 8), ...edge(p.f[1], p.a[0], p.f[1], p.a[1], 8).slice(1), ...edge(p.f[1], p.a[1], p.f[0], p.a[1], 8).slice(1), ...edge(p.f[0], p.a[1], p.f[0], p.a[0], 8).slice(1)], cF, cA);
   }
   sink = faces;
 
@@ -312,7 +289,9 @@ function buildGlass(C, G) {
     const nf = p.id === 'windscreen' ? 8 : 6, na = p.id === 'windscreen' ? 12 : 5;
     for (let i = 0; i < nf; i++) for (let j = 0; j < na; j++) {
       const fa = lerp(p.f[0], p.f[1], i / nf), fb = lerp(p.f[0], p.f[1], (i + 1) / nf), aa = lerp(p.a[0], p.a[1], j / na), ab = lerp(p.a[0], p.a[1], (j + 1) / na);
-      into.push([[fa, aa], [fb, aa], [fb, ab], [fa, ab]].map(([f, a]) => toShell(C.point(f, a, -d))));
+      let cell = [[fa, aa], [fb, aa], [fb, ab], [fa, ab]];
+      if (p.outline && !(cell = intersectConvex(cell, p.outline))) continue;
+      into.push(cell.map(([f, a]) => toShell(C.point(f, a, -d))));
     }
   }
   return { panes, doorPanes };
@@ -463,7 +442,7 @@ export function overhead(K, P, R, line, lineK, o = {}) {
   const D = P.hc, C = D.C, SG = C.glass.side, lit = R.powered;
   for (const s of [1, -1]) {
     const A = (a) => (s > 0 ? a : 180 - a), pts = [];
-    for (let i = 0; i <= 3; i++) pts.push(D.toShell(C.point(lerp(SG.f[0], Math.min(SG.f[1], C.glass.windscreen.f[0]), i / 3), A(SG.a[1] + 4), -(D.inset + 0.01 / D.m))));
+    for (let i = 0; i <= 3; i++) pts.push(D.toShell(C.point(lerp(SG.f[0], Math.min(SG.f[1], C.glass.windscreen.f[0]), i / 3), A(SG.a[1] + (SG.outline ? 9 : 4)), -(D.inset + 0.01 / D.m))));
     lightLine(K, pts, 0.004, line, lineK, 'hdr');
   }
   const dome = [P.xCentre, o.domeY ?? -0.05, P.roof - 0.05], on = R.dome && lit;

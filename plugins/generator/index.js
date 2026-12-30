@@ -19,7 +19,7 @@
 import { randomUUID } from 'crypto';
 import { query } from '../../server/models/db.js';
 import { tagValue } from '../../server/engine/tags.js';
-import { recomputePower, markPowerTopologyDirty } from '../../server/engine/environment.js';
+import { recomputePower, markPowerTopologyDirty, patchGenerator } from '../../server/engine/environment.js';
 import { insertFurniture, deleteFurniture, getZoneFurniture } from '../../server/engine/world.js';
 import { resolveInventoryItem } from '../../server/engine/inventory.js';
 import { togglePluggedByName } from '../appliances/index.js';
@@ -114,8 +114,7 @@ async function connect(args, raw, player, broadcast) {
   const jb = await zoneJunctionBox(player.current_zone);
   if (!jb) return { type: 'error', message: `There's no building junction box here to plug the ${g.name} into.` };
 
-  await query(`UPDATE generators SET flags = COALESCE(flags,'{}'::jsonb) || $1::jsonb WHERE id=$2`,
-    [JSON.stringify({ junction_box_id: jb.id }), g.id]);
+  await patchGenerator(g.id, { flags: { junction_box_id: jb.id } });
   await recomputePower().catch(() => {});
 
   broadcast(player.current_zone, { type: 'zone_event', message: `${player.handle} runs a cable from the ${g.name} to the ${jb.name}.` }, player.id);
@@ -132,7 +131,7 @@ async function disconnect(args, raw, player, broadcast) {
   }
   if (!g.flags?.junction_box_id) return { type: 'output', message: `The ${g.name} isn't wired into anything.` };
 
-  await query(`UPDATE generators SET flags = COALESCE(flags,'{}'::jsonb) - 'junction_box_id' WHERE id=$1`, [g.id]);
+  await patchGenerator(g.id, { drop: ['junction_box_id'] });
   await recomputePower().catch(() => {});
   broadcast(player.current_zone, { type: 'zone_event', message: `${player.handle} pulls the ${g.name}'s cable from the junction box.` }, player.id);
   return { type: 'use', message: `You unplug the ${g.name}.` };
@@ -144,7 +143,7 @@ async function start(args, raw, player, broadcast) {
   if (g.status === 'online') return { type: 'output', message: `The ${g.name} is already running.` };
   if ((g.fuel_remaining || 0) <= 0) return { type: 'error', message: `The ${g.name}'s tank is dry. Refuel it first.` };
 
-  await query(`UPDATE generators SET status='online' WHERE id=$1`, [g.id]);
+  await patchGenerator(g.id, { status: 'online' });
   await recomputePower().catch(() => {});
   const note = g.flags?.junction_box_id ? '' : ' (it isn\'t plugged into anything yet)';
   broadcast(player.current_zone, { type: 'zone_event', message: `${player.handle} yanks the ${g.name} to life; it settles into a ragged mechanical drone.` }, player.id);
@@ -156,7 +155,7 @@ async function stop(args, raw, player, broadcast) {
   if (!g) return { type: 'error', message: `There's no generator deployed here.` };
   if (g.status !== 'online') return { type: 'output', message: `The ${g.name} isn't running.` };
 
-  await query(`UPDATE generators SET status='offline' WHERE id=$1`, [g.id]);
+  await patchGenerator(g.id, { status: 'offline' });
   await recomputePower().catch(() => {});
   broadcast(player.current_zone, { type: 'zone_event', message: `${player.handle} kills the ${g.name}; its drone winds down to silence.` }, player.id);
   return { type: 'use', message: `You shut down the ${g.name}.` };
@@ -190,7 +189,7 @@ async function refuel(args, raw, player, broadcast) {
   const pour = Math.min(space, have);
   const left = have - pour;
 
-  await query(`UPDATE generators SET fuel_remaining = fuel_remaining + $1 WHERE id=$2`, [pour, g.id]);
+  await patchGenerator(g.id, { fuel_remaining: (Number(g.fuel_remaining) || 0) + pour });
   if (left > 0)
     await query(`UPDATE player_inventory SET custom_data = COALESCE(custom_data,'{}'::jsonb) || $1::jsonb WHERE id=$2`,
       [JSON.stringify({ fluid_amount: left }), can.id]);

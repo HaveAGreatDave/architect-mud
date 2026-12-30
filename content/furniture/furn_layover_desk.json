@@ -2,8 +2,26 @@
   "description": "A scarred check-in desk with a board of numbered key hooks behind it, half of them empty. A hand-lettered card reads: ROOMS BY THE WEEK. NO NAMES TAKEN. SEE AMOS.",
   "flags": {
     "interactions": [
+      "lean",
       "examine"
-    ]
+    ],
+    "look": {
+      "arche": "surface",
+      "dims": [
+        2.1,
+        0.7,
+        1.05
+      ],
+      "dress": "hotel",
+      "form": "reception"
+    },
+    "spot": {
+      "at": [
+        1,
+        5.15
+      ],
+      "turn": -90
+    }
   },
   "hp": null,
   "hp_max": null,

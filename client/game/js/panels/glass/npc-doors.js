@@ -61,7 +61,7 @@ function probe(map, R, wcx, wcy, gx, gy, E) {
   // the tile's frame about the doorway's own middle: x along the front, y out of it
   const at = (lx, ly) => [gx + (lx + g.cx) * E[1] + ly * E[0], gy - (lx + g.cx) * E[0] + ly * E[1]];
   const plane = Math.min(0.498, g.front + 0.01);
-  const { kind, look } = doorForType(c.bt);
+  const { kind, look: own } = doorForType(c.bt), look = c.ds ? { ...own, style: c.ds } : own;
   return { gx, gy, E, at, cx: g.cx, plane, back: plane - 0.006, half: g.half, sill: g.sill, top: g.top, kind, look, fit: bay ? 'model' : 'mass', ev: [] };
 }
 

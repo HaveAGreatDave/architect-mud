@@ -409,7 +409,10 @@ export function createBillboardLayer(gl) {
     gl.uniform1i(wl.N, nW);
     if (nW) { gl.uniform3fv(wl.P, wlP); gl.uniform3fv(wl.C, wlC); gl.uniform1fv(wl.R, wlR); }
     gl.uniformMatrix4fv(loc.viewProj, false, mat4f(viewProjMatrix(cam, cssH || H)));
-    gl.uniform2f(loc.viewport, W, H);
+    // A card's corners are pixels at the lens it was made at. On a redraw of an older build (windshield.js splitKeep `fl`)
+    // cam.zoomK is how much the lens has zoomed since, so the cards zoom with the street they stand in.
+    const zk = cam.zoomK > 0 ? cam.zoomK : 1;
+    gl.uniform2f(loc.viewport, W / zk, H / zk);
     const f = fog || {};
     const c = f.col || [0.5, 0.5, 0.55];
     gl.uniform3f(loc.fog, c[0], c[1], c[2]);

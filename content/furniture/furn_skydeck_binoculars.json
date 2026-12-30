@@ -11,10 +11,10 @@
     },
     "spot": {
       "at": [
-        2,
-        1.7
+        -7.05,
+        0.63
       ],
-      "turn": 0
+      "turn": -45
     },
     "telescope": {
       "label": "observatory telescope",
@@ -30,5 +30,5 @@
   "object_type": "furniture",
   "power_draw_kw": null,
   "price": 0,
-  "zone_id": "zone_solenne_skydeck"
+  "zone_id": "zone_solenne_helipad"
 }

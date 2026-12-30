@@ -1,0 +1,41 @@
+{
+  "description": "A small round-cornered table with a heavy glass ashtray on it, wiped clean.",
+  "flags": {
+    "aliases": [
+      "cocktail table",
+      "table",
+      "ashtray"
+    ],
+    "interactions": [
+      "examine"
+    ],
+    "look": {
+      "arche": "table",
+      "dims": [
+        1.1,
+        0.6,
+        0.42
+      ],
+      "form": "cocktail",
+      "wear": 0.04,
+      "wood": "#2b1b13"
+    },
+    "spot": {
+      "at": [
+        -2.35,
+        1.75
+      ],
+      "turn": 90
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_echelon_stern_table_port",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "a cocktail table",
+  "object_type": "furniture",
+  "power_draw_kw": null,
+  "price": null,
+  "zone_id": "zone_echelon_stern"
+}

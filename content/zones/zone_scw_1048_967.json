@@ -3,7 +3,6 @@
   "description": "Open red country cut with tracks, feet and dogs, all going the same two ways. Off south a dark line crosses the horizon that doesn't look like a ridge.",
   "exits": {
     "east": "zone_scw_1049_967",
-    "north": "zone_scw_1048_966",
     "west": "zone_scw_1047_967"
   },
   "flags": {

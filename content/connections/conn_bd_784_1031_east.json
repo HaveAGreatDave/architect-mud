@@ -1,0 +1,9 @@
+{
+  "a": "zone_bd_784_1031",
+  "b": "zone_bd_785_1031",
+  "blocked": true,
+  "dir": "east",
+  "id": "conn_bd_784_1031_east",
+  "lockable": false,
+  "one_way": false
+}

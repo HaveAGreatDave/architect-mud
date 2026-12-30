@@ -1,0 +1,22 @@
+{
+  "ambient_theme": "wasteland",
+  "description": "The cable ends at a ring bolt. There's ash over the rock again, and the prints start where the rock stops, heading east.",
+  "exits": {
+    "east": "zone_bd_786_1016",
+    "north": "zone_bd_785_1015"
+  },
+  "flags": {
+    "ambient_pool": "blackdamp_trail",
+    "emp_shadow": true,
+    "lawless": true,
+    "no_spawn": true,
+    "region_id": "region_blackdamp",
+    "terrain": "ash"
+  },
+  "grid_x": 785,
+  "grid_y": 1016,
+  "grid_z": 0,
+  "id": "zone_bd_785_1016",
+  "map_id": "map_world",
+  "parent_zone": null
+}

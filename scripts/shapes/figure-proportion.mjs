@@ -67,9 +67,9 @@ for (const who of PEOPLE) {
     const d = dist(at(a.rows, BI.pelvis, JNT[BI.pelvis]), at(b.rows, BI.pelvis, JNT[BI.pelvis]));
     check(d < 0.004, `${who.sex} sitting: the hips moved ${(d * 1000).toFixed(1)} mm with longer legs`);
   }
-  // lying: the head on the pillow
+  // lying: the head on the pillow (somebody who was never sat: the one above is still easing out of the chair)
   {
-    const a = pose({ ...who, pose: 'lie', at: [0, 0], head: [1, 0] }, 1, 1), b = pose({ ...who, pose: 'lie', at: [0, 0], head: [1, 0] }, 1.18, 1);
+    const bed = { ...who, id: who.id + '-lying', pose: 'lie', at: [0, 0], head: [1, 0] }, a = pose(bed, 1, 1), b = pose(bed, 1.18, 1);
     const d = dist(at(a.rows, BI.head, JNT[BI.head]), at(b.rows, BI.head, JNT[BI.head]));
     check(d < 0.01, `${who.sex} lying: the head moved ${(d * 1000).toFixed(1)} mm with longer legs`);
   }

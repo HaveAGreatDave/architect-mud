@@ -1,0 +1,9 @@
+{
+  "a": "zone_echelon_study",
+  "b": "zone_echelon_dressing",
+  "blocked": false,
+  "dir": "west",
+  "id": "conn_echelon_study_west_dressing",
+  "lockable": true,
+  "one_way": false
+}

@@ -23,16 +23,19 @@ export const G = 32;
 // Shots and passes: blade wound back to `back`, through the puck at `hit`, out to `fol`.
 // `wind` is the fraction of the action spent loading; the puck leaves at `release`. `flex`
 // is how far the shaft bows at contact (feet), `bh` marks the backhand side, where the
-// weight shifts the other way. `grip` is the top hand off the hips, where a big wind-up needs it:
+// weight shifts the other way. `fin` is the finish: where the top hand ends up off the hips, and
+// the way the shaft points from it. `grip` is the top hand off the hips, where a big wind-up needs it:
 // the shaft has to pass in front of his chest on its way up to the blade, not through it.
 export const SHOTS = {
-  slap:     { wind: 0.55, back: [-0.3, 3.6, 6.0], grip: [1.35, -0.2, 0.7], hit: [1.45, 1.0, 0.08], fol: [3.0, 0.3, 3.5], dur: 0.7, flex: 0.55 },
-  onetimer: { wind: 0.3, back: [-0.2, 3.3, 5.0], grip: [1.3, -0.2, 0.75], hit: [1.5, 1.0, 0.08], fol: [3.0, 0.3, 3.2], dur: 0.42, flex: 0.5 },
-  wrist:    { wind: 0.45, back: [-0.35, 1.95, 0.2], hit: [1.6, 0.9, 0.1], fol: [2.8, 0.4, 2.2], dur: 0.5, flex: 0.22 },
-  snap:     { wind: 0.3, back: [0.3, 1.85, 0.9], hit: [1.5, 0.9, 0.08], fol: [2.6, 0.4, 1.6], dur: 0.4, flex: 0.35 },
-  backhand: { wind: 0.4, back: [-0.1, -1.95, 0.5], hit: [1.4, -0.7, 0.1], fol: [2.2, -0.4, 2.6], dur: 0.5, flex: 0.15, bh: true },
+  // (`dur` runs well past the release: a shot is half follow-through. The wind-up and the swing are
+  // the first part of it, so `releaseAt` is 0.6 s for a slapshot, 0.16 for a snap shot.)
+  slap:     { wind: 0.42, back: [-0.45, 3.5, 6.4], grip: [1.35, -0.2, 0.7], hit: [1.45, 1.0, 0.08], fol: [3.0, -0.3, 4.6], fin: [[1.3, -0.15, 0.75], [3.1, -0.7, 1.9]], dur: 1.15, flex: 0.8 },
+  onetimer: { wind: 0.16, back: [-0.3, 3.3, 5.2], grip: [1.3, -0.2, 0.75], hit: [1.5, 1.0, 0.08], fol: [3.0, -0.2, 4.0], fin: [[1.3, -0.15, 0.7], [3.3, -0.5, 1.5]], dur: 0.85, flex: 0.72 },
+  wrist:    { wind: 0.28, back: [-0.45, 1.95, 0.2], hit: [1.6, 0.9, 0.1], fol: [3.0, 0.2, 3.0], fin: [[1.25, -0.2, 0.5], [3.8, -0.1, -0.5]], dur: 0.75, flex: 0.4 },
+  snap:     { wind: 0.16, back: [0.2, 1.85, 0.9], hit: [1.5, 0.9, 0.08], fol: [2.9, 0.2, 2.3], fin: [[1.2, -0.2, 0.45], [3.7, 0.2, -1.2]], dur: 0.62, flex: 0.55 },
+  backhand: { wind: 0.25, back: [-0.2, -1.95, 0.5], hit: [1.4, -0.7, 0.1], fol: [2.2, 0.3, 3.4], fin: [[1.2, 0.1, 0.6], [3.4, 0.9, 1.0]], dur: 0.72, flex: 0.2, bh: true },
   tip:      { wind: 0.2, back: [1.8, 0.8, 0.6], hit: [2.2, 0.6, 0.5], fol: [2.4, 0.5, 0.9], dur: 0.3, flex: 0 },
-  wrap:     { wind: 0.35, back: [-0.5, 1.95, 0.2], hit: [0.6, 1.6, 0.08], fol: [1.8, 1.0, 1.2], dur: 0.5, flex: 0.1 },
+  wrap:     { wind: 0.24, back: [-0.5, 1.95, 0.2], hit: [0.6, 1.6, 0.08], fol: [1.9, 1.0, 1.4], dur: 0.66, flex: 0.15 },
   pass:     { wind: 0.35, back: [0.8, 1.85, 0.1], hit: [1.9, 0.7, 0.08], fol: [2.5, 0.4, 0.5], dur: 0.32, flex: 0.05 },
   saucer:   { wind: 0.3, back: [0.7, 1.85, 0.1], hit: [1.8, 0.8, 0.25], fol: [2.6, 0.3, 1.6], dur: 0.34, flex: 0.05 },
   backpass: { wind: 0.35, back: [0.5, -1.85, 0.1], hit: [1.6, -0.7, 0.08], fol: [2.3, -0.3, 0.6], dur: 0.34, flex: 0.05, bh: true },
@@ -50,12 +53,20 @@ export const releaseAt = (type) => { const s = SHOTS[type] || SHOTS.wrist; retur
 export const sweeps = (sh) => sh.back[2] <= 0.8;
 // the blade through a shot, in body space, from where it was (`from`) back to the top of the
 // wind-up, down through the contact point at the release, and out to the follow-through
-export function shotPath(sh, at, from) {
-  const w = sh.wind;
-  if (at < w) return V.lerp(from, sh.back, easeIO(at / w));
-  if (at < w + SWING) return V.lerp(sh.back, sh.hit, (at - w) / SWING);
-  return V.lerp(sh.hit, sh.fol, easeOut(clamp((at - w - SWING) / (1 - w - SWING), 0, 1)));
+// (`v`, how he's taking this one, `W.shotStyle` in sim.js: how far back, how high he finishes, and
+// where the puck is if it isn't on his stick, a one-timer or a tip, in body space)
+export function shotPath(sh, at, from, v = null) {
+  const w = sh.wind, back = v ? V.lerp(from, sh.back, v.load) : sh.back, hit = (v && v.hit) || sh.hit;
+  // (he gets it back there with a moment in hand, and it hangs)
+  if (at < w) return V.lerp(from, back, easeIO(Math.min(1, at / (w * 0.88))));
+  if (at < w + SWING) { const k = (at - w) / SWING; return V.lerp(back, hit, k * (0.55 + 0.45 * k)); }
+  const fol = v ? [sh.fol[0], sh.fol[1], sh.fol[2] * (0.65 + 0.6 * v.high)] : sh.fol;
+  return V.lerp(hit, fol, folAt(sh, at));
 }
+// how far through the follow-through he is: up in the first half of it, and it stays up a beat
+const folAt = (sh, at) => easeOut(clamp((at - sh.wind - SWING) / (0.62 * (1 - sh.wind - SWING)), 0, 1));
+// a shot nobody's given a style to
+const PLAIN = { load: 1, drive: 1, knee: 0, kick: 0, fade: 0, high: 0.58, strike: null };
 // strides a second, per leg: slow and long cruising, quicker on the first pushes from a stop.
 // The sim advances the stride by it and the rig turns the skates by it, so they agree.
 export const cadence = (sp, effort) => 0.42 + sp * 0.03 + 0.7 * effort * clamp(1 - sp / 13, 0, 1) * (sp > 0.8 ? 1 : 0);
@@ -466,17 +477,34 @@ function standRig(s, T, feet) {
     const inStride = shot && !planted;
     envL = planted ? envU : inStride ? envU * 0.5 : 0;
   }
-  let weight = 0, wShift = 0;
+  // THE SHOT, FROM THE ICE UP. He loads: shoulders round, hips after them, down over his back leg.
+  // Then it unwinds in order, the hips opening first and the weight going with them, the shoulders
+  // whipping through after, and the stick last. How he finishes is his own (`shotVar`): up on the
+  // front leg with the back one kicked up behind him, down on a knee, or falling away from it.
+  let weight = 0, wShift = 0, hipTw = null, surge = 0, kneel = 0, kick = 0, fall = 0;
+  const SV = shot && s.shotVar && s.shotVar.act === act ? s.shotVar : PLAIN;
   if (shot) {
-    const w = shot.wind, sg2 = shot.bh ? -1 : 1;
-    let tw = 0, cr = 0;
-    if (at < w) { const k = easeIO(at / w); tw = 0.95 * sg2 * k; cr = 0.35 * k; weight = -k; }
-    else if (at < w + 0.15) { const m = (at - w) / 0.15; tw = 0.95 * sg2 * (1 - m) - 0.4 * sg2 * m; cr = 0.35; weight = -1 + 2 * m; }
-    else { const m = (at - w - 0.15) / (0.85 - w); tw = -0.4 * sg2 * (1 - m); cr = 0.35 * (1 - m); weight = 1 - m * 0.6; }
+    const w = shot.wind, sg2 = shot.bh ? -1 : 1, heavy = act === 'slap' || act === 'onetimer' ? 1 : 0;
     const light = act === 'pass' || act === 'tip' || act === 'drop' || act === 'backpass' || act === 'saucer';
-    if (light) { tw *= 0.45; cr -= 0.2; weight *= 0.4; }
-    twist += tw * envU; crouch += cr * envU;
-    wShift = -0.28 * weight * sg2;
+    const up = easeIO(Math.min(1, at / (w * 0.88))) * SV.load;
+    const hips = clamp((at - w + SWING * 0.7) / (SWING * 1.5), 0, 1), thru = clamp((at - w) / (SWING * 1.5), 0, 1);
+    const out = clamp((at - w - SWING * 1.5) / (1 - w - SWING * 1.5), 0, 1), rest = 1 - easeIO(out);
+    let tw = (at < w ? 1.02 * up : lerp(1.02 * SV.load, -0.62, thru) * (thru < 1 ? 1 : rest)) * sg2;
+    let cr = at < w ? (0.34 + 0.16 * heavy) * up : lerp(0.34 + 0.16 * heavy, 0.42 + 0.2 * heavy, thru) * rest;
+    weight = lerp(-up, 1, hips) * (thru < 1 ? 1 : lerp(1, 0.45, easeIO(out)));
+    let ln = at < w ? -0.1 * heavy * up : lerp(-0.1 * heavy, 0.26 * SV.drive, thru) * rest;
+    if (light) { tw *= 0.45; cr = cr * 0.6 - 0.12 * envU; weight *= 0.4; ln *= 0.3; } else {
+      hipTw = lerp(0.42 * up, -0.4, hips) * (thru < 1 ? 1 : rest) * sg2;
+      surge = 0.34 * SV.drive * Math.max(0, weight) * rest;
+      kneel = SV.knee * easeIO(thru) * (1 - smooth(out, 0.5, 0.95));
+      kick = SV.kick * Math.sin(Math.PI * Math.min(1, out * 1.15)) * (out < 0.87 ? 1 : 0);
+      fall = SV.fade * easeIO(thru) * (1 - smooth(out, 0.45, 1));
+      weight = lerp(weight, -0.7, fall); ln = lerp(ln, -0.22, fall); tilt += 0.16 * fall * sg2;
+      cr += 1.7 * kneel - 0.1 * kick; ln += 0.1 * kneel + 0.14 * kick;
+      envL = Math.max(envL, envU * Math.max(kneel, 0.95 * kick, 0.85 * fall));
+    }
+    twist += tw * envU; crouch += cr * envU; lean += ln * envU; surge *= envU;
+    wShift = -0.32 * weight * sg2;
     pitch = lerp(pitch, -0.05, envU);
   }
   // a slash: up over the shoulder, then down hard; he leans into it as it comes down
@@ -523,7 +551,7 @@ function standRig(s, T, feet) {
   const rest = s.idle && !act && !official && s.stick && !carrying && !s.guard ? smooth(T - s.idle.t, 1.6, 2.6) * (1 - smooth(sp, 5, 8)) : 0;
   if (rest) { crouch += 0.32 * rest; lean += 0.6 * rest; pitch = lerp(pitch, 0.2, rest); bob *= 1 - rest; }
   if (s.guard) { crouch = Math.max(s.crouch, 0.18); lean = 0.12 + 0.2 * crouch; tilt = 0; pitch = 0; shiftV = 0; bob = 0; twist = 0; }
-  let pk = 0, lunge = 0;
+  let pk = 0, lunge = surge;
   if (act === 'punchR' || act === 'punchL' || act === 'jab' || act === 'uppercut' || act === 'hook') {
     // (a right and a hook are cocked first, the shoulder turned away, then thrown through;
     // a jab just goes)
@@ -576,7 +604,8 @@ function standRig(s, T, feet) {
   let head = V.add(neck, [Math.sin(hl) * 0.55 + 0.14 * Math.min(1, lean) - s.react * 0.32, Math.sin(yaw) * 0.06 - shiftV * 0.4, Math.cos(hl) * 0.55 + s.react * 0.05 + bob * 0.6]);
   if (HB) head = V.add(head, V.mul(HB.d, 0.5 * HB.k));
   const shL = V.add(neck, rotZ([-0.05, 0.84, -0.24], twist)), shR = V.add(neck, rotZ([-0.05, -0.84, -0.24], twist));
-  const hipL = V.add(pelvis, rotZ([0, 0.44, -0.05], -twist * 0.5)), hipR = V.add(pelvis, rotZ([0, -0.44, -0.05], -twist * 0.5));
+  const hipA = hipTw != null ? lerp(-twist * 0.5, hipTw, envU) : -twist * 0.5;
+  const hipL = V.add(pelvis, rotZ([0, 0.44, -0.05], hipA)), hipR = V.add(pelvis, rotZ([0, -0.44, -0.05], hipA));
 
   // ── hands and stick: a base from the stride, an action blended over it ───
   let L, R, blade = null, flex = 0, stickDir = null, stickFit = null, oneHanded = false, held = null;
@@ -635,8 +664,33 @@ function standRig(s, T, feet) {
     let aBlade = null, aR = null, aL = null;
     if (shot) {
       const w = shot.wind;
-      aBlade = shotPath(shot, at, bBlade);
+      // (one he's hitting first time is met where it is, as far as his stick goes)
+      let hit = null;
+      if (SV.strike) { const q = toLocal(SV.strike[0], SV.strike[1], SV.strike[2] || 0), d = hyp(q[0], q[1]); if (d < 5.2) hit = [clamp(q[0], 0.5, 3.6), clamp(q[1], -1.9, 2.3), Math.max(0.08, Math.min(1.6, q[2]))]; }
+      aBlade = shotPath(shot, at, bBlade, SV === PLAIN ? null : { load: SV.load, high: SV.high, hit });
       aR = shot.grip ? [shot.grip[0], shot.grip[1], zp + shot.grip[2]] : shot.bh ? [0.5, 0.25, zp + 0.95] : [0.35, -0.25, zp + 0.95];
+      // ⚠ A BIG SWING IS AN ARC, the stick turning round his hands with them out in front of him.
+      // Taken as a line for the blade it came nearer him than the stick is long, and the top glove
+      // went up past his face on the way back and round behind him on the way through to make room.
+      if (shot.grip && at <= w + SWING) {
+        const g = aR, back = V.lerp(bBlade, shot.back, SV.load), dk = V.norm(V.sub(back, g));
+        if (at < w) {
+          const k = easeIO(Math.min(1, at / (w * 0.88)));
+          aR = V.lerp(bR, g, Math.min(1, k * 1.6));
+          aBlade = V.add(aR, V.mul(V.norm(V.lerp(V.norm(V.sub(bBlade, bR)), dk, k)), STICK));
+        } else {
+          const q = (at - w) / SWING, k = q * (0.55 + 0.45 * q), c0 = hit || shot.hit;
+          aBlade = V.lerp(V.add(g, V.mul(V.norm(V.lerp(dk, V.norm(V.sub(c0, g)), k)), STICK)), c0, smooth(q, 0.45, 1));
+        }
+        aBlade[2] = Math.max(0.06, aBlade[2]);
+      }
+      if (shot.fin && at > w + SWING) {
+        const k = folAt(shot, at), h0 = aR, c0 = hit || shot.hit, [fh, fd] = shot.fin;
+        const d0 = V.norm(V.sub(c0, h0)), d1 = V.norm([fd[0], fd[1], fd[2] + 3.4 * (SV.high - 0.58)]);
+        aR = V.lerp(h0, [fh[0], fh[1], zp + fh[2]], k);
+        const arc = V.add(aR, V.mul(V.norm(V.lerp(d0, d1, k)), STICK));
+        aBlade = V.lerp(c0, arc, smooth(k, 0, 0.3)); aBlade[2] = Math.max(0.06, aBlade[2]);
+      }
       // the shaft loads through the downswing and is at its deepest bend as it strikes
       if (at > w && at < w + SWING * 1.8) flex = (shot.flex || 0) * bump((at - w) / (SWING * 1.8));
     } else if (deke) { aBlade = path3(DEKES[act], at); aR = [0.6, -0.2 + aBlade[1] * 0.2, zp + 0.6]; }
@@ -806,7 +860,9 @@ function standRig(s, T, feet) {
       if (shot) {
         // weight from the back skate to the front, the back leg trailing on its toe at the finish
         const front = (shot.bh ? 1 : -1) === sg;
-        g = front ? { u: 0.55, v: sg * 0.75, z: 0.55, yaw: sg * 0.5 } : { u: -0.45 - 0.4 * Math.max(0, weight), v: sg * 0.85, z: 0.55 + 0.25 * Math.max(0, weight), yaw: sg * 0.5 };
+        const wt = Math.max(0, weight);
+        g = front ? { u: 0.62 + 0.25 * kneel, v: sg * 0.75, z: 0.55 + 0.55 * fall, yaw: sg * 0.4 }
+          : { u: -0.45 - 0.4 * wt - 0.75 * kick - 0.45 * kneel, v: sg * (0.85 - 0.3 * kick), z: 0.55 + 0.25 * wt * (1 - kneel) + 1.15 * kick, yaw: sg * 0.5 };
       } else if (act === 'stop') {
         // both blades across the line he's sliding on, side by side, skidding on their edges
         let ys = angWrapL(rel + Math.PI / 2);
@@ -971,7 +1027,8 @@ export function goalieRig(g, T) {
   // hands: glove left, blocker and stick right
   let L = [1.0, 1.42, zp + 0.25], R = [1.05, -1.3, zp - 0.1];
   let blade = [2.35, -0.35, 0.08], toeOff = [0.1, 1.35, 0];
-  if (g.gloveW > 0 && g.gloveTarget) L = V.lerp(L, toLocal(...g.gloveTarget), g.gloveW);
+  // (down in the butterfly his hands are up over his pads; the glove and the blocker still go to
+  // a shot from there, below)
   if (act === 'butterfly' || act === 'bslide') { L = [1.1, 1.65, 2.0]; R = [1.1, -1.55, 1.7]; blade = [1.9, 0.0, 0.06]; toeOff = [0.05, 1.3, 0]; }
   if (act === 'cover') { L = [1.3, 0.35, 0.5]; R = [1.3, -0.35, 0.6]; }
   if (act === 'slump') { L = [0.6, 0.9, zp - 0.5]; R = [0.6, -0.9, zp - 0.6]; }
@@ -993,6 +1050,21 @@ export function goalieRig(g, T) {
   if (act === 'celebrate') { L = [0.3, 1.0, zp + 3.0]; R = [0.3, -1.0, zp + 3.0]; blade = [0.6, -0.6, zp + 6]; }
   if (act === 'dive') { L = [0.6, 2.4 * side, zp + 1.2]; R = [1.0, 2.0 * side, zp + 0.4]; blade = [1.0, 3.2 * side, 0.06]; toeOff = [0.6, 0.6 * side, 0]; }
   if (act === 'stretch') { L = [0.5, 1.4, zp + 1.6]; R = [0.5, -1.4, zp + 1.6]; }
+  // THE GLOVE AND THE BLOCKER GO TO THE PUCK, on his feet or on his knees: the glove to a point
+  // on its way (`gloveTarget`, `gloveW` 0..1), and the blocker the same, bringing the stick up
+  // off the ice with it. He leans after either of them.
+  const free = act !== 'cover' && act !== 'stack' && act !== 'slump' && act !== 'celebrate' && !fighting;
+  if (free && g.gloveW > 0 && g.gloveTarget) {
+    const G1 = toLocal(...g.gloveTarget); L = V.lerp(L, G1, g.gloveW);
+    if (act !== 'dive') tilt -= 0.24 * g.gloveW * clamp((G1[1] - 1.1) / 1.1, 0, 1);
+  }
+  if (free && g.blockW > 0 && g.blockTarget) {
+    const B1 = toLocal(...g.blockTarget), up = V.sub(B1, [0.1, 0, 0]);
+    R = V.lerp(R, up, g.blockW);
+    const hang = V.add(up, V.mul(V.norm([0.35, 0.55, -1]), GSTICK)); hang[2] = Math.max(0.06, hang[2]);
+    blade = V.lerp(blade, hang, g.blockW);
+    if (act !== 'dive') tilt += 0.24 * g.blockW * clamp((-B1[1] - 1.1) / 1.1, 0, 1);
+  }
   if (fighting && act !== 'celebrate') {
     const gb = Math.sin(T * 5.5 + g.seed) * 0.1;
     L = [1.0, 0.55, zp + 2.0 + gb]; R = [0.85, -0.55, zp + 1.85 - gb];

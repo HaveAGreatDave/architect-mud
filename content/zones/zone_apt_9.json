@@ -71,6 +71,9 @@
       },
       "face": 270,
       "h": 3.96,
+      "mood": {
+        "air": 0.25
+      },
       "sash": {
         "drapes": "#8a8478",
         "head": true,

@@ -1,0 +1,37 @@
+{
+  "description": "A rack of cells on trickle charge, all different makes, with their names scratched off. It ticks.",
+  "flags": {
+    "aliases": [
+      "rack",
+      "cells",
+      "charger",
+      "charging rack"
+    ],
+    "interactions": [
+      "examine"
+    ],
+    "look": {
+      "arche": "store",
+      "dims": [
+        2.7,
+        0.9,
+        2.2
+      ],
+      "form": "racking"
+    },
+    "spot": {
+      "at": [
+        8.2,
+        4.7
+      ],
+      "turn": -90
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_blackdamp_hangar_drums",
+  "name": "the charging rack",
+  "object_type": "fixture",
+  "price": 0,
+  "zone_id": "zone_blackdamp_hangar"
+}

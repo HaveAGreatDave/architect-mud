@@ -27,6 +27,8 @@
 //   soft       no transient: its peak is under 1.5x the level of the 100 ms after it, on a cue
 //              whose category is an impact (combat). Measured where it peaks, so a cue that leads
 //              in with a swing or a fall is judged where it lands
+//   unstruck   a layer has `modes` and a `waveform`: the engine plays the waveform, at 440 Hz if
+//              the layer names no pitch, and the struck object is never heard
 // A bit-crushed cue (`retro`) isn't checked for clicks or a cut: it steps, and stops at its
 // quantisation floor, on purpose.
 //   same       a procedural cue whose two seeds render identically (no variation on a sound
@@ -170,12 +172,23 @@ export async function measure(def, { seeds = null, alias = true } = {}) {
   return out;
 }
 
+// Every struck layer (`modes`) anywhere in `o` that also names a waveform, as paths. buildLayer
+// only rings a layer that has no waveform, so one of these plays a plain tone and nothing says so.
+// It looks at the whole object, since a bed's sparkles aren't among its layers and aren't rendered.
+export function unstruck(o, at = '', seen = new Set()) {
+  if (!o || typeof o !== 'object' || seen.has(o)) return [];
+  seen.add(o);
+  const here = o.modes?.partials && o.waveform ? [at || 'layer'] : [];
+  return here.concat(Object.keys(o).flatMap((k) => unstruck(o[k], at ? `${at}.${k}` : k, seen)));
+}
+
 // What the measures add up to.
 export function findings(def, m) {
   const f = [];
   const say = (code, msg) => f.push({ code, msg });
   const cat = def.category || 'misc';
   const layers = def.config?.layers?.length ? def.config.layers : [def.config || {}];
+  for (const p of unstruck(def.config)) say('unstruck', `${p} has modes and a waveform, so it plays the waveform and never rings`);
   if (!m.finite) say('broken', 'renders a non-finite sample');
   if (m.silent) { say('broken', 'renders silence'); return f; }
   // (a bit-crushed cue steps and stops at its quantisation floor on purpose)
@@ -227,7 +240,7 @@ async function main() {
   let presets = [];
   if (arg('--module')) {
     const m = await import(pathToFileURL(resolve(ROOT, arg('--module'))).href);
-    presets = [...(m.sfx || []), ...(m.ambient || [])];
+    presets = [...(m.sfx || []), ...(m.ambient || []), ...(m.BUILTINS || [])];   // (BUILTINS: a module bank's)
   } else {
     if (want('presets')) for (const f of readdirSync(join(ROOT, 'content/audio_sfx')).sort()) presets.push(JSON.parse(readFileSync(join(ROOT, 'content/audio_sfx', f), 'utf8')));
     if (want('ambient')) for (const f of readdirSync(join(ROOT, 'content/audio_ambient')).sort()) presets.push(JSON.parse(readFileSync(join(ROOT, 'content/audio_ambient', f), 'utf8')));

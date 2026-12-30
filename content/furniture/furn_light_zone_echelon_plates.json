@@ -1,0 +1,18 @@
+{
+  "description": "Four sealed floodlights in cages, each with a hand-wide beam.",
+  "flags": {
+    "interactions": [
+      "switch"
+    ]
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_light_zone_echelon_plates",
+  "light_type": "overhead",
+  "lumen_output": 900,
+  "name": "the bilge floodlights",
+  "object_type": "light",
+  "power_draw_kw": 10,
+  "price": 0,
+  "zone_id": "zone_echelon_plates"
+}

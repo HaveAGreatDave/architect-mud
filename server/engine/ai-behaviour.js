@@ -2012,7 +2012,8 @@ async function execAction(node, entity, ctx) {
         try {
           const BED_WORDS = /\b(bed|cot|couch|mattress|sofa|futon|bunk|hammock)\b/i;
           // Off the furniture cache: this runs at bedtime for every NPC in the world.
-          const bedFurn = getZoneFurniture(zoneId).find(f => BED_WORDS.test(f.name || ''));
+          // (`flags.bunk` is whose bunk is whose, where several people share a room)
+          const beds = getZoneFurniture(zoneId), own = entity.flags?.bunk, bedFurn = (own && beds.find(f => f.id === own)) || beds.find(f => BED_WORDS.test(f.name || ''));
           if (bedFurn) bedName = bedFurn.name;
         } catch (_) {}
         const sleepOn = bedName ? `the ${bedName}` : 'the floor';

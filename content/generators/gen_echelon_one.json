@@ -1,0 +1,16 @@
+{
+  "capacity_kw": 400,
+  "city_generator_id": null,
+  "connection_range": 0,
+  "flags": {
+    "junction_box_id": "gen_zone_echelon_engine_jbox"
+  },
+  "fuel_burn_rate": 0,
+  "fuel_remaining": 1000,
+  "fuel_type": null,
+  "generator_type": "player",
+  "id": "gen_echelon_one",
+  "name": "Number One Generator",
+  "owner_id": null,
+  "zone_id": "zone_echelon_plates"
+}

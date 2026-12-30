@@ -3,7 +3,6 @@
   "description": "A slope of talus below the mesa face, fist-sized chunks mixed with boulders. Pick your footing carefully.",
   "exits": {
     "east": "zone_scw_1059_965",
-    "north": "zone_scw_1058_964",
     "south": "zone_scw_1058_966",
     "west": "zone_scw_1057_965"
   },

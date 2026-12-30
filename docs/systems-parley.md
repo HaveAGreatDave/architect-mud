@@ -31,6 +31,10 @@ Anybody who isn't an animal, unless their `flags.parley` is `false`. Their own l
 
 Somebody with no `flags.parley` answers a `say` only when the line was clearly read; anything else gets their stock chitchat, as before. In the dialogue box they always answer, with a deflect if nothing else. The engine asks through the sync `npc.heard` hook, which is how a plugin claims a named line from the chitchat.
 
+## When you ask for something
+
+Before any of that, parley asks the other plugins whether the line is a request they'd take: the sync `npc.request` hook, with the NPC, the player and the parsed line. The first answer is what the NPC says. It works from `say`, the dialogue box and a talk already going, and it beats gossip and small talk. The first to use it is a chess regular: "fancy a game?" to John Akerson is a challenge ([systems-chess.md](systems-chess.md#a-tables-regular-as-the-only-opponent)). A plugin that wants one adds the hook and reads the line itself; parley knows nothing about chess.
+
 ## How they answer
 
 `plugins/parley/react.js` looks up, in order: `insult_last` (the third insult in one conversation), `<act>:<topic>`, `ask_about:<topic>`, `<act>`, and finally `deflect`. A deflect is the NPC carrying on in character without having understood, which is what Façade got right: a confident dodge reads better than "I don't understand".

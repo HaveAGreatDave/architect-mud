@@ -24,7 +24,7 @@ import { existsSync } from 'fs';
 import { join, dirname } from 'path';
 import { fileURLToPath, pathToFileURL } from 'url';
 import { exitsVersion, isPlacedTile, getMinimapData, getZoneDoors, reloadZone, isEnterableFacade, initWorld, setLivePlayer, removeLivePlayer, addPlayerToZone, removePlayerFromZone, getAllZones, getLivePlayer, world, setDoorCache, deleteDoorCache, getDoorForExit, frontDoorOf, getApartment, insertFurniture, deleteFurniture, getZone, registerTransientZone, removeTransientZone, isTransientZone, regionForZone, renderOf, specOf, propsOf, getConnection, getConnectionBetween, getDoorForEdge, doorOnLink, getRandomAmbient, getAmbientPool, ZONE_DESCRIPTION, NPC_DIALOGUE } from '../server/engine/world.js';
-import { districtFor } from '../server/engine/districts.js';
+import { districtFor, DISTRICTS, DISTRICT_REGION } from '../server/engine/districts.js';
 import { moveEntity, disturbSleeper, isNpcAsleep, wakeNpc, initBlackboard, tickEntityAI, isVendorClosed } from '../server/engine/ai-behaviour.js';
 import { openShopSession, closeShopSession, getNpcForShopper } from '../server/engine/vendor-session.js';
 import { exitTargets, allExits, neighborZoneIds, addExit, removeExit } from '../server/engine/exits.js';
@@ -224,6 +224,7 @@ section('layer 1: manifest contracts');
       'trip/index.js',          // per-player phantom sync, cleared when the trip ends
       'gametable/game-table.js',// per-table shuffle SFX, cleared with the table
       'bodily/index.js',        // per-shower water beat, cleared by endShower
+      'yacht/ship.js',          // per-ship simulation step, only while she's under way; finish() clears it at rest
     ]);
     const offenders = [];
     const walk = async (dir, rel = '') => {
@@ -5453,6 +5454,54 @@ check('move succeeds when gates pass', r?.type === 'move' && getPlayer().current
     utilAsMedia.length === 0, utilAsMedia.slice(0, 4).map(z => z.id).join(', '));
 }
 
+// LAW: ONLY COLDWATER FALLS BACK TO A COLDWATER NEIGHBOURHOOD.
+// The last rung of districtFor is `residential`, Nine Elms, and until 2026-12-29 11,388 tiles and rooms
+// of the other four regions landed on it: its name in the header, its televisions in the ambience
+// and its church tower on the skyline of a desert. A region says what it reads as through
+// `regions` on a district row, so a new region with no row fails here.
+{
+  const regionOf = (z) => {   // an interior mostly carries no region_id, so ask the building it's in
+    for (let cur = z, hop = 0; cur && hop < 8; cur = getZone(cur.parent_zone), hop++)
+      if (cur.flags?.region_id) return cur.flags.region_id;
+    return null;
+  };
+  const outer = getAllZones().filter(z => { const r = regionOf(z); return r && r !== 'region_coldwater'; });
+  check('district: there are outer regions to judge', outer.length > 10_000, String(outer.length));
+  const inTown = outer.filter(z => districtFor(z).key === 'residential');
+  check('district: no tile or room of an outer region reads as Nine Elms',
+    inTown.length === 0, `${inTown.length}: ${inTown.slice(0, 4).map(z => z.id).join(', ')}`);
+  const unclaimed = [...world.regions.keys()].filter(r => r !== 'region_coldwater' && !DISTRICT_REGION[r]);
+  check('district: every outer region has a default of its own', unclaimed.length === 0, unclaimed.join(', '));
+  const claims = Object.values(DISTRICTS).flatMap(d => d.regions || []);
+  check('district: a region has one default, and it names a real region',
+    new Set(claims).size === claims.length && claims.every(r => world.regions.has(r)), claims.join(', '));
+
+  // The region is asked LAST. Coldwater claims none, so its unpainted tiles still fall back as
+  // they did, and paint, a prefix and lethal ground all still outrank a region's default.
+  const at = (flags, extra = {}) => districtFor({ id: 'zone_district_1_1', flags, ...extra }).key;
+  check('district: an unpainted Coldwater tile still reads as the urban default',
+    !DISTRICT_REGION.region_coldwater && at({ region_id: 'region_coldwater' }) === 'residential' && at({}) === 'residential');
+  check('district: paint, a prefix and lethal ground outrank the region',
+    at({ region_id: 'region_terminus' }) === 'terminus'
+    && at({ region_id: 'region_terminus', district: 'docks' }) === 'docks'
+    && at({ region_id: 'region_terminus' }, { id: 'zone_slag_yard' }) === 'slaglands'
+    && at({ region_id: 'region_terminus' }, { tags: { danger: 'lethal' } }) === 'hazard',
+    [at({ region_id: 'region_terminus' }), at({ region_id: 'region_terminus' }, { tags: { danger: 'lethal' } })].join(', '));
+
+  // What a player reads, off the renderer itself: a town room, its cellar, the Howl's deck and
+  // one open tile a region.
+  const { describeZone } = await import('../server/engine/commands/describe.js');
+  const open = [...world.regions.keys()].filter(r => r !== 'region_coldwater')
+    .map(r => outer.find(z => z.flags?.region_id === r && z.map_id === 'map_world' && districtFor(z).key !== 'hazard')?.id);
+  const wrong = [];
+  for (const id of ['zone_thorn_bath', 'zone_util_zone_thorn_bath', 'zone_column_deck', ...open]) {
+    const html = getZone(id) ? await describeZone(getZone(id), getPlayer()) : '';
+    const tag = html.match(/class="zone-district"[^>]*>· ([^<]*) ·</)?.[1];
+    if (!tag || tag === DISTRICTS.residential.name || html.includes(DISTRICTS.residential.skyline)) wrong.push(`${id}: ${tag}`);
+  }
+  check('district: the room header out there names the region, not Nine Elms', wrong.length === 0, wrong.join(' | '));
+}
+
 // LAW: YOU LEAVE THE CITY THROUGH A GATE, OR YOU DO NOT LEAVE IT.
 // The city↔wilds curtain used to be `crossesCurtain` in derive.mjs, keyed on
 // `flags.district === 'wilds'` — a presentation field the Studio paints. Erasing a
@@ -5547,6 +5596,7 @@ check('move succeeds when gates pass', r?.type === 'move' && getPlayer().current
   const NO_WALK_IN = new Set([
     'map_dream',                // entered by sleeping — plugins/dreams, never on foot
     'map_aircraft_leviathan',   // entered by boarding — the cabin has no ground seam
+    'map_column',               // the Howl's deck: entered with `column ride` where the column has stopped
     'map_int_soak',             // Lather & Lye, stored with no world tile (docs/proposals/stored-buildings.md)
     'map_int_negeq',            // Negative Equity, stored when Shingle Beach took 895,904 (docs/proposals/shingle-beach.md)
     'map_int_mq_chrome',        // Chrome Court, stored with it (docs/proposals/shingle-beach.md)

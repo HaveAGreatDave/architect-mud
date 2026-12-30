@@ -1,0 +1,69 @@
+{
+  "ambient_events": [
+    "Ten metres down, the water slides along the black paint.",
+    "The console cover taps in the wind.",
+    "You can see every fender from here."
+  ],
+  "ambient_theme": "coast",
+  "bg_color": "#0d1420",
+  "color": "#bfe0ff",
+  "description": "The starboard bridge wing, an open shelf over the water with a docking console at the rail. The gangway comes down right below. The bridge is WEST.",
+  "exits": {
+    "west": "zone_echelon_bridge"
+  },
+  "flags": {
+    "building_name": "The Echelon",
+    "echelon": true,
+    "echelon_bridge": true,
+    "echelon_wing": true,
+    "floor": "boards",
+    "is_building": true,
+    "is_interior": true,
+    "naval_ambience": true,
+    "open_sky": true,
+    "room": {
+      "balcony": false,
+      "d": 1.4,
+      "decor": {
+        "downlights": false,
+        "rug": false
+      },
+      "doors": {
+        "west": -0.8
+      },
+      "face": 90,
+      "finish": "fine",
+      "ground": "teak",
+      "h": 3,
+      "hull": {
+        "deck": true,
+        "rail": false,
+        "sides": [
+          [
+            0,
+            1.5,
+            1.5
+          ]
+        ]
+      },
+      "open": true,
+      "studio": false,
+      "tone": {
+        "accent": "#4fb3c9",
+        "ceiling": "#1a1a1a",
+        "trim": "#e9e3d6",
+        "wall": "#d8d0c0"
+      },
+      "w": 3
+    },
+    "world_exit_zone": "zone_echelon_exterior",
+    "yacht": true
+  },
+  "grid_x": 1,
+  "grid_y": -1,
+  "grid_z": 3,
+  "id": "zone_echelon_wing_starboard",
+  "map_id": "map_echelon",
+  "name": "Echelon: Starboard Bridge Wing",
+  "parent_zone": "zone_echelon_exterior"
+}

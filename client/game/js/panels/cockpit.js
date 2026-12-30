@@ -2,30 +2,24 @@
 // openTargeting reports { won } and the server's resolve command decides the outcome.
 
 import { keyFor, keyText, pressed } from '../../../shared/keybinds.js';
-import { makeContactTrack } from './world-feed.js';
+import { makeContactTrack, columnPace } from './world-feed.js';
 import { holdToConfirm } from './hold-confirm.js';
 import { setAreaPane } from '../render.js';
 import { state } from '../state.js';
 import { sfx, clampInt, clampNum, esc, mountOverlay, ensureChassisStyles, deviceHeader, bezelScrews, crtOverlays, deckStrip, setDeckLevel } from './minigame-common.js';
 import { updateBoatContacts, stopBoatContacts, KT_TO_MPH } from './boat-audio.js';
 import { KT_MS, NM_M, FT_M, tripM, fmtDistance, heightToZ } from '../../../shared/world-scale.js';   // contact ias is m/s on the wire; field distances in nm
-import { flightHeight, flightHighZ, altitudeTiles } from '../../../shared/flight-height.js';
+import { sailShips, shipsNear } from './glass/ships.js';
+import { turnTo } from '../../../shared/ship-motion.js';
+import { flightHeight, flightHighZ } from '../../../shared/flight-height.js';
 
-// The Merlin's eye near the road. The aircraft eye (altitudeTiles) is 0.24 tiles on the ground and
-// its sqrt curve adds 0.2 more by 3 ft, about 8 m: over the street lights at ride height. Under
-// 30 ft over the ground the eye eases from the seat's own 1.5 m to that curve.
-const MERLIN_SEAT_EYE = 0.083, MERLIN_EYE_BLEND_FT = 30;
+// The Merlin's eye near the road: the seat's own 1.5 m over what it stands on (merlin-modes.js seatEyeOver).
+const MERLIN_SEAT_EYE = 0.083;
 // A hover bike's rider sits higher over the road than a car's driver: the bike floats on its discs
 // and the eye is a seated rider's over the saddle, which puts the bars about half a metre under it.
 // A bike's row can set its own (hover-bikes.js seatEye): the Swift's rider is tucked lower.
 const BIKE_SEAT_EYE = 0.11;
 const bikeEye = (cls) => hoverBike(cls)?.seatEye ?? BIKE_SEAT_EYE;
-function merlinEye(s, seat = MERLIN_SEAT_EYE) {
-  const agl = Math.max(0, s.altitude - (s.groundFt || 0));
-  if (agl >= MERLIN_EYE_BLEND_FT) return {};
-  const u = agl / MERLIN_EYE_BLEND_FT, k = u * u * (3 - 2 * u);
-  return { height: 0, highZ: 0, eyeH: seat + (altitudeTiles(s.altitude) - seat) * k };
-}
 import { landformTile } from '../../../shared/wildlands.js';
 import { SEA_TILE_M } from '../../../shared/sea-swell.js';
 import { YACHT_SCALE, YACHT_PAD_OY } from '../../../shared/yacht-hull.js';
@@ -45,7 +39,7 @@ const HUD_CSS = await loadCss(new URL('./cockpit-hud.css', import.meta.url));
 // Mirrors MIN_WATER in plugins/submersible/sub.js; only lights the SUB gate.
 const SUB_MIN_WATER_M = 3;
 import { subCrossing, interiorHotspots, glWorldInstalled, glDecision, glLastError, lastViewState, lastFloorState, lastOwnShipMask, yachtPadZ, ensureWindshieldStyles, windshieldHTML, paintWindshield, disposeWindshield, panelControlRects, RENDER_TUNE, navMarks, buildingRoofFtAt, curtainRoofFtAt, lotRoofFtAt, modelTopZAt, altForRoofZ, altRestingOnZ, seaAmpsNow, hullSeaGains, ROOF_CATCH_R, ROOF_CATCH_CEIL_Z, MODEL_MAX_EXTENT, BUILDING_FOOT, VISIBLE_NEAR_F, VISIBLE_FAR_F, surfaceBreakup, perfBegin, perfEnd, perfTick, landformFloorFt, lavaTopFt, reliefFloorFt, reliefSteepAt } from './windshield.js';
-import { padCatchStep } from './pad-catch.js';
+import { padCatchStep, padAt } from './pad-catch.js';
 import { paintMiniYoke } from './mini-yoke.js';
 // ── GLASS 2 ────────────────────────────────────────────────────────────────
 // Installed here, not in windshield.js, because the cold open and the smoke suite load that file without a GPU.
@@ -66,10 +60,12 @@ import { windGust, windVeer, stormOf } from '../../../shared/wind-gust.js';
 import { applyFlightDrugFx, clearFlightDrugFx } from './flight-drugfx.js';
 import { sendCmd, sendCmdSilent } from '../net.js';
 import { MURMUR_MEASURED } from './murmur.js';
-import { hex2rgb, visorSpecFor, VIPER_SCALE } from './aircraft3d.js';
+import { hex2rgb, visorSpecFor } from './aircraft3d.js';
 import { createFreeCam, bindFreeCamPointer, bindFreeCamIdle } from './freecam.js';
 import { bindTouchGestures } from './touch-gestures.js';
-import { bindSeatRungs, clearSeatRungs } from './seat-ladder.js';
+import { bindSeatRungs, clearSeatRungs, SEAT_FULL } from './seat-ladder.js';
+import { veilReady } from './glass-veil.js';
+import { liteBusy } from './gl/lite.js';
 import { createSeatExit } from './seat-exit.js';
 import { bindBigScreenButton, exitBigScreen, BIGSCREEN_GLYPH, BIGSCREEN_TITLE } from './bigscreen.js';
 import { claimSeatKeyboard, endSeatKeyboard, panelTakesKey } from './seat-keys.js';
@@ -81,7 +77,8 @@ import { HUD_TINTS, HUD_TINT_ORDER, HUD_WHEEL, hudTint, isHudHex } from '../../.
 import { newMenu, menuTurn, menuPick, menuTick, menuOpen, MENU_HOLD_MS } from '../../../shared/merlin-menu.js';
 import { isHoverCar } from '../../../shared/hover-cars.js';
 import { isHoverCraft, hoverCraft, isHoverBike, hoverBike } from '../../../shared/hover-bikes.js';
-import { newMerlinState, merlinHover, merlinLock, merlinBoostOn, merlinSettle, merlinBrake, stepMerlin, merlinRoad, merlinGlance, merlinPark, merlinParkable, MR } from './merlin-modes.js';
+import { tickBikeEngine } from './bike-engine.js';
+import { airRow, roadRow, newMerlinState, merlinHover, merlinLock, merlinBoostOn, merlinSettle, merlinBrake, stepMerlin, merlinRoad, merlinGlance, merlinPark, merlinParkable, fansStalled, seatEyeOver, MR } from './merlin-modes.js';
 // The HUD's colour, the pilot's choice per aircraft type, kept in this browser (a convenience, not state).
 const HUD_TINT_KEY = (craft) => 'fsim.hudTint.' + (craft || 'any');
 function savedHudTint(craft) { try { const v = localStorage.getItem(HUD_TINT_KEY(craft)); return HUD_TINTS[v] || isHudHex(v) ? v : 'green'; } catch { return 'green'; } }
@@ -1377,7 +1374,7 @@ function navFields(F) {
 // Feed for the Drake's GPS screen (interior-drake.js), relative tiles, nearest first and capped.
 function drakeGps(F) {
   const px = F.pos?.x || 0, py = F.pos?.y || 0, near = (a) => a.sort((p, q) => p.d - q.d);
-  const contacts = near((F.contacts || []).map((c) => ({ dx: (c.x ?? 0) - px, dy: (c.y ?? 0) - py, hdg: c.hdg || 0,
+  const contacts = near((F.contacts || []).filter((c) => c.mode !== 'wreck').map((c) => ({ dx: (c.x ?? 0) - px, dy: (c.y ?? 0) - py, hdg: c.hdg || 0,
     ground: c.cls === 'truck' || !!c.onGround, d: Math.hypot((c.x ?? 0) - px, (c.y ?? 0) - py) }))).slice(0, 24);
   const fields = near((navFields(F) || []).filter((f) => f.gx != null).map((f) => ({ dx: f.gx - px, dy: f.gy - py, d: Math.hypot(f.gx - px, f.gy - py) }))).slice(0, 12);
   return { mode: F.dk?.gpsMode || 0, hdg: F.disp?.hdg || 0, contacts, fields, hull: F.hull ?? 100, surf: F.surfaces || null,
@@ -1404,9 +1401,24 @@ function liteHold(F) {
   const h = F.liteHold = { t0: performance.now(), done: false };
   import('./gl/lite.js').then((m) => m.liteReady([[F.pos.x, F.pos.y]], LITE_HOLD_MS)).catch(() => {}).then(() => { h.done = true; });
 }
+// ⚠ AN EMPTY PAINT IS A FAST ONE, and the veil lifts on fast paints. With the bake still loading its buildings are skipped,
+// and till the vehicles' program has compiled there's no bike under you, so the seat was shown as a bare field with a HUD
+// over it (2026-12-29). The veil, and the street held over it, wait for both; past SEAT_WAIT_MS she's shown as she is.
+const SEAT_WAIT_MS = 12000;
+function seatDrawn(F) {
+  if (performance.now() - F.openedAt > SEAT_WAIT_MS || !RENDER_TUNE.gl) return true;
+  const drawn = glLastFrame();
+  return !!drawn && !drawn.coming && !(RENDER_TUNE.glassLite > 0 && liteBusy());
+}
 const liteHolding = (F) => !!F.liteHold && !F.liteHold.done && performance.now() - F.liteHold.t0 < LITE_HOLD_MS;
 
 export function openFlightSim(opts = {}) {
+  // Boarding from the street on foot: the street's last frame stays up and fades onto the cockpit once it's drawing,
+  // in place of the seat's loading veil (board-cover.js). Off the street there's nothing to copy and the veil shows.
+  // ⚠ BEFORE THE CLOSES BELOW. closeCockpit unfolds the log, and the pane measured then was the narrow one beside it: the
+  // still went up squashed over the right-hand part of the cockpit (2026-12-29).
+  let seat = null;
+  const full = coverBoarding('fsim-ws', { alive: () => !!seat && _fsim === seat }) && document.body.classList.contains(SEAT_FULL);
   closeFlightSim();
   closeCockpit();
   window.dispatchEvent(new Event('flightsim:open'));   // WASD walk mode disarms; those keys fly now
@@ -1489,12 +1501,15 @@ export function openFlightSim(opts = {}) {
   const deck = parkedDeck(F);
   if (deck) {
     F.padDeck = deck;
+    if (deck.yacht) { F.pos.x = deck.spot[0]; F.pos.y = deck.spot[1]; s.heading = F.disp.hdg = deck.hdg; }   // (nose forward, as she stands on the deck)
     s.altitude = deck.ft; s.groundFt = deck.ft; s.onGround = true;
     F.disp.alt = deck.ft;
     // ⚠ Latched, or the climb-out is caught by this pad's own catch column and set back down.
     F.roofDeparted = false;
   }
-  _fsim = F;
+  _fsim = seat = F;
+  F.openedAt = performance.now();
+  veilReady('fsim-ws', () => seatDrawn(F));
   liteHold(F);
   // ⚠ Without pane:claimed a phone keeps the pane shut. See docs/reference/mobile-layout.md.
   document.body.classList.add('fsim-active');
@@ -1600,9 +1615,6 @@ export function openFlightSim(opts = {}) {
       </div>
     </div>
   </div>`;
-  // Boarding from the street on foot: the street's last frame stays up and fades onto the cockpit once it's drawing,
-  // in place of the seat's loading veil (board-cover.js). Off the street there's nothing to copy and the veil shows.
-  coverBoarding('fsim-ws', { alive: () => _fsim === F });
   setAreaPane(html);
   const root = document.getElementById('fsim-root');
   if (!root) { _fsim = null; return; }
@@ -2130,7 +2142,7 @@ export function openFlightSim(opts = {}) {
     const k = flightKey(e);
     if (k === 'escape' && gpsEl) { e.preventDefault(); gpsClose(); return; }
     // H gets you out, whatever else is up (seat-exit.js): a press on the ground, held in the air.
-    if (k === 'h') { e.preventDefault(); if (!e.repeat && !F.crashCine && !F.deckCine) F.exit?.press(); return; }
+    if (k === 'h') { e.preventDefault(); if (!e.repeat && !F.crashCine) F.exit?.press(); return; }
     // ── The free camera ─────────────────────────────────────────────────────
     // Ahead of the KEYS allowlist. Detaching releases stick and pedal keys, so the aircraft flies on.
     // ⚠ O needs the external view to enter and must never need it to leave, or a stuck camera eats the controls.
@@ -2537,8 +2549,8 @@ export function openFlightSim(opts = {}) {
   // bigscreen.js owns the state; Esc and the browser can leave it without this button.
   bindBigScreenButton(q('#fsim-bigbtn'));
 
-  // the log folds while the seat is up; ⛶ takes the command box too (seat-ladder.js)
-  bindSeatRungs({ fs: q('#fsim-fsbtn') });
+  // the log folds while the seat is up; ⛶ takes the command box too (seat-ladder.js), and stays on from the street
+  bindSeatRungs({ fs: q('#fsim-fsbtn'), start: full ? 'full' : 'hide' });
 
   // The 2-D instrument rows. Folded by default, so the seat opens with the view filling the pane.
   const glassBtn = q('#fsim-glassbtn');
@@ -3032,62 +3044,68 @@ function finishLanding(F, s) {
   // ⚠ The tile rides in `land` too: the server doesn't serialize a player's commands, so it can't rely on the sync.
   // The id lets the server take the seat back if it lost it mid-flight (cmdFlightEvent).
   sendCmdSilent(`flightevent land ${F.landGrade || 'F-'} ${Math.round(F.landFpm || 0)} ${px.toFixed(2)} ${py.toFixed(2)} ${F.aircraftId || ''}`.trim());
-  // deckLandTile, not F.onYacht, which the server may have cleared by now.
-  const deckLanding = !!F.deckLandTile;
-  const toHangar = !!F.onField || deckLanding;
+  // (deckLandTile as well as F.onYacht, which the server may have cleared by now)
+  if (F.roofLanded || F.deckLandTile || (F.heli && F.onYacht)) { handToDeck(F); return; }
+  const toHangar = !!F.onField;
   // ⚠ Always look, then ask for the hangar. A `hangar` that answers noop or an emote (a private pad,
   // or the player moved under it) used to leave the closed sim in the pane: the GLASS frame frozen
   // over the 2-D instrument rows. The bay mounts over the room when it does come.
-  setTimeout(() => { closeFlightSim(); sendCmdSilent('look'); if (toHangar) sendCmdSilent('hangar'); }, deckLanding ? DECK_HANDOFF_MS : 600);
+  setTimeout(() => { closeFlightSim(); sendCmdSilent('look'); if (toHangar) sendCmdSilent('hangar'); }, 600);
 }
 
-// ── Deck-cam auto-land cinematic ────────────────────────────────────────────────────────────
-// When the Echelon captures a hovering heli, a spectator camera flies it down onto the pad, then
-// finishLanding parks it. The heli is drawn as a contact (external + hideOwnShip, as the Helm does).
-
-// A small open-water window with the Echelon at its centre, built once per cinematic.
-function deckLandingWindow(F) {
-  if (F._deckMap) return F._deckMap;
-  const RAD = 8, map = [];
-  for (let y = -RAD; y <= RAD; y++) { const row = []; for (let x = -RAD; x <= RAD; x++) row.push({ kind: 'land', biome: 'water', road: 0 }); map.push(row); }
-  map[RAD][RAD] = { kind: 'land', biome: 'water', road: 0, mark: 'yacht', heading: F.deckCine ? F.deckCine.hdg : 0, wake: { spd: 0 } };
-  F._deckMap = map;
-  return map;
+// Down on a pad, a roof's or the Echelon's: where it's an open deck the server puts you out on it (`cockpit_close` with a view, seatLeft), and the
+// seat stays up till it does, so there's no text or hangar screen between the two. Any other pad (a ground helipad, a
+// garage's roof) gets the plain close, and the hangar as ever; so does a landing the server never answers.
+const ROOF_HANDOFF_MS = 6000;
+function handToDeck(F, t0 = performance.now()) {
+  if (F.seatLeft?.view) return;
+  if (!F.seatLeft) {
+    if (_fsim !== F) return;   // shut by something else, which has the pane now
+    if (performance.now() - t0 < ROOF_HANDOFF_MS) { setTimeout(() => handToDeck(F, t0), 100); return; }
+  }
+  if (_fsim === F) closeFlightSim();
+  sendCmdSilent('look'); sendCmdSilent('hangar');
 }
-
-// Shots: WIDE fly-in, DROP to a close-up for the last ~50 ft, HOLD while the rotors stop and a beat after.
-// The pose is value- and velocity-continuous across the seams.
-const DECK_WIDE = 4000, DECK_DROP = 3000;
-const DECK_SPINDOWN = 1900;
-const DECK_LINGER = 2000;
-const DECK_HOLD = DECK_SPINDOWN + DECK_LINGER;
-const DECK_TOTAL = DECK_WIDE + DECK_DROP + DECK_HOLD;
-const DECK_HANDOFF_MS = 600;
-// Every yacht-local constant here is scaled by YACHT_SCALE (client/shared/yacht-hull.js).
-// The deck heaves, so its height comes from yachtPadZ(), never a constant.
-const DECK_DROP_FT = 75;    // height the close-up shot picks her up at
+/** The server has closed this seat (dispatch.js cockpit_close), with the view it's opening instead, if it is. */
+export function seatLeft(view = null) { if (_fsim) _fsim.seatLeft = { view }; }
 
 // Auto-land catch zone; matches the drawn catch volume.
 const YACHT_CATCH_RADIUS = 0.7 * YACHT_SCALE, YACHT_CATCH_CEIL_FT = 300;
 
-// Distance to the Echelon's helipad from our smooth position: { dist, hdg, tile, hull } or null.
+// The Echelon's helipad from our smooth position: { dist, hdg, tile, hull, pad } or null.
 function yachtProximity(F) {
   const map = F.map; if (!Array.isArray(map) || !map.length || !F.mapCenter || !F.pos) return null;
-  const R = (map.length - 1) / 2;
-  for (let ry = 0; ry < map.length; ry++) {
-    const row = map[ry]; if (!row) continue;
-    for (let rx = 0; rx < row.length; rx++) {
-      const c = row[rx]; if (!c || c.mark !== 'yacht') continue;
-      const sub = c.sub || { x: 0, y: 0 };
-      const yx = F.mapCenter.x + (rx - R) + sub.x, yy = F.mapCenter.y + (ry - R) + sub.y;
-      const hr = (c.heading || 0) * Math.PI / 180;
-      const PAD_OY = YACHT_PAD_OY * YACHT_SCALE;
-      const px = yx - PAD_OY * Math.sin(hr), py = yy + PAD_OY * Math.cos(hr);
-      // tile: her committed grid tile, so surfaceAt resolves her zone. hull: for the deck-cam's start.
-      return { dist: Math.hypot(px - F.pos.x, py - F.pos.y), hdg: c.heading || 0, tile: [Math.round(F.mapCenter.x + (rx - R)), Math.round(F.mapCenter.y + (ry - R))], hull: [yx, yy] };
-    }
-  }
-  return null;
+  // (where she is this frame: the picture asks again when it's painted, and gets the same answer)
+  sailShips(map, F.mapCenter.x, F.mapCenter.y);
+  const q = shipsNear(map, F.mapCenter.x, F.mapCenter.y, F.pos.x, F.pos.y, map.length)[0];
+  if (!q) return null;
+  const hdg = q.c.heading || 0, hr = hdg * Math.PI / 180, PAD_OY = YACHT_PAD_OY * YACHT_SCALE;
+  const px = q.x - PAD_OY * Math.sin(hr), py = q.y + PAD_OY * Math.cos(hr);
+  // tile: her committed grid tile, so surfaceAt resolves her zone. hull: her middle. pad: the circle's.
+  return { dist: Math.hypot(px - F.pos.x, py - F.pos.y), hdg, tile: [q.gx, q.gy], hull: [q.x, q.y], pad: [px, py] };
+}
+
+// Her pad as a roof pad is: where it is, and the feet her skids rest at on it. ⚠ She heaves and she sails, so ask
+// each frame and never keep it.
+const YACHT_PAD_TILES = 0.35;   // the circle and its rim
+function yachtPadNow(F, prox = yachtProximity(F)) {
+  if (!prox) return null;
+  const padFt = altRestingOnZ(yachtPadZ(prox.hull[0] - F.pos.x, prox.hull[1] - F.pos.y, prox.hdg));
+  return { dist: prox.dist, hdg: prox.hdg, padFt, tile: prox.tile, spot: prox.pad, yacht: true };
+}
+
+// SAT ON HER PAD, YOU GO WHERE SHE GOES: as far along, and as far round, as the pad has since the last frame. Held to
+// where you set down, she'd sail out from under you.
+function carryOnDeck(F, s) {
+  const d = F.padDeck;
+  if (!d?.yacht) return;
+  const y = !d.left && s.onGround && !F.roofLock ? yachtPadNow(F) : null, was = d.was;
+  d.was = y ? { spot: y.spot, hdg: y.hdg } : null;
+  if (!y || !was) return;
+  const dh = turnTo(was.hdg, y.hdg), a = dh * Math.PI / 180, ox = F.pos.x - was.spot[0], oy = F.pos.y - was.spot[1];
+  F.pos.x = y.spot[0] + ox * Math.cos(a) - oy * Math.sin(a);
+  F.pos.y = y.spot[1] + ox * Math.sin(a) + oy * Math.cos(a);
+  s.heading = ((s.heading + dh) % 360 + 360) % 360;
 }
 
 // ── Helipads: the Solenne's roof, and the three on the ground ────────────────────────────────
@@ -3105,15 +3123,16 @@ function padProximity(F) {
   for (let ry = 0; ry < map.length; ry++) {
     const row = map[ry]; if (!row) continue;
     for (let rx = 0; rx < row.length; rx++) {
-      const c = row[rx]; if (!c || c.kind !== 'field' || !(c.bt || c.pad)) continue;
+      const c = row[rx]; if (!c || !(c.cv || (c.kind === 'field' && (c.bt || c.pad)))) continue;   // `cv`: a pad that looks like bare ground
       const wx = F.mapCenter.x + (rx - R), wy = F.mapCenter.y + (ry - R);
-      const dist = Math.hypot(wx - F.pos.x, wy - F.pos.y);
+      const [ox, oy] = padAt(c), sx = wx + ox, sy = wy + oy;
+      const dist = Math.hypot(sx - F.pos.x, sy - F.pos.y);
       if (dist > 4 || (best && dist >= best.dist)) continue;
       // ⚠ Ask the tile first: a height of 0 is a real ground pad, not a missing one.
       // ⚠ padFt is where the skids rest (altRestingOnZ), never altForRoofZ.
-      const padZ = c.bt ? modelTopZAt(wx, wy, c, wx, wy) : 0;
+      const padZ = c.bt ? modelTopZAt(wx, wy, c, sx, sy) : 0;
       const padFt = altRestingOnZ(padZ);
-      if (c.bt ? padZ > 0 : !!c.pad) best = { dist, padFt, padZ, tile: [wx, wy] };
+      if (c.bt ? padZ > 0 : !!(c.pad || c.cv)) best = { dist, padFt, padZ, tile: [wx, wy], spot: [sx, sy] };
     }
   }
   return best;
@@ -3135,9 +3154,12 @@ function windowCellAt(F, wx, wy) {
 function parkedDeck(F) {
   if (!F.heli || !F.pos) return null;
   const tx = Math.round(F.pos.x), ty = Math.round(F.pos.y);
+  // Aboard the Echelon she's filed at the ship's tile, which is amidships: the pad's aft of it, so she's put on it.
+  const y = yachtPadNow(F);
+  if (y && y.tile[0] === tx && y.tile[1] === ty) return { tile: y.tile, ft: y.padFt, left: false, yacht: true, spot: y.spot, hdg: y.hdg };
   const c = windowCellAt(F, tx, ty);
   if (!c || c.kind !== 'field' || !c.bt) return null;
-  const z = modelTopZAt(tx, ty, c, tx, ty);
+  const [ox, oy] = padAt(c), z = modelTopZAt(tx, ty, c, tx + ox, ty + oy);
   if (!(z > 0)) return null;
   return { tile: [tx, ty], ft: altRestingOnZ(z), left: false };
 }
@@ -3242,6 +3264,12 @@ function deckFloorFt(F, s) {
   if (F.roofLock) return F.roofLock.padFt;
   const d = F.padDeck;
   if (!d || d.left) return 0;
+  if (d.yacht) {
+    const y = yachtPadNow(F);
+    if (y && y.dist <= YACHT_PAD_TILES) return (d.ft = y.padFt);
+    if (!s.onGround) { d.left = true; return 0; }
+    return d.ft;
+  }
   const c = windowCellAt(F, d.tile[0], d.tile[1]);
   const z = c ? modelTopZAt(d.tile[0], d.tile[1], c, F.pos.x, F.pos.y) : 0;
   if (z > 0) return altRestingOnZ(z);
@@ -3252,7 +3280,7 @@ function deckFloorFt(F, s) {
 
 // Pad capture: fly the last few seconds onto the pad centre. No cinematic.
 function startRoofLanding(F, s, now, prox) {
-  F.roofLock = { t0: now, padFt: prox.padFt, tile: prox.tile,
+  F.roofLock = { t0: now, padFt: prox.padFt, tile: prox.tile, spot: prox.spot, yacht: !!prox.yacht,
     from: { x: F.pos.x, y: F.pos.y, alt: s.altitude, hdg: s.heading } };
   F.roofDeparted = false;   // must leave the window before it can grab again
   F.landGrade = 'A'; F.landFpm = Math.round(Math.max(0, -(s.vs || 0)));
@@ -3261,10 +3289,12 @@ function startRoofLanding(F, s, now, prox) {
 
 function stepRoofLanding(F, s, now) {
   const L = F.roofLock, t = clampNum((now - L.t0) / ROOF_LAND_MS, 0, 1);
+  const y = L.yacht ? yachtPadNow(F) : null;
+  if (y) { L.padFt = y.padFt; L.spot = y.spot; L.tile = y.tile; }   // she's heaving, and maybe under way
   const ease = (x) => x * x * (3 - 2 * x);
   const e = ease(t);
-  F.pos.x = L.from.x + (L.tile[0] - L.from.x) * e;
-  F.pos.y = L.from.y + (L.tile[1] - L.from.y) * e;
+  F.pos.x = L.from.x + (L.spot[0] - L.from.x) * e;
+  F.pos.y = L.from.y + (L.spot[1] - L.from.y) * e;
   s.altitude = L.from.alt + (L.padFt - L.from.alt) * e;
   s.airspeed = Math.max(0, s.airspeed * (1 - e));
   s.vs = (L.padFt - L.from.alt) / Math.max(0.001, ROOF_LAND_MS / 1000) * 60 * (1 - e);
@@ -3272,34 +3302,11 @@ function stepRoofLanding(F, s, now) {
   if (t < 1) return;
   F.roofLock = null;
   // ⚠ Hand the floor to the deck, or she drops off the roof before the hangar hand-off.
-  F.padDeck = { tile: L.tile, ft: L.padFt, left: false };
-  F.deckLandTile = L.tile;
+  F.padDeck = { tile: L.tile, ft: L.padFt, left: false, yacht: L.yacht };
+  F.deckLandTile = L.yacht ? L.tile : L.spot; F.roofLanded = true;
   finishLanding(F, s);
 }
 
-function startDeckLanding(F, s, now, prox) {
-  const hdg = prox?.hdg || 0;
-  // Our capture position in her local frame (inverse of `loc`), so the fly-in starts where we are.
-  const hr = hdg * Math.PI / 180, sh = Math.sin(hr), ch = Math.cos(hr);
-  let start = null;
-  if (prox?.hull && F.pos) {
-    const wx = F.pos.x - prox.hull[0], wy = F.pos.y - prox.hull[1];
-    start = [wx * ch + wy * sh, -wx * sh + wy * ch];
-  }
-  // Approach on the reciprocal heading, then turn to hers during the drop (helideck procedure).
-  const hdg0 = (hdg + 180) % 360;
-  F.deckCine = { t0: now, hdg, hdg0, alt0: Math.max(DECK_DROP_FT + 20, s.altitude), start, done: false, seg: -1 };
-  F.deckLandTile = prox?.tile || null;
-  F._deckMap = null;
-  F.landGrade = 'A'; F.landFpm = Math.round(Math.max(0, -(s.vs || 0)));
-  if (F.toast) F.toast('The Echelon has you, coming in to land.');
-}
-
-// Shortest-path angle lerp (deg).
-function lerpAngle(a, b, t) {
-  const d = ((b - a + 540) % 360) - 180;
-  return (a + d * t + 360) % 360;
-}
 // ── Crash break-up death-cam ──────────────────────────────────────────────────
 // A severe write-off forces the external view and breaks the aircraft up; the crash is reported
 // to the server only after BREAKUP_MS, so the player always sees it.
@@ -3391,78 +3398,6 @@ function stepCrashBreakup(F, now) {
   }
 }
 
-function stepDeckLanding(F, now) {
-  const C = F.deckCine; if (!C) return;
-  const el = now - C.t0;
-  const ease = (t) => 1 - Math.pow(1 - t, 2.2);
-  // Ease-in-out for the camera so there's no speed jump at the shot seams.
-  const smooth = (t) => { const c = clampNum(t, 0, 1); return c * c * (3 - 2 * c); };
-  const hr = C.hdg * Math.PI / 180, sinh = Math.sin(hr), cosh = Math.cos(hr);
-  // Yacht-local (beam ox, fore-aft oy) to world, as drawYacht does.
-  const loc = (ox, oy) => [-oy * sinh + ox * cosh, oy * cosh + ox * sinh];
-  // ⚠ Work in her local frame and apply `loc` exactly once, or the touchdown slides off the pad.
-  const PAD = [0, YACHT_PAD_OY * YACHT_SCALE];
-  const START = C.start || [1.0 * YACHT_SCALE, 1.7 * YACHT_SCALE];   // captured position, or a canned pose
-  const padWorld = loc(PAD[0], PAD[1]);
-  // `lookAt` is the ground point the camera centres on (mapOffset).
-  let phase, ox, oy, alt, power = 0.8, propSpin = 1, landing = false, cam, lookAt = [0, 0], dome = false;
-  if (el < DECK_WIDE) {
-    // Shot 1: on-deck camera forward of the pad, looking aft as she flies in over the water.
-    phase = 'wide'; const lp = ease(el / DECK_WIDE), clp = smooth(el / DECK_WIDE);
-    ox = START[0] + (PAD[0] - START[0]) * lp; oy = START[1] + (PAD[1] - START[1]) * lp;
-    alt = C.alt0 + (DECK_DROP_FT - C.alt0) * lp;
-    landing = lp > 0.75; dome = true;
-    cam = { yaw: 180, pitch: 0.14, zoom: 0.85 - clp * 0.40 };
-    lookAt = padWorld;
-  } else if (el < DECK_WIDE + DECK_DROP) {
-    // Shot 2: same vantage, dollying in as she drops the last 75 ft.
-    phase = 'drop'; const lp = ease((el - DECK_WIDE) / DECK_DROP), clp = smooth((el - DECK_WIDE) / DECK_DROP);
-    ox = PAD[0]; oy = PAD[1]; alt = DECK_DROP_FT * (1 - lp); landing = true;
-    cam = { yaw: 180, pitch: 0.14 - clp * 0.02, zoom: 0.45 - clp * 0.15 };
-    lookAt = padWorld;
-  } else {
-    // Shot 3: arc to a three-quarter close-up while the rotors spin down.
-    phase = 'hold'; const hEl = el - DECK_WIDE - DECK_DROP;
-    ox = PAD[0]; oy = PAD[1]; alt = 0; landing = true;
-    const spin = Math.min(1, hEl / DECK_SPINDOWN);
-    power = 0.5 * (1 - spin); propSpin = 1 - spin;
-    const ip = smooth(hEl / DECK_SPINDOWN);
-    // A camera zoom, never a bigger model. Mode-7 has no tilt, so the low pitch drops the eye to her height.
-    cam = { yaw: lerpAngle(180, 110, ip), pitch: 0.12 - 0.54 * ip, zoom: 0.30 - 0.14 * ip };
-    lookAt = padWorld;
-    if (C.seg !== 2) { C.seg = 2; if (F.toast) F.toast('Skids down: winding down.'); }
-  }
-  const [hx, hy] = loc(ox, oy);
-  // Hold the reciprocal through WIDE, turn to her heading over DROP.
-  const rot = ease(clampNum((el - DECK_WIDE) / DECK_DROP, 0, 1));
-  const heliHdg = lerpAngle(C.hdg0 ?? C.hdg, C.hdg, rot);
-  // Nose down on the way in, flare near the deck, level on the pad.
-  let heliPitch;
-  if (phase === 'wide') heliPitch = -2 * clampNum(alt / 30, 0, 1);
-  else if (phase === 'drop') heliPitch = -2 + 8 * ease(clampNum((DECK_DROP_FT - alt) / DECK_DROP_FT, 0, 1));
-  else heliPitch = 6 * (1 - ease(clampNum((el - DECK_WIDE - DECK_DROP) / (DECK_SPINDOWN * 0.6), 0, 1)));
-  const heli = {
-    id: 'deck-heli', dx: hx - lookAt[0], dy: hy - lookAt[1],
-    // groundZ is the pad deck, so altDiff is feet above it. ⚠ The deck heaves: ask yachtPadZ, never a constant.
-    groundZ: yachtPadZ(0, 0, C.hdg), altDiff: alt,
-    // ⚠ `armed` picks the airframe mesh (Viper vs Dragonfly), not the master-arm state.
-    cls: F.cls, armed: F.cls === 'heli' && F.hardpoints > 0, hdg: heliHdg, bank: 0, pitch: heliPitch,
-    // Divide out VIPER_SCALE so both helis frame the same.
-    livery: F.livery, sizeMul: (F.cls === 'heli' && F.hardpoints > 0) ? 1.9 / VIPER_SCALE : 1.9,
-    power, propSpin, propDisc: propSpin > 0.15 ? 1 : 0,
-    lights: true, landing,
-  };
-  paintWindshield('fsim-ws', {
-    external: true, hideOwnShip: true, phase: 'cruise', worldBlend: 1,
-    heading: C.hdg, extYaw: cam.yaw, extPitch: cam.pitch, extZoom: cam.zoom,
-    height: 0, speed: 0, hour: F.sky?.hour, moon: F.sky?.moon, weather: F.sky?.weather, wxField: F.sky?.field, wxGround: F.sky?.ground,
-    map: deckLandingWindow(F), mapCenter: { x: 0, y: 0 }, mapOffset: { x: lookAt[0], y: lookAt[1] },
-    acX: 0, acY: 0, biomeBelow: 'water', airport: 'default',
-    contacts: [heli], padDome: dome ? { armed: true } : null,
-  });
-  if (el >= DECK_TOTAL && !C.done) { C.done = true; F.deckCine = null; F._deckMap = null; finishLanding(F, F.s); }
-}
-
 // ⚠ Module-level twin of the setup closure's fsimToast, so a call from fsimFrame isn't a ReferenceError.
 function fsimToast(txt) { try { _fsim?.toast?.(txt); } catch {} }
 
@@ -3529,7 +3464,6 @@ function fsimFrameBody(now) {
   const { s, P, input } = F;
 
   // The cinematics freeze physics and render themselves.
-  if (F.deckCine) { stepDeckLanding(F, now); F.raf = requestAnimationFrame(fsimFrame); return; }
   if (F.crashCine) { stepCrashBreakup(F, now); F.raf = requestAnimationFrame(fsimFrame); return; }
   // ⚠ Once landed, hold the last frame; resuming the sim would flash the craft airborne again.
   if (F.landed) { F.raf = requestAnimationFrame(fsimFrame); return; }
@@ -3647,7 +3581,11 @@ function fsimFrameBody(now) {
   F.coneFt = landformFloorFt(F.pos.x, F.pos.y);
   // …and so is the wildlands' own height (RENDER_TUNE.groundZ): hills she can land on, cliffs she can't.
   F.reliefFt = reliefFloorFt(F.pos.x, F.pos.y);
+  carryOnDeck(F, s);
   s.groundFt = Math.max(deckFloorFt(F, s), F.coneFt, F.reliefFt);
+  // ⚠ Parked on the Echelon she goes up and down with the deck. Left at one height, a falling deck reads as a take-off
+  // and the next rise as a landing, which put you out of the seat (2026-12-29).
+  if (s.onGround && F.padDeck?.yacht && !F.padDeck.left) s.altitude = s.groundFt;
   F.acc = Math.min((F.acc || 0) + dt, 0.5);
   let nSteps = 0;
   perfBegin('sim:physics');
@@ -3750,7 +3688,7 @@ function fsimFrameBody(now) {
 
   // ── Rooftop helideck auto-land ────────────────────────────────────────────────────
   // Fly into the catch column and the deck brings you down; CFIT is suppressed during the lock.
-  const roofProx = (F.heli && !F.landed && !F.deckCine && F.reportedAirborne) ? padProximity(F) : null;
+  const roofProx = (F.heli && !F.landed && F.reportedAirborne) ? padProximity(F) : null;
   const roofCeil = roofProx ? padCeilFt(roofProx.padZ, roofProx.padFt) : 0;
   // The arrive/depart decision lives in pad-catch.js, under a headless gate.
   const roofStep = padCatchStep(F.roofDeparted, roofProx, roofCeil, s, ROOF_CATCH_R);
@@ -3988,9 +3926,10 @@ function fsimFrameBody(now) {
       } else { F.landGrade = null; F.landFpm = 0; }
     }
   }
-  // Stopped: a fixed-wing at a field parks itself; a heli parks only on the Echelon, else prompt.
+  // Stopped: a fixed-wing at a field parks itself. A heli is parked by a pad's own catch, and anywhere else (or put back
+  // down on a pad it never left) is told how to get out.
   if (F.rolling && s.onGround && s.airspeed < 5) {
-    if ((F.onField && !F.heli) || (F.heli && F.onYacht)) finishLanding(F, s);
+    if (F.onField && !F.heli) finishLanding(F, s);
     else if (!F.stopHinted) { F.stopHinted = true; if (F.toast) F.toast(F.heli ? 'DOWN: ' + keyText('flight.out') + ' gets you out' : 'STOPPED: cut the ENGINE to shut down & park'); }
   }
 
@@ -4003,15 +3942,15 @@ function fsimFrameBody(now) {
   if (s.onGround && nearPad) F.yachtDeparted = false;
   else if (!nearPad || s.altitude > YACHT_REARM_FT) { F.yachtDeparted = true; F.autoLandNoticed = false; }
 
-  if (F.heli && nearPad && F.yachtDeparted && !s.onGround && !F.landed && !F.deckCine && F.reportedAirborne
+  if (F.heli && nearPad && F.yachtDeparted && !s.onGround && !F.landed && F.reportedAirborne
       && s.altitude <= 440 && s.altitude > YACHT_CATCH_CEIL_FT && !F.autoLandNoticed) {
     F.autoLandNoticed = true;
     if (F.toast) F.toast('⚠ AUTO-LAND ARMING: drop into the green zone over the pad and she\'ll bring you down.');
   }
   // Capture on entry, with no speed or sink gate.
-  if (F.heli && nearPad && F.yachtDeparted && !s.onGround && !F.landed && !F.deckCine && F.reportedAirborne
+  if (F.heli && nearPad && F.yachtDeparted && !s.onGround && !F.landed && !F.roofLock && F.reportedAirborne
       && s.altitude <= YACHT_CATCH_CEIL_FT) {
-    startDeckLanding(F, s, now, prox);
+    startRoofLanding(F, s, now, yachtPadNow(F, prox));
   }
 
   fsimHorn(F, dt);
@@ -4137,9 +4076,9 @@ function fsimFrameBody(now) {
 
   const canOut = F.mr ? merlinParkable(F) : !!s.onGround;
   document.getElementById('fsim-disembarkbtn')?.classList.toggle('on', canOut);
-  F.exit?.tick(canOut && Math.abs(s.airspeed || 0) <= 1.5 && !(F.input.throttle > 0.03) && !F.crashCine && !F.deckCine && !freeCam.active, isHoverBike(F.cls) ? 'Get off' : 'Get out');
+  F.exit?.tick(canOut && Math.abs(s.airspeed || 0) <= 1.5 && !(F.input.throttle > 0.03) && !F.crashCine && !freeCam.active, isHoverBike(F.cls) ? 'Get off' : 'Get out');
   // in its place in the air: the way out that doesn't wait for the ground
-  document.getElementById('fsim-bailbtn')?.classList.toggle('on', !s.onGround && F.reportedAirborne && !(F.mr && merlinParkable(F)) && !F.crashCine && !F.deckCine);
+  document.getElementById('fsim-bailbtn')?.classList.toggle('on', !s.onGround && F.reportedAirborne && !(F.mr && merlinParkable(F)) && !F.crashCine);
   if (isHoverCar(F.cls)) {
     if (!s.onGround && F.doorWant) F.doorWant = false;   // never airborne with the doors out
     document.getElementById('fsim-doorbtn')?.classList.toggle('on', merlinParkable(F));
@@ -4166,7 +4105,7 @@ function fsimFrameBody(now) {
     let bestBore = Infinity;
     for (const c of F.contacts) {
       const drS = Math.min(CONTACT_DR_MAX, (now - (c.t || now)) / 1000);
-      const spd = (c.ias || 0) / KT_MS * paceAt(c.alt), hr = (c.hdg || 0) * Math.PI / 180;
+      const spd = contactPace(c), hr = (c.hdg || 0) * Math.PI / 180;
       const cx = c.x + Math.sin(hr) * spd * drS, cy = c.y - Math.cos(hr) * spd * drS;
       const dx = cx - F.pos.x, dy = cy - F.pos.y, rng = Math.hypot(dx, dy);
       if (rng < contactNear) contactNear = rng;
@@ -4175,9 +4114,10 @@ function fsimFrameBody(now) {
       // A ground contact pins to groundZ 0; airborne ones use the altitude delta.
       const brk = surfaceBreakup(c.surfaces);
       const cv = c.onGround
-        ? { id: c.id, dx, dy, groundZ: 0, altDiff: 0, ias: (c.ias || 0) / KT_MS, rng, bore, reg: c.reg, hullPct: c.hullPct, cls: c.cls, armed: c.armed, hdg: c.hdg, bank: c.bank, pitch: c.pitch, livery: c.livery, ...(c.livery?.variant && c.livery.variant !== 'stock' ? { variant: c.livery.variant } : {}), firing: c.firing, breakup: brk, anim: c.anim || null, gearAnim: c.gear, rider: c.rider || null }
+        ? { id: c.id, ...(c.cls === 'column' ? columnFields(c) : null), dx, dy, groundZ: 0, altDiff: 0, ias: (c.ias || 0) / KT_MS, rng, bore, reg: c.reg, hullPct: c.hullPct, cls: c.cls, armed: c.armed, hdg: c.hdg, bank: c.bank, pitch: c.pitch, livery: c.livery, ...(c.livery?.variant && c.livery.variant !== 'stock' ? { variant: c.livery.variant } : {}), firing: c.firing, breakup: brk, anim: c.anim || null, gearAnim: c.gear, rider: c.rider || null }
         : { id: c.id, dx, dy, altDiff: (c.alt || 0) - s.altitude, rng, bore, reg: c.reg, hullPct: c.hullPct, cls: c.cls, armed: c.armed, hdg: c.hdg, bank: c.bank, pitch: c.pitch, livery: c.livery, ...(c.livery?.variant && c.livery.variant !== 'stock' ? { variant: c.livery.variant } : {}), firing: c.firing, breakup: brk, anim: c.anim || null, gearAnim: c.gear, rider: c.rider || null };
       contactView.push(cv);
+      if (c.mode === 'wreck') continue;   // (she's already dead: the gun and the seeker want something that isn't)
       if (bore < bestBore) { bestBore = bore; designated = cv; }
     }
     if (designated) designated.designated = true;
@@ -4411,7 +4351,7 @@ function fsimFrameBody(now) {
     // The Merlin low down sees from its own seat: half a metre of cushion and a metre of seat is
     // about 1.5 m (0.083 tiles; a 1.75 m pedestrian is 0.097), under the street lights, not the
     // aircraft's 4 m ground eye. It eases back to the aircraft eye by 30 ft over the ground.
-    ...(F.mr ? merlinEye(s, isHoverBike(F.cls) ? bikeEye(F.cls) : MERLIN_SEAT_EYE) : {}),
+    ...(F.mr ? seatEyeOver(s, isHoverBike(F.cls) ? bikeEye(F.cls) : MERLIN_SEAT_EYE, F.reliefFt) : {}),
     // A hover bike has no cabin: the rider sees the whole bike under them (its arms are in its mesh,
     // drawn only from here), the saddle slid under the eye (its row's seatSlide in hover-bikes.js, about the
     // saddle's station), the bike carried at the seat's eye whatever the height, and a near plane close enough
@@ -4441,7 +4381,7 @@ function fsimFrameBody(now) {
     // Fixed gear draws no lever.
     gearFixed: !F.gearRetract,
     gearDown: !F.gearRetract || !F.gearUp,
-    stall: !!(s.stalled || s.stallMargin < 0.35),
+    stall: !!(s.stalled || s.stallMargin < 0.35 || fansStalled(F)),
     bingo: !!(F.fuel <= 0 || F.warn === 'BINGO'),
     powered: !!F.powered, altOn: !!F.engineOn,
     // Seconds since the busbars came live, for the 2076 cockpits' boot (interior-cockpit-kit bootAge).
@@ -4529,8 +4469,8 @@ function fsimFrameBody(now) {
     cockpitTilt: F.hasVisor ? clampNum(F.noseVisor ?? 0, 0, 1) : 0,   // first-person camera pitches with the raised nose
     onGround: !!r.onGround,
     // Echelon guidance dome, armed inside the capture window.
-    padDome: (F.heli && F.reportedAirborne && !F.deckCine) ? { armed: !!F.onYacht } : null,
-    roofPad: (F.heli && F.reportedAirborne && !F.deckCine && F.roofPadShow) ? { armed: !!(F.roofPadArmed || F.roofLock) } : null,
+    padDome: (F.heli && F.reportedAirborne) ? { armed: !!F.onYacht } : null,
+    roofPad: (F.heli && F.reportedAirborne && F.roofPadShow) ? { armed: !!(F.roofPadArmed || F.roofLock) } : null,
   });
   perfEnd();   // sim:paint
 
@@ -4562,6 +4502,14 @@ function fsimFrameBody(now) {
       if (parts.length) sendCmdSilent('flocksync ' + parts.join(' '));
     }
     // ⚠ Never advance mapCenter here; it stays paired with the server's map (flightSimContext).
+  }
+  // A hover bike's engine follows the grip, so it's driven every frame and not four times a second. On the road the grip
+  // is the pedal; in the air it's the lever and how far forward you're pushing.
+  if (isHoverBike(F.cls)) {
+    const road = merlinRoad(F), row = road ? roadRow(F) : airRow(F), vk = -(s.airspeed || 0) * Math.cos((F.extOrbit || 0) * Math.PI / 180);
+    tickBikeEngine(F.cls, { on: !!F.engineOn && !F.deadStick, grip: road ? thr : clampNum(thr * 0.55 + Math.max(0, -(input.elevator || 0)) * 0.7, 0, 1),
+      v: (s.airspeed || 0) / (road ? row.topSpeed : row.vne), boost: !!F.mr?.boostOn, flame: F.mr?.flame || 0, ext: !!F.external,
+      doppler: F.external ? clampNum(1 / (1 - vk / DOPPLER_C), 0.92, 1.1) : 1, underwater: F.dk?.uw || 0 }, dt);
   }
   if (F.audioAcc >= 0.25) {
     F.audioAcc = 0;
@@ -4937,7 +4885,8 @@ function paintGauges(cv, g) {
       { lbl: 'STALL', on: !!g.stall, col: '#ff5a5b' },
     ];
     if (g.hasVisor) tiles.push({ lbl: 'NOSE', on: (g.noseVisor || 0) > 0.02, col: '#ff5a5b' });
-    if (eng === 'heli') tiles.push({ lbl: 'AUTO', on: !!g.autorot, col: '#ffb23e' }, { lbl: 'LO NR', on: !!g.lowNr, col: '#ff5a5b' }, { lbl: 'VRS', on: !!g.vrs, col: '#ff5a5b' });
+    if (eng === 'heli') tiles.push({ lbl: 'AUTO', on: !!g.autorot, col: '#ffb23e' });
+    if (eng === 'heli' && !isHoverCraft(g.craft)) tiles.push({ lbl: 'LO NR', on: !!g.lowNr, col: '#ff5a5b' }, { lbl: 'VRS', on: !!g.vrs, col: '#ff5a5b' });
     if (g.hardpoints > 0 && !gun) tiles.push({ lbl: 'ARM', on: !!g.armed, col: '#ff5a3a' });
     if (gun) { gunStores(ctx, koR, innerR, H * 0.10, H * 0.52, g); annunTiles(ctx, koR, H * 0.58, innerR, H * 0.9, tiles); }
     else annunTiles(ctx, koR, H * 0.14, innerR, H * 0.86, tiles);
@@ -5008,12 +4957,18 @@ function paintLocal(ctx, W, H, F, ox, oy) {
 }
 
 // Traffic darts, dead-reckoned and clamped to the edge, drawn inside the rotated frame.
+// How fast a contact is really crossing the map: the war party drives at the road's pace, everything else at the air's.
+const contactPace = (c) => (c.cls === 'column' ? columnPace(c.ias) : (c.ias || 0) / KT_MS * paceAt(c.alt));
+// What the renderer needs of one of the column's rigs that a view's contact doesn't otherwise carry: which of the nine it is
+// (it isn't a livery), whether it's a wreck or breathing fire, and the Howl's bit of road (glass/column-fx.js, drawHounds).
+const columnFields = (c) => ({ variant: c.variant, mode: c.mode, flame: c.flame, way: c.way, clock: c.clock });
 function paintMfdContacts(ctx, W, H, F, cell) {
   const cs = F.contacts; if (!cs || !cs.length) return;
   const now = performance.now(), lim = Math.min(W, H) * 0.46;
   for (const c of cs) {
+    if (c.mode === 'wreck') continue;   // a hulk on the road isn't traffic
     const drS = Math.min(CONTACT_DR_MAX, (now - (c.t || now)) / 1000);
-    const spd = (c.ias || 0) / KT_MS * paceAt(c.alt), hr = (c.hdg || 0) * Math.PI / 180;
+    const spd = contactPace(c), hr = (c.hdg || 0) * Math.PI / 180;
     const cx = c.x + Math.sin(hr) * spd * drS, cy = c.y - Math.cos(hr) * spd * drS;
     let px = (cx - F.pos.x) * cell, py = (cy - F.pos.y) * cell;
     const mag = Math.hypot(px, py); let edge = false;
@@ -5151,7 +5106,9 @@ export function flightSimContext(msg) {
   const wasExposed = !!(F.aa && F.aa.exposed);
   F.aa = msg.aa || null;       // AA envelope
   if (F.aa && F.aa.exposed && !wasExposed) aaWarn();
-  F.deadStick = F.fuel <= 0;
+  // Out of fuel, or choked on ash. The server says when it catches again.
+  if ('flameout' in msg && !!msg.flameout !== !!F.flameout) { F.flameout = !!msg.flameout; fsimToast(F.flameout ? 'ENGINE OUT: choked with ash. Glide clear and it will relight' : 'ENGINE RELIT'); }
+  F.deadStick = F.fuel <= 0 || !!F.flameout;
 }
 
 // Hit feedback only; the consequences are the server's.
@@ -5284,7 +5241,7 @@ export function flightSimContacts(msg) {
   // somebody falling (plugins/flight/skydive.js) is drawn and nothing else: never a target, a dart on the map or a noise
   const all = msg.contacts || [], divers = all.filter((c) => c?.cls === 'diver');
   if (divers.length || F.divers) (F.divers ??= makeContactTrack()).update(divers);
-  F.contacts = all.filter((c) => c?.cls !== 'diver').map(c => ({ ...c, t: now }));
+  F.contacts = all.filter((c) => c?.cls !== 'diver' && !c?.far).map(c => ({ ...c, t: now }));
 }
 
 // Dispatch uses this to keep room renders off the cockpit.
@@ -5368,6 +5325,7 @@ export function closeFlightSim() {
   F.gpsClose?.();
   for (const [t, ty, fn, op] of F.listeners) { try { t.removeEventListener(ty, fn, op); } catch {} }
   try { disposeWindshield('fsim-ws'); } catch {}
+  veilReady('fsim-ws', null);
   try { clearFlightDrugFx(document.getElementById('fsim-root')?.querySelector('.fsim-view'), document.getElementById('fsim-ws')); } catch {}
   stopEngineAudio(); stopBoatContacts();
   document.body.classList.remove('fsim-noglass');

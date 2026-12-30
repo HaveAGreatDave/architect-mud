@@ -21,15 +21,18 @@ import { gaitClips, gaitDir, RUN_GAIT, GAIT_ALIAS } from './actor-gait.js';
 import { poleSolver, POLE } from './actor-pole.js';
 import { planter } from './actor-plant.js';
 import { moodClips, MOOD_ACTS, MOOD_IDLES } from './actor-moods.js';
-import { momentClips } from './actor-moments.js';
+import { momentClips, mixSteps } from './actor-moments.js';
 import { rideClips } from './actor-rides.js';
 import { mocapClips, setMocap, MOCAP } from './actor-mocap.js';
 import { dancer, danceReader } from './actor-dance.js';
+import { clubClips } from './actor-club.js';
 import { MOCAP_DANCES } from './mocap-dances.js';
 import { footLock } from './actor-footlock.js';
 import { turner } from './actor-turn.js';
 import { seater, attituder } from './actor-seat.js';
+import { stooler } from './actor-stool.js';
 import { stander } from './actor-stand.js';
+import { climber } from './actor-stairs.js';
 import { leapClips, HOP_END } from './actor-jump.js';
 import { CLIP_EDITS } from './actor-clip-edits.js';
 import { layClip, smearsAt } from '../../../shared/clip-layers.js';
@@ -1447,6 +1450,10 @@ function sitPassRemotePose(p) {
 // `home` ones only on a sofa or an armchair, where there's a set to watch and a game to play (pairsOf).
 export const ACTOR_PAIR_ACTS = [['sitChat', 'sitListen', 4], ['sitLaughPair', 'sitLaughPair', 1.5], ['sitShowPhone', 'sitLookPhone', 1.5], ['sitNudge', 'sitNudged', 0.8],
   ['sitCheers', 'sitCheers', 1, 'home'], ['sitGamePair', 'sitGamePair', 1.5, 'home'], ['sitGameWin', 'sitGameLose', 1, 'home'], ['sitPassRemote', 'sitPassRemote', 0.6, 'home']];
+// The same for two people stood facing each other (gl/room-people.js pairsOf). Their looks go to opposite hands, which is
+// the same way for the two of them; `see` is how much of it they spend looking at each other.
+export const ACTOR_STAND_ACTS = [{ a: 'talk', b: 'listen', w: 4, see: 0.8 }, { a: 'talk', b: 'idleArms', w: 1.2, see: 0.8 }, { a: 'talk', b: 'wait', w: 1, see: 0.7 },
+  { a: 'mo.laugh.R3', b: 'mo.laugh.L2', w: 1.1, see: 0.6 }, { a: 'mo.look.R2', b: 'mo.look.L2', w: 0.6, see: 0 }];
 // One pose's arms, neck and head on another's body: a standing clip's hands on a seated or lying body.
 const UPPER_BONES = ['uarmR', 'farmR', 'handR', 'uarmL', 'farmL', 'handL', 'neck', 'head'];
 function takeArms(P, Q, bones = UPPER_BONES) {
@@ -4597,6 +4604,8 @@ function slumShiverPose(p) {
 let runGait = null;
 // and its jump the close-up figure's (actor-jump.js), which hangs in the air by its hips (`airs`)
 let leaps = null;
+// and its dance one of the club's steps (actor-club.js), sixteen beats of it
+let clubStep = null;
 const hopClip = (name, i) => { const at = (p) => Math.min(0.999, p / HOP_END); return { name, frames: 16, dur: 0.95, fn: (p) => leaps[i].fn(at(p)), airs: (p) => leaps[i].face(at(p)).hang }; };
 // Frames per clip and seconds per cycle. The walk's cycle time is only its nominal pace: in the game
 // its phase follows the distance walked (see actorStrideM), so it is never read as a clock.
@@ -4697,6 +4706,9 @@ const CLIPS = [
   { name: 'run', frames: 24, dur: 0.62, fn: (p) => runGait.fn(p), walk: true, fly: true, lifts: true },
   // Another player's jump, standing and off a run (jump-seen.js hopDraw), played by how far through it they are.
   hopClip('hop', 0), hopClip('hopRun', 1),
+  // Somebody dancing, whose own figure isn't built yet or who's seen from the next room (oneworld-people.js clipOf). ⚠ The
+  // bake is a texture a frame high and WebGL2 only promises 2048: with this one it's 1948.
+  { name: 'crowdDance', frames: 80, dur: 16 * DANCE_BEAT, fn: (p) => clubStep(p) },
 ];
 export const ACTOR_CLIPS = CLIPS.map(({ name, frames, dur }) => ({ name, frames, dur }));
 // The clips that walk, whose phase is the distance walked over actorStrideM(name) rather than the clock.
@@ -4912,6 +4924,9 @@ export const ACTOR_IDLES = {
   // with a table over their knees (gl/room-people.js atTable): nothing that brings a leg up, which went through the top
   sitTable: [['sitRest', 4], ['sitAnkles', 2], ['sitTuck', 1.5], ['sitClasp', 1.5], ['sitLean', 1], ['sitFold', 2],
     ['sitScratch', 0.5], ['sitNeck', 0.5], ['sitWatch', 0.5], ['sitYawn', 0.3], ['sitRub', 0.4]],
+  // at a chessboard: their hands are resting on it (gl/figure-rest.js), so only the clips that leave them free. A
+  // scratch, a yawn or a look at the watch took a hand out over the men on its way
+  sitBoard: [['sitRest', 5], ['sitAnkles', 2.5], ['sitTuck', 2], ['sitLean', 1]],
   // on a sofa or an armchair (gl/room-people.js HOME_SEAT): the same, and the things people do at home
   sitHome: [['sitRest', 3], ['sitSprawl', 1.5], ['sitBack', 2], ['sitCross', 2], ['sitCrossR', 2], ['sitAnkles', 2], ['sitTuck', 1], ['sitPhone', 1.5], ['sitScroll', 1],
     ['sitMug', 2], ['sitCan', 1.5], ['sitBook', 1.5], ['sitRemote', 2], ['sitGame', 1.2], ['sitFold', 1], ['sitYawn', 0.4], ['sitStretch', 0.4]],
@@ -4938,13 +4953,15 @@ export const ACTOR_IDLES = {
   bar: [['wipe', 2.5], ['polish', 2.5], ['pour', 2], ['tapPull', 1.5], ['shakeTin', 1.2], ['checkBottle', 0.8], ['slideGlass', 0.8], ['counter', 2], ['idle', 1.5], ['wait', 1], ['idleLook', 1], ['count', 0.5]],
   shop: [['counter', 3], ['idle', 2], ['tidy', 2], ['count', 1.5], ['write', 1.5], ['wait', 1.5], ['idleWatch', 1], ['idleLook', 1], ['idleBehind', 1]],
   // a dancer on shift: at her pole, or working the floor where there isn't one
-  pole: [['poleHold', 3], ['poleLean', 2.5], ['poleSlide', 2.5], ['poleHug', 2], ['poleKick', 1.5], ['poleWalk', 2], ['poleSpin', 1.5], ['poleChair', 1], ['poleClimb', 1], ['poleInvert', 0.8], ['dance', 1], ['stepTouch', 1.2], ['clapAlong', 0.8], ['crowdWave', 0.8], ['bodyRoll', 1], ['backArch', 1], ['hairWhip', 0.5], ['wiggle', 0.6], ['squeeze', 0.6]],
-  floorwork: [['stepTouch', 2.5], ['clapAlong', 1.5], ['crowdWave', 1.2], ['jump', 1], ['wiggle', 1.5], ['squeeze', 1.2], ['dance', 3], ['hipCircle', 2], ['bodyRoll', 2], ['shimmy', 1.5], ['lookBack', 1.5], ['dropLow', 1.5], ['backArch', 1], ['hairWhip', 1], ['kneelRoll', 0.8]],
+  pole: [['poleHold', 3], ['poleLean', 2.5], ['poleSlide', 2.5], ['poleHug', 2], ['poleKick', 1.5], ['poleWalk', 2], ['poleSpin', 1.5], ['poleChair', 1], ['poleClimb', 1], ['poleInvert', 0.8], ['dance', 1], ['stepTouch', 1.2], ['clapAlong', 0.8], ['crowdWave', 0.8], ['bodyRoll', 1], ['backArch', 1], ['hairWhip', 0.5], ['clubGroove', 1.2], ['clubSway', 1], ['clubHeels', 0.8]],
+  // (each dancer draws these by their own liking, gl/room-people.js idlePlanOwn, so no two dance the same set)
+  floorwork: [['clubSide', 2.2], ['clubRock', 1.8], ['clubVine', 1.5], ['clubGroove', 2], ['clubSway', 1], ['clubMarch', 0.9], ['clubHeels', 1.2], ['clubSquare', 1.2], ['clubCharleston', 1], ['clubShuffle', 1.2], ['clubTurn', 1.3],
+    ['stepTouch', 1], ['dance', 2.5], ['clapAlong', 0.6], ['crowdWave', 0.6], ['jump', 0.5], ['bodyRoll', 0.6], ['lookBack', 0.4], ['backArch', 0.3], ['hairWhip', 0.4]],
   // half undressed or more (plugins/roomstage `peel`): no standing about, more of the big moves
   poleHot: [['poleLean', 3], ['poleSlide', 3], ['poleHug', 3], ['poleKick', 2], ['poleWalk', 1.5], ['poleSpin', 2], ['poleChair', 1.5], ['poleClimb', 1.5], ['poleInvert', 1.5], ['poleHold', 1.5], ['squeeze', 1.5], ['wiggle', 1.2], ['bodyRoll', 1.5], ['dropLow', 1], ['backArch', 1], ['hairWhip', 1]],
   floorHot: [['wiggle', 2.5], ['squeeze', 2.5], ['jump', 1.5], ['bodyRoll', 3], ['dropLow', 2.5], ['hipCircle', 2], ['hairWhip', 2], ['kneelRoll', 2], ['dance', 2], ['lookBack', 1.5], ['backArch', 1.5]],
   // somebody in the room watching a dancer (plugins/roomstage `punter`): looking, clapping, a note in the air
-  punter: [['nodAlong', 2.5], ['stare', 2], ['clap', 1.5], ['fistPump', 1], ['billWave', 1], ['leanIn', 1], ['idleHip', 1], ['idle', 1], ['wink', 0.5]],
+  punter: [['clubPunter', 3], ['clubPunterSide', 1.6], ['nodAlong', 2.5], ['stare', 1], ['clap', 1.2], ['fistPump', 0.8], ['billWave', 0.8], ['leanIn', 1], ['idleHip', 0.8], ['idle', 0.6], ['wink', 0.5]],
   sitPunter: [['sitNodAlong', 2], ['sitStare', 2], ['sitBack', 2], ['sitClap', 1.5], ['sitFistPump', 1], ['sitBillWave', 1], ['sitLean', 1], ['sitDrink', 1], ['sitWink', 0.5]],
   // a machine (flags.figure.manner): squared up and still, nothing a person does to pass the time
   machine: [['machine', 4], ['machineLook', 2], ['dominant', 1]],
@@ -4958,8 +4975,9 @@ export const ACTOR_IDLES = {
     ['idleScratch', 0.5], ['idleWatch', 0.5], ['idleNeck', 0.5], ['idleCough', 0.3]],
 };
 // How long one of those is held before the next: a sleeper turns over now and then, not every ten seconds.
-// A dancer's is eight bars, so every clip of hers plays a whole number of times in it (gl/room-people.js starts it on a bar).
-// A punter's is five bars, the claps and fist pumps of four beats each played whole in it.
+// A dancer's is sixteen bars at her pole and eight on the floor, so every clip of hers plays a whole number of times in it
+// (gl/room-people.js starts it on a bar), and so is a punter's on their feet.
+// A punter's in a chair is five bars, the claps and fist pumps of four beats each played whole in it.
 // THE MOCAP SWITCH (actor-mocap.js): on, the plain `idle` in these lists is the captured idles and the ordinary walk is
 // the captured walk, with the runs and moods (setMocap below turns it on, as the game ships); off, everything is as
 // authored. Returns whether it's on; no argument just asks.
@@ -4972,7 +4990,7 @@ const GROOVE = {
   poleHold: { k: 0.4 }, poleLean: { k: 0.25 }, poleSlide: { k: 0.3 }, poleHug: { k: 0.2 }, poleKick: { k: 0.3 },
 };
 if (typeof globalThis !== 'undefined') globalThis.__mocap = actorMocap;
-export const ACTOR_IDLE_SLOT = { sleep: 45, out: 60, lie: 20, sitSleep: 30, sitOut: 60, pole: 64 * DANCE_BEAT, floorwork: 64 * DANCE_BEAT, poleHot: 64 * DANCE_BEAT, floorHot: 64 * DANCE_BEAT, punter: 20 * DANCE_BEAT, sitPunter: 20 * DANCE_BEAT };
+export const ACTOR_IDLE_SLOT = { sleep: 45, out: 60, lie: 20, sitSleep: 30, sitOut: 60, pole: 64 * DANCE_BEAT, floorwork: 32 * DANCE_BEAT, poleHot: 64 * DANCE_BEAT, floorHot: 64 * DANCE_BEAT, punter: 32 * DANCE_BEAT, sitPunter: 20 * DANCE_BEAT };
 // The lists that keep the beat: their slots start on a bar, not anywhere off the id, and play off the music's beat when
 // there's music (gl/room-people.js danceTime)
 export const ACTOR_ON_BEAT = new Set(['pole', 'floorwork', 'poleHot', 'floorHot', 'punter', 'sitPunter']);
@@ -5021,8 +5039,23 @@ function wideKnees(P) {
 export const actorSeatMove = seater({ fk: fkLegs, B, plant, replant, newPose, armTo, feet: IDLE_FEET, sole: figureSole(), toe: BONES[B.toeL][2], ankle: REST[B.footL][1] });
 // How somebody's sat (actor-seat.js ATTITUDES): their own legs, hips and lean laid on a seated clip's pose
 export const actorSitAttitude = attituder({ fk: fkLegs, B, replant, seatLeg, arm, armTo, rest: () => sitting(-4), sole: figureSole(), toe: BONES[B.toeL][2], ankle: REST[B.footL][1] });
+// How somebody's sat on a bar stool, and their turn on it (actor-stool.js)
+export const actorStool = stooler({ fk: fkLegs, B, replant, legTo, footTo, ankleAt, zeroR, rest: () => sitting(-4), sole: figureSole(), toe: BONES[B.toeL][2], ankle: REST[B.footL][1] });
 // How somebody's stood (actor-stand.js STANCES): their own feet, hips and shoulders under a standing clip's arms
 export const actorStand = stander({ fk, B, plant, clipPose: (name, p) => { const c = ROOM_CLIPS.find((q) => q.name === name) || CLIPS.find((q) => q.name === name); return c ? { P: c.fn(p), mocap: !!c.mocap || /^idleMocap/.test(name) } : null; } });
+// Up and down a flight (actor-stairs.js): the feet on its treads under a gait's own arms. `calm` is the middle of that
+// gait's arm swing, which a stair takes a share of the swing back to.
+const _climb = climber({ fk: fkLegs, B, setR, zeroR, legTo, footTo, ankleAt, LEG, BALL }), _calm = new Map();
+function calmOf(name) {
+  let m = _calm.get(name);
+  if (m) return m;
+  const c = clipNamed(name), n = 8;
+  m = ['uarmL', 'farmL', 'uarmR', 'farmR'].map((b) => [B[b], [0, 0, 0]]);
+  for (let i = 0; i < n; i++) { const P = c.fn(i / n); for (const [b, v] of m) for (let k = 0; k < 3; k++) v[k] += P.r[b * 3 + k] / n; }
+  _calm.set(name, m);
+  return m;
+}
+export const actorClimb = (P, q, gait) => _climb(P, { ...q, calm: calmOf(gait) });
 // ROOM's gaits (actor-gait.js): walks solved by IK from where the feet go, each with its own stride
 ROOM_CLIPS.push(...gaitClips({ newPose, setR, zeroR, fk: fkLegs, B, BONES, REST, bump, smooth, TAU, DEG, aimFoot }));
 // panic, and more to idle at (actor-moods.js); its seated ones are already sitOf's, so they get their Wide below
@@ -5051,6 +5084,10 @@ ROOM_CLIPS.push(...mocapClips({ newPose, plant, B, setR, zeroR, fk: fkLegs, legT
     c.fn = D.groove(f, Math.round(c.dur / DANCE_BEAT), sway.read, sway.beats, /^pole/.test(n) ? { ...o, pole: POLE } : o);
   }
 }
+// CLUB DANCING (actor-club.js): steps, arms and a body on the beat, put together off each dancer's id
+const CLUB_CLIPS = clubClips({ newPose, plant, setR, fk, B, LEG, HIP: BONES[B.thighL][2][0], reachArm: dancer({ newPose, plant, replant, B, BONES, fk, setR, zeroR }).reachArm }, DANCE_BEAT);
+ROOM_CLIPS.push(...CLUB_CLIPS);
+clubStep = CLUB_CLIPS.find((c) => c.name === 'clubSide').fn;
 setMocap(true, ACTOR_IDLES);
 runGait = ROOM_CLIPS.find((c) => c.name === (GAIT_ALIAS[RUN_GAIT] || RUN_GAIT));
 for (const c of ROOM_CLIPS.slice()) {
@@ -5084,9 +5121,10 @@ export function actorClipEdit(name, doc = null) {
   c.fn = doc ? layClip(c.raw.fn, doc, strikeMarks(name), EDIT_RIG) : c.raw.fn;
   // the same on a gait walked another way or at another stride, or it came and went with their speed
   if (c.raw.dirFn) {
-    let a = 0, sk = 1;
-    const laid = doc ? layClip((p) => c.raw.dirFn(p, a, sk), doc, strikeMarks(name), EDIT_RIG) : null;
-    c.dirFn = laid ? (p, way = 0, k = 1) => { a = way; sk = k; return laid(p); } : c.raw.dirFn;
+    let a = 0, sk = 1, by = null;
+    const arm = { uarmL: 'armL', farmL: 'armL', uarmR: 'armR', farmR: 'armR' }, gain = (n) => (by && arm[n] ? by.style[arm[n]] ?? 1 : 1);
+    const laid = doc ? layClip((p) => c.raw.dirFn(p, a, sk, by), doc, strikeMarks(name), { ...EDIT_RIG, gain }) : null;
+    c.dirFn = laid ? (p, way = 0, k = 1, who = null) => { a = way; sk = k; by = who; return laid(p); } : c.raw.dirFn;
   }
   c.dur = doc?.dur && !c.walk ? doc.dur : c.raw.dur;
   for (const list of [ACTOR_CLIPS, ACTOR_ROOM_CLIPS]) { const e = list.find((x) => x.name === name); if (e) e.dur = c.dur; }
@@ -5555,6 +5593,7 @@ function toonTable(clip, sigmaS) {
 // `toon` ({ k, sigma }) laid on `pose` at `ph`: the clip's own difference there, `k` times.
 function toonOver(pose, clip, ph, toon0) {
   // (an edited clip says how much of it it takes: one with a wind-up keyed by hand would get a second on top)
+  if (clip.club) return;   // (its beats are drawn as hard as that dancer hits them already)
   const share = clip.edit?.toon ?? 1, toon = toon0 && share !== 1 ? { ...toon0, k: toon0.k * share } : toon0;
   if (!toon || !(toon.k > 0)) return;
   if (clip.walk) solveRoot(clip);
@@ -5569,7 +5608,9 @@ export function actorSkinAt(name, phase, opt = null) {
   const ph = phaseIn(clip, phase), dir = opt && clip.dirFn && offAhead(opt.dir) ? opt.dir : 0;
   // `stride`: the step scaled for their speed (actor-gait.js pose `sk`; a ROOM gait only)
   const sk = opt && clip.dirFn && !clip.fixedStride ? strideK(opt.stride, clip) : 1;
-  const pose = dir || sk !== 1 ? clip.dirFn(ph, dir, sk) : clip.fn(ph);
+  // `style` ({ style, seed }): the person walking it (actor-gait-style.js; a captured gait only)
+  const who = opt?.style && clip.mocap && clip.walk ? { ...opt.style, at: phase } : null;
+  const pose = dir || sk !== 1 || who ? clip.dirFn(ph, dir, sk, who) : clip.club && opt?.dancer ? clip.fn(ph, { ...opt.dancer, at: phase }) : clip.fn(ph);
   toonOver(pose, clip, ph, opt?.toon);
   if (dir || sk !== 1) { const sg = dirRoot(clip, dir, sk).surge(ph); pose.root[0] += sg * Math.sin(dir); pose.root[2] += sg * Math.cos(dir); }
   else if (clip.surge) pose.root[2] += clip.surge(ph);
@@ -5641,10 +5682,11 @@ function mixHips(P, A, Bp, k) {
   P.r[i] = Math.asin(clamp(R[7], -1, 1)); P.r[i + 1] = Math.atan2(-R[6], R[8]); P.r[i + 2] = Math.atan2(-R[1], R[4]);
 }
 export function actorSkinMix(a, pa, b, pb, k, opt = null) {
-  const pose = (name, ph) => { const clip = clipNamed(name), p = phaseIn(clip, ph), P = clip.fn(p); toonOver(P, clip, p, opt?.toon); return P; };
+  const pose = (name, ph) => { const clip = clipNamed(name), p = phaseIn(clip, ph), P = clip.club && opt?.dancer ? clip.fn(p, { ...opt.dancer, at: ph }) : clip.fn(p); toonOver(P, clip, p, opt?.toon); return P; };
   const A = pose(a, pa), Bp = pose(b, pb), P = newPose();
   for (let i = 0; i < P.r.length; i++) P.r[i] = A.r[i] + (Bp.r[i] - A.r[i]) * k;
   P.root = A.root.map((v, i) => v + (Bp.root[i] - v) * k);
+  P.steps = mixSteps(A.steps, Bp.steps, k);
   mixHips(P, A, Bp, k);
   if (opt && opt.pole) { const ca = clipNamed(a), cb = clipNamed(b); atPole(P, opt, touchMix(touchOf(ca, phaseIn(ca, pa)), touchOf(cb, phaseIn(cb, pb)), k)); }
   armsOver(P, opt?.arms);

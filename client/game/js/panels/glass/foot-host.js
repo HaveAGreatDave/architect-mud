@@ -474,6 +474,10 @@ function pageCaughtUp(st, h, view) {
 export function footWardenAlarm(msg) {
   for (const h of HOSTS.values()) { try { h.w?.postMessage({ type: 'warden', msg }); } catch { /* the worker's gone */ } }
 }
+// Where a ship is now (glass/ships.js takeKnot), to every street worker, which sails her on its own copy of the window
+export function footShipKnot(kn, at) {
+  for (const h of HOSTS.values()) { try { h.w?.postMessage({ type: 'ship', kn, at }); } catch { /* the worker's gone */ } }
+}
 // What the worker's paint last said is to be heard (windshield.js footHears), or null while the page is the one painting.
 export function footHeard(id) { const h = HOSTS.get(id); return h?.on ? h.hears || null : null; }
 export function footFoeSpots(st) { const h = HOSTS.get(st.id); return h?.on && !h.priming ? h.foes || [] : null; }
@@ -574,10 +578,10 @@ export function paintFoot(st, view) {
 // rooms, so the plain ones go to it by room key, each only when its object or its `ver` changed, and a cleared one as
 // null. ROOM_PAGE are the pieces built on the page's own GL or canvases, which no message carries: a room with one keeps
 // the page (roomPageWhy).
-export const ROOM_LIVE = ['extra', 'lockExtra', 'vendExtra', 'cookExtra', 'beastExtra', 'arrangeExtra', 'underExtra', 'machineExtra',
-  'heldExtra', 'chessExtra', 'pokerExtra', 'chemExtra', 'chemGlass', 'slotExtra', 'cachetExtra', 'cachetGlass',
+export const ROOM_LIVE = ['extra', 'hoistGlass', 'lockExtra', 'vendExtra', 'cookExtra', 'beastExtra', 'arrangeExtra', 'underExtra', 'machineExtra',
+  'heldExtra', 'chessMenExtra', 'chessExtra', 'pokerExtra', 'chemExtra', 'chemGlass', 'slotExtra', 'cachetExtra', 'cachetGlass',
   'gooExtra', 'gooGlass', 'headExtra', 'hlExtra', 'shutterExtra', 'podExtra', 'smokeExtra', 'plumbExtra', 'plumbGlass',
-  'fridgeExtra', 'shutLive', 'glowLive', 'haloLive', 'voidPrints', 'hideLive', 'warpLive', 'warpExtra', 'craftLive'];
+  'fridgeExtra', 'helmExtra', 'worksExtra', 'shutLive', 'glowLive', 'haloLive', 'voidPrints', 'hideLive', 'warpLive', 'warpExtra', 'craftLive', 'slideLive'];
 // (not `bentNow`, `gantriesNow` or `vatsNow`: those are the room's own methods, which the worker's rooms have, and a
 // function can't be posted, which dropped the whole `roomLive` key for good. Nor `displayExtra`: it's a getter the worker's
 // own rooms answer, and writing to it threw, which stopped the street's worker beside Higher Purchase. Nor `liftDoorExtra`:

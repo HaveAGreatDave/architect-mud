@@ -13,6 +13,8 @@
 //     colour, width and pan all survive, and so do keys the form has no field for
 //   • editing a field in the form changes that field and only that field
 //   • an op2 authored in Hz (rate/depth) survives a save
+//   • a struck layer (`modes`) comes back as it went in, with no waveform or defaults added, whether
+//     or not it was opened, alone in a cue or among others; its gain, delay and pan can be edited
 //   • previews play on the cue's own bus, and an instrument previews on music
 //   • voice presets are kept out of the instrument list
 //   • a Voice Lab voice becomes a 'voice' row holding only what differs from its seed, and loads
@@ -140,6 +142,30 @@ AU._sfxRenderLayers();
 {
   const out = AU._sfxReadAllLayers()[0];
   check('an op2 authored in Hz survives a save', same(out.fm?.op2, HZ.fm.op2), JSON.stringify(out.fm?.op2));
+}
+
+// A struck layer: the engine plays a waveform in place of `modes`, so the form may not add one.
+{
+  const STRUCK = { gain: 0.25, delay: 0.36, noiseSeed: 4, modes: { hardness: 0.95, strike: 0.2, partials: [{ freq: 1900, decay: 0.2, gain: 1 }, { freq: 5244, decay: 0.14, gain: 0.7 }] } };
+  const open = (config) => {
+    fields.clear();
+    parseFields(`<input id="am-sfx-duration" value="0.4"><select id="am-cat"><option value="combat" selected></option></select>`);
+    AU._sfxInitLayers(structuredClone(config));
+    AU._sfxRenderLayers();
+  };
+  open({ layers: [{ waveform: 'sine', freq: 200, gain: 1 }, STRUCK] });
+  check('a struck layer survives a save, opened', same(AU._sfxReadAllLayers()[1], STRUCK), JSON.stringify(AU._sfxReadAllLayers()[1]));
+  fields.set('sfxl1-body', { style: { display: 'none' } });
+  check('a struck layer survives a save, left shut', same(AU._sfxReadAllLayers()[1], STRUCK));
+  open(STRUCK);
+  const alone = AU._sfxReadAllLayers()[0];
+  check('a cue that is one struck layer survives a save', same(alone, STRUCK), JSON.stringify(alone));
+  check('a struck layer shows no waveform field', !fields.has('sfxl0-wave') && fields.has('sfxl0-gain'));
+  fields.get('sfxl0-gain').value = '0.4';
+  fields.get('sfxl0-delay').value = '0';
+  fields.get('sfxl0-pan').value = '-0.5';
+  const { delay, ...rest } = STRUCK;
+  check('a struck layer takes a new gain, delay and pan', same(AU._sfxReadAllLayers()[0], { ...rest, gain: 0.4, pan: -0.5 }), JSON.stringify(AU._sfxReadAllLayers()[0]));
 }
 
 // ── Instrument and ambient forms ──────────────────────────────────────────────

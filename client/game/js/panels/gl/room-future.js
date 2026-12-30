@@ -6,13 +6,13 @@
 // ⚠ IT'S ALL DATA. A room asks for this with keys in `flags.room.decor`; nothing here knows whose room it is:
 //   edgelight { hex?, floor?: true, ceiling?: true, k? }      a line of light round the floor's edge and the ceiling's.
 //                                                              In a hull room (spec.hull) it follows the sides' taper
-//   holos     [{ at: [u, v], show: 'globe'|'ship'|'chart'|'bars', y?, r?, hex?, turn? }]
+//   holos     [{ at: [u, v], show: 'globe'|'ship'|'chart'|'bars', y?, r?, hex?, turn?, plinth?: false, from? }]
 //             a hologram over a round steel projector plinth (y is the hologram's middle, r its radius)
 //   lightfloor [{ at: [u, v], w, d, kind?: 'sea'|'grid', hex? }]   a lit glass panel let into the floor, walked on
 //   fins      { on: [walls], gap?, hex?, glow?, y0?, y1? }   smoked panels on a wall's solid runs, a lit reveal between each
-//   cores     [{ at: [u, v], r?, hex? }]                      a reactor column, floor to ceiling, lit through its glass
+//   cores     [{ at: [u, v], r?, hex? }]                      a reactor column, floor to ceiling, lit through its glass, or (`kind: 'finned'`) a black one in cooling fins
 //
-// Every lit face dims to an ember with the room's lights off (ctx.lampOn), so a dark room stays dark.
+// Every lit face but a finned core's dims to an ember with the room's lights off (ctx.lampOn), so a dark room stays dark.
 // room-layout.js decorSolids keeps the walk out of a plinth and a core.
 
 import { MAT } from './ballpark-mesh.js';
@@ -54,24 +54,33 @@ function edgelight(K, L, c, { H, lampOn }) {
   };
   if (c.floor !== false) loop(0.03, 0);
   if (c.ceiling !== false) loop(H - 0.03, 1);
+  // what it throws, for a room whose light is baked (spec.mood): a faint wash off the edge, a lamp every metre and a half
+  const tint = tintOf(hex), n = Math.max(1, Math.round(D / 1.5)), y = c.ceiling !== false ? H - 0.12 : 0.14;
+  for (let i = 0; i < n; i++) { const v = D * (i + 0.5) / n, h = half(v, c.ceiling !== false ? 1 : 0) - 0.12; for (const s of [-1, 1]) K.fit?.(s * h, v, y, { k: 0.05 * k, r: 0.8, shape: 'globe', near: 0.2, tint }); }
 }
+// a colour as a light's tint: its channels over their mean, so a line of any colour throws the same amount
+const tintOf = (hex) => { const q = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255), m = (q[0] + q[1] + q[2]) / 3 || 1; return q.map((v) => v / m); };
 
 // ── holograms ───────────────────────────────────────────────────────────────────────────────────────
 function holo(K, c, { lampOn }) {
   const [u, v] = c.at, r = num(c.r, 0.45, 0.15, 2), y = num(c.y, 1.1, 0.5, 2.4), turn = num(c.turn, 0) * Math.PI / 180;
   const hex = hex6(c.hex, '#58e0ff'), col = K.C(lampOn ? hex : '#183038', lampOn ? 2.2 : 1.3), dim = K.C(lampOn ? hex : '#183038', lampOn ? 1.6 : 1.26);
   // the projector: a steel drum with a lit lens and a lit ring round its top
-  const pr = r + FUTURE_PLINTH, top = 0.72;
+  // (`plinth: false` hangs it over something else that throws it, a chart table's glass say, whose top is `from` high)
+  const bare = c.plinth === false, pr = bare ? 0 : r + FUTURE_PLINTH, top = bare ? num(c.from, 0.95, 0.3, 2) : 0.72;
+  if (!bare) {
   // a slim waisted pedestal: a wide foot, a narrow stem, a flared head under the lens
   K.lathe(u, v, [[pr * 0.7, 0], [pr * 0.7, 0.03], [pr * 0.3, 0.09], [pr * 0.22, top - 0.2], [pr * 0.6, top - 0.06], [pr, top - 0.03], [pr, top], [0, top]], STEEL_DARK, 1, 32, GLOSS);
   K.lathe(u, v, [[pr * 0.235, 0.12], [pr * 0.235, top - 0.22]], hex, lampOn ? 1.5 : 1.26, 24, GLOW);
   K.lathe(u, v, [[pr * 0.98, top + 0.002], [pr * 0.9, top + 0.002], [pr * 0.9, top + 0.004]], hex, lampOn ? 1.8 : 1.3, 32, GLOW);
   K.lathe(u, v, [[r * 0.35, top + 0.003], [0, top + 0.003]], hex, lampOn ? 2.2 : 1.3, 20, GLOW);
+  }
   // the beam's edge: four faint lines up from the lens to the figure
   const yb = y - r * 0.9;
   if (yb > top + 0.05) for (let i = 0; i < 4; i++) { const a = turn + (i / 4) * TAU + Math.PI / 4; ribbon(K, [[u + Math.cos(a) * r * 0.3, v + Math.sin(a) * r * 0.3, top + 0.01], [u + Math.cos(a) * r * 0.85, v + Math.sin(a) * r * 0.85, yb]], 0.01, dim); }
   const rot = (x, z) => [u + x * Math.cos(turn) - z * Math.sin(turn), v + x * Math.sin(turn) + z * Math.cos(turn)];
   const show = c.show || 'globe';
+  K.fit?.(u, v, y, { k: 0.3, r: 0.8, shape: 'globe', near: Math.max(0.42, pr + 0.1), tint: tintOf(hex) });
   if (show === 'globe') {
     for (const t of [-0.6, -0.3, 0, 0.3, 0.6]) ribbon(K, circle(u, v, y + t * r, r * Math.cos(Math.asin(t))), 0.013, t ? dim : col);
     for (let m = 0; m < 4; m++) { const a = turn + (m / 4) * Math.PI; ribbon(K, circle(0, 0, 0, r, 28, (b) => [u + Math.cos(a) * Math.cos(b) * r, v + Math.sin(a) * Math.cos(b) * r, y + Math.sin(b) * r]), 0.013, dim); }
@@ -107,6 +116,7 @@ function lightfloor(K, c, { lampOn }) {
   for (const [a0, a1, b0, b1] of [[u0 - F, u1 + F, v0 - F, v0], [u0 - F, u1 + F, v1, v1 + F], [u0 - F, u0, v0, v1], [u1, u1 + F, v0, v1]]) K.box(a0, a1, b0, b1, 0, 0.008, STEEL, 1, null, METAL);
   K.box(u0, u1, v0, v1, 0, 0.004, lampOn ? hex : '#0a1a22', lampOn ? 1.5 : 1.25, null, GLOW);
   const line = K.C(lampOn ? (kind === 'sea' ? '#8fe6ff' : '#46b8e0') : '#10242c', lampOn ? 1.7 : 1.28);
+  K.fit?.(u, v, 0.12, { k: 0.4, r: 1, shape: 'up', near: 0.3, tint: tintOf(kind === 'sea' ? '#4fc0e8' : hex6(c.hex, '#46b8e0')) });
   if (kind === 'sea') {
     // caustics: wavering lines of brighter water
     for (let i = 0; i < 7; i++) {
@@ -152,9 +162,26 @@ function fins(K, L, runs, c, { H, lampOn }) {
 // ── a reactor core ──────────────────────────────────────────────────────────────────────────────────
 function core(K, c, { H, lampOn }) {
   const [u, v] = c.at, r = num(c.r, 0.5, 0.2, 1.5), hex = hex6(c.hex, '#6fd8ff');
-  const base = 0.55, top = H - 0.45;
-  K.lathe(u, v, [[r + 0.22, 0], [r + 0.22, 0.12], [r + 0.12, 0.2], [r + 0.12, base], [0, base]], STEEL_DARK, 1, 32, METAL);
-  K.lathe(u, v, [[0, top], [r + 0.12, top], [r + 0.12, H - 0.15], [r + 0.22, H - 0.08], [r + 0.22, H]], STEEL_DARK, 1, 32, METAL);
+  // `cut`: one column through two decks (a room with a `well`), drawn by each as its own half: 'top' goes on up through the
+  // ceiling, 'foot' comes up through the floor. `taps`: [[u, v, y]], what it feeds, each by a lagged pipe overhead
+  const base = c.cut === 'foot' ? 0 : 0.55, top = c.cut === 'top' ? H : H - 0.45;
+  for (const q of c.taps || []) if (Array.isArray(q) && q.length === 3 && q.every(Number.isFinite)) tap(K, u, v, r, q, Math.min(H - 0.32, 2.62));
+  // it lights the space it stands in, from three heights, past its own steel
+  for (const t of [0.2, 0.5, 0.8]) K.fit?.(u, v, base + (top - base) * t, { k: c.kind === 'finned' ? 0.3 : 0.75, r: 1.5, shape: 'globe', near: r + 0.35, tint: tintOf(hex) });
+  if (c.cut !== 'foot') K.lathe(u, v, [[r + 0.22, 0], [r + 0.22, 0.12], [r + 0.12, 0.2], [r + 0.12, base], [0, base]], STEEL_DARK, 1, 32, METAL);
+  if (c.cut !== 'top') K.lathe(u, v, [[0, top], [r + 0.12, top], [r + 0.12, H - 0.15], [r + 0.22, H - 0.08], [r + 0.22, H]], STEEL_DARK, 1, 32, METAL);
+  // `kind: 'finned'`: no glass at all, a black casing in cooling fins, with a line of light in every fourth gap. It's a power
+  // plant, so it's still lit with the room's lamps off: they're what has failed, and it hasn't
+  if (c.kind === 'finned') {
+    const y0 = c.cut === 'foot' ? 0 : base, y1 = c.cut === 'top' ? H : top, n = Math.max(1, Math.round((y1 - y0) / 0.13)), g = (y1 - y0) / n;
+    K.lathe(u, v, [[r - 0.02, y0], [r - 0.02, y1]], '#0c0e10', 1.15, 40, METAL);
+    for (let i = 0; i < n; i++) {
+      const y = y0 + (i + 0.5) * g;
+      K.lathe(u, v, [[r - 0.02, y - 0.02], [r + 0.1, y - 0.011], [r + 0.1, y + 0.011], [r - 0.02, y + 0.02]], '#1b1f23', 1.2, 40, METAL);
+      if (i % 4 === 3 && i < n - 1) K.lathe(u, v, [[r - 0.012, y + g / 2 - 0.018], [r - 0.012, y + g / 2 + 0.018]], hex, lampOn ? 1.5 : 2.2, 40, lampOn ? GLOW : MAT.EMISSIVE);
+    }
+    return;
+  }
   // the glass, lit from inside, banded by steel rings
   const seg = 5, len = (top - base) / seg;
   for (let i = 0; i < seg; i++) {
@@ -163,9 +190,26 @@ function core(K, c, { H, lampOn }) {
     K.lathe(u, v, [[r + 0.05, y1 - 0.03], [r + 0.05, y1 + 0.03]], STEEL, 1, 32, METAL);
   }
   // the hot heart: a brighter column inside, seen through the glass's top and bottom
-  K.lathe(u, v, [[0, top - 0.01], [r * 0.4, top - 0.01]], lampOn ? '#e8fbff' : '#203038', lampOn ? 2.4 : 1.3, 20, GLOW);
+  if (c.cut !== 'top') K.lathe(u, v, [[0, top - 0.01], [r * 0.4, top - 0.01]], lampOn ? '#e8fbff' : '#203038', lampOn ? 2.4 : 1.3, 20, GLOW);
   // four struts to the deckhead
   for (let i = 0; i < 4; i++) { const a = (i / 4) * TAU + Math.PI / 4, x = u + Math.cos(a) * (r + 0.17), z = v + Math.sin(a) * (r + 0.17); K.box(x - 0.03, x + 0.03, z - 0.03, z + 0.03, base, top, STEEL, 1, null, METAL); }
+}
+
+// a pipe off the column at height y0, square across to what it feeds and down to y, lagged, with a flange at each end
+function tap(K, u, v, r, [tu, tv, ty], y0) {
+  const R = 0.085, LAG = '#c9ced2', du = tu - u, dv = tv - v, first = Math.abs(du) > Math.abs(dv);
+  const mid = first ? [tu, v] : [u, tv], legs = [[[u, v], mid], [mid, [tu, tv]]];
+  const run = (a, b, y) => {
+    const l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l < 0.05) return;
+    const d = [(b[0] - a[0]) / l, (b[1] - a[1]) / l], n = 12, at = (s, g) => [a[0] + d[0] * s - d[1] * Math.cos(g) * R, a[1] + d[1] * s + d[0] * Math.cos(g) * R, y + Math.sin(g) * R];
+    const s0 = a[0] === u && a[1] === v ? r * 0.98 : -R * 0.7;
+    for (let i = 0; i < n; i++) { const g0 = i / n * TAU, g1 = (i + 1) / n * TAU, m = (g0 + g1) / 2; K.quad(K.solid, [at(s0, g0), at(s0, g1), at(l + R * 0.7, g1), at(l + R * 0.7, g0)], K.nrmOf(-d[1] * Math.cos(m), Math.sin(m), d[0] * Math.cos(m)), K.C(LAG), METAL); }
+    for (let s = s0 + 0.35; s < l - 0.1; s += 0.7) for (let i = 0; i < n; i++) { const g0 = i / n * TAU, g1 = (i + 1) / n * TAU, m = (g0 + g1) / 2, q = (t, g) => { const p = at(t, g); return [p[0] - d[1] * Math.cos(g) * 0.012, p[1] + d[0] * Math.cos(g) * 0.012, p[2] + Math.sin(g) * 0.012]; }; K.quad(K.solid, [q(s, g0), q(s, g1), q(s + 0.04, g1), q(s + 0.04, g0)], K.nrmOf(-d[1] * Math.cos(m), Math.sin(m), d[0] * Math.cos(m)), K.C(STEEL_DARK), METAL); }
+  };
+  for (const [a, b] of legs) run(a, b, y0);
+  K.lathe(tu, tv, [[R, ty], [R, y0 + R]], LAG, 1, 12, METAL);
+  K.lathe(tu, tv, [[0, y0 + R + 0.005], [R * 1.02, y0 + R], [R * 1.02, y0 - R]], LAG, 1, 12, METAL);
+  K.lathe(tu, tv, [[R + 0.05, ty], [R + 0.05, ty + 0.035], [R, ty + 0.035]], STEEL_DARK, 1, 12, METAL);
 }
 
 export function drawFutureDecor(K, L, dc, ctx) {

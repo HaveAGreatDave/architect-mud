@@ -152,6 +152,48 @@ class Critics(nn.Module):
         return [d(x) for d in self.ds]
 
 
+class MelD(nn.Module):
+    """Real speech or the acoustic half's, patch by patch, from a stretch of mel and what was asked for."""
+    def __init__(self, ch=(32, 64, 96, 128)):
+        super().__init__()
+        self.phone = nn.Embedding(len(PHONES), 32); self.ask = nn.Conv1d(34, NMEL, 1)
+        c = (2,) + tuple(ch)
+        self.cs = nn.ModuleList(weight_norm(nn.Conv2d(c[i], c[i + 1], (5, 3), (2, 1 + i % 2), (2, 1))) for i in range(len(ch)))
+        self.o = weight_norm(nn.Conv2d(ch[-1], 1, 3, 1, 1))
+
+    def forward(self, mel, phone, f0, effort, keep):          # keep: (B,), 0 hides what was asked for
+        a = self.ask(torch.cat([self.phone(phone).transpose(1, 2), pitch_feat(f0), effort.clamp(-EFFORT, EFFORT)[:, None]], 1))
+        x = torch.stack([(mel + 5) / 2, a * keep[:, None, None]], 1); fm = []
+        for c in self.cs:
+            x = F.leaky_relu(c(x), 0.2); fm.append(x)
+        return self.o(x), fm
+
+
+class MelCritics(nn.Module):
+    """Three of them, on windows of 0.32, 0.64 and 1.28 s. An acoustic half marked on average error alone gives the
+    average of every way a sound is said, which is smoother than any of them (GANSpeech, Yang et al. 2021). They aren't told who's speaking:
+    one that is can fail a speaker for being loud at all, if they never were in the recordings."""
+    def __init__(self, windows=(32, 64, 128)):
+        super().__init__()
+        self.windows = windows; self.ds = nn.ModuleList(MelD() for _ in windows)
+
+    def forward(self, mel, phone, f0, effort, at, keep):      # at: where each window starts, one a critic
+        return [d(mel[:, :, a:a + w], phone[:, a:a + w], f0[:, a:a + w], effort[:, a:a + w], keep) for d, w, a in zip(self.ds, self.windows, at)]
+
+
+def tilt(mel):
+    """effort.py's balance from a log mel: dB of 1 to 4 kHz over 80 Hz to 1 kHz, a frame. (B, T)"""
+    b = mel_bank().to(mel.device); m = b.argmax(1) * SR / NFFT; w = 1 / b.max(1).values.clamp(min=1e-6)      # a band's height is one over its width
+    P = torch.exp(2 * mel.float()) * w[None, :, None]; lo, hi = (m >= 80) & (m < 1000), (m >= 1000) & (m < 4000)
+    return 10 * torch.log10((P[:, hi].sum(1) + 1e-9) / (P[:, lo].sum(1) + 1e-9))
+
+
+def level(mel):
+    """How loud each frame of a log mel is, 80 Hz to 5 kHz, dB. (B, T)"""
+    b = mel_bank().to(mel.device); m = b.argmax(1) * SR / NFFT; w = torch.where((m >= 80) & (m < 5000), 1 / b.max(1).values.clamp(min=1e-6), 0.)
+    return 10 * torch.log10((torch.exp(2 * mel.float()) * w[None, :, None]).sum(1) + 1e-9)
+
+
 class MelLoss(nn.Module):
     """L1 between log mels at three resolutions."""
     def __init__(self):

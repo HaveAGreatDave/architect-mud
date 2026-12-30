@@ -1,0 +1,36 @@
+{
+  "description": "A slab on two blocks, facing the glass. This is where people come to have an argument, or to stop having one.",
+  "flags": {
+    "aliases": [
+      "bench",
+      "slab"
+    ],
+    "interactions": [
+      "examine",
+      "sit"
+    ],
+    "look": {
+      "arche": "bench",
+      "dims": [
+        1.9,
+        0.42,
+        0.46
+      ],
+      "form": "bench"
+    },
+    "spot": {
+      "at": [
+        1.45,
+        5.2
+      ],
+      "turn": -90
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_blackdamp_lava_bench",
+  "name": "the bench",
+  "object_type": "fixture",
+  "price": 0,
+  "zone_id": "zone_blackdamp_lava"
+}

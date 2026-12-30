@@ -1,0 +1,36 @@
+{
+  "description": "A plank on two lengths of rail, for waiting on. Whatever you're waiting for comes from the south.",
+  "flags": {
+    "aliases": [
+      "bench",
+      "plank"
+    ],
+    "interactions": [
+      "examine",
+      "sit"
+    ],
+    "look": {
+      "arche": "bench",
+      "dims": [
+        1.7,
+        0.4,
+        0.46
+      ],
+      "form": "bench"
+    },
+    "spot": {
+      "at": [
+        -2.05,
+        17
+      ],
+      "turn": 90
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_blackdamp_up_bench",
+  "name": "a plank bench",
+  "object_type": "fixture",
+  "price": 0,
+  "zone_id": "zone_blackdamp_upper"
+}

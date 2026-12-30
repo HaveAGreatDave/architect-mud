@@ -7,11 +7,19 @@
   "ambient_theme": "indoors",
   "bg_color": "#0e0f0d",
   "color": "#c8f0c0",
-  "description": "The engineering corridor, a narrow spine of grated deck and exposed conduit down the middle of the lower deck. Everything down here is function over form, but even the pipework is machined to a tolerance that whispers money. The staircase climbs (UP) to the foyer. The broadcast complex lies FORWARD (NORTH); the engine room, AFT (SOUTH).",
+  "description": "The engineering corridor, a narrow spine of grated deck and exposed conduit down the middle of the lower deck. A staircase climbs (UP) to the foyer. The guest cabins are the forward pair of doors, EAST and WEST; past them the galley is WEST and engine control EAST. The broadcast complex is FORWARD (NORTH); the engine room, AFT (SOUTH).",
   "exits": {
+    "east": [
+      "zone_echelon_cabin_starboard",
+      "zone_echelon_control"
+    ],
     "north": "zone_echelon_broadcast",
     "south": "zone_echelon_engine",
-    "up": "zone_echelon_foyer"
+    "up": "zone_echelon_foyer",
+    "west": [
+      "zone_echelon_cabin_port",
+      "zone_echelon_galley"
+    ]
   },
   "flags": {
     "always_lit": true,
@@ -21,9 +29,10 @@
     "floor": "linoleum",
     "is_building": true,
     "is_interior": true,
+    "needs_power": true,
     "room": {
       "balcony": false,
-      "d": 6,
+      "d": 11.62,
       "decor": {
         "ceiling": {
           "hex": "#2a2e31",
@@ -47,6 +56,16 @@
         },
         "rug": false
       },
+      "doors": {
+        "east": {
+          "zone_echelon_cabin_starboard": 3.1,
+          "zone_echelon_control": -0.64
+        },
+        "west": {
+          "zone_echelon_cabin_port": 3.1,
+          "zone_echelon_galley": -0.64
+        }
+      },
       "face": 0,
       "finish": "plain",
       "ground": "rubber",
@@ -54,7 +73,7 @@
       "stair": {
         "at": [
           0.8,
-          2.56
+          8.19
         ],
         "climb": "back",
         "form": "companion",
@@ -83,6 +102,6 @@
   "grid_z": 0,
   "id": "zone_echelon_engineering",
   "map_id": "map_echelon",
-  "name": "Echelon — Engineering Corridor",
+  "name": "Echelon: Engineering Corridor",
   "parent_zone": "zone_echelon_exterior"
 }

@@ -1,0 +1,137 @@
+{
+  "category": "film",
+  "config": {
+    "layers": [
+      {
+        "adsr": {
+          "a": 0.6,
+          "d": 0.5,
+          "r": 1.1,
+          "s": 0.9
+        },
+        "chorus": {
+          "delay": 0.018,
+          "depth": 0.35,
+          "mix": 0.45,
+          "rate": 0.4
+        },
+        "detune": -9,
+        "formants": [
+          {
+            "freq": 680,
+            "gain": 1,
+            "q": 4
+          },
+          {
+            "freq": 1090,
+            "gain": 0.6,
+            "q": 6
+          },
+          {
+            "freq": 2600,
+            "gain": 0.22,
+            "q": 8
+          }
+        ],
+        "gain": 0.3,
+        "mods": [
+          {
+            "fade": 0.7,
+            "id": "vb",
+            "rate": 5.1,
+            "to": [
+              {
+                "amount": 13,
+                "param": "pitch"
+              }
+            ],
+            "type": "lfo",
+            "wave": "sine"
+          }
+        ],
+        "waveform": "sawtooth"
+      },
+      {
+        "adsr": {
+          "a": 0.75,
+          "d": 0.5,
+          "r": 1.2,
+          "s": 0.9
+        },
+        "detune": 8,
+        "formants": [
+          {
+            "freq": 610,
+            "gain": 1,
+            "q": 4
+          },
+          {
+            "freq": 1010,
+            "gain": 0.55,
+            "q": 6
+          },
+          {
+            "freq": 2450,
+            "gain": 0.2,
+            "q": 8
+          }
+        ],
+        "gain": 0.26,
+        "mods": [
+          {
+            "fade": 0.8,
+            "id": "vb",
+            "rate": 4.7,
+            "to": [
+              {
+                "amount": 15,
+                "param": "pitch"
+              }
+            ],
+            "type": "lfo",
+            "wave": "sine"
+          }
+        ],
+        "waveform": "sawtooth"
+      },
+      {
+        "adsr": {
+          "a": 0.7,
+          "d": 0.5,
+          "r": 1.1,
+          "s": 0.9
+        },
+        "filter": {
+          "freq": 1100,
+          "q": 0.6,
+          "type": "lowpass"
+        },
+        "gain": 0.07,
+        "waveform": "triangle"
+      },
+      {
+        "adsr": {
+          "a": 0.8,
+          "d": 0.5,
+          "r": 0.9,
+          "s": 0.8
+        },
+        "filter": {
+          "freq": 1900,
+          "q": 0.8,
+          "type": "bandpass"
+        },
+        "gain": 0.02,
+        "noise": "pink",
+        "noiseMix": 1,
+        "noiseSeed": 127,
+        "waveform": "sawtooth"
+      }
+    ]
+  },
+  "enabled": 1,
+  "id": "aud_inst_hl_choir",
+  "name": "Hard Landing: Choir",
+  "sample_id": null,
+  "waveform": "sawtooth"
+}

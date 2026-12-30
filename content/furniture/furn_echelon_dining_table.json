@@ -1,0 +1,43 @@
+{
+  "description": "Black ebony with a brass line let in round the edge, laid for ten. The cutlery is heavy and the napkins are ironed.",
+  "flags": {
+    "aliases": [
+      "table",
+      "dining table",
+      "candles",
+      "flowers",
+      "plates",
+      "cutlery"
+    ],
+    "interactions": [
+      "examine"
+    ],
+    "look": {
+      "arche": "table",
+      "dims": [
+        3.4,
+        1.15,
+        0.76
+      ],
+      "form": "laid",
+      "wear": 0.04
+    },
+    "spot": {
+      "at": [
+        0,
+        1.65
+      ],
+      "turn": 0
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_echelon_dining_table",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "the dining table",
+  "object_type": "furniture",
+  "power_draw_kw": null,
+  "price": null,
+  "zone_id": "zone_echelon_dining"
+}

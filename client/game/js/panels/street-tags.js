@@ -1,12 +1,14 @@
 // NAMETAGS ON THE STREET, ON FOOT (freelook-view.js). A small name over the head of everybody nearby the server has
 // named for you (`here`, plugins/freelook hereFor), so you can see who's who before you walk up. The figure is where
-// GLASS drew them (streetActorSpots); who they are is only ever the server's list. A click on a tag holds the card on
+// GLASS drew them (streetActorSpots); who they are is only ever the server's list. Only with Settings → Name Tags on
+// (off by default); an enemy's '!', its health and what's said over a head show either way. A click on a tag holds the card on
 // them, the same card a click on the figure gives, with Talk on it.
 //
 // Placed by bearing and elevation off the free camera (yaw degrees, pitch radians, z in tiles like x and y), the way
 // streetClick reads a click, so it needs no matrix from GLASS and works with no room drawn.
 import { loadCss, escapeHtml as esc } from '../../../shared/dom.js';
 import { m2t as m2tf } from '../../../shared/world-scale.js';
+import { nameTagsOn } from '../../../shared/settings.js';
 
 const CSS = await loadCss(new URL('./street-tags.css', import.meta.url));
 
@@ -107,7 +109,7 @@ export function createStreetTags(root, pick) {
           keep.add(key);
         }
       }
-      if (here?.size && eye && W && H && focal > 0) {
+      if (nameTagsOn() && here?.size && eye && W && H && focal > 0) {
         const yaw = eye.yaw * Math.PI / 180, fx = Math.sin(yaw), fy = -Math.cos(yaw), reach = m2tf(STREET_TAGS.reachM);
         const near = [];
         for (const q of spots) {

@@ -8,6 +8,7 @@
 //   layerArray(gl, { w, h, layers, mips: false })        one level, LINEAR down
 //   fillLayers(gl, arr, sources, from, to)               layers from..to-1 from canvases (null clears one)
 //   blitLayers(gl, arr, tex, w, h, rects, from, to)      layers copied out of a 2-D texture's rects, on the GPU
+//   copyLayers(gl, from, to, n)                          the first n layers of one array into another of the same size
 //   finishLayers(gl, arr)                                the mips, once per batch of uploads
 //
 // ⚠ texStorage3D is immutable: the array can't grow. The caller allocates with headroom and makes a
@@ -91,6 +92,27 @@ export function blitLayers(gl, arr, src, sw, sh, rects, from = 0, to = rects.len
   }
   gl.framebufferTextureLayer(gl.DRAW_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, null, 0, 0);
   gl.framebufferTexture2D(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, null, 0);
+  gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
+  gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
+  if (scissor) gl.enable(gl.SCISSOR_TEST);
+}
+
+// The first `n` layers of `src` into `dst` (same layer size), top level only: an array that has run out of layers
+// is replaced by a bigger one without uploading what it already held.
+export function copyLayers(gl, src, dst, n) {
+  let blitFb = BLIT_FB.get(gl);
+  if (!blitFb) BLIT_FB.set(gl, blitFb = [gl.createFramebuffer(), gl.createFramebuffer()]);
+  const scissor = gl.isEnabled(gl.SCISSOR_TEST);
+  if (scissor) gl.disable(gl.SCISSOR_TEST);
+  gl.bindFramebuffer(gl.READ_FRAMEBUFFER, blitFb[0]);
+  gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, blitFb[1]);
+  for (let i = 0, end = Math.min(n, src.cap, dst.cap); i < end; i++) {
+    gl.framebufferTextureLayer(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, src.tex, 0, i);
+    gl.framebufferTextureLayer(gl.DRAW_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, dst.tex, 0, i);
+    gl.blitFramebuffer(0, 0, src.w, src.h, 0, 0, dst.w, dst.h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+  }
+  gl.framebufferTextureLayer(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, null, 0, 0);
+  gl.framebufferTextureLayer(gl.DRAW_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, null, 0, 0);
   gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
   gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
   if (scissor) gl.enable(gl.SCISSOR_TEST);

@@ -49,7 +49,9 @@
 //   npm run content:export          ← carries the derived codes back into content
 //   npm run content:import
 //
-// After that, re-running this script is safe: it carries any existing `marker` forward.
+// ⚠ AFTER THAT IT LAYS THE BARE REGION, AND THE TOWN IS BUILT ON TOP OF IT by scripts/content/thornwarren-rebuild.mjs:
+// the towers, the airliner, the shanties, the Cages and every wall round them. This script knows none of that and
+// would put bare ground back, so it won't run on a built town without --bare. Then run the other one straight after.
 
 import { writeFileSync, readFileSync, readdirSync, unlinkSync, mkdirSync, existsSync } from 'fs';
 import { join } from 'path';
@@ -926,6 +928,11 @@ const OUTSIDE = {
 };
 
 function main() {
+  const built = join(ROOT, 'content', 'zones', 'zone_scw_1047_970.json');
+  if (!process.argv.includes('--bare') && existsSync(built) && JSON.parse(readFileSync(built, 'utf8')).flags?.building_type === 'cages') {
+    console.error('The Thornwarren is built up, and this would put bare ground back under it.\nTo do that on purpose: --bare, then node scripts/content/thornwarren-rebuild.mjs --write');
+    process.exit(1);
+  }
   for (const d of ['zones', 'power_zones', 'regions', 'generators', 'airfields', 'connections']) {
     const p = join(ROOT, 'content', d);
     if (!existsSync(p)) mkdirSync(p, { recursive: true });

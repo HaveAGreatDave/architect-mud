@@ -3,7 +3,16 @@
   "flags": {
     "interactions": [
       "sit"
-    ]
+    ],
+    "look": {
+      "arche": "sofa",
+      "form": "sofa",
+      "wear": 0.8
+    },
+    "spot": {
+      "along": 2.4,
+      "wall": "left"
+    }
   },
   "hp": null,
   "hp_max": null,

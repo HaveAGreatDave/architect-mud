@@ -7,8 +7,9 @@
   "ambient_theme": "indoors",
   "bg_color": "#100a14",
   "color": "#e6c8ff",
-  "description": "A compact television studio in her bow, and behind armoured glass the Emergency Broadcast Room. A production console faces monitors that mirror every tuned screen in the city. Two studio cameras, one on the rostrum, one pulled wide. A red lamp over the booth reads ON AIR when it's lit; it isn't. The engineering corridor is AFT (SOUTH).",
+  "description": "A compact television studio in her bow, and behind armoured glass the Emergency Broadcast Room. A production console faces monitors that mirror every tuned screen in the city. There are two studio cameras, and a red ON AIR lamp over the booth. It isn't lit. The crew quarters are FORWARD (NORTH); the corridor is AFT (SOUTH).",
   "exits": {
+    "north": "zone_echelon_crew",
     "south": "zone_echelon_engineering"
   },
   "flags": {
@@ -18,9 +19,10 @@
     "floor": "boards",
     "is_building": true,
     "is_interior": true,
+    "needs_power": true,
     "room": {
       "balcony": false,
-      "d": 6,
+      "d": 6.02,
       "decor": {
         "edgelight": {
           "hex": "#ff5f7a"
@@ -39,28 +41,28 @@
               -3.4,
               4.4
             ],
-            "show": "bars",
+            "hex": "#ff7a95",
             "r": 0.4,
-            "hex": "#ff7a95"
+            "show": "bars"
           }
         ],
         "rug": false,
         "strips": [
           {
+            "along": "u",
             "at": [
               -2.8,
               3
             ],
-            "len": 3.2,
-            "along": "u"
+            "len": 3.2
           },
           {
+            "along": "u",
             "at": [
               2.8,
               3
             ],
-            "len": 3.2,
-            "along": "u"
+            "len": 3.2
           }
         ]
       },
@@ -72,23 +74,28 @@
         "sides": [
           [
             0,
-            4.26,
-            4.41
+            2.88,
+            3.38
           ],
           [
-            2,
-            4.48,
-            4.63
+            1.51,
+            3.17,
+            3.66
           ],
           [
-            4,
-            4.7,
-            4.85
+            3.01,
+            3.45,
+            3.92
           ],
           [
-            6,
-            4.92,
-            5.07
+            4.51,
+            3.71,
+            4.17
+          ],
+          [
+            6.02,
+            3.96,
+            4.39
           ]
         ]
       },
@@ -99,7 +106,7 @@
         "trim": "#0d0d0d",
         "wall": "#222426"
       },
-      "w": 10.14,
+      "w": 8.78,
       "windowless": true
     },
     "world_exit_zone": "zone_echelon_exterior",
@@ -110,6 +117,6 @@
   "grid_z": 0,
   "id": "zone_echelon_broadcast",
   "map_id": "map_echelon",
-  "name": "Echelon — Broadcast Complex",
+  "name": "Echelon: Broadcast Complex",
   "parent_zone": "zone_echelon_exterior"
 }

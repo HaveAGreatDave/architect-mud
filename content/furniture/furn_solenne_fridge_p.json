@@ -10,14 +10,7 @@
       "lean"
     ],
     "paired_container": "furn_solenne_freezer_b",
-    "preserves": "refrigerated",
-    "spot": {
-      "at": [
-        1.39,
-        4.05
-      ],
-      "turn": -90
-    }
+    "preserves": "refrigerated"
   },
   "hp": null,
   "hp_max": null,

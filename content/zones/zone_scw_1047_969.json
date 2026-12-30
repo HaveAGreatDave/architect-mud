@@ -3,7 +3,6 @@
   "description": "Workshops open to the lane: a wheelwright, a stitcher, somebody rebuilding a pump on a trestle with the parts laid out on a cloth in the order they came off.",
   "exits": {
     "east": "zone_scw_1048_969",
-    "south": "zone_scw_1047_970",
     "west": "zone_scw_1046_969"
   },
   "flags": {

@@ -1,0 +1,33 @@
+{
+  "description": "A desk on three sides of one chair. There are nine jacks and one pair of headphones, and the cushions on them have been replaced with sheepskin. The pencil has been sharpened down to about an inch.",
+  "flags": {
+    "aliases": [
+      "desk",
+      "headphones",
+      "jacks",
+      "pencil",
+      "listening desk"
+    ],
+    "interactions": [
+      "examine"
+    ],
+    "look": {
+      "arche": "surface",
+      "form": "listenpost"
+    },
+    "spot": {
+      "at": [
+        0,
+        13
+      ],
+      "turn": 0
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_blackdamp_hall_desk",
+  "name": "the listening desk",
+  "object_type": "fixture",
+  "price": 0,
+  "zone_id": "zone_blackdamp_hall"
+}

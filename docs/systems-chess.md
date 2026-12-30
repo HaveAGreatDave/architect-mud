@@ -92,6 +92,9 @@ that drifts by even one node is a real bug.
 - **Castling rights are lost by CAPTURING a rook on its home square**, not just by moving
   one. Miss that half and an illegal castle happens several moves later with nothing on the
   board to explain it.
+- **A dead en passant square isn't part of the position.** The FEN writes one after every
+  double push, so the position after `e4` never matched itself later and a threefold came
+  two plies late. `repetitionKey` drops the square unless a pawn can legally take there.
 
 ---
 
@@ -453,8 +456,7 @@ has no AI opponents at all.
 
 The rule worth knowing: **a bot must bring its own money or the board mints credits**. An
 NPC's stake comes out of `flags.chess_bankroll` at `seatBot` and its winnings go back there
-at settle — the same bankroll/backer/bust-cooldown model the felt uses, now that the Inlaid
-Board plays for 100 a side. An opponent who can't cover the minimum is restaked by a backer
+at settle — the same bankroll/backer/bust-cooldown model the felt uses, on any board with a stake. An opponent who can't cover the minimum is restaked by a backer
 if it's off cooldown, and busts out (cooldown, stands up) if it's cleaned out mid-session.
 Both games write those flags through one `TableBase._saveBotFlags()`. Regress pins the seat,
 the debited bankroll and the cooldown refusal.
@@ -478,14 +480,23 @@ lose and a game you can win.
 | `resign` | Instant, no confirmation |
 | `offerdraw` → `acceptdraw` / `declinedraw` | A move implicitly declines an outstanding offer |
 | Clock out twice in a row | Forfeit |
+| `rematch`, once it's over | The next game starts when both have asked |
 | `leave` mid-game, or a disconnect that outlives `SEAT_RETAIN_MS` | **Forfeit, stake included** |
 
 Walking away forfeiting is deliberate: a losing player must not be able to save the wager
 by closing the tab.
 
 A win takes both stakes, a draw returns them. Seat chips are zeroed *before* the payout so
-`leaveTable` can never pay the same stake twice. Colours alternate every game, and the final
-position stays up for `rematchDelaySecs` before the board resets.
+`leaveTable` can never pay the same stake twice. Colours alternate every game.
+
+**A rematch** (as built). However a game ends, the final position stays on the board and both players are offered
+another: Rematch on the strip over the board and on the flat pane, or `rematch` typed. The first to ask waits
+("Waiting for Ann"), the other is told ("Ann wants a rematch"), and when both have asked the men are set out and the
+game starts 1.5 seconds later with the colours swapped. A stake is put up again, so the button says how much, and
+somebody who can't cover it is told so. An opponent the server runs always says yes. If either player gets up or leaves,
+the offer is off, and `rematchDelaySecs` (12) after the end the board is set out for whoever sits down next. Until
+2026-12-28 the next game started by itself after those 12 seconds, with nothing on screen to say it would.
+`ChessTable.askRematch` is the rule and `rematchState` is what the room and the pane read (`again` on the board).
 
 ---
 
@@ -493,20 +504,34 @@ position stays up for `rematchDelaySecs` before the board resets.
 
 | Thing | Where |
 |---|---|
-| **Material Advantage**, floor 18 of the Solenne | `content/zones/zone_solenne_salon.json` |
+| **Bishop's Blend**, the Solenne's coffee house | `content/zones/zone_solenne_salon.json` |
 | Lift button + both connection files | `zone_solenne_elevator.json`, `content/connections/conn_solenne_*_salon*.json` |
 | Table + two club chairs (`flags.game_table_id`, `flags.seat_idx`) | `content/furniture/furn_solenne_chess_*.json` |
 | Lamps + power | `furn_light_zone_solenne_salon.json`, `content/power_zones/zone_solenne_salon.json` |
 | Akerson's table + chairs in the penthouse | `content/furniture/furn_penthouse_chess_*.json` |
 | A table's rules (stake, clock, regular) | `flags.game_config` on the table's furniture. A `game_tables` row, where there is one, wins key by key; the two seed scripts aren't needed any more |
 
-The room is a residents' games salon off the Solenne's elevator, panelled in walnut and lit
-like held whisky. Named in the same wry-financial register as the building's other
-amenities (`Sweat Equity`, the gym): **Material Advantage** is a chess term and a wealth
-joke at once.
+The coffee house's table is the one for two players: a free board (`config.minBet` 0) by the west glass, with a club
+chair either side of it. It was ₵ 100 a side until 2026-12-28, which turned away guests and anybody without the money.
+A board that says nothing still asks for 100.
 
-The board plays for **₵ 100 a side** (`config.minBet`), which is also what any board that
-says nothing asks for. Set it to 0 for a free game.
+### A table for any two players
+
+A table with no `practice` regular belongs to whoever sits at it. The first to sit waits, and the strip says so
+(`waiting` on the board); when the second sits, the game starts four seconds later, for nothing or for `minBet` each.
+
+- **A chair is a seat.** `boardOf` sends `chairs` (`{ seat: furniture id }`), so Sit down on the card names the very
+  chair. Typed by a name the chairs share (`sit club chair`), it's the first one nobody is in.
+- **Each player is drawn in their own chair** (`chessTablePeople` in `index.js`), since the room works a chair out by its
+  name and two that share one put both players in the first.
+- **The set faces White.** The colours swap each game, so `turned` is worked out from which side of the table White's
+  chair is on (`seatAtBack`).
+- **Getting up.** With no game on, the chair is free for whoever wants it next. In a game the seat and the clock stay
+  yours, and sitting back down carries on; still up when it ends, the seat goes then (`setAway`).
+- **Seats go about 0.77 m from the middle of the board**, as Akerson's do. At 0.88 m a player's arm stopped short of
+  their own back rank.
+
+`summon` still brings an NPC over to a table like this, if nobody else comes.
 
 ### A table with a regular (`chess-practice.js`)
 
@@ -530,15 +555,24 @@ the Solenne penthouse is the one to copy (`flags.game_config`, `minBet: 0`).
   the words. The regular isn't a `chess_player`, so `summon` can't fetch them from elsewhere.
 - **The room draws the board.** `room.boards` (a sync gather) puts `{ board, turn, last,
   practice }` on the table's piece in `room_view`; every move is sent as `room_board`, and the
-  client builds the room again with it. `gl/room-chess.js` lays the position out in Staunton
-  pieces on the `games` form: turned profiles in a tournament set's proportions, the knight's
-  head cut from a side profile. White sits at the table's front, a1 is dark, and the queen starts
-  on her own colour. `turned` on the board puts White's end at the back instead: the regular's chair is the far one, so
-  the set is turned round whenever White sits there, settled once a game. The Room Lab draws the opening on any such table, or `?board=` (64
+  client draws the men where it says. `gl/room-chess.js` lays the position out in Staunton
+  pieces on the `games` form: turned profiles in a tournament set's proportions, each with a
+  head you can tell from above: a ball (pawn), a notched ring (rook), a cut mitre (bishop), a coronet and a brass bead
+  (queen), a brass cross (king). The knight is turned about 45 degrees, so whoever owns him sees his profile. The men are
+  boxwood and ebony and the squares maple and walnut, so no man stands on a square of his own tone. `chessManFaces` is
+  the one drawing of a man, for the board, your hand and the ones taken. White sits at the table's front, a1 is dark, and the queen starts
+  on her own colour. `turned` on the board puts White's end at the back instead, when White has the chair on that side,
+  settled once a game. The Room Lab draws the opening on any such table, or `?board=` (64
   characters, rank 8 first).
 
-Rebuilding the room on each move is the simple way and costs a frame; at one move every
-ten seconds or so that's fine. A board that moved faster would want its own batch.
+**The men aren't in the room's mesh** (since 2026-12-28). With a game on, the room you're in is built with a bare board
+(`{ live: 1 }` on the piece, `owRepiece`), and `chessMenProps` draws the men off the position as a batch of their own,
+`room.chessMenExtra`, laid out again only when the position changes (`owChessMen`). Until then every lift and every
+drop built the whole room again, which took up to half a second: a man you picked up stood on his square and in your
+hand at once, and one you put down was nowhere till the room was ready. A set with no table behind it, and a game seen from the
+room next door before you've been in, are still in the mesh. While the bare copy is going up the old one has men on it,
+so `menOff` on the batch and on the copy keeps them from both being drawn. `room-chess-smoke.mjs` holds the two sets of men
+to the same corners, facing and paint.
 
 ---
 
@@ -564,8 +598,8 @@ had before `shapes:smoke`. It renders from a stub table in about a second if you
 A board in a room is played on the room's table itself, in a room walked in GLASS; the
 flat pane isn't hung while either is open (`table_update` in `dispatch.js`). `client/game/js/panels/gl/room-chess-play.js`
 is the hand both views share: press one of your men and drag him to his square, or click him (he lifts) and click
-where he goes. Clicking him again, or off the board, puts him back. Either way it sends the typed `chessmove e2e4`
-(a pawn reaching the last rank takes `q`), and the server's `room_board` puts the real position back. It decides
+where he goes. Clicking him again, or off the board, puts him back. Either way it sends the typed `chessmove e2e4`,
+and the server's `room_board` puts the real position back. It decides
 nothing. `boardOf` carries `white` and `black` (player ids) and `over`, which is how it knows whose men are yours.
 
 In GLASS the press is taken in `freelook-view.js owChessPress` before the cat's, the man in your hand is drawn on
@@ -576,14 +610,19 @@ in `room-stage.js` and the props layer.
   a drop anywhere else puts him back without asking the server. A man's body counts as his square, since from a chair he
   stands in front of the ones behind. Men taken stand beside the board at the taker's right hand, a king in check has a
   red ring and a beaten one is laid down.
+- **Castling and promotion.** Castle by moving the king two squares, and his rook goes too. A pawn put on the last rank
+  waits there while the strip asks what he becomes: Queen, Rook, Bishop or Knight. Pressing the board, or getting up,
+  takes him back.
+- **A new board is a new piece object** (`freelookBoard`), never the old one changed: the building's copy of the room
+  can hold the same objects as the view, and `owRepiece` builds again only when the two differ.
 - **The chair.** Sitting at a `games` table leans your eye over it and narrows the lens till the board fills the picture
-  (`owSit`). A chess table is 0.64 m high so every square shows.
+  (`owSit`), aimed so your own back rank is in it. A chess table is 0.64 m high so every square shows.
 - **The table's cameras.** V, or View on the strip, goes round your seat, over the board, and from the side
   (`CHESS_CAMS`). You can play from any of them.
 - **Turning the view** during a game takes a middle-button drag (`owChessLook`): from your chair it looks round, on a
   table camera it goes round the board. Otherwise the mouse moves nothing but the cursor. A finger still drags the view.
-- **The strip** (`room-chess-hud.js`): whose move, your clock, check, the result, and View, Offer draw, Resign and Get
-  up. The last three are the typed verbs. F gets up too.
+- **The strip** (`room-chess-hud.js`): whose move, your clock, check, the result, and View, Offer draw, Resign, Rematch and Get
+  up. All but View are the typed verbs. F gets up too.
 - **On a phone or a narrow window** the camera's touch layer owns the glass, so `bindChessTouch` has to bind first.
   `owProject` loads its own projection; when it borrowed the thermostat's, presses in a room without one did nothing.
 
@@ -598,9 +637,23 @@ runs the action `CHESS_CHALLENGE` sits you down opposite them if you're in the r
 they're elsewhere at home, and says their answer. An asked game skips the `tier` gate a walk-up sit-down has.
 Once they've said yes they go to the board and stay home for it, for ten minutes or until you sit down.
 
+**A yes brings them.** Saying yes gets them up (`getUp`): out of a chair, a pause, turning in or the start-up stagger,
+which their own routine would otherwise sit out. They finish a trip to the bathroom first, and nothing takes them out
+of a fight. Once you're in the chair and they're in another room of their home, `practiceTick` sends for them with
+`summonBot`, a room a second (`fetchRegular`). It does the same for somebody they know well enough who only sat down.
+
+**In your own words** (`chess-talk.js`). Typed in the dialogue box or said out loud, a line comes through parley's
+`npc.request` hook. `readChess` reads it as `ask` ("chess?", "fancy a game?", "I bet I can beat you", "rematch"), as
+`talk` ("who taught you chess?", "chess is boring") or as neither. An `ask` is the same challenge as the dialogue
+option. `talk` gets `chess_lines.offer`, and a yes to that within a minute is a challenge too. Asked at work or out of
+their home they say `chess_lines.out`. A plain "I don't want to play" is never taken for a yes, and neither is a line
+about poker, music or a match on TV. Phrases go in the lists in `plugins/gametable/regress.js` when you add one.
+
 Beat them and they take it badly: angry for 15 minutes (`setNpcMood`), less warm toward you (`practice.sore`,
-default 12 warmth), and they won't play you again till the 15 minutes are up. Beating you makes them smug. Their
-words are `chess_lines.challenged`, `challengedAway`, `busy`, `sore`, `won` and `lost`; ChessTable emits
+default 12 warmth), and once you've got up they won't play you again till the 15 minutes are up. A rematch asked for
+across the board, typed, pressed or said out loud, they always take, win or lose, with a line from
+`chess_lines.againLost`, `againWon` or `againDrawn` (`chess.rematch`). Beating you makes them smug. Their
+words are `chess_lines.challenged`, `challengedAway`, `offer`, `out`, `busy`, `sore`, `won` and `lost`; ChessTable emits
 `chess.finished` with the result for this. John Akerson's board is the first.
 
 ## A regular's play, talk and hands (as built)
@@ -624,12 +677,28 @@ till its key has run out. At most one line every 9 seconds, and the quieter keys
 Ambient small talk (plugins/ambient-life) leaves him alone during a game. Their mood follows: smug
 when well up, annoyed when well down.
 
-**Hands.** A computer player's move is played out by their hand before the board shows it
+**Hands.** Anybody's move but your own, an NPC's or another player's, is played out by their hand before the board shows it
 (`createChessActs` in `gl/room-chess-play.js`): the right arm reaches to the man (0.7 s), he comes off his square, is
 carried in a low arc (0.85 s) and set down (the server's board shown), and the arm comes back (0.6 s). The hand's goal
 is worked out each frame from the board and the clock, and the arm gets there by the figure's own two-bone reach
 (`reach` in `figure-reach.js finishArms`, a room point turned into bind space by `room-people.js reachOf`). In GLASS,
-whoever plays at a live board is drawn as the close-up figure (`closeupAlso` in `oneworld-people.js`) so they have
-hands. A capture is two carries, the taken man first; castling is king then rook; a solo game is played the same way.
+whoever plays at a live board is drawn as the close-up figure (`closeupBodies` in `oneworld-people.js`) so they have
+hands. They aren't in the crowd's list in the same frame, or they'd be drawn twice (`scripts/client/one-body.mjs`). A capture is two carries, the taken man first; castling is king then rook; a solo game is played the same way.
 He looks at you most of the time and at the board when it's his move (`owChessWatch`), and sits with his feet under the
-table (`sitTable`). A square past arm's length is reached for as far as the arm goes; nothing leans the body in yet.
+table (`sitTable`). He leans in as far as his arm needs to get there: `leanToReach` in `room-people.js` bends the back and brings that
+shoulder round, worked out from the shoulder's distance to the man, so it eases in and out with the hand. Past 32° of
+bend the arm straightens before the back goes further, and 49° is the most he bends. From a seat 0.77 m off, half the
+squares on his side are within 2 cm of the pinch and the worst is 9 cm; on the far side it's 7 cm for half of them, and
+the corner across his body is 32 cm past him.
+
+**Waiting.** Somebody at a board with nothing to move rests on it the way people do (`gl/figure-rest.js`): forearms
+crossed on the near edge, chin on a fist, a cheek in a palm, hands folded under the chin, one arm on the edge and the
+other laid across the lap, or sat back with both hands in it. Each person has three they go back to, with others between, and
+they change every 17 to 33 seconds off their id and the clock, never to the one they just had. A hand never goes past the
+rail, the strip between the table's edge and the men. The elbow is what's placed: it goes on the rail, the trunk leans
+until the shoulder is an upper arm off it, and the hand comes up to the chin from there. A move is made over the top of
+it, and that hand goes back to its rest. At a board the idles come from `sitBoard` and small moments that use the hands
+are left out, since a scratch or a look at the watch swept over the men. `__boardRest.only = 'chin'` holds everybody in
+one rest, and `scripts/shapes/board-rest.mjs` is the gate. An armchair pulled up to a table counts as a seat at the
+table, not a seat at home (`homeSeat` in `room-people.js`): until 2026-12-28 a player in a club chair got the sofa's
+ways of sitting, one of which lays an arm along the chair's back.

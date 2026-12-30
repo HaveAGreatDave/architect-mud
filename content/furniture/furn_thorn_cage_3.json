@@ -1,0 +1,28 @@
+{
+  "description": "This one hangs lower than the rest, and has a step cut from a tyre in front of it. It's for people who can't manage the climb.",
+  "flags": {
+    "aliases": "cage,cages,bars",
+    "look": {
+      "arche": "prop",
+      "form": "cage",
+      "wear": 0.8
+    },
+    "spot": {
+      "at": [
+        2.3,
+        3.9
+      ],
+      "turn": 0
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_thorn_cage_3",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "the low cage",
+  "object_type": "furniture",
+  "power_draw_kw": null,
+  "price": 0,
+  "zone_id": "zone_thorn_cages"
+}

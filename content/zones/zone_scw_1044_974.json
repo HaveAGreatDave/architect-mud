@@ -1,14 +1,13 @@
 {
+  "ambient_events": [],
   "ambient_theme": "wasteland",
-  "description": "A narrow way between houses, barely two abreast, with washing strung over it and a drain channel cut down the middle of the packed ground. A cat owns the sunny end.",
-  "exits": {
-    "east": "zone_scw_1045_974",
-    "north": "zone_scw_1044_973",
-    "south": "zone_scw_1044_975",
-    "west": "zone_scw_1043_974"
-  },
+  "description": "A bus stood on its nose in the red ground, with a ladder up the aisle and a room at every third row of seats. There are curtains in the top windows, and somebody has hemmed them.",
+  "exits": {},
   "flags": {
-    "ambient_pool": "scarletwastes_tank_row",
+    "building_name": "Scrap Shanty",
+    "building_type": "ruins",
+    "entrance": "east",
+    "floors": 2,
     "no_spawn": true,
     "radiation": 12,
     "region_id": "region_scarletwastes",
@@ -19,6 +18,6 @@
   "grid_z": 0,
   "id": "zone_scw_1044_974",
   "map_id": "map_world",
-  "name": "The Narrow",
+  "name": "Scrap Shanty",
   "parent_zone": null
 }

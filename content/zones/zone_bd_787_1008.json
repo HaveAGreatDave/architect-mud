@@ -1,0 +1,22 @@
+{
+  "ambient_theme": "wasteland",
+  "description": "The trail swings east round the end of a ridge of cinders. Somebody has cut two steps into it with a shovel and given up on the rest.",
+  "exits": {
+    "east": "zone_bd_788_1008",
+    "north": "zone_bd_787_1007"
+  },
+  "flags": {
+    "ambient_pool": "blackdamp_trail",
+    "emp_shadow": true,
+    "lawless": true,
+    "no_spawn": true,
+    "region_id": "region_blackdamp",
+    "terrain": "ash"
+  },
+  "grid_x": 787,
+  "grid_y": 1008,
+  "grid_z": 0,
+  "id": "zone_bd_787_1008",
+  "map_id": "map_world",
+  "parent_zone": null
+}

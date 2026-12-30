@@ -7,13 +7,15 @@
   "ambient_theme": "indoors",
   "bg_color": "#14141a",
   "color": "#e8e0ff",
-  "description": "The boarding foyer, amidships on the main deck: a stair hall in black marble and brushed titanium under a chandelier worth more than most people earn in a lifetime. The gangway door leads OUT to starboard. Stairs go UP to the owner's deck and DOWN to engineering. Forward (NORTH) is the owner's suite; aft (SOUTH), the stern lounge.",
+  "description": "The boarding foyer, a stair hall in black marble and brushed titanium under a chandelier worth more than most people ever earn. The gangway door leads OUT, and doors open onto the side decks, EAST and WEST. Stairs go UP to the upper deck and DOWN to engineering. FORWARD (NORTH) is the owner's hatch; AFT (SOUTH), the stern lounge.",
   "exits": {
     "down": "zone_echelon_engineering",
-    "north": "zone_echelon_suite",
+    "east": "zone_echelon_side_starboard",
+    "north": "zone_echelon_study",
     "out": "zone_echelon_exterior",
     "south": "zone_echelon_stern",
-    "up": "zone_echelon_landing"
+    "up": "zone_echelon_landing",
+    "west": "zone_echelon_side_port"
   },
   "flags": {
     "always_lit": true,
@@ -22,15 +24,28 @@
     "floor": "linoleum",
     "is_building": true,
     "is_interior": true,
+    "needs_power": true,
+    "open_house": "way",
     "room": {
       "balcony": false,
-      "d": 8.73,
+      "d": 8.4,
       "decor": {
+        "art": [
+          {
+            "at": 6.45,
+            "h": 0.9,
+            "lamp": true,
+            "seed": 23,
+            "w": 1.3,
+            "wall": "right",
+            "y": 1.4
+          }
+        ],
         "ceiling": {
           "band": 0.5,
           "drop": 0.2,
-          "hex": "#141414",
-          "kind": "cove",
+          "hex": "#dad7cf",
+          "kind": "panels",
           "trim": "#9aa3ab"
         },
         "downlights": false,
@@ -48,12 +63,12 @@
         "lightfloor": [
           {
             "at": [
-              0.2,
-              7.05
+              -0.4,
+              6.8
             ],
-            "w": 2.2,
             "d": 1.1,
-            "kind": "sea"
+            "kind": "sea",
+            "w": 2.2
           }
         ],
         "lights": [
@@ -68,15 +83,11 @@
             "tiers": 3
           }
         ],
+        "piclights": [],
         "plants": [
           [
-            1.4,
-            8.2,
-            1.1
-          ],
-          [
             -1.4,
-            8.2,
+            7.7,
             1.1
           ]
         ],
@@ -115,31 +126,53 @@
       "doors": {
         "down": [
           0.9,
-          3.57
-        ]
+          3.4
+        ],
+        "east": -1.2,
+        "north": 2.3,
+        "west": -1.2
       },
       "face": 90,
       "finish": "fine",
-      "glass": [
-        "front"
-      ],
       "ground": "marble",
       "h": 3,
+      "mood": {
+        "air": 0.2,
+        "bounce": 1.3,
+        "fill": 1.15,
+        "gain": 1.62
+      },
+      "panes": [
+        {
+          "a": -1.8,
+          "b": 1.8,
+          "wall": "back",
+          "y0": 0.32,
+          "y1": 2.92
+        },
+        {
+          "a": -1.8,
+          "b": 1.8,
+          "wall": "front",
+          "y0": 0.32,
+          "y1": 2.92
+        }
+      ],
       "stair": {
         "at": [
-          -1.15,
-          4.6
+          -1.37,
+          4.43
         ],
         "climb": "back",
-        "going": 0.24,
-        "r": 1.15,
+        "going": 0.22,
+        "r": 1.02,
         "spiral": "right",
-        "w": 0.9
+        "w": 0.75
       },
       "studio": false,
       "tone": {
         "accent": "#9aa3ab",
-        "ceiling": "#141414",
+        "ceiling": "#dad7cf",
         "trim": "#0b0b0b",
         "wall": "#1d1d1f"
       },
@@ -159,6 +192,6 @@
   "grid_z": 1,
   "id": "zone_echelon_foyer",
   "map_id": "map_echelon",
-  "name": "Echelon — Boarding Foyer",
+  "name": "Echelon: Boarding Foyer",
   "parent_zone": "zone_echelon_exterior"
 }

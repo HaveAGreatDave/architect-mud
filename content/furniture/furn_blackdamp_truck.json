@@ -1,0 +1,32 @@
+{
+  "description": "A flat iron truck on four wheels, with a crate on it and a chain to pull it by. It weighs about what a person weighs, and it doesn't have a brake.",
+  "flags": {
+    "aliases": [
+      "truck",
+      "trolley",
+      "cart",
+      "rail truck"
+    ],
+    "interactions": [
+      "examine"
+    ],
+    "look": {
+      "arche": "prop",
+      "form": "railtruck"
+    },
+    "spot": {
+      "at": [
+        0,
+        13.2
+      ],
+      "turn": 90
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_blackdamp_truck",
+  "name": "the rail truck",
+  "object_type": "fixture",
+  "price": 0,
+  "zone_id": "zone_blackdamp_upper"
+}

@@ -1,0 +1,42 @@
+{
+  "description": "A teak bar with a pale stone top and a well of ice with the necks of five bottles sticking out of it.",
+  "flags": {
+    "aliases": [
+      "bar",
+      "beach bar",
+      "ice",
+      "bottles"
+    ],
+    "bar_counter": true,
+    "interactions": [
+      "lean"
+    ],
+    "look": {
+      "arche": "surface",
+      "dims": [
+        2.4,
+        0.75,
+        1.1
+      ],
+      "form": "wetbar",
+      "wear": 0.04
+    },
+    "spot": {
+      "at": [
+        2.4,
+        7.3
+      ],
+      "turn": 0
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_echelon_beach_bar",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "the beach bar",
+  "object_type": "fixture",
+  "power_draw_kw": null,
+  "price": null,
+  "zone_id": "zone_echelon_beach"
+}

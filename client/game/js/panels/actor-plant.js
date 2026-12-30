@@ -123,6 +123,8 @@ export function planter(K) {
 
   // feet: { L, R }, each { x, z, turn = 6, heel = 0, ball, lift, air } (turn and heel in degrees; `lift` raises the
   // foot straight up off its foothold, metres, so a foot leaving the floor goes up rather than along it)
+  // `keep` (0 to 1): a free foot the hips come down for rather than leave behind on its toes (a step out in front, which
+  // a heel coming up only takes further off: the foot stood on end in one frame)
   // o: { weight = 0.5 (share on the left), shift = 0.8, dx = 0, dz = 0, sink = 0, give = 0.997, soft = 0.01, y }, `y` the root's
   // height when the clip knows it (kneeling: the hips over knees on the floor), instead of what the legs reach;
   // `heels` with it lets a foot the hips leave behind go up on its ball, as it does without
@@ -149,8 +151,8 @@ export function planter(K) {
     }
     // the hips as high as the loaded legs reach, soft-minned so a change of weight doesn't kink, then down by sink
     const needs = sides.map((s) => {
-      const { f, h, e, w, F } = Q[s], T = ankleFor(f, e, h), dx = T[0] - F[12], dz = T[2] - F[14], reach = LEG * give;
-      return T[1] + Math.sqrt(Math.max(0.0025, reach * reach - dx * dx - dz * dz)) - F[13] + (1 - w) * 0.07;
+      const { f, h, e, w, F } = Q[s], T = ankleFor(f, e, h), dx = T[0] - F[12], dz = T[2] - F[14], reach = LEG * (give - (f.keep || 0) * (1 - w) * Math.max(0, give - 0.998));
+      return T[1] + Math.sqrt(Math.max(0.0025, reach * reach - dx * dx - dz * dz)) - F[13] + (1 - w) * 0.07 * (1 - (f.keep || 0));
     });
     // (`soft`, metres: how far that eases. At 0.01 two legs sharing the weight stand 7 mm low, which bends a straight knee 13 degrees)
     const kk = o.soft ?? 0.01, lo = needs.length > 1 ? -kk * Math.log(needs.reduce((x, n) => x + Math.exp(-n / kk), 0)) : needs[0];
@@ -223,5 +225,7 @@ export function planter(K) {
     const [x, y, z] = euler(mul(tr(S), mul(ry(h), mul(rx(e * DEG), rz(roll * DEG)))));
     setR(P, 'foot' + s, x, y, z);
   }
+  // how far ahead of a foothold the pad of the ball is (actor-moments.js stepFeet turns a foot on it)
+  plant.pad = ankleAt.pad;
   return { plant, replant, aimFoot, ankleAt, legTo: leg, footTo, LEG, BALL };
 }

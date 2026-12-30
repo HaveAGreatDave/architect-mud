@@ -7,6 +7,7 @@
 //   • the recordings carry a bed: no synth layer is authored loud enough to bury them (the city's wash once sat 16 dB
 //     over every recording in it, and all three parts of the day were the same noise)
 //   • beds are wide, their one-shots land round you and not in your ear, and none has a horn or a siren in it
+//   • a bed's struck one-shot is a new pitch each time it fires, its partials moving together, within the jitter
 //   • each building kind's loop builds, is quiet, and has its own pitch by its tile; the same tile is always the same
 //   • which are heard: the nearest, a few at most, never two of a kind side by side, not the building you're in, by the
 //     hour; gutters only in the rain and trees only in a wind; nothing when you're shut in; and they stop
@@ -28,6 +29,16 @@ for (const theme of S.LAND_THEMES.keys()) {
   const chirps = (d) => d.config.layers.filter((l) => l.tremolo && l.waveform === 'sine').length;
   check(`${theme}: crickets at night, and none in winter`, chirps(S.LAND_BEDS[S.landBedKeyFor(theme, 23)]) > 0 && chirps(S.LAND_BEDS[S.landBedKeyFor(theme, 23, 'winter')]) === 0);
 }
+// the waste is several places, by its ground and by whose town it is
+for (const [flags, kind] of [[{ terrain: 'ash' }, 'ash'], [{ terrain: 'hotspring' }, 'ash'], [{ terrain: 'sinter' }, 'vents'], [{ terrain: 'redrock' }, 'waste'], [{ terrain: 'redrock', ambient_pool: 'scarletwastes_tank_row' }, 'camp']]) {
+  const keys = [12, 19, 23].map((h) => S.landBedKeyFor('wasteland', h, 'summer', flags));
+  check(`${JSON.stringify(flags)} is ${kind}`, keys.every((k) => k.startsWith(kind + '_') && S.LAND_BEDS[k]) && new Set(keys.map((k) => JSON.stringify(S.LAND_BEDS[k].config))).size === 3, keys.join(' '));
+}
+check('and ground says nothing about a wood', S.landBedKeyFor('forest', 12, 'summer', { terrain: 'ash' }) === 'woods_day');
+{ // every recording a bed's one-shots name is there
+  const { FIELD } = await imp('client/shared/field-recordings.js'), ids = new Set(Object.values(FIELD).map((f) => f.id));
+  check('each one-shot has its recordings', Object.values(S.LAND_BEDS).every((d) => d.config.sparkle.every((s) => s.layers.every((l) => !l.sample || ids.has(l.sample)))));
+}
 check('no land bed for a room or a street', !S.landBedKeyFor('indoors', 12) && !S.landBedKeyFor('city', 12));
 const all = { ...S.CITY_BEDS, ...S.LAND_BEDS, ...S.WEATHER_BEDS };
 check('every bed has an id of its own', new Set(Object.values(all).map((d) => d.id)).size === Object.keys(all).length);
@@ -44,6 +55,25 @@ for (const [k, d] of Object.entries(all)) {
   check(`${k}: its one-shots are round you`, sp.every((s) => s.scatter && s.scatter.near >= 1 && s.scatter.far > s.scatter.near));
   check(`${k}: and well formed`, sp.every((s) => s.layers.length && s.layers.every((l) => Number.isFinite(l.gain)) && s.everyMin > 0 && s.everyMax >= s.everyMin && s.gain > 0));
   check(`${k}: no horn, no siren`, !/horn|honk|siren/i.test(JSON.stringify(d)));
+}
+
+// ── a struck one-shot over a bed ──
+{
+  const { A, nodes, timers } = loadEngine(), J = 0.25, EVERY = 7.531;   // (an odd wait, to know its timer by)
+  const partials = [{ freq: 420, decay: 0.4, gain: 1 }, { freq: 1159, decay: 0.2, gain: 0.5 }];
+  A.loopSound({ id: 'clank', category: 'environment', config: { layers: [{ waveform: 'noise', noiseMix: 1, gain: 0.1 }],
+    sparkle: [{ everyMin: EVERY, everyMax: EVERY, prob: 1, duration: 0.3, jitter: J, layers: [{ gain: 0.3, modes: { hardness: 0.9, strike: 0, partials } }] }] } });
+  const hits = [];
+  for (let k = 0; k < 6; k++) {
+    const t = timers.findLast((x) => Math.abs(x.ms - EVERY * 1000) < 1e-6), n = nodes.length;
+    if (!t) break;
+    t.fn();
+    hits.push(nodes.slice(n).filter((x) => x.kind === 'osc').map((x) => x.frequency.value));
+  }
+  check('a struck one-shot fires, at both its partials', hits.length === 6 && hits.every((h) => h.length === 2), JSON.stringify(hits));
+  check('and is a new pitch each time', new Set(hits.map((h) => h[0])).size === 6, JSON.stringify(hits));
+  check('its partials move together, within the jitter', hits.every((h) => Math.abs(h[1] / h[0] - 1159 / 420) < 1e-9 && Math.abs(h[0] / 420 - 1) <= J), JSON.stringify(hits));
+  check('and the bed\'s own copy is left alone', partials[0].freq === 420 && partials[1].freq === 1159);
 }
 
 // ── the buildings ──

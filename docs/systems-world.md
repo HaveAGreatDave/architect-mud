@@ -595,10 +595,12 @@ gives every zone a felt neighborhood identity. **The definitions are content** (
 ordinary deploy; this module loads them at boot and owns the *resolution*, not the data.
 
 `districtFor(zone)` returns an entry — **never null, and sync/query-free by contract**, since it runs
-per move, per look and per ambience beat. Precedence: `flags.district` (painted) → the district's own
-`prefixes` list against `zone_<prefix>_<name>` → a lethal-zone `hazard` fallback → the `residential`
-default. The prefix rung is **legacy**: it classifies 154 old zones, and nothing on the modern grid,
-whose ids are all `zone_district_<x>_<y>`. A tile with neither reads as Residential — 1,150 do.
+per move, per look and per ambience beat. Precedence: `flags.district` (painted) → the district of the
+building an interior stands in → the district's own `prefixes` list against `zone_<prefix>_<name>` → a
+lethal-zone `hazard` fallback → the district whose `regions` names the tile's region → the
+`residential` default. The prefix rung is **legacy**: it classifies 154 old zones, and nothing on the
+modern grid, whose ids are all `zone_district_<x>_<y>`. The region rung is what the four outer regions
+read as; see [land-taxonomy.md](reference/land-taxonomy.md#outside-coldwater).
 
 Each row carries `id` (aliased `key`) / `name` / `color`, plus `blurb`, `landmark` (a zone id) +
 `skyline` phrase, and a `signature` sensory pool. The client's `FUNC_LEGEND` in

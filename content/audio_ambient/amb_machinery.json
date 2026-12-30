@@ -164,7 +164,7 @@
               ],
               "strike": 0.3
             },
-            "waveform": "sine"
+            "noiseSeed": 1
           },
           {
             "adsr": {

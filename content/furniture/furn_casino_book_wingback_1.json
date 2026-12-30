@@ -11,6 +11,7 @@
     ],
     "look": {
       "arche": "seat",
+      "dress": "green",
       "fabric": "#1f4a3a",
       "form": "wingback"
     },

@@ -6,6 +6,12 @@
     "interactions": [
       "watch"
     ],
+    "spot": {
+      "along": 7,
+      "wall": "left"
+    },
+    "spot_staff": true,
+    "tuned_channel": 7,
     "tv": true,
     "tv_dial_freq": 7,
     "tv_skin": "flatscreen"

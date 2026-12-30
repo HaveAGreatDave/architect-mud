@@ -1,0 +1,86 @@
+{
+  "ambient_events": [
+    "From up here you can see her bow cut the water before you hear it.",
+    "The rail hums when the wind is right.",
+    "A gull keeps level with the deck and looks in."
+  ],
+  "ambient_theme": "coast",
+  "bg_color": "#1b2530",
+  "color": "#cfe6f2",
+  "description": "The fore terrace, on the suite's roof and open to the sky, with the whole bow laid out below the rail. Two canvas sofas face each other across a long trough of fire. The main saloon is AFT (SOUTH).",
+  "exits": {
+    "south": "zone_echelon_saloon"
+  },
+  "flags": {
+    "building_name": "The Echelon",
+    "echelon": true,
+    "echelon_view": true,
+    "floor": "boards",
+    "is_building": true,
+    "is_interior": true,
+    "naval_ambience": true,
+    "open_house": "room",
+    "open_sky": true,
+    "room": {
+      "balcony": false,
+      "d": 4.92,
+      "decor": {
+        "downlights": false,
+        "rug": false
+      },
+      "face": 0,
+      "finish": "fine",
+      "ground": "teak",
+      "h": 3,
+      "hull": {
+        "deck": true,
+        "rail": false,
+        "sides": [
+          [
+            0,
+            3.1,
+            3.1
+          ],
+          [
+            1.23,
+            3.35,
+            3.35
+          ],
+          [
+            2.46,
+            3.59,
+            3.59
+          ],
+          [
+            3.69,
+            3.81,
+            3.81
+          ],
+          [
+            4.92,
+            4.02,
+            4.02
+          ]
+        ]
+      },
+      "open": true,
+      "studio": false,
+      "tone": {
+        "accent": "#3fd0d4",
+        "ceiling": "#1a1a1a",
+        "trim": "#e9e3d6",
+        "wall": "#d8d0c0"
+      },
+      "w": 8.04
+    },
+    "world_exit_zone": "zone_echelon_exterior",
+    "yacht": true
+  },
+  "grid_x": 0,
+  "grid_y": -2,
+  "grid_z": 2,
+  "id": "zone_echelon_terrace",
+  "map_id": "map_echelon",
+  "name": "Echelon: Fore Terrace",
+  "parent_zone": "zone_echelon_exterior"
+}

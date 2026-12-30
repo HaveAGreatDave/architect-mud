@@ -1,0 +1,29 @@
+{
+  "description": "A bentwood chair with a lamp-shaped ring on the seat and no lamp.",
+  "flags": {
+    "interactions": [
+      "sit"
+    ],
+    "look": {
+      "arche": "seat",
+      "form": "chair"
+    },
+    "spot": {
+      "at": [
+        -0.95,
+        2.35
+      ],
+      "turn": 90
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_layover_chair_marla",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "a chair",
+  "object_type": "furniture",
+  "power_draw_kw": null,
+  "price": 0,
+  "zone_id": "zone_bld_900_1171_cabin_marla"
+}

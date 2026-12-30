@@ -2,9 +2,7 @@
   "ambient_theme": "wasteland",
   "description": "Where the town's water goes when it has been used: open channels running to a reed bed, the reeds looking better than anything else growing for sixty miles.",
   "exits": {
-    "east": "zone_scw_1049_979",
     "north": "zone_scw_1048_978",
-    "south": "zone_scw_1048_980",
     "west": "zone_scw_1047_979"
   },
   "flags": {

@@ -2,7 +2,6 @@
   "ambient_theme": "wasteland",
   "description": "Bare red stone to the horizon. The pale pitting of old rain covers it like pockmarks, each ring a hair deep and bleached at the edge.",
   "exits": {
-    "east": "zone_scw_1042_962",
     "north": "zone_scw_1041_961",
     "south": "zone_scw_1041_963",
     "west": "zone_scw_1040_962"

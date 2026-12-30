@@ -1,0 +1,42 @@
+{
+  "description": "A low sofa in slate wool along the port glass. You can see the bridge screens from this end.",
+  "flags": {
+    "aliases": [
+      "sofa",
+      "couch",
+      "long sofa"
+    ],
+    "interactions": [
+      "sit",
+      "lie"
+    ],
+    "look": {
+      "arche": "sofa",
+      "dims": [
+        2.2,
+        0.92,
+        0.76
+      ],
+      "fabric": "#75838f",
+      "form": "sofa",
+      "wear": 0.04
+    },
+    "spot": {
+      "at": [
+        -2.5,
+        4
+      ],
+      "turn": 90
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_echelon_sky_sofa_port",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "the long sofa",
+  "object_type": "furniture",
+  "power_draw_kw": null,
+  "price": null,
+  "zone_id": "zone_echelon_sky"
+}

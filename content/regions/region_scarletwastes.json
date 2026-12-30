@@ -6,6 +6,9 @@
     "temp": 7
   },
   "defaults": {},
+  "doors": {
+    "style": "scrap"
+  },
   "grid_z": 0,
   "id": "region_scarletwastes",
   "name": "The Scarletwastes"

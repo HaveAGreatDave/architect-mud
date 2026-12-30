@@ -1,0 +1,10 @@
+{
+  "name": "towing",
+  "version": "1.0.0",
+  "description": "A vehicle left in the open for an hour with its owner nowhere near is towed to the city pound (`flags.impound_pound`). `impound` lists what's held, collects it at the pound for the tow fee, or has it delivered to a garage, hangar, airfield or depot for that and a small charge. Each vehicle plugin registers how its own rows are moved (registerVehicleTow in server/engine/vehicle-access.js).",
+  "hooks": [],
+  "commands": ["impound"],
+  "events": { "emits": [], "consumes": ["player.login"] },
+  "ticks": ["1m"],
+  "dependencies": ["flight", "trucking", "podracer"]
+}

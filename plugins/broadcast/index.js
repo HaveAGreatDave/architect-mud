@@ -26,19 +26,21 @@ import { sportsRng, sportsHash, sportsPick, sportsFill, sportsShuffle, sportsLex
 // Sport modules. One entry today; the registry shape is what a second sport plugs
 // into, so it exists now rather than being retrofitted around hockey later.
 import { BASEBALL } from './sports/baseball.js';
-import { gamedayLeaders, playsOf } from './sports/baseball-gameday.js';
+import { gamedayLeaders, gamedayPayloads, playsOf } from './sports/baseball-gameday.js';
 import { narrateBaseball } from './sports/baseball-narrator.js';
 import { skylineAround } from '../../server/engine/skyline.js';
 import { HOCKEY, rivalOf, healSlot, reprintSlots, rosterFor } from './sports/hockey.js';
 import { bindingOf, whereabouts, seasonLine } from './sports/league-npcs.js';
 import { finalPackage, packageText } from './sports/final-package.js';
-import { deskSegment, deskOverlay, talkHold, deskStaffed, castOnAir, castStage, withLive, stageSet, roomSet, guestPerson, breakSetFor, breakStage, sceneSetFor, setOfId, volumeSet, trackFor, skinForShow, personaSex } from './sequences.js';
+import { deskSegment, deskOverlay, talkHold, deskStaffed, castOnAir, castStage, withLive, stageSet, roomSet, guestPerson, breakSetFor, breakStage, sceneSetFor, setOfId, volumeSet, trackFor, reelFor, skinForShow, personaSex } from './sequences.js';
+import { reelGraph } from '../../client/shared/film-reel.js';
 import { applyDress, dressSet } from '../../client/shared/stage-dress.js';
 import { npcFigure, figureFromText } from '../../client/shared/figure-text.js';
 import { moodSpec } from '../../client/shared/expressions.js';
 import { moodOfLine, moodOfSpeech, speakerOf } from '../../client/shared/npc-acts.js';
 import { factsAt, watchOf, boothCuts, pickBoothCut, cutFacts } from './sports/facts.js';
 import { buildHighlightShow, boothSegments } from './sports/highlight-show.js';
+import { candidatesOf } from './sports/highlight-reel.js';
 import { gameLore } from './sports/club-lore.js';
 import {
   gameshowAiring, gameshowDayBucket, getGameshowGraph, gameshowOpenRound, gameshowResolveRound,
@@ -286,11 +288,13 @@ async function sendTvClubs(playerId, sport) {
 // The stage for a text show on the TV's 3-D button (client tv-stage.js): the set it's played on
 // and the people in it, with their looks. Who's in it is the programme's own cast, and for a show
 // performed on its stage, anybody standing there now, so it has who's really there. Asked once a programme.
-on('tv.stage', ({ playerId, channel, live }) => {
+on('tv.stage', ({ playerId, channel, live, have }) => {
   // the set saying its 3-D picture went up or came down, which isn't a request for one
   if (typeof live === 'boolean') { if (live) stage3d.set(playerId, channel); else stage3d.delete(playerId); return; }
   try {
     const s = stageFor(channel, _runtimeFor(playerId, channel));
+    // (a film the set already holds isn't sent twice: `have` is the rev it's got)
+    if (s.reel && have && have === s.reel.rev) s.reel = { id: s.reel.id, rev: s.reel.rev };
     // the channel's own off-air slate, shown while the set loads (tv-stage.js coverSlate) in place of a half-built set
     if (s.set) {
       const g = channelRuntime.get(channel)?.offlineGraphicId ? graphicsCache.get(channelRuntime.get(channel).offlineGraphicId) : null;
@@ -366,6 +370,12 @@ function _castLooks(graph) {
     _looksCache.set(graph, out);
   }
   return _looksCache.get(graph);
+}
+// The reel a broadcast airs with, by its id on air (a tape's is `deck:<id>`), and its graph as that reel plays it.
+const _reelOn = (bid) => reelFor(graphicsCache, String(bid || '').replace(/^deck:/, '').split(':')[0]);
+function _withReel(graph, bid) {
+  const reel = graph && _reelOn(bid);
+  return reel ? reelGraph(graph, reel.reel) : graph;
 }
 function roomSetFor(zoneId) {
   const none = { type: 'room_set', zone: zoneId, set: null };
@@ -445,6 +455,12 @@ function stageFor(channelId, state = channelRuntime.get(channelId)) {
     const b = breakStage(graphicsCache, brk.id, (id) => world.npcs.get(id));
     if (b) return { ...none, set: b.set, broadcast: bid, programName: item?.broadcastName || '', people: b.people, ad: brk.id };
   }
+  // a film with its whole picture in a sequence (client/shared/film-reel.js): every set, and the beat it's at
+  const reel = _reelOn(bid);
+  if (reel) {
+    const at = state.graphBlackboard?.reelCue, now = at?.bid === bid ? { cue: at.id, into: Math.max(0, (Date.now() - at.at) / 1000) } : {};
+    return { ...none, set: reel.sets[reel.seq.set], broadcast: bid, programName: item?.broadcastName || '', people: [], reel: { id: reel.id, rev: reel.rev, seq: reel.seq, sets: reel.sets }, ...now };
+  }
   // a film's scene is on the backlot set its last SLUG named (sceneSetFor), until the next one names another
   const scene = state.graphBlackboard?.sceneSet;
   if (scene && scene.bid === bid) {
@@ -465,7 +481,7 @@ function stageFor(channelId, state = channelRuntime.get(channelId)) {
       const n = [...world.npcs.values()].find((x) => x.name === g.name);
       return { ...(n ? { id: n.id, name: n.name, sex: n.sex, figure: npcFigure(n) } : { id: `cast:${g.name}`, name: g.name, ...(g.look || _namedLook(g.name)) }), later: true };
     });
-    return { ...none, set: stageSet(graphicsCache, { broadcast: bid, zone, type: 'sports' }), broadcast: bid, programName: sh?.name || MAGAZINE_NAME,
+    return { ...none, set: stageSet(graphicsCache, { broadcast: bid, zone, type: 'sports' }), broadcast: bid, programName: sh?.name || MAGAZINE_NAME, supers: !!sh,
       people: [...(sh?.hosts || mag._deskHosts || []).map((name) => ({ id: `cast:${name}`, name, ..._namedLook(name) })), ...guests] };
   }
   // A show assembled from pools names its own cast, the host first so they take the first mark. A talk
@@ -1685,6 +1701,7 @@ async function loadChannelRuntimes() {
       } else {
         broadcastGraph = null;
       }
+      broadcastGraph = _withReel(broadcastGraph, item.broadcast_id);
       // _normalizeBroadcastGraph strips _broadcastId, so it's stamped after, as everywhere else. Without it
       // the blackboard never knew which show was on, and every film crashed at its first change of scene.
       if (broadcastGraph) broadcastGraph._broadcastId = item.broadcast_id;
@@ -3028,6 +3045,34 @@ function _airedGame(script, slot) {
   const sport = sportOf(script).id;
   return sportsGameForSlot(script, slot, overrideFor(script, slot), ledgerAt(script, slot, injuryWindowStart(sport, slot)))?.game || null;
 }
+// THE TAPE of a finished game: `play(beat, i)` is the payload that went out for a beat (its place in
+// the game is `i`), and `seed` the one the game was played on, for the highlight shows to run plays
+// back off (sports/highlight-reel.js). Deadball's payloads are a function of the game and its seed.
+// Hockey's are the narrator's own, with the booth's cues and the dice the rink rolled on them, so
+// they're kept as the game's graph is built, only for the plays a show might want. A server that
+// started since the game aired builds the graph again for its tape.
+const _tapes = new Map(), TAPES_MAX = 12;
+const _tapeKey = (sport, slot, ws) => `${sport}|${slot}${ws ? '|ws' : ''}`;
+function _keepTape(sport, slot, ws, game, tape) {
+  const kept = new Map();
+  for (const c of candidatesOf(sport, game)) if (tape.has(c.i)) kept.set(c.i, tape.get(c.i));
+  const key = _tapeKey(sport, slot, ws);
+  _tapes.delete(key); _tapes.set(key, kept);
+  if (_tapes.size > TAPES_MAX) _tapes.delete(_tapes.keys().next().value);
+}
+function _tapeOf(script, slot, game) {
+  const mod = sportOf(script), ov = overrideFor(script, slot), seed = sportsSeedFor(slot, ov);
+  if (typeof mod.narrate !== 'function') {
+    let plays = null;
+    return { seed, play: (b) => (plays ??= gamedayPayloads(game, seed, { abbr: sportsAbbr, ordinal: sportsOrdinal, venue: script.venue || null }).atbat).get(b) || null };
+  }
+  const key = _tapeKey(mod.id, slot, !!ov?.worldSeries);
+  return { seed, play: (b, i) => {
+    if (!_tapes.has(key)) { try { assembleSportsGraph(script, mod.id, slot, ov); } catch (err) { console.error('[broadcast] no tape for a finished game:', err.message); } }
+    if (!_tapes.has(key)) _tapes.set(key, new Map());
+    return _tapes.get(key).get(i) || null;
+  } };
+}
 // Pure but for the standings caches it reads: the desk's graph. `scripts` are the slate's
 // scripts (with their item names as `_name`), `finished` the slots done, `next` the next game
 // ({ slot, script, away, home, final }) or null. `gameOf(script, slot)` gives a slot's game.
@@ -3137,16 +3182,21 @@ function boothSegmentsFor(script, game, slot) {
     rows: c.rows || [], results: c.extras?.results || [], extras: c.extras || {}, today, upcoming: _upcomingFor(script, slot, 3), key: `${slot}` });
 }
 // Pure but for the caches it reads: both shows as one looping graph, or null when no sport has a
-// show. `scripts`, `finished` and `gameOf` as assembleSportsMagazine; `cur` the clock's slot.
-function assembleHighlightShows(scripts, finished, cur, gameOf = _airedGame, defOf = magazineDefFor) {
-  const shows = [];
+// show. `scripts`, `finished` and `gameOf` as assembleSportsMagazine; `cur` the clock's slot;
+// `tapeOf(script, slot, game)` a game's tape (`_tapeOf`).
+// The loop is SHOW_EDITIONS of each show, turn about, so nobody watching the wait between two games
+// sees the same ten minutes five times: an edition runs plays, conversations and a guest the ones
+// before it didn't, and every other one counts down the best plays instead of going game by game.
+const SHOW_EDITIONS = 4;
+function assembleHighlightShows(scripts, finished, cur, gameOf = _airedGame, defOf = magazineDefFor, tapeOf = _tapeOf) {
+  const shows = [], bills = [];
   const lastSport = (() => { for (let i = finished.length - 1; i >= 0; i--) { const sp = slateSportAt(slotDay(finished[i]), slotSod(finished[i])); if (scripts.some((s) => sportOf(s).id === sp)) return sp; } return null; })();
   const ordered = scripts.slice().sort((x, y) => (sportOf(y).id === lastSport) - (sportOf(x).id === lastSport));
   for (const script of ordered) {
     const sport = sportOf(script).id, def = defOf(sport);
     if (!def) continue;
     const gamesOn = (slots) => slots.filter((s) => slateSportAt(slotDay(s), slotSod(s)) === sport && slateHasGame(script, s))
-      .map((s) => { const game = gameOf(script, s); return game ? { game, venue: venueSaid(script) } : null; }).filter(Boolean);
+      .map((s) => { const game = gameOf(script, s); return game ? { game, venue: venueSaid(script), tape: tapeOf(script, s, game) } : null; }).filter(Boolean);
     let results = gamesOn(finished), yesterday = false;
     if (!results.length) {
       const d = slotDay(cur) - 1, all = [];
@@ -3159,19 +3209,23 @@ function assembleHighlightShows(scripts, finished, cur, gameOf = _airedGame, def
     const fillCast = (t) => String(t || '').replace('{announcer}', script.announcer || '').replace('{analyst}', script.analyst || '').trim();
     const cast = { host: fillCast(def.hosts?.host || '{announcer}'), cohost: fillCast(def.hosts?.cohost || '{analyst}') };
     if (!cast.host || !cast.cohost) continue;
-    const show = buildHighlightShow({ def, sport, cast, day: { results, yesterday, label: yesterday ? 'yesterday' : 'today' },
+    const memory = {}, knew = new Map();
+    bills.push((edition) => buildHighlightShow({ edition, memory, def, sport, cast, day: { results, yesterday, label: yesterday ? 'yesterday' : 'today' },
       rows: cache.rows || [], results: cache.extras?.results || [], extras: cache.extras || {}, upcoming,
-      cutsOf: (g) => boothCuts(sport, g), clubs: script.clubs || {}, key: `${slotDay(cur)}|${finished.join(',')}`,
+      clubs: script.clubs || {}, key: `${slotDay(cur)}|${finished.join(',')}`,
       // what the booth knew at the end of it; a game with none is read off its score
-      factsOf: (g) => {
+      factsOf: (g, tape) => {
         if (!g.beats?.length) return null;
+        if (knew.has(g)) return knew.get(g);
         try {
-          return factsAt(sport, g, 'end', { season: cache.extras, clubs: script.clubs, records: (t) => recordOf(t, sport), rows: cache.rows, ...(sport === 'baseball' ? { plays: playsOf(g, g.seed ?? 0, script.venue || null) } : {}) });
+          const facts = factsAt(sport, g, 'end', { season: cache.extras, clubs: script.clubs, records: (t) => recordOf(t, sport), rows: cache.rows, ...(sport === 'baseball' ? { plays: playsOf(g, tape?.seed ?? 0, script.venue || null) } : {}) });
+          knew.set(g, facts);
+          return facts;
         } catch (err) { console.error('[broadcast] no facts for a finished game:', err.message); return null; }
-      } });
-    shows.push({ name: def.name, hosts: [cast.host, cast.cohost], guests: show.guests, lines: show.lines });
+      } }));
   }
-  if (!shows.length) return null;
+  if (!bills.length) return null;
+  for (let e = 0; e < SHOW_EDITIONS; e++) for (const bill of bills) shows.push(bill(e));
   const nodes = {};
   let n = 0, prevId = null, t = 0;
   const add = (data) => { const id = `hs_${n++}`; nodes[id] = data; if (prevId) nodes[prevId].next = id; prevId = id; return id; };
@@ -3720,8 +3774,10 @@ async function recordSimSwitches() {
   }
 }
 
+// The seed a slot's game is played on, and its pitches and balls in play drawn from.
+const sportsSeedFor = (slot, override) => sportsHash(slot >>> 0, override?.worldSeries ? 0x77 : 0x00);
 function sportsGameForSlot(script, slot, override, unavailable) {
-  const seed = sportsHash(slot >>> 0, override?.worldSeries ? 0x77 : 0x00);
+  const seed = sportsSeedFor(slot, override);
   // a final's teams come seeded, the top seed first, and the top seed is the home side
   const matchup = override?.teams
     ? { away: override.teams[1], home: override.teams[0] }
@@ -3844,7 +3900,7 @@ function assembleSportsGraph(script, broadcastId, slot, override, opts = {}) {
   // primitives, and control returns here for the shared tail (the recap reel, the
   // pacing, the graph). Adding a third sport touches this file nowhere else.
   // See plugins/broadcast/sports/hockey-narrator.js.
-  const sportMod = sportOf(script);
+  const sportMod = sportOf(script), tape = new Map();
   let outroId = null;
   if (typeof sportMod.narrate === 'function') {
     const r = sportMod.narrate({
@@ -3880,6 +3936,7 @@ function assembleSportsGraph(script, broadcastId, slot, override, opts = {}) {
       booth: boothSegmentsFor(script, game, slot),
       slotsPerDay: SPORTS_GAMES_PER_DAY,
       lastId: () => prevId,
+      onPlay: (i, gd) => tape.set(i, gd),
     }) || {};
     outroId = r.outroId || null;
   } else {
@@ -4036,6 +4093,7 @@ function assembleSportsGraph(script, broadcastId, slot, override, opts = {}) {
   const graph = _normalizeBroadcastGraph({ _start: startId, nodes });
   graph._broadcastId = `${broadcastId}:sport:${slot}${ws ? ':ws' : ''}`;
   graph._contentMs = contentMs;
+  if (tape.size) _keepTape(sportMod.id, slot, ws, game, tape);
   // its sport, for a final's start partway into its slot (sportsAiringElapsedSec)
   graph._script = { sport: sportOf(script).id };
   // The whole game is decided the instant it's assembled (the play-by-play just
@@ -6564,9 +6622,15 @@ async function getCurrentMessage(state, nowMs) {
         const realElapsed = filmRunElapsed(item, gameSecondsSinceMidnight) / ts;
         // Blocks are reserved in whole 3-hour units, so a picture almost never fills its
         // last one exactly — 174 minutes of film sits in 180 minutes of schedule.
-        if (!(item.filmRuntime > 0) || realElapsed < item.filmRuntime) {
+        // The reel can also run out before `@length` says it does, and the clock here only moves once a
+        // minute, so the picture started again for the last of its time and was cut off (_overEarly).
+        const left = item.filmRuntime - realElapsed;
+        const early = item.filmRuntime > 0 ? _overEarly(state, item.broadcastGraph, left, _graphLapSec(item.broadcastGraph), Math.max((item.duration - segElapsed) / ts, left + 60), nowMs) : null;
+        if (early == null && (!(item.filmRuntime > 0) || realElapsed < item.filmRuntime)) {
           const r = tickBroadcastGraph(state.channelId, item.broadcastGraph, state, nowMs, realElapsed);
-          if (r) r.programName = item.broadcastName || null;
+          // (in a picture a card or a silent shot has aired as much as a line has, or a set turned on in the
+          // credits never knows it's over)
+          if (r) { r.programName = item.broadcastName || null; state.graphBlackboard.airedAny = true; }
           return r;
         }
         // The reel has ended inside its own screening. Same rule as every other
@@ -6580,7 +6644,7 @@ async function getCurrentMessage(state, nowMs) {
         _parkGraph(state, item.broadcastGraph);
         state.currentProgramName = null;
         state.currentPlaybackMode = null;
-        return _fillCommercialTail(realElapsed - item.filmRuntime, state.commercialBroadcasts || [], state, nowMs);
+        return _fillCommercialTail(early ?? realElapsed - item.filmRuntime, state.commercialBroadcasts || [], state, nowMs);
       } else if (item.broadcastGraph) {
         const r = tickBroadcastGraph(state.channelId, item.broadcastGraph, state, nowMs, segElapsed);
         if (r) r.programName = item.broadcastName || null;
@@ -6808,7 +6872,7 @@ function _deckItemFrom(broadcastId, bc) {
   const parse = (v) => { if (typeof v !== 'string') return v; try { return JSON.parse(v); } catch { return null; } };
   let graph = parse(bc.broadcast_graph);
   const broadcastGraph = graph && typeof graph === 'object'
-    ? _normalizeBroadcastGraph({ ...graph, _broadcastId: `deck:${broadcastId}` }) : null;
+    ? _withReel(_normalizeBroadcastGraph({ ...graph, _broadcastId: `deck:${broadcastId}` }), broadcastId) : null;
   const weatherScript = parse(bc.weather_pools);
   const sportsScript  = parse(bc.sports_pools);
   return {
@@ -7266,18 +7330,22 @@ async function _deckTick(zoneId, state, nowMs, strict) {
 // its own, so four directions in a row were four seconds of nobody speaking.
 async function _withFreeBeats(state, next) {
   const before = [];
-  let last = null;
+  let last = null, music = null;   // (a film's song starts under whatever it leads into)
   for (let i = 0; i < 24; i++) {
     const beat = await next();
-    if (beat?.free) { before.push(beat.overlay ?? null); last = beat; continue; }
-    if (!last || (beat && beat.key !== state.lastMsgKey)) return before.length ? { ...beat, before } : beat;
+    if (beat?.free) { if (beat.style === 'music') music = { song: beat.song, sample: beat.sample }; else before.push(beat.overlay ?? null); last = beat; continue; }
+    if (!last || (beat && beat.key !== state.lastMsgKey)) return before.length || music ? { ...beat, ...music, ...(before.length ? { before } : {}) } : beat;
     break;
   }
-  before.pop();
-  return { ...last, ...(before.length ? { before } : {}) };
+  if (last.style !== 'music') before.pop();
+  return { ...last, ...music, ...(before.length ? { before } : {}) };
 }
 function _sendBefore(playerId, channelId, result, type = 'tv_overlay') {
   for (const overlay of result.before || []) sendToPlayer(playerId, { type, channelId, overlay: overlay && { ...overlay, before: true } });
+  // a song that starts under a silent shot (a line's own goes with the line, _sendAir)
+  if (type !== 'tv_overlay' || result.style !== 'overlay') return;
+  if (result.song) sendToPlayer(playerId, { type: 'audio_music', def: result.song, owner: 'tv' });
+  if (result.sample) sendToPlayer(playerId, { type: 'audio_sample', def: result.sample });
 }
 
 // ── A room's own tape ──
@@ -9345,6 +9413,7 @@ function nodeHoldMs(node, who = '') {
       return act ? Math.max(1500, _readMs(`${who || ''} ${act}`)) : 0;
     }
     case 'music':
+      if (d.holdMs != null) return d.holdMs;
       return (getSongDefByName(d.song) || getSampleDefByName(d.song)) ? 8000 : 5000;
     case 'title_card':
       // A title card carrying a theme holds for the theme's full length, so its intro
@@ -9362,6 +9431,7 @@ function nodeHoldMs(node, who = '') {
       return Math.max(CARD_MIN_HOLD_MS, (d.duration ?? 10) * 1000);
     case 'show_overlay':
     case 'overlay': {
+      if (d.holdMs != null) return d.holdMs;
       const overlayType = d.overlayType || d.overlay_type
         || (node.type === 'overlay' && !d.graphic_id ? 'text_card' : 'lower_third');
       // The letterbox matte is a persistent layer, not a card: it holds no airtime at
@@ -9607,6 +9677,8 @@ function _seekGraph(graph, bb, segElapsedMs, nowMs) {
     } else if (node.type === 'staging') {
       // the moods set on the way here still hold, for the voices and for the faces stageFor sends
       if (node.data?.mood) _setMood(bb, node.data.npc_id || node.data.name, node.data.mood, node.data.i);
+      // a film's beat: which one is on, and since when, if this is where the walk stops
+      if (node.data?.cue) bb.reelCue = { bid: graph._broadcastId || null, id: node.data.cue, at: nowMs - remaining };
       nodeId = _resolveEdge(edges, nodeId, 'next');
     } else {
       nodeId = _resolveEdge(edges, nodeId, 'next'); // start/condition — no time cost
@@ -10016,7 +10088,7 @@ function tickBroadcastGraph(channelId, graph, state, nowMs, segElapsedSec = 0) {
           bb.shotHeld = true;
         }
         bb.waitUntil = from + holdMs_say;
-        bb.lineNext = !!bb.tangent || (node.data?.holdMs == null && _nextIsLine(graph, bb.currentNode));
+        bb.lineNext = !!bb.tangent || !!graph._reel || (node.data?.holdMs == null && _nextIsLine(graph, bb.currentNode));
         const nd_say = node.data || {}, own = nd_say.excite || nd_say.voice || nd_say.lex || nd_say.gameday || nd_say.call;
         const mood_say = nd_say.mood ? { m: nd_say.mood, i: nd_say.moodI } : isSpeech && !isVerbatim && !own ? _lineMood(bb, raw) : null;
         // whose line it is: the name written on it (a film's, a desk's), or the anchor's
@@ -10035,11 +10107,12 @@ function tickBroadcastGraph(channelId, graph, state, nowMs, segElapsedSec = 0) {
         const key_music = `music:${channelId}:${nodeId}:${nowMs}`;
         if (songDef || sampleDef) {
           bb.waitUntil = from + airMs(node);
+          if (graph._reel) bb.lineNext = from > nowMs;
           const audioMsg = songDef ? { type: 'audio_music', def: songDef } : { type: 'audio_sample', def: sampleDef };
           if (liveActed && stageZoneId) {
             sendToZone(stageZoneId, audioMsg);
           }
-          return { text, song: songDef || null, sample: sampleDef || null, key: key_music, style: 'music' };
+          return { text, song: songDef || null, sample: sampleDef || null, key: key_music, style: 'music', ...(graph._reel ? { free: true } : {}) };
         }
         logBroadcast(channelId, 'info', `Song '${songName}' not found — ${text ? 'showing cue text' : 'skipped'}`, nodeId);
         // (words for a tune there isn't are a line nobody says)
@@ -10130,6 +10203,17 @@ function tickBroadcastGraph(channelId, graph, state, nowMs, segElapsedSec = 0) {
       case 'staging': {
         const d = node.data || {};
         bb.currentNode = _resolveEdge(edges, nodeId, 'next');
+        // A film's beat (film-reel.js reelGraph). The tick comes once a second and a cut can't wait for one, so it goes
+        // out early with how long until it's due (`wait`), and the set makes the cut on time (tv.js takeOverlay).
+        if (d.cue) {
+          // (the first shot after a card is held for its cue, so its time runs from when that goes, or it's cut short)
+          if (d.gate && from < nowMs && nowMs - from < 2500) from = nowMs;
+          bb.reelCue = { bid: bb.activeBroadcastId || null, id: d.cue, at: from };
+          bb.waitUntil = from; bb.lineNext = true; bb.shotHeld = bb.waited = false;
+          return { style: 'overlay', free: true, overlay: { overlayType: 'staging', cue: d.cue, ...(from > nowMs ? { wait: from - nowMs } : {}) }, key: `reel:${channelId}:${nodeId}:${nowMs}` };
+        }
+        // (and its moods are only for the voices: the faces are in the reel)
+        if (graph._reel) { if (d.mood) _setMood(bb, d.npc_id || d.name, d.mood, d.i); nodeId = bb.currentNode; bb.currentNode = null; break; }
         // SCENE / PROP / STRIKE dress the stage (client/shared/stage-dress.js): kept for the broadcast on
         // air, so stageFor sends a late viewer the stage as it's dressed now, and sent to the sets as it airs
         // SCREEN: what a booth's screens show, kept the same way so a late viewer sees them as they are now
@@ -10231,7 +10315,8 @@ function tickBroadcastGraph(channelId, graph, state, nowMs, segElapsedSec = 0) {
         if (!(in3d && bb.waited && node.data?.holdMs == null)) from += airMs(node);
         bb.waited = true;
         bb.currentNode = _resolveEdge(edges, nodeId, 'next');
-        if (from > nowMs) { bb.waitUntil = from; return null; }
+        if (graph._reel) bb.lineNext = true;   // (its next cut goes out ahead)
+        if (from > nowMs && !(graph._reel && from - nowMs <= LINE_LEAD_MS)) { bb.waitUntil = from; return null; }
         // already over, counting from when it was due: on with the show, or the tick reads as dead air
         nodeId = bb.currentNode; bb.currentNode = null;
         break;
@@ -10365,7 +10450,7 @@ function tickBroadcastGraph(channelId, graph, state, nowMs, segElapsedSec = 0) {
         if (overlay.clearScreen) bb.shotHeld = bb.waited = false;
         // a film's SLUG is a lower third: when it names another backlot set, the 3-D stage moves there with it
         // A film that dresses its own stage (SCENE lines) stays on the volume stage: its SLUGs are captions only.
-        if (overlayType === 'lower_third' && overlay.text && _itemOnAir(state)?.playback_mode === 'film' && !_dressesStage(graph)) {
+        if (overlayType === 'lower_third' && overlay.text && !graph._reel && _itemOnAir(state)?.playback_mode === 'film' && !_dressesStage(graph)) {
           const sid = sceneSetFor(graphicsCache, { broadcast: bb.activeBroadcastId, slug: `${overlay.text} | ${overlay.subtext}` });
           if (sid && !(bb.sceneSet && bb.sceneSet.bid === bb.activeBroadcastId && bb.sceneSet.id === sid)) {
             bb.sceneSet = { bid: bb.activeBroadcastId, id: sid };
@@ -12344,6 +12429,12 @@ function _hasProgrammeNow(state, gameSecs, dayOfWeek) {
   return !!state.idleBroadcast?.messages?.length;
 }
 
+/** How many channels have something on this minute, of how many there are: memory only (plugins/blackdamp's pens). */
+export function channelsOnAir() {
+  const { minutes, dayOfWeek } = getEnvironmentState(), all = [...channelRuntime.values()].filter((s) => s.number != null);
+  return { of: all.length, on: all.filter((s) => channelTransmitterLive(s) && _hasProgrammeNow(s, (minutes ?? 0) * 60, dayOfWeek)).length };
+}
+
 // `dest` picks the client surface: undefined/'panel' opens the standalone CRT set,
 // 'tablet' feeds the Tablet TV app's viewport. A tablet has no furniture backing it,
 // so dial/skin fall back to sane defaults instead of a zone device lookup.
@@ -13058,7 +13149,7 @@ export const _test = {
   buildEmergencyConsole, EB_TICKER_MAX,
   graphCastIds: _graphCastIds, stampOnAirCast: _stampOnAirCast, isOnAirNow: _isOnAirNow, ON_AIR_CAST_HOLD_MS,
   seekGraph: _seekGraph, nodeHoldMs, broadcastDuration, filmBlocksNeeded, filmRunElapsed,
-  graphLapSec: _graphLapSec, actedSeekSec: _actedSeekSec, stage3d, tvWatchers, zoneTunings, airTick: _airTick,
+  graphLapSec: _graphLapSec, actedSeekSec: _actedSeekSec, stage3d, tvWatchers, zoneTunings, airTick: _airTick, withFreeBeats: _withFreeBeats,
   envTimeScale: () => getEnvironmentState()?.timeScale || 1,
   staffCallSlot: _staffCallSlot, staffCallLeadGameSec: _staffCallLeadGameSec, STAFF_CALL_LEAD_REAL_MIN,
   morningPlug: _morningPlug, RUNTIME_TOKENS,
@@ -13080,14 +13171,14 @@ export const _test = {
   buildWorkPhasedGraph: _buildWorkPhasedGraph, extractNpcWorkSequence: _extractNpcWorkSequence,
   makeDefaultStudioGraph,
   assembleSermonGraph, getSermonGraph,
-  fillCommercialTail: _fillCommercialTail,
+  fillCommercialTail: _fillCommercialTail, getCurrentMessage,
   adDurationSec: _adDurationSec, adAt: _adAt, graphDurationSec: _graphDurationSec,
   normalizeBroadcastGraph: _normalizeBroadcastGraph, CARD_MIN_HOLD_MS,
   pickDailySlot: _pickDailySlot, dayMask: _dayMask, dayLabel: _dayLabel, slotAirsOn: _slotAirsOn,
   // KSAB5's slate row and KSAB-TV's relay (docs/proposals/daily-slate.md).
   holdingAt: _holdingAt, holdNext: _holdNext, slateGameDone: _slateGameDone, SLATE_BUFFER_SODS,
   // the sports desk between games
-  magazineFinished, assembleSportsMagazine, assembleHighlightShows, highlightShowAt, magazineNext: _magazineNext, slateMagazineItem: _slateMagazineItem, slateStartOffsetMin, slateStartHour, slateFinalSlot, finalSodOf,
+  magazineFinished, assembleSportsMagazine, assembleHighlightShows, highlightShowAt, slateSportAt, magazineNext: _magazineNext, slateMagazineItem: _slateMagazineItem, slateStartOffsetMin, slateStartHour, slateFinalSlot, finalSodOf,
   scheduleRowItems: _scheduleRowItems, relayedItem: _relayedItem, hasProgrammeNow: _hasProgrammeNow, slateHasGame, sportsHeartbeat, sportsHeartbeatSeen: _sportsHeartbeat, slateScheduleSlots: _slateScheduleSlots,
   sportsSlotLabel: _sportsSlotLabel, sportsScheduleSlots: _sportsScheduleSlots,
   // The log-rung overlay renderers. Pure over a payload, so the suite can assert

@@ -5,7 +5,7 @@ import {
   ADORN_NEAR, ADORN_TIER, DECO_LIFT, DECO_PULL, DETAIL_LIFT, FACE_EPS, LCK_ROOF_Z, SHAPE_SINK, SLUM_PULL,
   SLUM_RUST, SLUM_TIN, TARPS, TR, WALL_COL, awning, bakeSignText, blinkLight, clamp, draw3DBoxAt,
   drawBarrelRoof, drawFacetDrum, drawRing, drawSmoke, emitDecoFill, emitFlat, emitSurfaceTextAt, emitWire,
-  faceAway, faceYaw, frac, glowPool, markDoorway, hfChrome, hfGlass, litStyle, marqueeBand, nearOrMesh, neonBlade, rgb,
+  faceAway, faceYaw, frac, glowPool, hfChrome, hfGlass, litStyle, marqueeBand, nearOrMesh, neonBlade, rgb,
   roofClutter, slumCurtain, slumDrape, slumFaceVis, slumHole, slumOpening, slumRope, slumScrawl,
   slumSheet, TILE_REACH,
 } from '../../windshield.js';
@@ -530,39 +530,6 @@ export const OLD_COLDWATER_ARMS = {
       lobby: { day: [56, 70, 86], night: [196, 214, 240] },
       plate: { side: -1, w: 0.012, hh: 0.02, z: R * 0.04 + 0.021, fill: [84, 80, 52], night: [50, 48, 34] },
       lamp: '90,150,255', lampDay: 0.3, lampS: 6, spill: '120,170,255', mat: false, frontVis });
-  },
-  vehicle_pound(ctx, cam, dx, dy, fh, h, m, seed, night, alpha, now, E, name, board, pal, sign, F, W3, frontVis) {   // Long Stay: a fenced compound. `ty_bond_fence` is LATTICE_CUT
-    // (alpha-tested holes), so the yard shows through the palisade.
-    const fence = h * 0.62, boxTop = h * 0.50;
-    // ⚠ Four slabs, never one box: a box has a lid, and a roofed compound is a warehouse.
-    // ⚠ The front run stops either side of the gate: the lot is walked into (zone_gatepound_lot), and a gate that was
-    // a solid box over an unbroken fence was a wall you went through.
-    const gw = 0.34;   // the gate's half-width, in fh
-    for (const [sx, sy, w, d, cx] of [[0, 1, (0.92 - gw) / 2, 0.04, (0.92 + gw) / 2], [0, 1, (0.92 - gw) / 2, 0.04, -(0.92 + gw) / 2],
-      [0, -1, 0.92, 0.04, 0], [1, 0, 0.04, 0.92, 0], [-1, 0, 0.04, 0.92, 0]]) {
-      const [fx, fy] = F(sx * fh * 0.92 + cx * fh, sy * fh * 0.92);
-      draw3DBoxAt(ctx, cam, fx, fy, fh * w, 0, fence, 'ty_bond_fence', seed + 1 + sx * 2 + sy, night, alpha, false, faceYaw(E), fh * d);
-    }
-    // Trailer rows, lower than the fence and all one height.
-    for (let i = 0; i < 4; i++) {
-      const [rx, ry] = F((i - 1.5) * fh * 0.42, -fh * 0.16);
-      draw3DBoxAt(ctx, cam, rx, ry, fh * 0.16, 0, boxTop, 'ty_stack_dk', seed + 10 + i, night, alpha, true, faceYaw(E), fh * 0.58);
-    }
-    { const [gx, gy] = F(0, fh * 0.94 + FACE_EPS);
-      // the gantry over the gate, the opening under it clear (its doorway, for the street door: windshield.js doorBayAt)
-      draw3DBoxAt(ctx, cam, gx, gy, fh * gw, fence * 0.66, fence * 0.88, 'ty_gantry', seed + 20, night, alpha, true, faceYaw(E), fh * 0.03);
-      markDoorway(F, 0, fh * 0.92, fh * (gw - 0.06), 0, fence * 0.66, fh * 0.94 + FACE_EPS); }
-    for (const s of [-1, 1]) {
-      const [px, py] = F(s * fh * 0.38, fh * 0.94);
-      draw3DBoxAt(ctx, cam, px, py, fh * 0.06, 0, fence + h * 0.10, 'ty_gantry', seed + 22 + s, night, alpha, false);
-    }
-    // The gatehouse, small enough that the fence still dominates.
-    { const [hx, hy] = F(fh * 0.56, fh * 0.60);
-      draw3DBoxAt(ctx, cam, hx, hy, fh * 0.24, 0, h * 0.38, 'ty_guard', seed + 30, night, alpha, true); }
-    if (night) {
-      { const [lx, ly] = F(-fh * 0.38, fh * 0.94); glowPool(ctx, cam, lx, ly, fence + h * 0.08, '255,238,198', 12, alpha * 0.34); }
-      { const [hx, hy] = F(fh * 0.56, fh * 0.60); glowPool(ctx, cam, hx, hy, h * 0.28, '255,214,150', 5, alpha * 0.22); }
-    }
   },
   flophouse(ctx, cam, dx, dy, fh, h, m, seed, night, alpha, now, E, name, board, pal, sign, F, W3, frontVis) {   // Bed Rock: the only jettied building, each storey oversailing the one below.
     const ground = h * 0.26, s1 = h * 0.50, s2 = h * 0.72, eaves = h * 0.90;

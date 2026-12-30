@@ -32,6 +32,12 @@ const check = (cond, what) => { checks++; if (!cond) { bad++; if (bad <= 12) con
 
 const keys = wallPaletteInfo().map((x) => x.key || x);
 
+// ⚠ THE PAGE IS WHAT A DEVICE WITHOUT TEXTURE ARRAYS DRAWS FROM (a phone, glAtlasArray 0), so that's how it's
+// packed here. With the arrays on the page is only where the layers are copied from, and the walls in it are
+// bigger (RENDER_TUNE.wallSharp): the last check below holds that page to what a desktop has.
+const ARRAYS = RENDER_TUNE.glAtlasArray;
+RENDER_TUNE.glAtlasArray = 0;
+
 function bakeAll(tr) {
   RENDER_TUNE.texRes = tr;
   const tiles = [];
@@ -130,6 +136,25 @@ for (const tr of RATES) {
 }
 
 RENDER_TUNE.texRes = SHIPS;
+
+// ── AND THE SHARP WALLS (RENDER_TUNE.wallSharp) ───────────────────────────────────────────────
+// With the arrays on, every wall that isn't painting the window grid bakes at the layer's own size, and the
+// whole city at once has to fit the 4096 page every desktop GPU has. With them off nothing may change size.
+{
+  const small = new Map(bakeAll(1).map((t) => [t.key, t.canvas.width]));
+  RENDER_TUNE.glAtlasArray = 1;
+  const tiles = bakeAll(1), page = buildAtlas(tiles, 4096);
+  check(!!page, `sharp walls: the whole city's ${tiles.length} surfaces do not fit a 4096px page`);
+  const soft = tiles.filter((t) => t.key[0] === 'w' && t.canvas.width < 64 && !ws.wallPanesPainted(t.key.slice(2)));
+  check(!soft.length, `sharp walls: ${soft.length} wall(s) still bake under 64 wide with the arrays on — first ${soft[0] && soft[0].key}`);
+  check(tiles.some((t) => small.get(t.key) === 16 && t.canvas.width === 64), 'sharp walls: no wall is bigger with the arrays on, so wallSharp does nothing');
+  RENDER_TUNE.wallSharp = 0;
+  const moved = bakeAll(1).filter((t) => small.get(t.key) !== t.canvas.width);
+  check(!moved.length, `wallSharp 0: ${moved.length} wall(s) bake at another size than with the arrays off`);
+  RENDER_TUNE.wallSharp = 1; RENDER_TUNE.texRes = SHIPS;
+  if (page) console.log(`  · sharp walls: ${tiles.length} surfaces → ${page.size.join('x')} (copied into the layers, not drawn from)`);
+}
+RENDER_TUNE.glAtlasArray = ARRAYS;
 
 // A page with one tile, and a page with tiles too wide for any layout, are the two ends nobody
 // renders but somebody will eventually pass in.

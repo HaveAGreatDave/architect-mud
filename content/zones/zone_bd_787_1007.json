@@ -1,0 +1,22 @@
+{
+  "ambient_theme": "wasteland",
+  "description": "The wind has filled the prints in along here. A flat stone stands on edge every twenty paces or so to show you where they were.",
+  "exits": {
+    "north": "zone_bd_787_1006",
+    "south": "zone_bd_787_1008"
+  },
+  "flags": {
+    "ambient_pool": "blackdamp_trail",
+    "emp_shadow": true,
+    "lawless": true,
+    "no_spawn": true,
+    "region_id": "region_blackdamp",
+    "terrain": "ash"
+  },
+  "grid_x": 787,
+  "grid_y": 1007,
+  "grid_z": 0,
+  "id": "zone_bd_787_1007",
+  "map_id": "map_world",
+  "parent_zone": null
+}

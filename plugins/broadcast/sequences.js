@@ -70,6 +70,32 @@ export function trackFor(graphics, bid) {
   return null;
 }
 
+// A FILM THAT CARRIES ITS WHOLE PICTURE: the sequence that `airs` a broadcast and is a `reel` (client/shared/film-reel.js),
+// with every set it uses. { id, seq, sets, rev, reel }: `reel` is the sequence as the script's graph wants it, and
+// `seq` as a TV does, without what only the server reads. `rev` changes when any of it does, so a set that has it
+// already isn't sent it again. Null if the broadcast has none.
+const reels = new WeakMap();   // the sequence's row, and what was made of it
+export function reelFor(graphics, bid) {
+  if (!bid) return null;
+  for (const row of graphics.values()) {
+    if (row.type !== 'sequence') continue;
+    const d = docOf(row);
+    if (d?.airs !== bid || !d.reel || !Array.isArray(d.beats)) continue;
+    const ids = [...new Set([d.set, ...d.beats.map((b) => b.set)].filter(Boolean))], rows = ids.map((id) => graphics.get(id)?.content || '');
+    const was = reels.get(row);
+    if (was && was.rows.every((r, i) => r === rows[i])) return was.out;
+    const sets = Object.fromEntries(ids.map((id) => [id, setOf(graphics, id)]).filter(([, s]) => s));
+    if (!sets[d.set]) return null;
+    let x = 0x811c9dc5;
+    for (const s of [row.content, ...rows]) for (let i = 0; i < s.length; i++) x = Math.imul(x ^ s.charCodeAt(i), 16777619) >>> 0;
+    const beats = d.beats.map(({ node, node2, note, ...b }) => { void node; void node2; void note; return b; });
+    const out = { id: d.id, seq: { ...d, beats }, sets, rev: x.toString(36), reel: d };
+    reels.set(row, { rows, out });
+    return out;
+  }
+  return null;
+}
+
 export function liveShows(graphics) {
   const out = [];
   for (const row of graphics.values()) {

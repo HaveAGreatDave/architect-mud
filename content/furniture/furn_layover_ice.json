@@ -1,0 +1,29 @@
+{
+  "description": "A white chest that rattles all night. The ice comes out grey and tastes of the pipe, and there's a scoop on a chain because the last three scoops went home with people.",
+  "flags": {
+    "aliases": "ice machine,ice,scoop,chest",
+    "look": {
+      "arche": "cold",
+      "dims": [
+        0.95,
+        0.65,
+        0.95
+      ],
+      "form": "chest"
+    },
+    "spot": {
+      "along": -2.54,
+      "wall": "back"
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_layover_ice",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "an ice machine",
+  "object_type": "furniture",
+  "power_draw_kw": null,
+  "price": 0,
+  "zone_id": "zone_bld_900_1171_walk1"
+}

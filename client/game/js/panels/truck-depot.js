@@ -1237,6 +1237,9 @@ function deckStrip() {
   </div>`;
 }
 
+// Why pay or prices are up, when something's holding a road out of here (the server's own line).
+const roadNote = () => (B.data.roadNote ? `<div class="td-deck td-deckstrip"><span class="td-warn">${esc(B.data.roadNote)}</span></div>` : '');
+
 // Why a load button is dim, in the words the verb itself would use — or null when it is live. One
 // function for both boards, because `haul` and `market buy` refuse for exactly the same reasons.
 function loadBlock() {
@@ -1260,11 +1263,11 @@ function freightScreen() {
   const d = B.data;
   if (!(d.board || []).length) return `<div class="td-col">${deckStrip()}<div class="td-none">Nothing on the board today.</div></div>`;
   const block = loadBlock();
-  return `<div class="td-col">${deckStrip()}<div class="td-rows wide">${d.board.map(b => {
+  return `<div class="td-col">${deckStrip()}${roadNote()}<div class="td-rows wide">${d.board.map(b => {
     const mine = onDeck(b, d.cargo);
     return `
     <div class="td-row${mine ? ' taken' : ''}">
-      <div class="td-main"><b>${esc(b.name)}</b><div class="td-dim">${b.kg} kg → ${esc(b.toName)}${b.crosses ? ' <span class="td-warn">across the waste</span>' : ''}</div></div>
+      <div class="td-main"><b>${esc(b.name)}</b><div class="td-dim">${b.kg} kg → ${esc(b.toName)}${b.crosses ? ' <span class="td-warn">across the waste</span>' : ''}${b.danger ? ` <span class="td-warn">· ${money(b.danger)} danger money</span>` : ''}</div></div>
       <div class="td-pay">${money(b.pay)}</div>
       ${mine ? '<span class="td-fitted">✔ On the deck</span>'
         : `<button class="td-act" data-cmd="haul ${b.i + 1}" ${block ? `disabled title="${esc(block)}"` : ''}>Take it</button>`}
@@ -1315,7 +1318,7 @@ function exchangeView() {
     // Same block as the freight board, plus the one reason that is this screen's own.
     const block = loadBlock() || (fits > 0 ? null : 'Not enough credits');
     return `<div class="td-row">
-      <div class="td-main">${CHAR_MARK[here?.char?.[q.key]] || ''} <b>${esc(q.name)}</b><span class="td-dim"> · ${q.kg} kg</span></div>
+      <div class="td-main">${CHAR_MARK[here?.char?.[q.key]] || ''} <b>${esc(q.name)}</b><span class="td-dim"> · ${q.kg} kg</span>${q.short ? ' <span class="td-warn">short</span>' : ''}</div>
       <div class="td-num">${money(q.ask)}</div>
       <div class="td-num td-dim">${money(q.bid)}</div>
       <div class="td-num">${there}</div>
@@ -1323,7 +1326,7 @@ function exchangeView() {
         title="${esc(block || `Fills the deck: ${fits}`)}">Buy ${fits > 0 ? fits : ''}</button>
     </div>`;
   });
-  return `${catChips()}<div class="td-rows wide">
+  return `${roadNote()}${catChips()}<div class="td-rows wide">
       <div class="td-row head"><div class="td-main">good</div><div class="td-num">buy</div><div class="td-num">sell</div>
         <div class="td-num">${d.thereName ? esc(d.thereName) : 'there'}</div><div></div></div>
       ${rows}</div>`;

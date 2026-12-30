@@ -596,6 +596,32 @@ export function drawStadiumForm(K, F, p) {
       }
       return true;
     }
+    case 'releasehatch': {
+      // the hatch you're served at in a pound (docs: plugins/towing): a steel frame let into the hut's wall, a roller
+      // shutter not all the way up, a lit opening with bars and somebody's counter behind it, a sill to sign on, a bell
+      // push and the card of fees, under a lamp in a cage. Its back is on the wall at z = -d / 2.
+      const zb = -p.d / 2, f = zb + 0.06, y0 = 1.04, y1 = Math.min(h - 0.35, 1.92), x0 = -hw + 0.06, x1 = hw - 0.42, lit = K.lampOn !== false;
+      pbox(x0 - 0.06, x1 + 0.06, y0 - 0.07, y0, zb, f, '#3a5c84', 1, null, SATIN);
+      for (const [a, b] of [[x0 - 0.06, x0], [x1, x1 + 0.06]]) pbox(a, b, y0, y1 + 0.2, zb, f, '#3a5c84', 1, null, SATIN);
+      pbox(x0 - 0.08, x1 + 0.08, y1 + 0.06, y1 + 0.26, zb, f + 0.07, '#8e9498', 1, null, METAL);                       // the shutter's box
+      for (let i = 0; i < 4; i++) pbox(x0, x1, y1 + 0.06 - (i + 1) * 0.05, y1 + 0.054 - i * 0.05, zb + 0.02, zb + 0.034, '#a8aeb0', i % 2 ? 0.94 : 1, null, METAL);
+      const top = y1 - 0.14;
+      pbox(x0, x1, y0, top, zb, zb + 0.004, lit ? '#ffdc9c' : '#5a5648', lit ? 1.1 : 0.8, null, lit ? MAT.EMISSIVE : MATTE);           // the office behind, lit
+      pbox(x0 + 0.05, x0 + 0.3, y0, y0 + 0.3, zb + 0.004, zb + 0.008, '#5a4c3c', 1, null, MATTE);                       // files on the desk in there
+      pbox(x1 - 0.3, x1 - 0.12, y0, y0 + 0.44, zb + 0.004, zb + 0.008, '#3c4246', 1, null, MATTE);
+      for (let i = 1; i < 6; i++) { const x = x0 + (x1 - x0) * i / 6; pbox(x - 0.008, x + 0.008, y0, top, zb + 0.036, zb + 0.052, '#3e464c', 1, null, METAL); }
+      pbox(x0 - 0.1, x1 + 0.1, y0 - 0.1, y0 - 0.06, zb, p.d / 2, '#b4b9bd', 1, null, METAL);                             // the sill
+      for (const x of [x0 + 0.05, x1 - 0.05]) pbox(x - 0.015, x + 0.015, y0 - 0.3, y0 - 0.1, zb, zb + 0.16, '#6a7278', 1, null, METAL);
+      pbox(x0 + 0.1, x0 + 0.3, y0 - 0.06, y0 - 0.052, 0, 0.13, '#f0ece0', 1, null, MATTE);                               // a form to sign
+      const cx = hw - 0.18;
+      pbox(cx - 0.15, cx + 0.15, 1.36, 1.86, zb, zb + 0.012, '#e8e4d4', 1, null, SATIN);                                // the card of fees
+      pbox(cx - 0.15, cx + 0.15, 1.76, 1.86, zb + 0.012, zb + 0.014, '#a8302a', 1, null, SATIN);
+      lettering(K, F, 'FEES', cx, 1.81, zb + 0.016, 0.055, '#f6f0e0', 0);
+      for (let i = 0; i < 5; i++) { pbox(cx - 0.12, cx + 0.02 - (i % 3) * 0.02, 1.69 - i * 0.062, 1.705 - i * 0.062, zb + 0.012, zb + 0.014, '#4a4c4a', 1, null, MATTE); pbox(cx + 0.06, cx + 0.12, 1.69 - i * 0.062, 1.705 - i * 0.062, zb + 0.012, zb + 0.014, '#4a4c4a', 1, null, MATTE); }
+      pbox(cx - 0.045, cx + 0.045, 1.12, 1.26, zb, zb + 0.03, '#54595e', 1, null, SATIN);                               // the bell
+      pbox(cx - 0.02, cx + 0.02, 1.17, 1.21, zb + 0.03, zb + 0.042, '#c8382c', lit ? 1.3 : 1, null, lit ? MAT.EMISSIVE : GLOSS);
+      return true;
+    }
     case 'ropeline': {
       // a rope across a place nobody's to go: steel stakes in poured feet, two ropes sagging between them with a rag
       // tied on every other bay, and a board wired to the middle bay lettered with the row's `label`

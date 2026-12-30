@@ -1,24 +1,33 @@
 {
+  "ambient_events": [
+    "A cage turns on its chain, all the way round one way and then all the way back.",
+    "A cup on a long pole goes up to a cage and comes down empty.",
+    "Somebody greases a winch, and tries it, and greases it again."
+  ],
   "ambient_theme": "wasteland",
-  "description": "Somebody is teaching somebody else to braze, patiently, for what's clearly not the first time.",
+  "description": "Seven iron cages on a crane, hung at seven heights over a lock-up made of freight boxes. They turn a little in the wind. A broom leans by the door, and somebody has swept the ground under every one of them.",
   "exits": {
-    "east": "zone_scw_1048_970",
-    "north": "zone_scw_1047_969",
-    "south": "zone_scw_1047_971",
+    "east": "zone_thorn_cages",
     "west": "zone_scw_1046_970"
   },
   "flags": {
-    "ambient_pool": "scarletwastes_tank_row",
+    "building_name": "The Cages",
+    "building_type": "cages",
+    "entrance": "west",
+    "facade": true,
+    "floors": 5,
+    "is_building": true,
     "no_spawn": true,
     "radiation": 12,
     "region_id": "region_scarletwastes",
-    "terrain": "redrock"
+    "world_exit_zone": "zone_scw_1046_970"
   },
   "grid_x": 1047,
   "grid_y": 970,
   "grid_z": 0,
   "id": "zone_scw_1047_970",
   "map_id": "map_world",
-  "name": "The Yard",
+  "marker": "CA",
+  "name": "The Cages",
   "parent_zone": null
 }

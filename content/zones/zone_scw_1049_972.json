@@ -1,14 +1,13 @@
 {
+  "ambient_events": [],
   "ambient_theme": "wasteland",
-  "description": "Somebody is teaching somebody else to braze, patiently, for what's clearly not the first time.",
-  "exits": {
-    "east": "zone_scw_1050_972",
-    "north": "zone_scw_1049_971",
-    "south": "zone_scw_1049_973",
-    "west": "zone_scw_1048_972"
-  },
+  "description": "Freight boxes stacked on freight boxes, none of them square to the one below, and a family in each. The spikes on the roof have washing on them.",
+  "exits": {},
   "flags": {
-    "ambient_pool": "scarletwastes_tank_row",
+    "building_name": "Scrap Shanty",
+    "building_type": "ruins",
+    "entrance": "north",
+    "floors": 2,
     "no_spawn": true,
     "radiation": 12,
     "region_id": "region_scarletwastes",
@@ -19,6 +18,6 @@
   "grid_z": 0,
   "id": "zone_scw_1049_972",
   "map_id": "map_world",
-  "name": "Sparks",
+  "name": "Scrap Shanty",
   "parent_zone": null
 }

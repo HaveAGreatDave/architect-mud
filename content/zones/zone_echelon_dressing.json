@@ -1,0 +1,118 @@
+{
+  "ambient_events": [
+    "Cedar and shoe polish.",
+    "The high window shows a strip of sky and nothing else.",
+    "A cupboard light comes on by itself, and goes off."
+  ],
+  "ambient_theme": "indoors",
+  "bg_color": "#17100e",
+  "color": "#ffe6d8",
+  "description": "Cyd's dressing room, panelled in dark oak. Suits hang down one side and the other is all mirror. A glass-topped island in the middle holds his watches. The one narrow window is set high so nobody on the quay can see in. The study is EAST.",
+  "exits": {
+    "east": "zone_echelon_study"
+  },
+  "flags": {
+    "always_lit": true,
+    "building_name": "The Echelon",
+    "echelon": true,
+    "echelon_suite": true,
+    "floor": "carpet",
+    "is_building": true,
+    "is_interior": true,
+    "needs_power": true,
+    "room": {
+      "balcony": false,
+      "cover": {
+        "wall": "cloth"
+      },
+      "d": 2.92,
+      "decor": {
+        "ceiling": {
+          "band": 0.4,
+          "drop": 0.15,
+          "hex": "#e0d5c2",
+          "kind": "panels",
+          "trim": "#b8913e"
+        },
+        "downlights": [
+          [
+            0,
+            1.3,
+            0.55
+          ],
+          [
+            -1.75,
+            1.45,
+            0.55
+          ],
+          [
+            1.75,
+            1.45,
+            0.55
+          ],
+          [
+            0,
+            2.5,
+            0.35
+          ],
+          [
+            -1.6,
+            2.4,
+            0.4
+          ]
+        ],
+        "edgelight": {
+          "hex": "#ffe0b8",
+          "k": 1.3
+        },
+        "rug": false,
+        "walls": {
+          "hex": "#66482f",
+          "kind": "walnut",
+          "on": [
+            "left",
+            "right",
+            "back"
+          ]
+        }
+      },
+      "face": 270,
+      "finish": "fine",
+      "ground": "carpet",
+      "h": 3,
+      "mood": {
+        "air": 0.15,
+        "bounce": 1.3,
+        "fill": 1.45,
+        "gain": 1.9
+      },
+      "panes": [
+        {
+          "a": -2.31,
+          "b": 2.32,
+          "wall": "front",
+          "y0": 1.5,
+          "y1": 2.45
+        }
+      ],
+      "studio": false,
+      "tone": {
+        "accent": "#b8913e",
+        "ceiling": "#e0d5c2",
+        "floor": "#b3a591",
+        "trim": "#0c0907",
+        "wall": "#6a5442"
+      },
+      "w": 5.33
+    },
+    "world_exit_zone": "zone_echelon_exterior",
+    "yacht": true
+  },
+  "grid_x": -1,
+  "grid_y": -1,
+  "grid_z": 1,
+  "id": "zone_echelon_dressing",
+  "map_id": "map_echelon",
+  "name": "Echelon: Dressing Room",
+  "parent_zone": "zone_echelon_exterior"
+}

@@ -415,7 +415,9 @@ self.__footBenchTurn = async ({ frames = 240, step = 0.375 } = {}) => {
 self.__footLocalShot = async () => { G.RENDER_TUNE.splitHand = 0; G.handIn(null); drawn = -1; paintOnce(); drawn = -1; paintOnce(); return shotNow(); };
 // BUILDING LESS WHILE THE EYE IS STILL (RENDER_TUNE.footStillMs). With the eye where it was at the last build's ask
 // (EYE_STILL: within a hundredth of a tile and a tenth of a degree, in the same map window), the next build waits till
-// footStillMs after the last one began. A moving eye, a Lite bake still loading or a fresh start asks at once.
+// footStillMs after the last one began. A moving eye, a Lite bake still loading or a fresh start asks at once, and so does
+// a roof pad's lift on the move (glass/pad-lifts.js): its leaves and its platform are in the build, and went in steps.
+// A vehicle pound's carousel is the same (glass/car-carousel.js).
 const EYE_STILL = { at: 0, x: 0, y: 0, z: 0, yaw: 0, pitch: 0, wx: 0, wy: 0, timer: 0 };
 function eyeStill(fc, wc) {
   const e = EYE_STILL;
@@ -427,7 +429,8 @@ function askBuild() {
   // one build while the programs compile (warmFirst): every hand's writes are kept till it's drawn, so more would only pile up
   if (warmTook == null && BWS.asks) return;
   const fc = (cam && cam.freeCam) || view.freeCam, wc = view.mapCenter, gap = G?.RENDER_TUNE.footStillMs || 0, now = performance.now();
-  if (gap > 0 && !BWS.busy && BWS.handsSince > 0 && eyeStill(fc, wc) && now - EYE_STILL.at < gap) {
+  const lifting = gap > 0 && (!!view.padLifts?.some((e) => e && !e.own && Date.now() - e.t0 < e.ms) || !!G?.carouselTurning?.(view));
+  if (gap > 0 && !BWS.busy && BWS.handsSince > 0 && eyeStill(fc, wc) && now - EYE_STILL.at < gap && !lifting) {
     // (paints ask again each frame; the timer is for a page that stops sending frames meanwhile)
     if (!EYE_STILL.timer) EYE_STILL.timer = setTimeout(() => { EYE_STILL.timer = 0; askBuild(); }, gap - (now - EYE_STILL.at) + 1);
     BWS.held = (BWS.held || 0) + 1;
@@ -695,8 +698,8 @@ function roomFigs(F) {
   // ⚠ TILL THE LAYER'S PROGRAMS ARE IN, only whoever the crowd has no body for is drawn (a vat's sleeper, you, NIGEL), by
   // the figure's stand-in, as the page has it (freelook-view.js owFigTick `lit`)
   const lit = !GW || GW.glRoomFiguresReady(ID);
-  if (lit) for (const b of ready) if (b.crowd) FIGTOK.add(PT(b.id));
-  const all = RP.roomFigRecs(r.L, ready, F.t);
+  for (const b of RP.drawnClose(ready, lit)) if (b.id != null) FIGTOK.add(PT(b.id));   // (one body each: oneworld-people.js)
+  const all = RP.roomFigRecs(r.L, ready, F.t, F.by);
   if (ready.some((b) => b.vat != null)) VATS = { r, bodies: all.map((q, i) => (q && ready[i].vat != null ? { id: ready[i].vat, ...SLEEP.sleeperCapsules(q.rows) } : null)).filter(Boolean) };
   const recs = lit ? all : all.filter((q, i) => q && !ready[i].crowd);
   FIGS.posed = recs.length; FIGS.waiting = F.shown.length - ready.length;
@@ -919,6 +922,8 @@ self.onmessage = (e) => {
     // a WARDEN pole's alarm (foot-host.js footWardenAlarm): drawn here, heard on the page
     // (with the build on a third thread, RENDER_TUNE.splitHand 5, that thread poses the poles, so it's told too)
     else if (m.type === 'warden') { if (BW) BW.postMessage(m); import('../warden-alarms.js').then((W) => { W.wardenAlarm(m.msg, { sound: false }); drawn = -1; }).catch(() => {}); }
+    // a ship's new orders (foot-host.js footShipKnot), to this thread's own ships.js and the build worker's
+    else if (m.type === 'ship') { if (BW) BW.postMessage(m); import('./ships.js').then((S) => { S.takeKnot(m.kn, m.at); drawn = -1; }).catch(() => {}); }
     // what the GL pass decided and drew on its last frame (windshield.js glDecision, gl/install.js glLastFrame)
     else if (m.type === 'debug') {
       const lf = GL?.glLastFrame?.() || null;

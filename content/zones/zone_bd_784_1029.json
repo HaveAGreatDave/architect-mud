@@ -1,0 +1,24 @@
+{
+  "ambient_theme": "wasteland",
+  "description": "Bare ash west of the Lookout. The ground is warm, and nothing that lands on it stays damp for long.",
+  "exits": {
+    "east": "zone_bd_785_1029",
+    "north": "zone_bd_784_1028",
+    "south": "zone_bd_784_1030"
+  },
+  "flags": {
+    "ambient_pool": "blackdamp_camp",
+    "emp_shadow": true,
+    "lawless": true,
+    "no_spawn": true,
+    "region_id": "region_blackdamp",
+    "terrain": "ash"
+  },
+  "grid_x": 784,
+  "grid_y": 1029,
+  "grid_z": 0,
+  "id": "zone_bd_784_1029",
+  "map_id": "map_world",
+  "name": "Blackdamp, West Side",
+  "parent_zone": null
+}

@@ -36,7 +36,7 @@
 // not walked to, and in a game where finding a place IS the content, that is a spoiler with a verb
 // attached.
 
-import { getZone, getLivePlayer, getZoneFurniture, getAllZones, getZoneNpcs, getZonePlayers } from '../../server/engine/world.js';
+import { world, getMap, getZone, getLivePlayer, getZoneFurniture, getAllZones, getZoneNpcs, getZonePlayers } from '../../server/engine/world.js';
 import { isHiddenFrom } from '../../server/engine/stealth.js';
 import { sendToPlayer, getBroadcast } from '../../server/engine/messaging.js';
 import { cmdMove } from '../../server/engine/commands/movement.js';
@@ -46,7 +46,7 @@ import { hasTag } from '../../server/engine/tags.js';
 import { schedule } from '../../server/engine/scheduler.js';
 import { on } from '../../server/engine/events.js';
 import { isAway } from '../../server/engine/away.js';
-import { mapWindow, skyState, FLIGHT_RADIUS, skylineNear, nearbyRegions, farRoadsNear, FAR_ROAD_R, worldContactsNear, parkedCraftNear } from '../flight/state.js';
+import { mapWindow, skyState, FLIGHT_RADIUS, skylineNear, nearbyRegions, farRoadsNear, FAR_ROAD_R, worldContactsNear, parkedCraftNear, shipKnot } from '../flight/state.js';
 import { streetActors, streetWalkers, token } from '../../server/engine/street-actors.js';
 import { streetDoorsNear, buildingRoomsNear, withDoors, placeRooms, PLACE_AT, buildingOfRoom, streetDoorOf, roomsRound, openRoomFor } from '../roomstage/index.js';
 
@@ -126,7 +126,7 @@ function noteFloors(pid, b) {
 const INTERIOR_R = 3, INTERIOR_AHEAD = 2;
 const lastFootAt = new Map();   // pid -> [gx, gy] of the last view sent, for the way you're walking
 function viewPayload(gx, gy, stand, pid = null) {
-  const map = mapWindow({ grid_x: gx, grid_y: gy }, RADIUS);
+  const map = mapWindow({ grid_x: gx, grid_y: gy }, RADIUS, undefined, { foot: true });
   if (stand && map[RADIUS]?.[RADIUS]) map[RADIUS][RADIUS].self = undefined;
   // Everybody standing in that window, so the street under the camera is not empty.
   // ⚠ AND WHAT A COCKPIT IS SENT, SO THE CAMERA SEES WHAT A PILOT DOES: the highway past the window,
@@ -205,7 +205,8 @@ function interiorsFor(gx, gy, pid) {
   if (pid == null) return {};
   // a tall building comes a few floors at a time (roomstage floorBand), so its key carries the floor: a new floor sends
   // it again, and the client replaces the building's rooms with the new set
-  const keyOf = (b) => b.tile.x + ',' + b.tile.y + (b.band != null ? '@' + b.band : '');
+  // (a ship's go by which ship: she's on another tile every couple of seconds)
+  const baseOf = (b) => b.ship || b.tile.x + ',' + b.tile.y, keyOf = (b) => baseOf(b) + (b.band != null ? '@' + b.band : '');
   const sent = roomsSent.get(pid) || new Set();
   const band = bandZone(getLivePlayer(pid)), near = buildingRoomsNear(gx, gy, INTERIOR_R, band, sent);
   // the ring ahead: where you're heading, from the last tile this player was sent a view at (a step of one tile or so;
@@ -221,7 +222,7 @@ function interiorsFor(gx, gy, pid) {
   if (!fresh.length) return {};
   for (const b of fresh) {
     // only one floor's set of a building stands as sent, so walking back down sends that one again
-    const tile = b.tile.x + ',' + b.tile.y;
+    const tile = baseOf(b);
     for (const k of sent) if (k === tile || k.startsWith(tile + '@')) sent.delete(k);
     sent.add(keyOf(b));
     noteFloors(pid, b);
@@ -305,7 +306,7 @@ function cmdTelescope(args, raw, player) {
     stand.storey = Number.isFinite(own) ? own : Number.isFinite(mark) && mark > 0 ? mark : 1;
   }
   sendToPlayer(player.id, viewPayload(at.gx, at.gy, stand, player.id));
-  viewers.set(player.id, at);
+  viewers.set(player.id, { ...at, stand });   // (`stand`: sent again with a new window if what it's on moves)
   return { type: 'system', message: `You put your eye to ${furn.name.toLowerCase()}. <b>O</b> or <b>✕</b> steps back.` };
 }
 
@@ -502,7 +503,7 @@ on('player.logout', ({ id }) => { if (id) lastHop.delete(id); });
 // that never reaches it would leave a row in here being pushed sky at nobody until the next prune.
 // ⚠ AND WHICH BUILDINGS' ROOMS IT WAS SENT GOES WITH IT. The page that had them is gone, so a reconnect has none; kept,
 // the street after a reload had no rooms in it until the server restarted, and every lobby opened the Stage.
-on('player.logout', ({ id }) => { if (id) { viewers.delete(id); roomsSent.delete(id); floorsSent.delete(id); lastFootAt.delete(id); below.delete(id); } });
+on('player.logout', ({ id }) => { if (id) { viewers.delete(id); roomsSent.delete(id); floorsSent.delete(id); lastFootAt.delete(id); below.delete(id); windowAt.delete(id); } });
 
 // ── ON FOOT: OUT OF A BUILDING'S STREET DOOR ─────────────────────────────────
 //
@@ -597,6 +598,7 @@ on('roomstage.worldin', ({ player, zone, facade }) => {
   if (!p || !step) return;
   roomsSent.delete(p.id); lastFootAt.delete(p.id);
   const [ox, oy] = STEP_OF[out] || [0, 0];
+  windowAt.set(p.id, { gx: step.gx, gy: step.gy });
   // `worldin`: only the room's backdrop, so the client keeps the room's loading veil over it (dispatch.js freelook_open)
   sendToPlayer(p.id, { ...viewPayload(step.gx, step.gy, { foot: true, x: -ox * 0.36, y: -oy * 0.36, yaw: YAW_OF[out] ?? 0, leash: 0, label: z.name || 'STREET', step }, p.id), worldin: true });
 });
@@ -614,7 +616,9 @@ on('roomstage.placein', ({ player, zone }) => {
 });
 // The Stage opened on the building you walked into: the street view goes, and the Stage takes the pane.
 on('roomstage.indoors', ({ player }) => {
-  if (!player?.id || !viewers.get(player.id)?.foot) return;
+  const v = player?.id ? viewers.get(player.id) : null;
+  if (!v?.foot) return;
+  windowAt.set(player.id, { gx: v.gx, gy: v.gy });
   viewers.delete(player.id); roomsSent.delete(player.id); lastFootAt.delete(player.id);
   // `indoors`: a Stage is taking the pane, so the client keeps the street view asleep for the walk back out
   sendToPlayer(player.id, { type: 'freelook_close', indoors: true });
@@ -683,6 +687,32 @@ on('zone.entered', ({ actor, zone, opts }) => {
     if (isBelow(getZone(p.current_zone))) below.add(p.id);
     sendToPlayer(p.id, { type: 'freelook_close' });
   });
+});
+
+// A SHIP CROSSED INTO ANOTHER TILE (plugins/yacht crossTile; docs/proposals/echelon-superyacht.md). Every page works out
+// where she is by itself, so this is only about the window round whoever's looking.
+// Aboard her, the city's sent again once she's taken them far enough from the middle of what they have, as it is for
+// anyone on foot. ⚠ INDOORS NOBODY HAS A VIEWER ROW, since a room never moved before: `windowAt` is the last window each was
+// sent. And whoever she has just come into sight of gets the window with her in it, once, or she'd stay a shape on the
+// skyline with no ladder all the way in to the pier.
+const windowAt = new Map();   // pid -> { gx, gy }, the middle of the window somebody indoors has
+on('vessel.moved', ({ zone, x, y, x0, y0 }) => {
+  const near = (v, px, py, r) => Math.max(Math.abs(px - v.gx), Math.abs(py - v.gy)) <= r;
+  for (const p of world.players.values()) {
+    const z = getZone(p.current_zone), deck = z?.id === zone, inside = !!z && !deck && getMap(z.map_id)?.parent_zone_id === zone;
+    if (isAway(p) || p.displayRung === 'textgames' || p.displayRung === 'log') continue;
+    const v = viewers.get(p.id);
+    if (!deck && !inside) {
+      if (v?.foot && near(v, x, y, RADIUS) && !near(v, x0, y0, RADIUS)) sendToPlayer(p.id, { ...viewPayload(v.gx, v.gy, { foot: true }, p.id), recentre: true });
+      continue;
+    }
+    const at = v || windowAt.get(p.id);
+    if (!at || !near(at, x, y, RADIUS / 2)) {
+      if (v) { v.gx = x; v.gy = y; } else windowAt.set(p.id, { gx: x, gy: y });
+      sendToPlayer(p.id, { ...viewPayload(x, y, v?.stand || { foot: true }, p.id), recentre: true, aboard: true });
+    }
+    if (deck && v?.foot) sendToPlayer(p.id, { type: 'freelook_step', ...footStep(z) });
+  }
 });
 
 // PAINT ON A WALL YOU CAN SEE. A tag going up on a building or being scrubbed off it (plugins/graffiti) is drawn
@@ -758,6 +788,9 @@ async function cmdFootstep(args, raw, player) {
   if (!v.foot) return null;
   const dx = gx - at.gx, dy = gy - at.gy;
   if (!dx && !dy) { sendToPlayer(player.id, { type: 'freelook_step', gx: at.gx, gy: at.gy, zone: here.id, here: hereFor(player) }); return null; }
+  // a ship under way: there's nowhere to step but the water, and the tile you'd have stepped onto is already behind you
+  const kn = here.flags?.vessel ? shipKnot(here.id) : null;
+  if (kn && !kn.still) { sendToPlayer(player.id, { type: 'freelook_step', gx: at.gx, gy: at.gy, zone: here.id, here: hereFor(player) }); return null; }
   // the gate's own words go with the refusal, so the view can say why rather than just putting you back
   const back = (message) => sendToPlayer(player.id, { type: 'freelook_step', gx: at.gx, gy: at.gy, zone: here.id, refused: true, ...(message ? { message } : {}) });
   const reach = Math.max(Math.abs(dx), Math.abs(dy));

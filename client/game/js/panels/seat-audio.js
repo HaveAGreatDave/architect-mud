@@ -31,6 +31,9 @@ import { TILE_M, FT_M } from '../../../shared/world-scale.js';
 import { flybyClass, flybyCue, FLYBY_LOUD, FLYBY_FAR_REFS } from './engine-audio.js';
 // the hover cars' road voices, their dust, horns, touchdowns and fly-pasts, and a busy street's honking
 import { voiceFor, trafficFrame, trafficStop } from './traffic-audio.js';
+// the Wildblood war party: the Howl, its escorts, a wreck burning and the drums
+import { columnVoice, columnDrums, columnDrumsStop } from './column-audio.js';
+import { farColumn } from './world-feed.js';
 
 const AE = () => (typeof window !== 'undefined' ? window.AudioEngine : null);
 
@@ -67,12 +70,6 @@ const VOICES = {
     { waveform: 'sawtooth', freq: 44, filter: { type: 'lowpass', freq: 360, q: 1.2 }, tremolo: { rate: 9, depth: 0.45 }, adsr: FADE, gain: 0.14 },
     { waveform: 'noise', noiseMix: 1, noise: 'brown', filter: { type: 'lowpass', freq: 520, q: 0.7 }, adsr: FADE, gain: 0.09 },
   ],
-  rotgas: [  // a Wildblood rig's open stacks: no muffler, a lumpy low firing and the crackle off the pipe
-    { waveform: 'sawtooth', freq: 34, filter: { type: 'lowpass', freq: 420, q: 1.6 }, tremolo: { rate: 6.5, depth: 0.65 }, adsr: FADE, gain: 0.16 },
-    { waveform: 'square', freq: 51, filter: { type: 'lowpass', freq: 300, q: 0.9 }, tremolo: { rate: 4.3, depth: 0.5 }, adsr: FADE, gain: 0.06 },
-    { waveform: 'noise', noiseMix: 1, noise: 'brown', filter: { type: 'lowpass', freq: 700, q: 0.8 }, adsr: FADE, gain: 0.12 },
-    { waveform: 'noise', noiseMix: 1, noise: 'white', filter: { type: 'bandpass', freq: 2600, q: 1.4 }, tremolo: { rate: 13, depth: 0.9 }, adsr: FADE, gain: 0.03 },
-  ],
   boat: [    // an outboard's drone and the spray off the hull
     { waveform: 'sawtooth', freq: 72, filter: { type: 'lowpass', freq: 700, q: 1 }, tremolo: { rate: 14, depth: 0.3 }, adsr: FADE, gain: 0.11 },
     { waveform: 'noise', noiseMix: 1, noise: 'white', filter: { type: 'highpass', freq: 2200, q: 0.5 }, adsr: FADE, gain: 0.035 },
@@ -84,7 +81,6 @@ const CLASS_VOICE = {
   heli: 'heli',
   heavy: 'jet', gunship: 'jet', merlin: 'jet', hornet: 'jet', wolverine: 'jet', regent: 'jet', hedgehog: 'jet', swift: 'jet', courser: 'jet',   // the Merlin's fans whine like a turbine from outside
   truck: 'truck',
-  column: 'rotgas',
   hydro: 'boat',
 };
 // A contact's voice: its class's, a boat's for any hull, a prop's otherwise.
@@ -115,7 +111,7 @@ function stopVoice(id) {
 
 export function seatAudioStop() {
   for (const id of [...S.voices.keys()]) stopVoice(id);
-  try { trafficStop(AE()); } catch { /* no audio */ }
+  try { trafficStop(AE()); columnDrumsStop(); } catch { /* no audio */ }
   if (S.dog) { clearInterval(S.dog); S.dog = null; }
   S.live = false; S.owner = null;
   try { AE()?.setListenerPose?.(null); AE()?.setOutside?.(null, { view: true }); } catch { /* no audio */ }
@@ -152,16 +148,20 @@ export function seatAudioFrame(id, vw, now = performance.now()) {
 
   // The nearest few contacts with an id, in range.
   const want = new Map();
-  const list = (Array.isArray(vw.contacts) ? vw.contacts : []).filter((c) => c?.cls !== 'diver' && !c?.parked);   // (somebody falling has no engine, and a parked one's is off)
+  const list = (Array.isArray(vw.contacts) ? vw.contacts : []).filter((c) => c?.cls !== 'diver' && !c?.parked && !c?.carried && !c?.far);   // (somebody falling has no engine, and a parked one's is off; a pole rider's is the truck's, and `far` is only smoke)
   const blocked = typeof vw.blocked === 'function' ? (pos) => vw.blocked(S.ear, pos) : null;
   try { trafficFrame(ae, list, contactPos, fromEar, vw, now); } catch { /* audio is never load-bearing */ }
+  try {
+    const F = farColumn();
+    columnDrums(ae, list, contactPos, fromEar, F && { x: F.x - S.ox, y: F.y - S.oy });
+  } catch { /* audio is never load-bearing */ }
   const near = [], road = new Map();
   for (const c of list) {
     if (!c || c.id == null) continue;
     // an aircraft is heard as far as its class is loud, and its height counts: a heavy straight
     // overhead is nearer than a prop a kilometre off along the ground. A hover car on the road is heard
     // only down its street (traffic-audio.js voiceFor).
-    const rv = voiceFor(c);
+    const rv = voiceFor(c) || columnVoice(c);
     if (rv) road.set(c.id, rv);
     const ac = flybyClass(c.cls), p = fromEar(c);
     const r = ac || rv ? Math.hypot(p[0], p[1], p[2]) : Number.isFinite(c.rng) ? c.rng : Math.hypot(p[0], p[1]);

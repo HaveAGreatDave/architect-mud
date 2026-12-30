@@ -1,0 +1,31 @@
+{
+  "description": "An oil lamp on the floor with a box of matches beside it. You have to put it out yourself, which is most of the point.",
+  "flags": {
+    "aliases": [
+      "lamp",
+      "oil lamp",
+      "matches"
+    ],
+    "interactions": [
+      "examine"
+    ],
+    "look": {
+      "arche": "prop",
+      "form": "floorlamp"
+    },
+    "spot": {
+      "at": [
+        0,
+        2.5
+      ],
+      "turn": 0
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_blackdamp_dark_lamp",
+  "name": "the lamp",
+  "object_type": "fixture",
+  "price": 0,
+  "zone_id": "zone_blackdamp_dark"
+}

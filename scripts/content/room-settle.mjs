@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { canonicalJson } from './lib.mjs';
 import { roomSpecOf, withAnnex, annexFrame, layRows, roomLayout, placeSpot } from '../../client/shared/room-layout.js';
+import { isHomeSpec } from '../../client/shared/room-home.js';
 
 const C = path.resolve(process.cwd(), 'content');
 const DRY = process.argv.includes('--dry');
@@ -32,6 +33,9 @@ for (const id of ids) {
   // the room as the gate lays it out: its own spec, not the building's view of it
   const spec = specById(id);
   if (!spec) { console.error(`✗ ${id}: no Stage spec`); fails++; continue; }
+  // ⚠ NOT A HOME. room-home.js lays one out as a whole, and a spot written here one piece at a time left the Solenne's
+  // fridges and dining chairs stood about the middle of the floor (2026-12-28)
+  if (isHomeSpec(spec)) { console.error(`✗ ${id}: a home is laid out by client/shared/room-home.js; take the spots off its rows instead`); fails++; continue; }
   // the room, then its en-suite in its own frame
   const parts = [{ zone: id, spec, opts: { finish: spec.finish } }];
   if (spec.annex) parts.push({ zone: spec.annex.zone, spec: annexFrame(spec).spec, opts: { annex: true, finish: spec.annex.finish } });

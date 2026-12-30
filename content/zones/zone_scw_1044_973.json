@@ -1,14 +1,13 @@
 {
+  "ambient_events": [],
   "ambient_theme": "wasteland",
-  "description": "Homes built into and onto each other over a long time, so it isn't clear where one stops. Numbers have been painted on the doors by somebody with strong opinions about numbers.",
-  "exits": {
-    "east": "zone_scw_1045_973",
-    "north": "zone_scw_1044_972",
-    "south": "zone_scw_1044_974",
-    "west": "zone_scw_1043_973"
-  },
+  "description": "Freight boxes stacked on freight boxes, none of them square to the one below, and a family in each. The spikes on the roof have washing on them.",
+  "exits": {},
   "flags": {
-    "ambient_pool": "scarletwastes_tank_row",
+    "building_name": "Scrap Shanty",
+    "building_type": "ruins",
+    "entrance": "east",
+    "floors": 2,
     "no_spawn": true,
     "radiation": 12,
     "region_id": "region_scarletwastes",
@@ -19,6 +18,6 @@
   "grid_z": 0,
   "id": "zone_scw_1044_973",
   "map_id": "map_world",
-  "name": "The Warren",
+  "name": "Scrap Shanty",
   "parent_zone": null
 }

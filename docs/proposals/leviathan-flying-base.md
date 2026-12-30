@@ -38,7 +38,7 @@ pattern applied to a room — which is exactly why it stays cheap and never brea
   gear lives in owner-locked containers** (the security boundary is the locker, not the room). Piloting +
   course stay owner-gated at the flight deck.
 - **Destination (NPC-flown) = chart a course from the flight deck.** A NAV console picks any airfield,
-  reusing the yacht's `chartCourse`/`sailto` A\* pattern.
+  reusing the yacht's `sailto` pattern (`plan` in `plugins/yacht/ship.js`).
 - **Offline persistence — north star is 2b, on-ramp is 2a.** The **end-goal is 2b "persistent hangout":** the
   base is a place others can board and walk *while the owner is offline* — a real, living third-place in the
   world. We reach it in two commits: **2a "persistent landmark" ships first** (owner logs off → base parks in
@@ -62,8 +62,8 @@ pattern applied to a room — which is exactly why it stays cheap and never brea
   telemetry (`cmdFlightSync` → `reconcile`, `state.js:820`) which re-pushes the HUD to occupants. So
   "player flies while others walk around" reuses the same feed, no new sim.
 - **The Echelon proves coordinate-free walkable interiors on a moving vehicle** + a mannable station +
-  A\* course charting + a runtime boarding gangway (`plugins/yacht/index.js`: `chartCourse:334`,
-  `startPassage:537`, `cmdHelmConsole:700`, `dockTo`/`undockAll:379`). See [systems-helm.md](../systems-helm.md).
+  course planning (`plugins/yacht/ship.js`) + a runtime boarding gangway (`plugins/yacht/index.js`: `cmdSailTo`,
+  `cmdHelmConsole`, `dockTo`/`undockAll`). See [systems-helm.md](../systems-helm.md).
 - **Multi-occupant + pilot/passenger split already work** (`liveAircraft.occupants` Set, `player.seat`,
   `pilotOf` `index.js:182`). **Interior-zone authoring** (`scripts/add-ensuite-bathroom.mjs`), **shared
   storage vaults** (chem-lab / vendor-safe furniture), **lighting** (authored fixtures lit by `scripts/content/seed-runtime.mjs`),

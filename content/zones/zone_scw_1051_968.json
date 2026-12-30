@@ -1,12 +1,13 @@
 {
   "ambient_events": [],
   "ambient_theme": "wasteland",
-  "description": "A wall of thorn woven through salvaged rail and plate, twice head height. Grey stems, finger-thick, with hand-length spines.",
+  "description": "Stacked lorries with their grilles outward, like teeth. Thorn comes up between them in stems as thick as a man's arm, with spines as long as your hand.",
   "exits": {},
   "flags": {
     "building_name": "The Thorn Wall",
     "building_type": "ruins",
-    "floors": 1,
+    "entrance": "north",
+    "floors": 4,
     "lawless": true,
     "no_spawn": true,
     "radiation": 20,

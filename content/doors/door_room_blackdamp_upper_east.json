@@ -1,0 +1,17 @@
+{
+  "connection_id": "conn_blackdamp_upper_east_door",
+  "door_type": "basic",
+  "exit_dir": "east",
+  "flags": {},
+  "hololock_difficulty": 5,
+  "hp": 1000,
+  "hp_max": 1000,
+  "id": "door_room_blackdamp_upper_east",
+  "is_locked": 0,
+  "is_open": 0,
+  "lock_state": null,
+  "name": null,
+  "tags": {},
+  "target_zone": "zone_blackdamp_workshop",
+  "zone_id": "zone_blackdamp_upper"
+}

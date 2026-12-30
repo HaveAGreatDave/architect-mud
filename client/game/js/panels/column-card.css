@@ -1,0 +1,30 @@
+/* The column's card (column-card.js): a welded plate with a spiked top edge, over any view. */
+.colc{position:fixed;left:50%;top:max(64px,12vh);transform:translateX(-50%);z-index:900;box-sizing:border-box;
+  width:min(392px,calc(100vw - 24px));padding:12px 16px 12px;color:#f1dfc4;text-align:center;
+  background:linear-gradient(180deg,#5a2a18,#33170d 70%,#241009);border:2px solid #0d0604;border-radius:2px;
+  box-shadow:0 0 0 1px #8a4526 inset,0 14px 34px -12px #000;font:14px/1.35 system-ui,sans-serif}
+.colc-spikes{position:absolute;left:4px;right:4px;top:-13px;height:13px;
+  background:linear-gradient(135deg,transparent 50%,#1a0c07 50%) 0 0/12px 13px repeat-x,linear-gradient(225deg,transparent 50%,#3b1b0f 50%) 0 0/12px 13px repeat-x}
+.colc b{display:block;font-weight:800;font-size:17px;letter-spacing:.16em;color:#ffb347}
+.colc p{margin:4px 0 8px}
+.colc div{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+.colc button{font:inherit;font-weight:700;min-height:36px;padding:6px 12px;cursor:pointer;color:#1b0d06;background:#e79a3c;border:1px solid #0d0604;border-radius:2px}
+.colc button:hover,.colc button:focus-visible{background:#ffbf63}
+.colc button:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.colc button.no{background:#3a1c11;color:#f1dfc4;border-color:#8a4526}
+.colc button.on{background:#7d5a2c}
+.colc-bar{display:block;height:5px;margin:0 0 10px;background:#160a05;overflow:hidden}
+.colc-bar>i{display:block;height:100%;background:#ffb347;transform-origin:0 50%}
+.colc[data-state="chase"] b,.colc[data-state="board"] b{color:#ff7a4a}
+.colc.hit{animation:colc-hit .35s ease-out}
+@keyframes colc-hit{0%{transform:translateX(calc(-50% - 9px))}35%{transform:translateX(calc(-50% + 7px))}70%{transform:translateX(calc(-50% - 3px))}100%{transform:translateX(-50%)}}
+.colc.row{display:flex;align-items:center;justify-content:center;gap:4px 14px;flex-wrap:wrap;width:min(560px,calc(100vw - 24px));top:max(88px,12vh);padding:7px 14px;text-align:left}
+.colc.strip{position:relative;left:auto;top:auto;transform:none;width:100%;flex:none;box-shadow:0 0 0 1px #8a4526 inset}
+.colc.strip .colc-spikes{display:none}
+.colc.row b{font-size:14px;white-space:nowrap}
+.colc.row p{margin:0}
+.colc.row .colc-bar{flex:1 1 90px;min-width:60px;margin:0}
+.colc.row div{gap:6px}
+.colc.row button{min-height:32px;padding:3px 10px}
+@media (prefers-reduced-motion:reduce){.colc.hit{animation:none}}
+@media (max-height:480px){.colc{top:14px;padding:8px 12px}.colc p{margin:2px 0 6px}}

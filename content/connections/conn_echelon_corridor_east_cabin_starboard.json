@@ -1,0 +1,9 @@
+{
+  "a": "zone_echelon_engineering",
+  "b": "zone_echelon_cabin_starboard",
+  "blocked": false,
+  "dir": "east",
+  "id": "conn_echelon_corridor_east_cabin_starboard",
+  "lockable": true,
+  "one_way": false
+}

@@ -1,0 +1,37 @@
+{
+  "description": "Receivers, stacked to the roof on angle iron and wired to each other by hand. Each has a paper label with a street on it. The dials all lean a little to the right, and then they all lean back.",
+  "flags": {
+    "aliases": [
+      "receivers",
+      "bank",
+      "reels",
+      "dials"
+    ],
+    "interactions": [
+      "examine"
+    ],
+    "look": {
+      "arche": "prop",
+      "dims": [
+        4.6,
+        1.3,
+        6.2
+      ],
+      "form": "receivers"
+    },
+    "spot": {
+      "at": [
+        -5,
+        4.2
+      ],
+      "turn": 90
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_blackdamp_hall_bank_west",
+  "name": "the west bank",
+  "object_type": "fixture",
+  "price": 0,
+  "zone_id": "zone_blackdamp_hall"
+}

@@ -3,7 +3,6 @@
   "description": "Somebody is teaching somebody else to braze, patiently, for what's clearly not the first time.",
   "exits": {
     "east": "zone_scw_1050_969",
-    "south": "zone_scw_1049_970",
     "west": "zone_scw_1048_969"
   },
   "flags": {

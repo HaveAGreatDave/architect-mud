@@ -96,11 +96,11 @@ export function clothTensionOf(r) {
     const th = s > 0 ? BN.thighL : BN.thighR, t = inFrame(pelvis, sub(at(R, th, [s * 0.078, 0.49, 0.012]), at(R, th, [s * 0.095, 0.92, 0.005])));
     fl[i] = Math.atan2(t[2], -t[1]);
   }
-  // a long step (one thigh well forward of the other: the split peaks at about 0.9 radians in a walk, so a walk pulls
+  // a long step (one thigh well forward of the other: the split peaks at about 0.65 radians in a walk, so a walk pulls
   // about half at each step's end, and as far in a captured run) or a kick (one thigh high with the knee near straight; a sitter's
   // knee is bent, so a seat is never a kick). Standing idles stay under 0.25.
   const knee = r.flex || OFF;
-  for (const i of [0, 1]) out[4 + i] = Math.max(smooth(0.45, 1.3, fl[i] - fl[1 - i]), smooth(0.9, 1.5, fl[i]) * (1 - smooth(0.15, 0.45, knee[2 + i]))) * K;
+  for (const i of [0, 1]) out[4 + i] = Math.max(smooth(0.36, 0.98, fl[i] - fl[1 - i]), smooth(0.9, 1.5, fl[i]) * (1 - smooth(0.15, 0.45, knee[2 + i]))) * K;
   // both thighs up: sat, and more crouched
   const lo = Math.min(fl[0], fl[1]);
   out[6] = smooth(0.7, 1.35, lo) * (0.8 + 0.2 * smooth(1.6, 2.2, lo)) * K;

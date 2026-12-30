@@ -141,6 +141,7 @@ function drawWipe(ctx, live, w, h, u) {
 // and the `picture` just drawn, for its panels. A comic replay draws its own frame in place of the
 // letterbox and the bug.
 export function drawHud(ctx, W, w, h, u, live = W, o = {}) {
+  if (live.bare) return;   // a highlight show lays its own graphics over a play it runs back (gameday-rink.js deckFrame)
   // (no TIME-LAPSE bug: the machine runs at a driver's pace; drawLapse stays for a sped-up short break)
   if (lapsing(W) && W.zamboni.lapse > 3) drawLapse(ctx, W, w, h, u);
   if (W.replayOn && W.comic && drawComic(ctx, W, w, h, u, o)) { /* the comic's own frame */ }

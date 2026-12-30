@@ -1,0 +1,22 @@
+{
+  "ambient_theme": "wasteland",
+  "description": "You're in front of the Lookout, on the side it watches. There's a brass glass in the slot, and it's pointing at you.",
+  "exits": {
+    "north": "zone_bd_786_1025",
+    "south": "zone_bd_786_1027"
+  },
+  "flags": {
+    "ambient_pool": "blackdamp_camp",
+    "emp_shadow": true,
+    "lawless": true,
+    "no_spawn": true,
+    "region_id": "region_blackdamp",
+    "terrain": "ash"
+  },
+  "grid_x": 786,
+  "grid_y": 1026,
+  "grid_z": 0,
+  "id": "zone_bd_786_1026",
+  "map_id": "map_world",
+  "parent_zone": null
+}

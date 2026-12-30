@@ -1,7 +1,7 @@
 {
   "ambient_events": [],
   "ambient_theme": "outdoors",
-  "description": "A low motel of poured slag and scavenged glass at the edge of town, a buzzing VACANCY sign missing its C, and a porch light kept burning like a habit. This is Amos Dune's place, where the Reach's regulars keep rooms, and where being allowed a key means Amos has decided you're staying.",
+  "description": "A tall office in chalky turquoise board with two storeys of cabins running off the side of it, and out by the road a red neon arrow big enough to land by. The cabins open onto a walk and a gallery over it, and those look out on a pool nobody's allowed in. The C in VACANCY has been dead for years. This is Amos Dune's place. If you've got a key here, Amos has decided you're staying.",
   "exits": {
     "north": "zone_bld_900_1171_lobby",
     "south": "zone_the_reach_873_1955"
@@ -13,6 +13,7 @@
     "facade": true,
     "is_building": true,
     "lawless": true,
+    "map_icon": "bldg_motel",
     "region_id": "region_the_reach",
     "world_exit_zone": "zone_the_reach_873_1955"
   },

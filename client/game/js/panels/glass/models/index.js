@@ -6,6 +6,7 @@
 // run), and windshield.js reads these lazily for the same reason. scripts/shapes/armtables.mjs
 // fails a region file that isn't listed here.
 export { OUTPOST_ARMS } from './outposts.js';
+export { THORNWARREN_ARMS } from './thornwarren.js';
 export { TWIN_PASS_ARMS } from './twin-pass.js';
 export { DOWNTOWN_ARMS } from './downtown.js';
 export { REACH_ARMS } from './the-reach.js';
@@ -23,5 +24,8 @@ export { DEALERSHIP_ARMS } from './dealership.js';
 export { CORVANE_ARMS } from './dealership-corvane.js';
 export { CASTELLAN_ARMS } from './dealership-castellan.js';
 export { RATION_ARMS } from './ration.js';
+export { NOODLE_ARMS } from './noodle-counter.js';
 export { WORKS_ARMS } from './the-works.js';
 export { CONSERVATORY_ARMS } from './conservatory.js';
+export { POUND_ARMS } from './vehicle-pound.js';
+export { BLACKDAMP_ARMS } from './blackdamp.js';

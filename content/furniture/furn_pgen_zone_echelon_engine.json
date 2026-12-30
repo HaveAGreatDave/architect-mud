@@ -1,7 +1,21 @@
 {
-  "description": "A squat, fuel-fed portable generator, all cage-frame and grab-handle, sitting on the grated deck with a cable running to the junction box.",
+  "description": "A squat portable generator in a cage frame, with a cable to the junction box. It's here for the day both of the big ones are down. The tank is a third full.",
   "flags": {
-    "generator_id": "gen_echelon_engine_portable"
+    "generator_id": "gen_echelon_engine_portable",
+    "look": {
+      "arche": "prop",
+      "dims": [
+        1.05,
+        0.62,
+        0.95
+      ],
+      "form": "genset",
+      "label": "PORTABLE"
+    },
+    "spot": {
+      "along": 2.6,
+      "wall": "back"
+    }
   },
   "hp": null,
   "hp_max": null,

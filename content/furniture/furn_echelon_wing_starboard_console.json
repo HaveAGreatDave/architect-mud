@@ -1,0 +1,36 @@
+{
+  "description": "A narrow console bolted to the starboard wing: two brass engine levers, a bow thruster on a spring, one display and four keys. For the last thirty metres, when whoever's at the levers needs to see the quay.",
+  "flags": {
+    "aliases": [
+      "console",
+      "docking console",
+      "levers",
+      "helm",
+      "thruster"
+    ],
+    "interactions": [
+      "examine"
+    ],
+    "look": {
+      "arche": "surface",
+      "form": "helmwing"
+    },
+    "spot": {
+      "at": [
+        -1.11,
+        0.7
+      ],
+      "turn": 90
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_echelon_wing_starboard_console",
+  "light_type": "lamp",
+  "lumen_output": null,
+  "name": "the docking console",
+  "object_type": "furniture",
+  "power_draw_kw": 0.4,
+  "price": 0,
+  "zone_id": "zone_echelon_wing_starboard"
+}

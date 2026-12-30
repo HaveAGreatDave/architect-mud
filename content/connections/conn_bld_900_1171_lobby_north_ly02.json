@@ -1,0 +1,9 @@
+{
+  "a": "zone_bld_900_1171_lobby",
+  "b": "zone_bld_900_1171_bed",
+  "blocked": false,
+  "dir": "north",
+  "id": "conn_bld_900_1171_lobby_north_ly02",
+  "lockable": true,
+  "one_way": false
+}

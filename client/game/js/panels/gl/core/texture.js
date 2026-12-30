@@ -24,6 +24,17 @@ export function texture2D(gl, { w, h, depth = false, format = null, type = null,
   return t;
 }
 
+// A 3-D one off its cells, smooth between them and held at its edges. Bind it to a unit no 2-D sampler of the program uses.
+export function texture3D(gl, { w, h, d, internal, format, type, data }) {
+  const t = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_3D, t);
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+  gl.texImage3D(gl.TEXTURE_3D, 0, internal, w, h, d, 0, format, type, data);
+  for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T, gl.TEXTURE_WRAP_R]) gl.texParameteri(gl.TEXTURE_3D, k, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  return t;
+}
+
 // A cube `size` texels a face with `levels` levels of immutable storage, trilinear down (linear with one level),
 // linear up, clamped: a reflection cube (gl/car-probe.js). Left unbound; the levels are the caller's to fill.
 export function textureCube(gl, { size, levels = 1, format = null } = {}) {

@@ -1,0 +1,9 @@
+{
+  "a": "zone_echelon_cabin_starboard",
+  "b": "zone_echelon_control",
+  "blocked": true,
+  "dir": "south",
+  "id": "conn_echelon_cabin_starboard_south_control_wall",
+  "lockable": false,
+  "one_way": false
+}

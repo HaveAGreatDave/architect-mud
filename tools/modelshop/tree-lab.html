@@ -10,7 +10,7 @@
   The park trees (client/game/js/panels/gl/tree-kit.js) drawn by the layer GLASS draws them with
   (gl/park-trees.js), on a lawn, in a wind you set. docs/proposals/park-trees.md is the plan.
 
-  ?wind=0.4&dir=270&lod=0&n=5 opens on a setting; ?kind=willow (or oak, lime, plane, poplar, conifer, fir) shows one kind.
+  ?wind=0.4&dir=270&lod=0&n=5 opens on a setting; ?kind=willow (or oak, lime, plane, poplar, conifer, fir, juniper, bush) shows one kind.
   ?hour=17&cloud=1&tex=0 sets the sun, covers it, and turns the bark and the sunlit leaves off (RENDER_TUNE.treeTex).
   Drag to orbit, wheel to zoom. __trees.shot(name, { yaw, pitch, dist, tz }) writes the frame through /api/shot;
   __trees.sheet(name, [settings]) writes several side by side; __trees.at(t) holds the clock at t seconds.
@@ -34,7 +34,7 @@
   <label>from <input type="range" id="dir" min="0" max="359" step="1" value="250"> <span id="dirV"></span></label>
   <label>trees <input type="range" id="n" min="1" max="9" step="1" value="5"></label>
   <label>level <select id="lod"><option value="0">near (full)</option><option value="1">far (coarse)</option></select></label>
-  <label>kind <select id="kind"><option value="">mixed</option><option>oak</option><option>lime</option><option>plane</option><option>poplar</option><option>conifer</option><option>fir</option><option>willow</option></select></label>
+  <label>kind <select id="kind"><option value="">mixed</option><option>oak</option><option>lime</option><option>plane</option><option>poplar</option><option>conifer</option><option>fir</option><option>juniper</option><option>bush</option><option>willow</option><option value="desert">desert, all</option></select></label>
   <label>hour <input type="range" id="hour" min="6" max="18" step="0.25" value="10"> <span id="hourV"></span></label>
   <label><input type="checkbox" id="cloud"> cloud</label>
   <label>night <input type="range" id="night" min="0" max="1" step="0.05" value="0"></label>
@@ -47,12 +47,14 @@
 <script type="module">
 import { createParkTreeLayer } from '/client/game/js/panels/gl/park-trees.js';
 import { growTree, TREE_VARIANTS, TREE_MESHES } from '/client/game/js/panels/gl/tree-kit.js';
+import { DESERT_KINDS, DESERT_BASE } from '/client/game/js/panels/gl/cactus-kit.js';
 import { TILE_M } from '/client/shared/world-scale.js';
 import { layerProgram } from '/client/game/js/panels/gl/programs.js';
 import { perspective, lookAt, multiply, UP_Z } from '/client/game/js/panels/gl/core/mat4.js';
 
 const $ = (id) => document.getElementById(id);
 const q = new URLSearchParams(location.search);
+for (const k of DESERT_KINDS) $('kind').append(new Option(k.id));
 if (q.has('willow')) $('kind').value = 'willow';
 for (const k of ['wind', 'dir', 'n', 'lod', 'night', 'kind', 'hour']) if (q.has(k)) $(k).value = q.get(k);
 for (const k of ['comic', 'cel', 'tex', 'cloud']) if (q.has(k)) $(k).checked = q.get(k) !== '0';
@@ -66,8 +68,8 @@ const LAWN_VS = `#version 300 es
 in vec3 aP; uniform mat4 uVP; out vec3 vP;
 void main() { vP = aP; gl_Position = uVP * vec4(aP, 1.0); }`;
 const LAWN_FS = `#version 300 es
-precision highp float; in vec3 vP; uniform float uDim; out vec4 o;
-void main() { float c = 0.5 + 0.5 * sin(vP.x * 9.0) * sin(vP.y * 9.0); o = vec4(vec3(0.30, 0.46, 0.22) * (0.92 + 0.08 * c) * uDim, 1.0); }`;
+precision highp float; in vec3 vP; uniform float uDim; uniform vec3 uCol; out vec4 o;
+void main() { float c = 0.5 + 0.5 * sin(vP.x * 9.0) * sin(vP.y * 9.0); o = vec4(uCol * (0.92 + 0.08 * c) * uDim, 1.0); }`;
 const lawn = layerProgram(gl, LAWN_VS, LAWN_FS, 'tree lab lawn');
 const lawnVao = gl.createVertexArray(); gl.bindVertexArray(lawnVao);
 const lb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, lb);
@@ -82,14 +84,28 @@ const cam = { yaw: 0.6, pitch: 0.16, dist: 1.25, tz: 0.14 };
 // The stand: trees in a loose ring, each its own variant, turn and leaf colour (the park's own greens)
 const LEAF = [[60, 112, 52], [72, 126, 58], [96, 132, 56], [54, 98, 60], [134, 70, 52], [66, 118, 66]];
 const KIND = { oak: 0, lime: 1, plane: 2, poplar: 3 };
-const TINT = { willow: [104, 140, 66], conifer: [36, 84, 50], fir: [38, 87, 51] };
+const TINT = { willow: [104, 140, 66], conifer: [36, 84, 50], fir: [38, 87, 51], juniper: [52, 76, 52], bush: [132, 146, 126] };
+// The desert's plants (gl/cactus-kit.js) in their species' own colours, and flowers; 'desert' sets out one of each.
+const SAND = { columnar: [[70, 104, 60], [236, 230, 210]], paddle: [[92, 130, 70], [176, 40, 84]], cholla: [[196, 190, 150], [170, 120, 60]], barrel: [[96, 120, 62], [232, 172, 40]], rosette: [[104, 132, 120], [214, 186, 72]],
+  yucca: [[98, 126, 74], [236, 232, 204]], joshua: [[88, 110, 62], [120, 98, 72]], ocotillo: [[94, 86, 66], [222, 64, 38]], organpipe: [[88, 112, 70], [230, 200, 206]], hedgehog: [[84, 112, 66], [206, 44, 120]],
+  sotol: [[120, 140, 110], [214, 190, 134]], ribs: [[156, 134, 106], [156, 134, 106]], paloverde: [[136, 156, 78], [240, 206, 56]], flowers: [[104, 124, 70], [236, 160, 48]], grass: [[168, 156, 98], [168, 156, 98]] };
+const isDesert = (kind) => kind === 'desert' || DESERT_KINDS.some((k) => k.id === kind);
+function desertStand(n, lod, night, kind) {
+  const all = kind === 'desert', list = all ? DESERT_KINDS.map((_, i) => i) : Array.from({ length: n }, () => DESERT_KINDS.findIndex((k) => k.id === kind)), W = all ? 7 : list.length;
+  return list.map((k, i) => {
+    const K = DESERT_KINDS[k], [L, A] = SAND[K.form], col = i % W, row = Math.floor(i / W);
+    return { tree: 1, mesh: DESERT_BASE + k, x: (col - (Math.min(W, list.length) - 1) / 2) * (all ? 0.19 : 0.17), y: all ? (row - 1) * 0.24 : 0, z: 0, s: 1 / TILE_M, h: all ? 0.6 : i * 1.7, ph: (i * 0.618) % 1, v: 0,
+      leaf: L.map((c) => c / 255), acc: A.map((c) => c / 255), dim: 1 - 0.58 * night, a: 1, lod, d: 0 };
+  });
+}
 function stand(n, lod, night) {
   const out = [], kind = $('kind').value;
+  if (isDesert(kind)) return desertStand(n, lod, night, kind);
   for (let i = 0; i < n; i++) {
     const a = i / n * Math.PI * 2 + 0.3, r = n === 1 ? 0 : 0.38 + (i % 2) * 0.12;
     const L = TINT[kind] || LEAF[i % LEAF.length];
     out.push({ tree: 1, x: Math.cos(a) * r, y: Math.sin(a) * r, z: 0, s: (0.92 + (i * 0.37 % 1) * 0.24) / TILE_M, h: i * 2.1, ph: (i * 0.618) % 1,
-      v: KIND[kind] ?? i % TREE_VARIANTS, wil: kind === 'willow' ? 1 : 0, con: kind === 'conifer' ? 1 : 0, fir: kind === 'fir' ? 1 : 0, leaf: L.map((c) => c / 255), dim: 1 - 0.58 * night, a: 1, lod, d: 0 });
+      v: KIND[kind] ?? i % TREE_VARIANTS, wil: kind === 'willow' ? 1 : 0, con: kind === 'conifer' ? 1 : 0, fir: kind === 'fir' ? 1 : 0, jun: kind === 'juniper' ? 1 : 0, bush: kind === 'bush' ? 1 : 0, leaf: L.map((c) => c / 255), dim: 1 - 0.58 * night, a: 1, lod, d: 0 });
   }
   return out;
 }
@@ -107,6 +123,7 @@ function frame() {
   const vp = Array.from(multiply(perspective(0.9, W / H, 0.01, 40), lookAt(e, [0, 0, cam.tz], UP_Z)));
   gl.enable(gl.DEPTH_TEST);
   gl.useProgram(lawn); gl.uniformMatrix4fv(gl.getUniformLocation(lawn, 'uVP'), false, vp); gl.uniform1f(gl.getUniformLocation(lawn, 'uDim'), 1 - 0.58 * night);
+  gl.uniform3fv(gl.getUniformLocation(lawn, 'uCol'), isDesert($('kind').value) ? [0.62, 0.52, 0.36] : [0.30, 0.46, 0.22]);
   gl.bindVertexArray(lawnVao); gl.drawArrays(gl.TRIANGLES, 0, 6); gl.bindVertexArray(null);
   const s = +$('wind').value, from = +$('dir').value * Math.PI / 180;
   $('windV').textContent = Math.round(s * 60) + ' kph'; $('dirV').textContent = $('dir').value + '°';

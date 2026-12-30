@@ -1,10 +1,15 @@
 """train.py: trains the neural voice stage (tools/voice-fit/neural/README.md).
 
-  <venv python> tools/voice-fit/neural/train.py <data dir> <run dir> --stage acoustic|vocoder|joint --minutes N
+  <venv python> tools/voice-fit/neural/train.py <data dir> <run dir> --stage acoustic|critics|vocoder|fit|joint --minutes N
   <venv python> tools/voice-fit/neural/train.py <data dir> <run dir> --hours 8          all three, in turn
 
   acoustic   ORACLE's tracks -> the recording's mel. Quick.
   vocoder    the recording's mel -> the recording. The long one.
+  critics    the acoustic half again, now marked by critics of its own as well as on average error, or it comes out
+             smoother than speech, raised voices most of all. And the game's speakers are asked for more effort and
+             more pitch than they were recorded giving, and marked on how much of the effort arrives and on getting
+             louder as they go up (--ask). Before that the top of a big call was its quietest place.
+  fit        the vocoder alone, half of each batch on the acoustic half's mels, which stays as it is.
   joint      both together: the vocoder learns to sharpen the acoustic half's mel. Half of each
              batch stays on real mels, so the ceiling test still means something.
 
@@ -19,6 +24,10 @@ weights: its speakers keep their places, and one it never heard starts as the av
 some of it faster so the vocoder hears higher voices. --reach 1 has the joint stage say the game's speakers' lines
 higher than they ever spoke, as a big call is, and marks them on being clear and as bright as --ref (or --from) would
 have been. It needs --clear and --from.
+
+--adv 0.3 is how much the critics count, --ask 0.3 how much the effort does. `moves` in the log is how far the upper half of the
+spectrum moves from vowel to vowel against the recording's: 1 is as much as a person's, and average error alone gives about 0.8. `bright` is how far 1 to 4 kHz is over the recording's, against
+what's under it: a dB or so either way is as good as it gets, and one that climbs means the voice is changing, whatever the rest say.
 
 Lines 001 to 024 of every VCTK speaker (Stella and the rainbow passage) are held out, so no
 speaker reads a test sentence in training, and the first 3 of everybody else's. `raised` is line 5001 of
@@ -38,11 +47,14 @@ import torch.nn.functional as F
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from feats import cond
-from effort import balance, effort, VOWELS
-from model import Acoustic, Vocoder, Critics, Fine, Mel, MelLoss, SR, HOP, count, grow, unlike
+from effort import balance, effort, STEP, VOWELS, WIDTH
+from model import Acoustic, Vocoder, Critics, MelCritics, Fine, Mel, MelLoss, SR, HOP, count, grow, level, tilt, unlike
 
 DEV = 'cuda' if torch.cuda.is_available() else 'cpu'
 HELD, HELD_BOOKS, HELD_RAISED = 24, 3, 5001
+# Who the men on air are mixed from (audio-engine.js NAMED_VOICES). VCTK's speakers are everybody else.
+AIR = set('g53 g14 g46 g48 g47 g22 g9 l4898 l4788 l8629 l374'.split())
+LOUDER = 0.8            # dB a person gets louder for each semitone they go up inside a line (0.4 to 1.2, by set)
 RAISED = 0.6, 2.5       # effort.py units, and semitones over the speaker's middle: a second of both at once is a raised voice
 
 
@@ -110,7 +122,7 @@ class Data:
     def batch(self, B, T, rng, among=None):
         ok = np.flatnonzero(self.n > T + 1) if among is None else among[self.n[among] > T + 1]
         i = rng.choice(ok, B, p=self.w[ok] / self.w[ok].sum())
-        s = self.st[i] + (rng.random(B) * (self.n[i] - T - 1)).astype(int)
+        s = self.st[i] + (rng.random(B) * (self.n[i] - T - 1) * (rng.random(B) > 0.1)).astype(int)      # one in ten from its first sound, or it hardly hears a line begin
         cut = lambda x, a, n: torch.from_numpy(np.stack([x[j:j + n] for j in a])).to(DEV)
         return (cut(self.cond, s, T + 1), cut(self.phone, s, T + 1).long(), cut(self.f0, s, T + 1), torch.from_numpy(self.k[i]).to(DEV),
                 cut(self.audio, s * HOP, T * HOP).float() / 32768, cut(self.eff, s, T + 1))
@@ -123,31 +135,35 @@ class Data:
 
 
 class Run:
-    def __init__(self, data, out, batch, start=None, clear=0, reach=0, ref=None):
+    def __init__(self, data, out, batch, start=None, clear=0, reach=0, ref=None, adv=0.3, ask=0.3):
         self.D, self.out, self.B = data, Path(out), batch
-        self.clear, self.reach, self.goal = clear, reach, None
+        self.clear, self.reach, self.goal, self.adv, self.ask = clear, reach, None, adv, ask
         self.vowel = torch.from_numpy(VOWELS).to(DEV); self.fine = Fine().to(DEV)
         self.ours = np.flatnonzero([data.speakers[k][0] == 'p' for k in data.k])
+        self.cast = np.flatnonzero([data.speakers[k][0] == 'p' or data.speakers[k] in AIR for k in data.k])
+        g = torch.exp(-0.5 * (torch.arange(-WIDTH * 2, WIDTH * 2 + 1, device=DEV) / WIDTH) ** 2); self.wide = g[None, None]
         (self.out / 'samples').mkdir(parents=True, exist_ok=True)
-        self.ac, self.vo, self.cr = Acoustic(len(data.speakers)).to(DEV), Vocoder().to(DEV), Critics().to(DEV)
+        self.ac, self.vo, self.cr, self.mc = Acoustic(len(data.speakers)).to(DEV), Vocoder().to(DEV), Critics().to(DEV), MelCritics().to(DEV)
         self.mel, self.ml = Mel().to(DEV), MelLoss().to(DEV)
-        c = torch.from_numpy(data.cond[::max(1, len(data.cond) // 200000)].copy())
-        self.ac.mean.copy_(c.mean(0)); self.ac.std.copy_(c.std(0).clamp(min=1e-3))
-        self.steps = {'acoustic': 0, 'vocoder': 0, 'joint': 0}
+        if not start and not (self.out / 'last.pt').exists():      # the weights it carries on from have them, and this reads all 4 GB
+            c = torch.from_numpy(data.cond[::max(1, len(data.cond) // 200000)].copy())
+            self.ac.mean.copy_(c.mean(0)); self.ac.std.copy_(c.std(0).clamp(min=1e-3))
+        self.steps = {'acoustic': 0, 'critics': 0, 'vocoder': 0, 'fit': 0, 'joint': 0}
         self.rng = np.random.default_rng(); self.old = None; self.log = open(self.out / 'log.txt', 'a')
         self.oa = torch.optim.AdamW(self.ac.parameters(), 5e-4, betas=(0.9, 0.98))
         self.ov = torch.optim.AdamW(self.vo.parameters(), 3e-4, betas=(0.8, 0.95))
         self.oc = torch.optim.AdamW(self.cr.parameters(), 3e-4, betas=(0.8, 0.95))
+        self.om = torch.optim.AdamW(self.mc.parameters(), 2e-4, betas=(0.5, 0.9))
         self.sg, self.sc = torch.amp.GradScaler(DEV), torch.amp.GradScaler(DEV)
-        self.parts = {k: getattr(self, k) for k in ('ac', 'vo', 'cr', 'oa', 'ov', 'oc', 'sg', 'sc')}
+        self.parts = {k: getattr(self, k) for k in ('ac', 'vo', 'cr', 'oa', 'ov', 'oc', 'sg', 'sc', 'mc', 'om')}
         p = self.out / 'last.pt'
         if p.exists():
             c = torch.load(p, map_location=DEV, weights_only=True)
             if c['speakers'] != data.speakers:
                 raise SystemExit(f'{p} was trained on other speakers; use a new run dir')
             for k, m in self.parts.items():
-                m.load_state_dict(c[k])
-            self.steps = c['steps']; self.say(f'carrying on from {self.steps}')
+                if k in c: m.load_state_dict(c[k])
+            self.steps |= c['steps']; self.say(f'carrying on from {self.steps}')
         elif start:
             c = torch.load(start, map_location=DEV, weights_only=True)
             w, had = c['ac']['spk.weight'], {s: i for i, s in enumerate(c['speakers'])}
@@ -156,7 +172,7 @@ class Run:
                 self.parts[k].load_state_dict(c[k])
             self.say(f'from {start}: {len(had)} speakers known, {sum(s not in had for s in data.speakers)} new')
 
-        if reach:                                      # what it said before this run, for `high` to keep the shape of
+        if start:                                      # what it said before this run, for `high` and `asked` to hold it to
             c = torch.load(ref or start, map_location=DEV, weights_only=True); w, had = c['ac']['spk.weight'], {s: i for i, s in enumerate(c['speakers'])}
             self.old = Acoustic(len(data.speakers)).to(DEV).eval().requires_grad_(False)
             self.old.load_state_dict({**grow(c['ac']), 'spk.weight': torch.stack([w[had[s]] if s in had else w.mean(0) for s in data.speakers])})
@@ -180,7 +196,58 @@ class Run:
         torch.nn.utils.clip_grad_norm_(self.ac.parameters(), 1.0); self.sg.step(self.oa); self.sg.update()
         return {'mel': l}
 
-    def gan_step(self, joint):
+    def asked(self, n):
+        """The cast put higher and harder than they were recorded, by a different amount each second as a real call is:
+        the mel, what was asked, how far the effort that came out is from it, in effort.py's units, and how far the loudness is, dB.
+        Both are against how the voice this run started from says the line, which stays put. Against how this one says it, the
+        plain line was let drift after the raised one, and 8 minutes had every calm woman 9 dB too bright (2026-12-29)."""
+        c, p, f, k, _, e = self.D.batch(n, 200, self.rng, self.cast); T = f.shape[1]
+        U = lambda a, b, w=1: torch.from_numpy(self.rng.uniform(a, b, (n, w))).float().to(DEV)
+        more = U(0, 2.2) + F.interpolate(U(-0.6, 0.6, 5)[:, None], size=T, mode='linear', align_corners=True)[:, 0]
+        more = (e + more).clamp(-1, 2.5) - e
+        up = (U(0, 6) + F.interpolate((U(-1, 1, 6) * U(0, 5))[:, None], size=T, mode='linear', align_corners=True)[:, 0]).clamp(-2, 11); g = f * 2 ** (up / 12)
+        with torch.autocast(DEV, dtype=torch.float16):
+            y = self.ac(c, p, g, k, e + more)
+            with torch.no_grad(): o = self.old(c, p, f, k, e)
+        y = y.float(); o = o.float()
+        loud = torch.logsumexp(2 * o, 1); v = (self.vowel[p] & (loud > loud.amax(1, keepdim=True) - 5.8)).float()      # 25 dB, as effort.py's
+        s = lambda q: F.conv1d(q[:, None], self.wide, padding=WIDTH * 2)[:, 0]
+        got = s((tilt(y) - tilt(o)) / STEP * v) / (s(v) + 4); want = s(more * v) / (s(v) + 4)
+        n = v.sum().clamp(min=1); near = lambda q: F.avg_pool1d(q[:, None], 7, 1, 3, count_include_pad=False)[:, 0]
+        louder = LOUDER * (up - (up * v).sum(1, keepdim=True) / v.sum(1, keepdim=True).clamp(min=1))      # inside a line only: every recording is levelled
+        off = (near(level(y) - level(o)) - louder).abs()
+        return y, p, g, e + more, ((got - want).abs() * v).sum() / n, (off * v).sum() / n
+
+    def critics_step(self):
+        c, p, f, k, x, e = self.D.batch(self.B, 200, self.rng)
+        with torch.no_grad(): m = self.mel(x)
+        with torch.autocast(DEV, dtype=torch.float16): y = self.ac(c, p, f, k, e)
+        y = y.float(); l1 = F.l1_loss(y, m); T = m.shape[2]; n = self.B // 4 if self.ask else 0; la = lv = l1.new_zeros(())
+        Y, P, G, E = y, p[:, :T], f[:, :T], e[:, :T]
+        if n:
+            q, qp, qf, qe, la, lv = self.asked(n)
+            Y, P, G, E = torch.cat([y, q[:, :, :T]]), torch.cat([P, qp[:, :T]]), torch.cat([G, qf[:, :T]]), torch.cat([E, qe[:, :T]])
+        at = [int(self.rng.integers(0, T - w + 1)) for w in self.mc.windows]
+        keep = torch.from_numpy((self.rng.random(len(Y)) < 0.5).astype(np.float32)).to(DEV); B = self.B
+        real = lambda: self.mc(m, P[:B], G[:B], E[:B], at, keep[:B])
+        made = lambda q: self.mc(q, P, G, E, at, keep)
+        with torch.autocast(DEV, dtype=torch.float16):
+            ld = sum(((1 - r.float()) ** 2).mean() + (g.float() ** 2).mean() for (r, _), (g, _) in zip(real(), made(Y.detach()))) / len(at)
+        self.om.zero_grad(set_to_none=True); self.sc.scale(ld).backward(); self.sc.step(self.om); self.sc.update()
+        for w in self.mc.parameters(): w.requires_grad_(False)
+        with torch.autocast(DEV, dtype=torch.float16):
+            with torch.no_grad(): R = real()
+            M = made(Y)
+        for w in self.mc.parameters(): w.requires_grad_(True)
+        adv = sum(((1 - g.float()) ** 2).mean() for g, _ in M) / len(at)
+        fm = sum(F.l1_loss(b.float()[:B], a.float()) for (_, r), (_, g) in zip(R, M) for a, b in zip(r, g)) / len(at)
+        # GANSpeech's own scaling: matching the critics' insides counts as much as the plain error, however big it is
+        l = l1 + self.adv * (adv + fm * (l1 / fm.clamp(min=1e-3)).detach()) + self.ask * (la + lv / 4)
+        self.oa.zero_grad(set_to_none=True); self.sg.scale(l).backward(); self.sg.unscale_(self.oa)
+        torch.nn.utils.clip_grad_norm_(self.ac.parameters(), 1.0); self.sg.step(self.oa); self.sg.update()
+        return {'mel': l1, 'adv': adv, 'fm': fm, 'critic': ld, 'effort off by': la, 'loudness off by': lv}
+
+    def gan_step(self, joint, hold=False):
         c, p, f, k, x, e = self.D.batch(self.B, 64, self.rng)
         with torch.no_grad():
             m = self.mel(x)
@@ -189,7 +256,7 @@ class Run:
         with torch.autocast(DEV, dtype=torch.float16):
             if joint:
                 h = self.B // 2
-                pm = self.ac(c[:h], p[:h], f[:h], k[:h], e[:h]).float()
+                with torch.set_grad_enabled(not hold): pm = self.ac(c[:h], p[:h], f[:h], k[:h], e[:h]).float()
                 la = F.l1_loss(pm, m[:h])
                 m = torch.cat([pm, m[h:]])
             y = self.vo(m, f)
@@ -218,7 +285,7 @@ class Run:
             z, zf, zp, keep = high; v = self.voiced(z, zp)
             lh = (F.relu(unlike(z, zf) - self.goal[None, :, None]) * v).sum() / v.sum().clamp(min=1) / 3
             l = l + self.reach * (7 * lh + 8 * keep); more.update(high=lh, keep=keep)
-        opts = [self.ov] + ([self.oa] if joint else [])
+        opts = [self.ov] + ([self.oa] if joint and not hold else [])
         for o in opts: o.zero_grad(set_to_none=True)
         self.sg.scale(l).backward()
         for o in opts:
@@ -269,10 +336,11 @@ class Run:
             r = []
             for l in L[::max(1, len(L) // n)][:n]:
                 c, p, f, k, x, e = self.D.line(l)
-                m = self.mel(x); pm = self.ac(c, p, f, k, e)
-                r.append([F.l1_loss(pm, m).item(), self.ml(self.vo(m, f), x).item(), self.ml(self.vo(pm, f), x).item(), F.l1_loss(self.ac(c, p, f, k), m).item()])
-            a, v, b, z = np.mean(r, 0)
-            out.append(f'{name}: acoustic {a:.3f}, vocoder {v:.3f}, both {b:.3f}' + (f', effort read as 0 {z:.3f}' if name == 'raised' else ''))
+                m = self.mel(x); pm = self.ac(c, p, f, k, e); on = torch.logsumexp(2 * m, 1)[0]; on = self.vowel[p[0, :len(on)]] & (on > on.max() - 5.8)
+                r.append([F.l1_loss(pm, m).item(), self.ml(self.vo(m, f), x).item(), self.ml(self.vo(pm, f), x).item(), F.l1_loss(self.ac(c, p, f, k), m).item(),
+                          (pm[0, 50:, on].std(1) / m[0, 50:, on].std(1)).mean().item(), (tilt(pm)[0, on].mean() - tilt(m)[0, on].mean()).item()])
+            a, v, b, z, g, t = np.mean(r, 0)
+            out.append(f'{name}: acoustic {a:.3f}, vocoder {v:.3f}, both {b:.3f}, moves {g:.2f}, bright {t:+.1f} dB' + (f', effort read as 0 {z:.3f}' if name == 'raised' else ''))
         return '; '.join(out)
 
     @torch.no_grad()
@@ -285,15 +353,17 @@ class Run:
                     sf.write(q, (y[0] / y.abs().max().clamp(min=1e-3) * 0.8).cpu().numpy(), SR)
 
     def train(self, stage, minutes, save):
-        step = {'acoustic': self.acoustic_step, 'vocoder': lambda: self.gan_step(False), 'joint': lambda: self.gan_step(True)}[stage]
+        if stage == 'critics' and self.ask and not self.old: raise SystemExit('the critics stage needs --from: --ask holds the voice to the one it started as')
+        step = {'acoustic': self.acoustic_step, 'critics': self.critics_step, 'vocoder': lambda: self.gan_step(False),
+                'fit': lambda: self.gan_step(True, True), 'joint': lambda: self.gan_step(True)}[stage]
         self.say(f'{stage}: {minutes:.0f} min from step {self.steps[stage]}; {self.held()}')
-        base = {'acoustic': 5e-4, 'vocoder': 3e-4, 'joint': 1.5e-4}[stage]
+        base = {'acoustic': 5e-4, 'critics': 2e-4, 'vocoder': 3e-4, 'fit': 1.5e-4, 'joint': 1.5e-4}[stage]
         t0 = tl = ts = time.time(); n0 = nl = self.steps[stage]; first = None
         try:
             while time.time() - t0 < minutes * 60:
                 u = (time.time() - t0) / (minutes * 60)                    # cosine down to a tenth over this call
                 lr = float(base * (0.1 + 0.9 * 0.5 * (1 + np.cos(np.pi * u))) * min(1, (self.steps[stage] + 1) / 500))
-                for o in (self.oa, self.ov, self.oc):
+                for o in (self.oa, self.ov, self.oc, self.om):
                     for g in o.param_groups: g['lr'] = lr
                 r = step(); self.steps[stage] += 1; now = time.time()
                 if self.steps[stage] == n0 + 20:
@@ -317,12 +387,13 @@ class Run:
 
 def main():
     a, opt = sys.argv[1:], {}
-    for flag in ('--stage', '--minutes', '--hours', '--save', '--speakers', '--batch', '--from', '--share', '--raised', '--clear', '--reach', '--ref'):
+    for flag in ('--stage', '--minutes', '--hours', '--save', '--speakers', '--batch', '--from', '--share', '--raised', '--clear', '--reach', '--ref', '--adv', '--ask'):
         if flag in a:
             k = a.index(flag); opt[flag] = a[k + 1]; del a[k:k + 2]
     torch.backends.cudnn.benchmark = False      # searching for faster convolutions took 5 GB more and gained 5%
     D = Data(a[0], set(opt['--speakers'].split(',')) if '--speakers' in opt else None, float(opt.get('--share', 0)), float(opt.get('--raised', 0)))
-    R = Run(D, a[1], int(opt.get('--batch', 32)), opt.get('--from'), float(opt.get('--clear', 0)), float(opt.get('--reach', 0)), opt.get('--ref'))
+    R = Run(D, a[1], int(opt.get('--batch', 32)), opt.get('--from'), float(opt.get('--clear', 0)), float(opt.get('--reach', 0)), opt.get('--ref'),
+            float(opt.get('--adv', 0.3)), float(opt.get('--ask', 0.3)))
     R.say(f'{len(D.speakers)} speakers, {len(D.train)} lines, {D.hours:.1f} h to train on, {sum(map(len, D.held.values()))} held out; '
           f'{D.n[D.hot].sum() / 360000:.2f} h of it raised, {100 * D.w[D.hot].sum():.0f}% of a batch; '
           f'acoustic {count(R.ac) / 1e6:.1f}M, vocoder {count(R.vo) / 1e6:.1f}M, critics {count(R.cr) / 1e6:.1f}M weights')

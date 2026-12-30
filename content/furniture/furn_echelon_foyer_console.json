@@ -1,0 +1,40 @@
+{
+  "description": "A black marble table with a guest book on it. The last eleven pages are blank, and before those they've been cut out.",
+  "flags": {
+    "aliases": [
+      "console",
+      "table",
+      "guest book",
+      "book"
+    ],
+    "interactions": [
+      "examine",
+      "lean"
+    ],
+    "look": {
+      "arche": "surface",
+      "dims": [
+        1.4,
+        0.36,
+        0.86
+      ],
+      "form": "console",
+      "wear": 0.04,
+      "wood": "#1c1c1f"
+    },
+    "spot": {
+      "along": 6.45,
+      "wall": "right"
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_echelon_foyer_console",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "the marble console",
+  "object_type": "furniture",
+  "power_draw_kw": null,
+  "price": null,
+  "zone_id": "zone_echelon_foyer"
+}

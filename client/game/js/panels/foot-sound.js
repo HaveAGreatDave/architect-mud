@@ -13,6 +13,9 @@
 // the sky, the sea's state at the shore) it sends (`hears`, windshield.js footHears).
 import { seatAudioFrame, seatSpot } from './seat-audio.js';
 import { shoreAudioFrame, marshAudioFrame, birdCue } from './field-audio.js';
+import { mountainAudioFrame, mountainAudioStop } from './mountain-audio.js';
+import { hearEruption } from '../eruption-sound.js';
+import { landforms } from '../../../shared/wildlands.js';
 import { createRoomOutdoors } from './room-outdoors.js';
 import { createStreetEmitters } from './street-emitters.js';
 import { setMurmurAudio } from './murmur-audio.js';
@@ -116,7 +119,7 @@ export function createFootSound() {
   function stop() {
     if (dog) { clearInterval(dog); dog = null; }
     try { AE()?.setRoom?.(null); standOut(0); if (murmur) setMurmurAudio(null); } catch { /* no audio */ }
-    room = null; murmur = false; tile = ''; birds.clear(); near.stop();
+    room = null; murmur = false; tile = ''; birds.clear(); near.stop(); mountainAudioStop();
   }
 
   return {
@@ -133,6 +136,12 @@ export function createFootSound() {
         // (from a room the wall has already had its share)
         blocked: s.map && w.out ? (from, to) => blockedOn(cell, from, to) : null }, now);
       if (!A) return w;
+      try {
+        // a volcano, at rest and going off (the walls you're behind take their share: both are `outside`)
+        mountainAudioFrame(s.x, s.y, now);
+        const l = landforms().find((q) => q.eruption);
+        if (l) hearEruption(l.eruption, Date.now(), Math.hypot(l.x - s.x, l.y - s.y), 1, seatSpot(l.x, l.y));
+      } catch { /* audio is never load-bearing */ }
       standOut(w.inside && w.out ? 1 : 0);
       const shape = w.inside && !w.out ? roomShapeOf(s.room, s.ground) : w.inside ? 'outdoor' : null, key = JSON.stringify(shape);
       if (key !== room) { room = key; A.setRoom?.(shape); }

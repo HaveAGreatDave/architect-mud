@@ -1,13 +1,13 @@
 {
+  "ambient_events": [],
   "ambient_theme": "wasteland",
-  "description": "Homes built into and onto each other over a long time, so it isn't clear where one stops. Numbers have been painted on the doors by somebody with strong opinions about numbers.",
-  "exits": {
-    "east": "zone_scw_1046_974",
-    "north": "zone_scw_1045_973",
-    "west": "zone_scw_1044_974"
-  },
+  "description": "An airliner came down here nose first and was never moved. It still stands on its nose, forty metres up to a crown of fire in the tail, with cages hung off the wings. The town is tied to it with cable. Or it's tied to the town.",
+  "exits": {},
   "flags": {
-    "ambient_pool": "scarletwastes_tank_row",
+    "building_name": "The Fallen Airliner",
+    "building_type": "ruins",
+    "entrance": "east",
+    "floors": 10,
     "no_spawn": true,
     "radiation": 12,
     "region_id": "region_scarletwastes",
@@ -18,6 +18,6 @@
   "grid_z": 0,
   "id": "zone_scw_1045_974",
   "map_id": "map_world",
-  "name": "Kiln Lane",
+  "name": "The Fallen Airliner",
   "parent_zone": null
 }

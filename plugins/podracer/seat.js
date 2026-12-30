@@ -30,7 +30,7 @@ import { getFlag, setFlag } from '../../server/engine/flags.js';
 import { mapWindow, skyState, worldContactsNear, skylineNear, nearbyRegions, farRoadsNear, FAR_ROAD_R, surfaceAt } from '../flight/state.js';
 import { streetActors } from '../../server/engine/street-actors.js';
 import { PODRACER_TYPES } from '../../client/game/js/panels/podracer-model.js';
-import { isOpenTile, leaveSeat as outOnFoot, noteParked, noteGone, noteTaken, registerVehicleExit, stoodAt } from '../../server/engine/vehicle-access.js';
+import { IN_POUND, isOpenTile, leaveSeat as outOnFoot, noteParked, noteGone, noteTaken, registerVehicleExit, stoodAt } from '../../server/engine/vehicle-access.js';
 import { planRunOn, landStops, runOn, runOnLoss } from '../../server/engine/vehicle-runon.js';
 import { MPH_MS, TILE_M } from '../../client/shared/world-scale.js';
 import { typeOf, isLot, isGarage, rowEng, rowCables, rowBinder, recoverFee, racerLiveryOf, hireOf, hireLeft, sweepHires, racerPanel, rowKit, paramsOf } from './lot.js';
@@ -159,6 +159,7 @@ export function seatContext(row, at, playerId, rig = null) {
 export async function mountRacer(player, row) {
   const t = typeOf(row.type_id);
   if (!t) return { type: 'error', message: 'That racer is a type the yard no longer knows how to start.' };
+  if (row.custom_data?.towed) return { type: 'error', message: IN_POUND };
   let at = startOf(row);
   // Left on the highway: the row's park_zone is the crossing room you are standing in, and the racer
   // goes back onto the road at that room, as a truck does (trucking's mountOnCrossing).

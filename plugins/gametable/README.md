@@ -13,6 +13,7 @@ Chess can be played by Stockfish, which runs on the server in its own process. `
 
 ## Hooks
 - `zone.furniturePanel`
+- `npc.request`: asking a chess regular for a game in your own words ([chess-talk.js](chess-talk.js))
 
 ## REST
 - `/gametable`

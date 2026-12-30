@@ -21,7 +21,8 @@ import { textModePlayers, isTextMode } from './text-mode.js';
 import { isVendorWorkTime } from '../../server/engine/ai-behaviour.js';
 import { getEnvironmentState } from '../../server/engine/environment.js';
 import { escAttr } from '../../server/engine/text.js';
-import { practiceTick, boardOf, practiceOf, regularHome, tableOfRegular, challengeRegular, promised } from './chess-practice.js';
+import { practiceTick, boardOf, chairsOf, practiceOf, regularHome, tableOfRegular, challengeRegular, promised } from './chess-practice.js';
+import { chessTalk } from './chess-talk.js';
 import { registerConditionShape } from '../../server/engine/flags.js';
 
 // ── A game asked for in conversation ───────────────────────────────────────────
@@ -30,6 +31,7 @@ import { registerConditionShape } from '../../server/engine/flags.js';
 // `{ "chess_home": true }` (they're home and the board's free) whose action is `CHESS_CHALLENGE`. The action sits
 // you down opposite them if you're in the room, sends them to the board if they aren't, and says their answer.
 // Nothing here names anybody; the regular is the table's config, the words are their dialogue tree.
+// Asked in the player's own words instead, it comes through parley's `npc.request` (chess-talk.js).
 registerConditionShape('chess_home', (condition, _player, context) => {
   const t = context?.npc?.id && tableOfRegular(activeTables.values(), context.npc.id);
   const ok = !!t && !!regularHome(t) && !(t.game && !t.game.isOver());
@@ -381,9 +383,18 @@ registerAction({
 registerAction({
   type: 'gametable.take_seat',
   handler: async ({ actor, params }) => {
-    const seatIdx = params?.seatIdx, chair = params?.chair || null;
+    let seatIdx = params?.seatIdx;
+    const chair = params?.chair || null;
     const t = tableForPlayer(actor) || tableInZone(actor.current_zone);
     const cur = t ? t.seatedIndex(actor.id) : -1;
+    // typed by a name the table's chairs share ("sit club chair"): your own if you have one, or the first nobody's in
+    if (t && Array.isArray(params?.alike)) seatIdx = params.alike.find((i) => (cur >= 0 ? i === cur : !t.seats[i])) ?? seatIdx;
+    // back in your own chair at the board, a game on or not
+    if (t && isChess(t) && cur >= 0 && cur === seatIdx) {
+      setPosture(actor, 'sitting', { sittingOn: chair });
+      t.setAway(actor.id, false);
+      return paneOrLook(t, actor);
+    }
     // ⚠ ALREADY IN THE POKER GAME, THE CHAIR YOU SIT ON IS YOUR SEAT: your own chair back after getting up, or any
     // empty one, mid-hand too, and your cards, chips and bet go with you (roomState finds the hand by playerId).
     // `seat <n>` refused both, so a player up from the table could only sit where they'd never been.
@@ -783,6 +794,14 @@ async function cmdDeclineDraw(args, raw, player) {
   return { type: 'output', message: 'You decline the draw.' };
 }
 
+async function cmdRematch(args, raw, player) {
+  const t = chessTableFor(player);
+  if (!t) return { type: 'error', message: "You aren't at a chessboard." };
+  const result = t.askRematch(player.id);
+  if (!result.ok) return { type: 'error', message: result.error };
+  return { type: 'output', message: result.on ? 'Again, then. The colours swap.' : `You ask ${result.other} for a rematch.` };
+}
+
 // ── Info commands ──────────────────────────────────────────────────────────────
 
 async function cmdTable(args, raw, player) {
@@ -1012,6 +1031,7 @@ function chessHelpHTML(t) {
     `  ${y('offerdraw')}    offer a draw`,
     `  ${y('acceptdraw')}   ${y('declinedraw')}   answer one`,
     `  ${y('resign')}       tip your king over`,
+    `  ${y('rematch')}      once it's over, ask for another. It starts when you both have.`,
     ``,
     h(`INFO & OUT`),
     `  ${y('board')}        the position as text, any time`,
@@ -1284,12 +1304,28 @@ function roomBoards(zoneId) {
   return { [piece.id]: boardOf(t) };
 }
 
+// Who's in which chair at a chess table. The room works a chair out from its name, and two that share one put both
+// players in the first. The table's own regular has a chair of their own by name (chess-practice.js sitDown).
+function chessTablePeople(t, zoneId) {
+  const chairs = chairsOf(t), regular = practiceOf(t)?.npc || null, out = [];
+  t.seats.forEach((seat, i) => {
+    if (!seat || chairs[i] == null || (seat.isBot && seat.npcId === regular)) return;
+    const lp = seat.isBot ? null : getLivePlayer(seat.playerId);
+    if (!seat.isBot && (!lp || lp.current_zone !== zoneId || lp.posture !== 'sitting')) return;   // seated by `join`, or up from the chair
+    const npc = seat.isBot ? world.npcs.get(seat.npcId) : null;
+    if (seat.isBot && npc?.zone_id !== zoneId) return;
+    out.push({ id: seat.isBot ? seat.npcId : seat.playerId, name: seat.handle, npc: !!seat.isBot, posture: 'sitting', on: chairs[i], ...(npc ? { sex: npc.sex } : {}) });
+  });
+  return out;
+}
+
 // Who's at a card table, for the Room Stage (plugins/roomstage `room.tablePeople`): each seat on its own chair,
 // and the dealer standing at the table's deck end. A summoned gambler at a self-dealt table is seated without
 // walking over, so isn't in the room's NPCs; this draws them there. Sync and RAM.
 function roomTablePeople(zoneId) {
   const t = tableInZone(zoneId);
-  if (!t || isChess(t)) return undefined;
+  if (!t) return undefined;
+  if (isChess(t)) return chessTablePeople(t, zoneId);
   const furn = getZoneFurniture(zoneId), piece = furn.find(f => f.flags?.game_table_id === t.id && f.flags?.seat_idx == null);
   if (!piece) return undefined;
   const chairOf = new Map(furn.filter(f => f.flags?.game_table_id === t.id && f.flags?.seat_idx != null).map(f => [Number(f.flags.seat_idx), f.id]));
@@ -1317,6 +1353,7 @@ const promisedAt = (npc) => { const t = npc && tableOfRegular(activeTables.value
 export const hooks = {
   'npc.homeroom': ({ npc }) => { const t = promisedAt(npc); return t ? { zone: t.zoneId } : null; },
   'npc.homeward': ({ npc }) => (promisedAt(npc) ? { why: 'chess' } : null),
+  'npc.request': ({ npc, player, parsed }) => { const t = npc?.id && tableOfRegular(activeTables.values(), npc.id); return t ? chessTalk(t, npc, player, parsed) : null; },
   'zone.furniturePanel': furniturePanel,
   'room.boards': roomBoards,
   'room.tablePeople': roomTablePeople,
@@ -1359,6 +1396,7 @@ export const commands = {
   offerdraw:   cmdOfferDraw,
   acceptdraw:  cmdAcceptDraw,
   declinedraw: cmdDeclineDraw,
+  rematch:     cmdRematch,
 };
 
 // Exposed for the regress suite.

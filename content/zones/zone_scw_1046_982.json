@@ -2,10 +2,8 @@
   "ambient_theme": "wasteland",
   "description": "A bank of catchment tanks on stone footings, lidded and numbered, with the run of guttering coming off six roofs into the top of them.",
   "exits": {
-    "east": "zone_scw_1047_982",
     "north": "zone_scw_1046_981",
-    "south": "zone_scw_1046_983",
-    "west": "zone_scw_1045_982"
+    "south": "zone_scw_1046_983"
   },
   "flags": {
     "ambient_pool": "scarletwastes_tank_row",

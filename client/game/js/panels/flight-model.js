@@ -37,6 +37,14 @@ const HELI_GROUND_EFFECT_FT = 40; // AGL band (~a rotor diameter) of downwash cu
 // The Mayfly is the reference; heavier types get slower rates and gentler handling.
 const ROAD_TILE_MPH = tileMph('road');
 
+// `rotor: false`, on every hover car's and bike's air row: it flies on ducted fans or repulsor discs, so it has no
+// vortex ring and none of the low rotor RPM warnings or their horn.
+// What a bike's lift does that a car's doesn't (docs/proposals/hover-bikes.md, Coming down):
+//   drop         how many times the ordinary sink it falls at with the lever on the floor, easing in from the hover
+//   settlePerFt  the settle's limit per foot of height, in place of SETTLE_PER_FT: twice it, so a drop twice
+//                as fast still starts to slow at about 65 ft
+const BIKE_LIFT = { rotor: false, drop: 2, settlePerFt: 60 };
+
 export const TYPES = {
   mayfly: {
     name: 'Mayfly',
@@ -183,7 +191,7 @@ export const TYPES = {
     dragP: 0.00082,
     liftMax: 2.6, hoverThrust: 1.0,
     vsGain: 1100, vsGainUp: 2300, vsMax: 3000, vsTau: 0.7,
-    vrsVs: 900,                           // ducted fans resist vortex ring: it settles late
+    rotor: false,                         // ducted fans: no vortex ring, no rotor warnings
     rollFric: 10,                         // on its feet, the pucks grip
     ceiling: 22000,
     boostK: 0.85, boostVne: 0.22,         // BOOST: 85% more push off the tilted ducts, 22% over vne (merlin-modes.js)
@@ -216,7 +224,7 @@ export const TYPES = {
     dragP: 0.00073,
     liftMax: 2.6, hoverThrust: 1.0,
     vsGain: 1100, vsGainUp: 2300, vsMax: 3000, vsTau: 0.7,
-    vrsVs: 900,
+    rotor: false,
     rollFric: 10,
     ceiling: 22000,
     boostK: 0.85, boostVne: 0.22,
@@ -246,7 +254,7 @@ export const TYPES = {
     dragP: 0.00088,
     liftMax: 2.6, hoverThrust: 1.0,
     vsGain: 1100, vsGainUp: 2400, vsMax: 3150, vsTau: 0.7,
-    vrsVs: 900,
+    rotor: false,
     rollFric: 10,
     ceiling: 22000,
     boostK: 0.9, boostVne: 0.22,
@@ -277,7 +285,7 @@ export const TYPES = {
     dragP: 0.0009,
     liftMax: 2.7, hoverThrust: 1.0,
     vsGain: 1100, vsGainUp: 2500, vsMax: 3200, vsTau: 0.65,
-    vrsVs: 900,
+    ...BIKE_LIFT,
     rollFric: 10,
     ceiling: 18000,
     boostK: 1.6, boostVne: 0.6, boostPush: 100,   // BOOST: about 475 kt nose down
@@ -307,7 +315,7 @@ export const TYPES = {
     dragP: 0.0007,
     liftMax: 2.5, hoverThrust: 1.0,
     vsGain: 1100, vsGainUp: 2300, vsMax: 3000, vsTau: 0.65,
-    vrsVs: 900,
+    ...BIKE_LIFT,
     rollFric: 10,
     ceiling: 16000,
     // BOOST hits hard: the pitch push more than tripled, a straight-ahead shove that moves it flying
@@ -340,7 +348,7 @@ export const TYPES = {
     dragP: 0.00078,
     liftMax: 2.55, hoverThrust: 1.0,
     vsGain: 1100, vsGainUp: 2400, vsMax: 3100, vsTau: 0.7,
-    vrsVs: 900,
+    ...BIKE_LIFT,
     rollFric: 10,
     ceiling: 20000,
     boostK: 1.6, boostVne: 0.6, boostPush: 100,   // BOOST: about 525 kt nose down
@@ -369,7 +377,7 @@ export const TYPES = {
     dragP: 0.00096,
     liftMax: 2.6, hoverThrust: 1.0,
     vsGain: 1100, vsGainUp: 2450, vsMax: 3200, vsTau: 0.7,
-    vrsVs: 900,
+    rotor: false,
     rollFric: 10,
     ceiling: 22000,
     boostK: 0.85, boostVne: 0.22,
@@ -660,10 +668,11 @@ const HELI_BLEED = 90;   // kt/s, the least it loses while over its limit
 // in knots, or 0 when it's off. On, the fans never wind down in the air and they brake the sink themselves
 // near the ground. The most it may sink is
 // SETTLE_FPM on the ground plus SETTLE_PER_FT for every foot above it, so a lever dropped to nothing
-// (about 2,100 ft/min) starts to slow at about 65 ft and is down five seconds later.
+// (about 2,100 ft/min) starts to slow at about 65 ft and is down five seconds later. A bike drops twice as fast (BIKE_LIFT),
+// starts to slow at about the same height and is down in three.
 const SETTLE_FPM = 120, SETTLE_PER_FT = 30, SETTLE_NR = 0.75;
 const SETTLE_LEVER = 0.25;   // a lever under this is asking to come down
-export const settleSink = (agl) => SETTLE_FPM + Math.max(0, agl) * SETTLE_PER_FT;
+export const settleSink = (agl, perFt = SETTLE_PER_FT) => SETTLE_FPM + Math.max(0, agl) * perFt;
 function stepHeli(state, input, p, dt) {
   const s = state;
   s.events = [];
@@ -749,7 +758,7 @@ function stepHeli(state, input, p, dt) {
   const slow = Math.abs(s.airspeed) < p.vs0 * 0.9;
   if (!s.vrsState) {
     // Powered only: an engine-out descent can't enter it.
-    if (powered && !s.onGround && s.vs < -(p.vrsVs || 480) && slow && coll > 0.4) s.vrsState = true;
+    if (p.rotor !== false && powered && !s.onGround && s.vs < -(p.vrsVs || 480) && slow && coll > 0.4) s.vrsState = true;
   } else if (s.onGround || !slow || coll < 0.25 || !powered) {
     s.vrsState = false;
   }
@@ -769,6 +778,8 @@ function stepHeli(state, input, p, dt) {
   // Sinks harder than she climbs. Climb reads `vsGainUp` (falls back to vsGain), sink reads vsGain.
   const deficit = thrustV / hoverT - 1;
   let vsTarget = clamp(deficit * (deficit < 0 ? p.vsGain * 1.9 : (p.vsGainUp || p.vsGain)), -p.vsMax * 2.6, p.vsMax);
+  // The bikes drop harder the lower the lever is; near the hover it's as fine as it was. Not with the engine off.
+  if (deficit < 0 && powered && p.drop) vsTarget *= 1 + (p.drop - 1) * -deficit;
   // Rising air (thermals.js): the whole air mass moves, so it carries a helicopter too.
   if (!s.onGround && input.lift) vsTarget += input.lift;
   // Ground cushion softens a descent near the deck. ⚠ Measured from the floor (groundFt), not zero.
@@ -779,7 +790,7 @@ function stepHeli(state, input, p, dt) {
   }
   // The settle: neither the lever nor the sink it's already in gets past the limit. Eased onto it, so one
   // that starts late (slowed down close to the ground) still catches.
-  const most = input.settle && powered && !s.onGround ? -settleSink(agl) : -Infinity;
+  const most = input.settle && powered && !s.onGround ? -settleSink(agl, p.settlePerFt) : -Infinity;
   if (s.onGround && vsTarget <= 0) s.vs = 0;
   else {
     s.vs += (Math.max(vsTarget, most) - s.vs) * Math.min(1, dt / p.vsTau);
@@ -793,6 +804,7 @@ function stepHeli(state, input, p, dt) {
   s.lowNr = !s.onGround && Nr < 0.6;
   s.vrs = vrs > 0.25;
   s.stallMargin = clamp((Nr - 0.5) / 0.4, 0, 1);   // reuse the margin channel to drive the horn
+  if (p.rotor === false) { s.lowNr = false; s.stallMargin = 1; }   // a hover car or bike has no rotor to warn about
 
   // 7. Ground contact: set down vertically (no rollout). A hard arrival flags a heavy touchdown.
   const floor = s.groundFt || 0;

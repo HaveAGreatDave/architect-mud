@@ -11,7 +11,7 @@
 // and the crowd's body drifting from the close-up one it's sampled from, which is the promise that
 // a person seen from the cab has the silhouette they have across a room.
 import { readdirSync, readFileSync } from 'node:fs';
-import { buildFigure, figureSole, FIGURE_CUT_NAMES, FIGURE_BONES, FIGURE_BONE, FIG_SLOT, SCULPT_BUILDS, FIGURE_FACIAL, FIGURE_KEEP, figureAdopt, figureBuilt, figuresKept, figuresForget } from '../../client/game/js/panels/figure.js';
+import { buildFigure, figureKey, figureSole, FIGURE_CUT_NAMES, FIGURE_BONES, FIGURE_BONE, FIG_SLOT, SCULPT_BUILDS, FIGURE_FACIAL, FIGURE_KEEP, figureAdopt, figureBuilt, figuresKept, figuresForget } from '../../client/game/js/panels/figure.js';
 import { hairlineAt, headMesh, skullPoint, HAIR_STYLES, SCULPT_HEADS } from '../../client/game/js/panels/actor-head.js';
 import { ACTOR_IDLES, ACTOR_CLIPS, ACTOR_ROOM_CLIPS, ACTOR_BODIES, ACTOR_ACTS, actorSkinAt, actorSkinMix, actorOutfit } from '../../client/game/js/panels/actor3d.js';
 import { actOfLine, speakerOf, NPC_ACTS } from '../../client/shared/npc-acts.js';
@@ -273,6 +273,22 @@ for (const level of ['hd', 'lite']) {
   if (F.parts.some((p) => p.name.startsWith('sleeve'))) problems.push(`${name}'s tunic has sleeves; its arms are meant to be bare`);
   const reach = (nm) => { const p = F.parts.find((q) => q.name === nm); let m = 0; if (p) for (let v = p.v0; v < p.v0 + p.nv; v++) if (Math.abs(F.P[v * 3 + 1] - 1.2) < 0.03) m = Math.max(m, Math.abs(F.P[v * 3])); return m; };
   if (!(reach('armR') > reach('armL') + 0.005)) problems.push(`${name}'s mighty right arm is no thicker than the left (${reach('armR').toFixed(3)} against ${reach('armL').toFixed(3)})`);
+}
+
+// Living thorn (figure-vine.js, flags.figure.grown.vine), at each stage of its flowers: there, finite, in the budget,
+// each stage its own mesh, and trimmed back above the hand so it can hold a glass.
+for (const level of ['hd', 'lite']) {
+  const keys = new Set();
+  for (const vine of [1, 2, 3]) {
+    const k = { cut: 'tank', style: 1, level, sculpt: level === 'hd', body: { thorn: true, vine } }, F = buildFigure(k), p = F.parts.find((q) => q.name === 'vine'), name = `${level} living thorn, stage ${vine}`;
+    keys.add(figureKey(k));
+    if (!p?.count) { problems.push(`${name} grew nothing`); continue; }
+    if (F.nv > BUDGET[level]) problems.push(`${name} is ${F.nv} vertices, over its ${BUDGET[level]}`);
+    let low = Infinity;
+    for (let v = p.v0; v < p.v0 + p.nv; v++) { low = Math.min(low, F.P[v * 3 + 1]); if (![0, 1, 2].every((j) => Number.isFinite(F.P[v * 3 + j]) && Number.isFinite(F.N[v * 3 + j]))) { problems.push(`${name} has a non-finite point`); break; } }
+    if (low < 0.85) problems.push(`${name} runs down over the hand (to ${low.toFixed(3)} m)`);
+  }
+  if (keys.size !== 3) problems.push(`${level} living thorn: its three stages share a key, so its flowers would never open`);
 }
 
 // The crowd's coat against the close-up coat's: at each height, how far out each one reaches to

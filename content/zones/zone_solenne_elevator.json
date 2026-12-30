@@ -25,7 +25,7 @@
       "zone_solenne_hall_38",
       "zone_solenne_hall_40r",
       "zone_solenne_ph_landing",
-      "zone_solenne_hall_45"
+      "zone_solenne_helipad"
     ]
   },
   "flags": {
@@ -108,23 +108,24 @@
         "zone": "zone_solenne_ph_landing"
       },
       {
-        "label": "Sky Deck & Pad",
+        "label": "Roof: Sky Deck & Pad",
         "n": 32,
-        "zone": "zone_solenne_hall_45"
+        "zone": "zone_solenne_helipad"
       }
     ],
     "floor": "metal",
     "hide_exits": true,
     "is_interior": true,
+    "lift_panel": "noir",
     "room": {
       "balcony": false,
       "car": {
-        "panel": "#121214",
+        "glow": "#e8c27a",
         "metal": "#a8843c",
         "metal_dark": "#0c0c0d",
-        "trim": "#c9a14a",
         "mirror": "#2a2c30",
-        "glow": "#e8c27a"
+        "panel": "#121214",
+        "trim": "#c9a14a"
       },
       "d": 2.2,
       "face": 180,
@@ -134,8 +135,7 @@
       "w": 2.2,
       "windowless": true
     },
-    "sanctuary": true,
-    "lift_panel": "noir"
+    "sanctuary": true
   },
   "grid_x": 0,
   "grid_y": -1,

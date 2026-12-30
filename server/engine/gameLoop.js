@@ -16,6 +16,7 @@ import { npcDoingNow } from './npc-doing.js';
 import { getNpcStudioZone } from './broadcast-bridge.js';
 import { restockAllVendors } from './vendor.js';
 import { tickEffects, applyEffect, tickMobEffects } from './effects.js';
+import { ASH_CHOKE } from '../../client/shared/fallout.js';
 import { impairmentOf } from './impairment.js';
 import { tickSleep, releaseApartment, gameToday, ymd, addGameDays, gameDaysBetween, RENT_PERIOD_DAYS } from './apartments.js';
 import { isDeepCleanDay, isOwnedZone, filthCount } from './zone-filth.js';
@@ -36,7 +37,7 @@ import { query, logActivity } from '../models/db.js';
 import { addSweat } from './hygiene.js';
 import { warmthBonus, tickWarmth } from './warmth.js';
 import { appetiteMessages } from './appetite.js';
-import { getEnvironmentState, getZoneTemperature, feltAmbientC, isClimateExempt, waterTemperature, getZoneHumidity, getWindKph, recordLightningKill, getZoneStormIntensity, getWeatherFieldSnapshot, getZonePrecip, getZoneWeatherType, seasonForDate, outdoorTempC, activeWeatherEvent, strikeableBuildings, overloadJunctionBoxes, powerAnchorOf } from './environment.js';
+import { getEnvironmentState, getZoneTemperature, feltAmbientC, isClimateExempt, waterTemperature, getZoneHumidity, getWindKph, recordLightningKill, getZoneStormIntensity, getWeatherFieldSnapshot, getZonePrecip, getZoneWeatherType, seasonForDate, outdoorTempC, getZoneAsh, inCabin, activeWeatherEvent, strikeableBuildings, overloadJunctionBoxes, powerAnchorOf } from './environment.js';
 import { tickDrugDecayAll, tickDrugs, tickOnsets, tickWithdrawalAll, drugWatched, clearActiveDrugState } from './drugs.js';
 import { getTimeScale } from './gametime.js';
 import { escAttr } from './text.js';
@@ -952,7 +953,9 @@ export async function handlePlayerDeath(player, killer, cause = null) {
   // ?. because regress kills players without starting the game loop (startGameLoop sets broadcastFn)
   broadcastFn?.(null, {
     type:'player_death',
-    message:`\n<span class="death-message">☠ ${msg}${killerMsg}</span>\n${vatLine}`,
+    // (an override that took you alive says so in place of the skull)
+    message: respawnOverride?.headline ? `\n<span class="death-message">${respawnOverride.headline}</span>\n${vatLine}`
+      : `\n<span class="death-message">☠ ${msg}${killerMsg}</span>\n${vatLine}`,
     respawn_zone: respawnZone,
     player_update: { hp:player.hp, sanity:player.sanity, hunger:player.hunger, thirst:player.thirst, radiation:player.radiation, stamina:player.stamina, body_temp_c:player.body_temp_c, credits:player.credits, combat_stance:DEFAULT_STANCE },
   }, null, player.id);
@@ -1957,9 +1960,10 @@ async function resourceTick() {
     // --- Ashfall breathing hazard ---
     // Outdoors during ashfall with no sealed mask → choking (drains stamina, then
     // HP). Re-applied each minute at 65-tick duration so it lapses ~5s after the
-    // player masks up or gets indoors. Ash is a global weather state, not localized.
+    // player masks up or gets indoors. It's either the whole day's weather, or thick
+    // enough on this one tile (getZoneAsh, off an eruption). A cab or a cockpit keeps it out.
     const isIndoor = !!(zone?.flags?.is_interior || zone?.flags?.is_apartment || zone?.flags?.is_building);
-    if (!isIndoor && !player.sealed && isAshfall) applyEffect(player, 'choking', 65);
+    if (!isIndoor && !player.sealed && (isAshfall || getZoneAsh(player.current_zone) >= ASH_CHOKE) && !inCabin(player)) applyEffect(player, 'choking', 65);
 
     // --- Acid rain hazard ---
     // Unlike ash this is LOCAL: only tiles actually under the acid downpour bite

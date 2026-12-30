@@ -93,6 +93,7 @@ function hinged(G, s) {
 // over the cycle the pelvis tips no further ahead than `tilt` degrees, the chest leans no further than `lean` and the head
 // looks no further down than `look`, or up than LOOK_UP. Everything on top of the average is kept. Turns the frames of `G`
 // (each bone's turn in the world); returns what was taken off.
+const LEAN = 0.022, FOLLOW = 0.03, OVERLAP = 0.535;   // metres, metres, and a share of the cycle
 const LOOK_UP = -8, pitched = (R) => Math.atan2(R[7], R[4]) / DEG;
 function posture(G, lean, look, tilt) {
   const mean = (b) => G.reduce((s, g) => s + pitched(g[b]), 0) / G.length, by = (b, d) => { const R = rx3(d * DEG); for (const g of G) g[b] = mul3(R, g[b]); };
@@ -257,6 +258,59 @@ export function bakeGait(c, bvh, K, [from, to]) {
   // the floor: where the figure's own shoe, pitched as the feet are, puts the ankles while they stand flat (its foot is
   // shorter than the performer's, so with the heel well up its ankle is lower than theirs, and that isn't the floor)
   const lift = up / upN;
+  // THE LEGS AS THEY WERE HELD (a walk ahead). Feet alone don't make a walk: the figure's foot is shorter than a performer's
+  // and rolls on a stiffer shoe, so its ankles came out 13 to 18 cm from where theirs were as they pushed off, the hips were
+  // let down till both legs reached, and everybody walked in a half crouch: 20 to 25 degrees of knee all through the stance,
+  // where the capture has 8 to 13 and so does a person (Winter 1991). What you see of a walk is its knees, so:
+  //   - the hips ride where the leg that's carrying them has the performer's own bend at the knee (`ride`). They're highest
+  //     over a leg that's nearly straight and lowest between steps, which is the rise and fall a walk has;
+  //   - a leg in the air swings by the performer's thigh and shin and not by where their ankle was (`legged`).
+  const thighAt = (g, s) => app3(G[g].pelvis, BONES[B['thigh' + s]][2]);
+  const SHIN = BONES[B.shinL][2], FOOT = BONES[B.footL][2], bendAt = (g, s) => { const a = app3(G[g]['thigh' + s], SHIN), b = app3(G[g]['shin' + s], FOOT); return { reach: Math.hypot(a[0] + b[0], a[1] + b[1], a[2] + b[2]), a, b }; };
+  let ride = null;
+  const rideOn = (stances) => {
+    // (each leg carries from its strike till the other has landed, handing over as the weight does)
+    ride = Array.from({ length: GRID }, (_, g) => {
+      let y = 0, ws = 0;
+      for (const s of ['L', 'R']) {
+        const e = ev2[s], o = ev2[s === 'L' ? 'R' : 'L'], q = (((g / GRID - e.at) % 1) + 1) % 1;
+        if (q >= e.d) continue;
+        const u = q / e.d, both = Math.max(0.02, (((o.at - e.at) % 1) + 1) % 1);
+        const w = smooth(q / Math.max(0.06, o.d - (((e.at - o.at) % 1) + 1) % 1)) * (1 - smooth((q - both) / Math.max(0.06, e.d - both)));
+        const H = holds[s], pitch = stances[s][Math.min(N_STANCE - 1, Math.round(u * (N_STANCE - 1)))], [ay, dz] = K.ankleAt(pitch), T = thighAt(g, s), back = stride * e.d * (0.5 - u);
+        const dx = H.x + Math.sin(H.h) * dz - hipAt[g][0] - T[0], z = H.z + H.go + back + Math.cos(H.h) * dz - hipAt[g][2] - T[2], r = Math.min(LEGS * 0.9985, bendAt(g, s).reach);
+        y += (w + 1e-4) * (ay + Math.sqrt(Math.max(0.01, r * r - dx * dx - z * z)) - T[1]); ws += w + 1e-4;
+      }
+      return y / ws;
+    });
+  };
+  // The back leg's heel comes up as far as its own bend asks for, over the end of the stance: the performer's pitch alone,
+  // on a shorter foot, left the leg locked straight as it should have been folding into the push.
+  const heelUp = (stance, s, e) => {
+    const H = holds[s];
+    let was = 0;
+    for (let i = 0; i < N_STANCE; i++) {
+      const u = i / (N_STANCE - 1), x = (((e.at + u * e.d) % 1) + 1) % 1 * GRID, g = Math.floor(x) % GRID, n = (g + 1) % GRID, w = x - Math.floor(x);
+      if (u < 0.6) { was = stance[i]; continue; }
+      const mix = (f) => f(g) + (f(n) - f(g)) * w, T = [0, 1, 2].map((j) => mix((q) => thighAt(q, s)[j])), hx = mix((q) => hipAt[q][0]), hy = mix((q) => ride[q]), hz = mix((q) => hipAt[q][2]), r = mix((q) => bendAt(q, s).reach), back = stride * e.d * (0.5 - u);
+      let best = stance[i];
+      for (let p = stance[i]; p < stance[i] + 22; p += 0.5) {
+        const [ay, dz] = K.ankleAt(p);
+        best = p;
+        if (Math.hypot(H.x + Math.sin(H.h) * dz - hx - T[0], ay - hy - T[1], H.z + H.go + back + Math.cos(H.h) * dz - hz - T[2]) <= r) break;
+      }
+      was = stance[i] = Math.max(stance[i] + (best - stance[i]) * smooth((u - 0.6) / 0.2), was);
+    }
+  };
+  const LEGS = Math.hypot(...SHIN) + Math.hypot(...FOOT);
+  const legged = (raw, s, e, stance, ank) => {
+    for (const q of raw) {
+      const x = ((((e.at + e.d + q.u * (1 - e.d)) % 1) + 1) % 1) * GRID, i = Math.floor(x) % GRID, w = x - Math.floor(x);
+      const at = (g) => { const T = thighAt(g, s), { a, b } = bendAt(g, s); return [hipAt[g][0] + T[0] + a[0] + b[0], ride[g] + T[1] + a[1] + b[1], hipAt[g][2] + T[2] + a[2] + b[2]]; };
+      const A = at(i), Z = at((i + 1) % GRID);
+      q.p = A.map((v, j) => v + (Z[j] - v) * w);
+    }
+  };
   const holds = {};
   for (const s of ['L', 'R']) {
     const e = ev2[s], { S, h } = seen[s], travel = stride * e.d;
@@ -266,29 +320,53 @@ export function bakeGait(c, bvh, K, [from, to]) {
     for (const q of flat) { const dz = K.ankleAt(q.e)[1], back = travel * (q.u - 0.5); x += (q.A[0] - Math.sin(h) * dz + dirX * back) / flat.length; z += (q.A[2] - Math.cos(h) * dz + dirZ * back) / flat.length; }
     holds[s] = { x, z, h, d: e.d };
   }
+  // THE FOOT LEAVES WHEN IT CAN'T FOLLOW ANY MORE. A performer rolls right up over the tips of their toes, the ankle 19 cm off
+  // the floor; the figure's shoe turns about its ball and gets to 13. Held down through that last twelfth of the stance it
+  // trailed 10 cm behind where their foot was, and it counted as weight that far back (THE WEIGHT, below). So a walk's stance
+  // ends where the foothold stops following the capture, and the foot leaves from there. Both feet still have to overlap.
+  const legs = !way && ev.dR + ev.dL > 1;
+  if (legs) for (const s of ['L', 'R']) {
+    const e = ev2[s], H = holds[s], S = seen[s].S, travel = stride * e.d, T = [];
+    let end = 1;
+    for (const q of S) if (q.u > 0.7) { const [ay, dz] = K.ankleAt(q.e); if (Math.hypot(q.A[1] - lift - ay, q.A[2] - H.z - travel * (0.5 - q.u) - Math.cos(H.h) * dz) < FOLLOW) end = q.u; }
+    const d = Math.max(Math.min(e.d, OVERLAP), e.d * end), k = d / e.d;
+    for (let i = 0; i <= 60; i++) { const x = i * k, a = Math.min(59, Math.floor(x)); T.push({ u: i / 60, e: S[a].e + (S[a + 1].e - S[a].e) * (x - a) }); }
+    H.z += 0.5 * stride * (e.d - d); H.d = e.d = d; seen[s].S = T;
+  }
   // THE WEIGHT OVER THE FEET (balance.mjs). The performers were always speeding up or pulling up in a small room, and stood
   // up straight (posture) their hips still ran on ahead of their feet: 14 cm at the rushed walk, a body falling over. A
   // steady walk's weight averages over where the floor pushes, so the feet go ahead until it does.
   const mass = G.reduce((s, g, i) => s + massOf(g, hipAt[i])[2], 0) / GRID;
-  const push = ['L', 'R'].reduce((s, f) => s + holds[f].d * (holds[f].z + Math.cos(holds[f].h) * PUSH.step), 0) / (holds.L.d + holds.R.d), ahead = (mass - push) * (c.over ?? 1);
+  const push = ['L', 'R'].reduce((s, f) => s + holds[f].d * (holds[f].z + Math.cos(holds[f].h) * PUSH.step), 0) / (holds.L.d + holds.R.d), off = (mass - push) * (c.over ?? 1);
+  // A walk ahead is left up to LEAN of it, which is as much as anybody has: every centimetre the feet go ahead of where the
+  // performer had them is one more in front at the strike and one less behind at the push, and that reads as sitting back.
+  const ahead = legs ? Math.sign(off) * Math.max(0, Math.abs(off) - LEAN) : off;
+  if (legs) {
+    for (const s of ['L', 'R']) holds[s].go = ahead;
+    rideOn(Object.fromEntries(['L', 'R'].map((s) => [s, Array.from({ length: N_STANCE }, (_, i) => seen[s].S[Math.round((i / (N_STANCE - 1)) * 60)].e)])));
+  }
   for (const s of ['L', 'R']) {
     const e = ev2[s], sg = s === 'L' ? 1 : -1, { S, zero } = seen[s], { x, h } = holds[s], z = holds[s].z + ahead, travel = stride * e.d;
     // The heel comes up by how far behind the hips the foot has got, not by the clock: gone ahead, it gets there later, so its
     // pitch is read that much earlier toward the end of the stance (the landing keeps its own time). Left on the clock, the
     // heel was right up with the foot still near under them, and the back leg folded where it should be long.
-    const late = way ? 0 : Math.max(0, Math.min(0.3, ((c.late ?? 1) * ahead) / travel));
+    const late = way || legs ? 0 : Math.max(0, Math.min(0.3, ((c.late ?? 1) * ahead) / travel));
     const stance = Array.from({ length: N_STANCE }, (_, i) => { const u = i / (N_STANCE - 1); return S[Math.round((u - late * smooth(u / 0.6)) * 60)].e; });
+    if (legs) heelUp(stance, s, e);
     // the swing: the ankle's path and the foot's turn, eased at both ends onto the stance it leaves and the one it meets
     const ank = (u) => { const [ay, dz] = K.ankleAt(u ? stance[N_STANCE - 1] : stance[0]), b = travel * (0.5 - u); return [x + dirX * b + Math.sin(h) * dz, ay, z + dirZ * b + Math.cos(h) * dz]; };
     const raw = Array.from({ length: N_SWING }, (_, i) => {
       const u = i / (N_SWING - 1), p = e.at + e.d + u * (1 - e.d), A = lerpAt(ankAt[s], p), R = turnAt(s, p), eu = [pitchOf(R) - zero, wrap(headingOf(R)), Math.atan2(R[3], R[4]) / DEG];
       return { u, p: [A[0] - sg * inset, A[1] - lift, A[2] + ahead], e: eu[0], h: eu[1], r: eu[2] };
     });
+    if (legs) legged(raw, s, e, stance, ank);
     const d0 = ank(1).map((v, j) => v - raw[0].p[j]), d1 = ank(0).map((v, j) => v - raw[N_SWING - 1].p[j]);
     const E0 = [stance[N_STANCE - 1] - raw[0].e, h - raw[0].h, -raw[0].r], E1 = [stance[0] - raw[N_SWING - 1].e, h - raw[N_SWING - 1].h, -raw[N_SWING - 1].r];
     const swing = raw.map((q) => {
       const w = smooth(q.u), t = 1 - smooth(q.u / 0.4), v = smooth((q.u - 0.6) / 0.4);
       const o = { p: q.p.map((y, j) => y + d0[j] * (1 - w) + d1[j] * w), e: q.e + E0[0] * t + E1[0] * v, h: q.h + E0[1] * t + E1[1] * v, r: q.r + E0[2] * t + E1[2] * v };
+      // (never reaching further ahead than it lands: a foot flung past its own strike pulled the hips down after it)
+      if (legs && q.u > 0.5) o.p[2] = Math.min(o.p[2], ank(0)[2] + 0.004);
       return o;
     });
     // never through the floor: the shoe's lowest point at least on it, with a little to spare in the middle
@@ -307,7 +385,7 @@ export function bakeGait(c, bvh, K, [from, to]) {
   let was = null;
   for (let g = 0; g < GRID; g++) {
     const row = parts.flatMap((v) => v[g]);
-    row.push(hipAt[g][0], hipAt[g][1] - lift - REST[B.pelvis][1] + (c.tall || 0), hipAt[g][2]);
+    row.push(hipAt[g][0], (legs ? ride[g] : hipAt[g][1] - lift) - REST[B.pelvis][1] + (c.tall || 0), hipAt[g][2]);
     for (const s of ['L', 'R']) row.push(euler(mul3(tr3(G[g].pelvis), G[g]['thigh' + s]))[1]);
     if (was) for (let j = 0; j < row.length; j++) if (j > 35) row[j] -= 2 * Math.PI * Math.round((row[j] - was[j]) / (2 * Math.PI));
     was = row;

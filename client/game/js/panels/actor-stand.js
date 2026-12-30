@@ -19,6 +19,7 @@
 // time with the weight on the other. All of it is a function of the id and the clock everybody shares, so two people
 // watching see the same. The clip keeps its arms and its head. scripts/shapes/actor-stand.mjs is the gate.
 import { hangOf } from './actor-layers.js';
+import { stepFeet } from './actor-moments.js';
 
 const DEG = Math.PI / 180, TAU = Math.PI * 2;
 export const STAND = {
@@ -163,6 +164,9 @@ export function stander(K) {
       }
       w = u < 0.31 ? mix(from.w, on(second), smooth(0, 0.26, u)) : u < 0.72 ? mix(on(second), on(first), smooth(0.33, 0.68, u)) : mix(on(first), to.w, smooth(0.74, 1, u));
     }
+    // a moment that uses the legs (actor-moments.js MOMENT_STEPS): out of this stance and back to it
+    const st = P.steps, on = st ? stepFeet(feet, st, plant.pad) : feet;
+    if (st) w = mix(w, st.w, st.k);
     TRUNK.forEach((b, j) => {
       const i = at(b), v = three(from.t[j], to.t[j], k), keepOwn = b === 'pelvis' ? 0.5 : 1;
       r[i] += v[0];
@@ -174,7 +178,7 @@ export function stander(K) {
     // an arm that's hanging hangs from the shoulder, straight down, whatever the back's doing
     const t1 = tip();
     ['L', 'R'].forEach((s, j) => { r[at('uarm' + s)] -= hang[j] * (t1[0] - t0[0]); r[at('uarm' + s) + 2] -= hang[j] * (t1[1] - t0[1]); });
-    plant(P, feet, { weight: clamp(w, 0.03, 0.97), give: STAND.give, soft: STAND.soft, dx: mix(from.dx, to.dx, k) + 0.003 * n1, dz: LINE.dz * A.slack - LINE.back + 0.003 * n2 });
+    plant(P, on, { weight: clamp(w, 0.03, 0.97), give: STAND.give, soft: STAND.soft, sink: st?.sink || 0, dx: mix(from.dx, to.dx, k) * (1 - (st?.k || 0)) + 0.003 * n1, dz: (st?.dz || 0) + LINE.dz * A.slack - LINE.back + 0.003 * n2 });
     if (W0) ['L', 'R'].forEach((s, j) => { if (hang[j] < 0.5) keep(P, s, W0); });
     P.legs = undefined;
     return P;

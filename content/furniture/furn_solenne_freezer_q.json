@@ -10,14 +10,7 @@
       "lean"
     ],
     "paired_container": "furn_solenne_fridge_b",
-    "preserves": "frozen",
-    "spot": {
-      "at": [
-        0.64,
-        6.15
-      ],
-      "turn": -90
-    }
+    "preserves": "frozen"
   },
   "hp": null,
   "hp_max": null,

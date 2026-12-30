@@ -1,0 +1,22 @@
+{
+  "ambient_theme": "wasteland",
+  "description": "A black steel post stands by the trail, higher than a house. The cyan lamp at the top of it hums, and you feel the hum in your teeth. Six more posts stand in a ring with this one.",
+  "exits": {
+    "north": "zone_bd_786_1022",
+    "south": "zone_bd_786_1024"
+  },
+  "flags": {
+    "ambient_pool": "blackdamp_camp",
+    "emp_shadow": true,
+    "lawless": true,
+    "no_spawn": true,
+    "region_id": "region_blackdamp",
+    "terrain": "ash"
+  },
+  "grid_x": 786,
+  "grid_y": 1023,
+  "grid_z": 0,
+  "id": "zone_bd_786_1023",
+  "map_id": "map_world",
+  "parent_zone": null
+}

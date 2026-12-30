@@ -1,0 +1,137 @@
+{
+  "ambient_theme": "indoors",
+  "description": "The whole Basin is on the table, on six old maps pasted together. The Curtain is a ring of red thread. A line of brass pins and white thread goes east from Deadband, gets about half the way to Coldwater and stops. The needle is still in it. The pigeonholes at the back are full.",
+  "exits": {
+    "north": "zone_blackdamp_hall"
+  },
+  "flags": {
+    "ambient_pool": "blackdamp_below",
+    "building_name": "Blackdamp",
+    "emp_shadow": true,
+    "floor": "metal",
+    "is_interior": true,
+    "lawless": true,
+    "no_spawn": true,
+    "region_id": "region_blackdamp",
+    "room": {
+      "balcony": false,
+      "cover": {
+        "ceiling": "plate",
+        "wall": "plate"
+      },
+      "d": 8,
+      "decor": {
+        "downlights": false,
+        "rug": false,
+        "works": {
+          "boards": [
+            {
+              "h": 1.1,
+              "lines": [
+                "53 walking",
+                "water every 9 tiles",
+                "who carries Aldous",
+                "ask again Friday"
+              ],
+              "side": "right",
+              "title": "East",
+              "v": 3,
+              "w": 1.7,
+              "y": 1.72
+            }
+          ],
+          "frame": {
+            "step": 2
+          },
+          "lamps": [
+            {
+              "at": [
+                -0.9,
+                4.1
+              ],
+              "k": 0.6,
+              "kind": "bulb",
+              "y": 2.45
+            },
+            {
+              "at": [
+                0.9,
+                4.1
+              ],
+              "k": 0.6,
+              "kind": "bulb",
+              "y": 2.45
+            },
+            {
+              "kind": "oil",
+              "side": "left",
+              "v": 1.1,
+              "y": 1.72
+            },
+            {
+              "kind": "oil",
+              "side": "right",
+              "v": 7.1,
+              "y": 1.72
+            }
+          ],
+          "lines": [
+            {
+              "every": 1.7,
+              "kind": "knob",
+              "side": "left",
+              "y": 2.62
+            },
+            {
+              "every": 1.7,
+              "kind": "knob",
+              "side": "right",
+              "y": 2.62
+            }
+          ]
+        }
+      },
+      "doors": {
+        "north": 0
+      },
+      "face": 0,
+      "finish": "fine",
+      "ground": "chequer",
+      "h": 3.2,
+      "mood": {
+        "air": 0.07,
+        "bounce": 1.2,
+        "fill": 2.4,
+        "gain": 2.6
+      },
+      "studio": false,
+      "tone": {
+        "ceiling": "#5a5348",
+        "floor": "#6d7376",
+        "metal": "#b08d45",
+        "trim": "#4a3f30",
+        "wall": "#6e6456"
+      },
+      "w": 7,
+      "windowless": true
+    },
+    "senses": {
+      "smell": [
+        "old paper and paste",
+        5
+      ],
+      "sound": [
+        "paper settling in the pigeonholes",
+        5
+      ]
+    },
+    "world_exit_zone": "zone_bd_786_1029"
+  },
+  "grid_x": 0,
+  "grid_y": 4,
+  "grid_z": -1,
+  "id": "zone_blackdamp_map",
+  "map_id": "map_int_blackdamp",
+  "name": "The Map Room",
+  "parent_zone": "zone_bd_786_1029"
+}

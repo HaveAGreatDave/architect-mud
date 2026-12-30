@@ -1,0 +1,17 @@
+{
+  "description": null,
+  "flags": {},
+  "id": "item_echelon_supper",
+  "name": "plate of braised beef",
+  "tags": {
+    "consumable": true,
+    "description": "Beef that's been in the oven since lunchtime, with mash and dark gravy. The plate has the ship's name round the rim in small gold letters.",
+    "restore_hp": 4,
+    "restore_hunger": 42,
+    "stackable": true,
+    "well_fed": true
+  },
+  "type": "consumable",
+  "value": 0,
+  "weight": 480
+}

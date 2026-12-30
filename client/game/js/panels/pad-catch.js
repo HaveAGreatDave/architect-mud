@@ -24,6 +24,10 @@
 // are passed in, so this file holds no second copy of the column you fly into. Gated headlessly by
 // scripts/shapes/padcatch.mjs.
 
+// Where on its tile a field's pad is, in tiles east and south of the middle: the cell's `pa` (plugins/flight/state.js
+// padOffset), or the middle. The column that's drawn, the one that grabs and the deck under a parked craft all ask this.
+export const padAt = (c) => (Array.isArray(c?.pa) ? c.pa : [0, 0]);
+
 export const ROOF_CATCH_VS = 150;   // fpm — above this you are climbing away, not arriving
 // Clear the radius by this much, or the ceiling by this many feet, to count as having departed.
 // Every real approach comes from several tiles out, so the margin costs an arrival nothing.

@@ -15,8 +15,7 @@
   "exits": {
     "east": "zone_scw_1047_964",
     "north": "zone_scw_1046_963",
-    "south": "zone_scw_1046_965",
-    "west": "zone_scw_1045_964"
+    "south": "zone_scw_1046_965"
   },
   "flags": {
     "lawless": true,

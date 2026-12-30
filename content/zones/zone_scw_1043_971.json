@@ -1,14 +1,13 @@
 {
+  "ambient_events": [],
   "ambient_theme": "wasteland",
-  "description": "Dwellings packed shoulder to shoulder: plate, hide, rammed earth, every roof pitched the same steep angle into the same run of tin gutter. Doorways are curtained against the grit. Somebody has planted something in a cut-down drum by a step and it's being watered.",
-  "exits": {
-    "east": "zone_scw_1044_971",
-    "north": "zone_scw_1043_970",
-    "south": "zone_scw_1043_972",
-    "west": "zone_scw_1042_971"
-  },
+  "description": "Half an aircraft, set down at an angle and shored up with cars. There's hide laced across the open end, and a lamp behind the hide.",
+  "exits": {},
   "flags": {
-    "ambient_pool": "scarletwastes_tank_row",
+    "building_name": "Scrap Shanty",
+    "building_type": "ruins",
+    "entrance": "north",
+    "floors": 2,
     "no_spawn": true,
     "radiation": 12,
     "region_id": "region_scarletwastes",
@@ -19,6 +18,6 @@
   "grid_z": 0,
   "id": "zone_scw_1043_971",
   "map_id": "map_world",
-  "name": "The Warren",
+  "name": "Scrap Shanty",
   "parent_zone": null
 }

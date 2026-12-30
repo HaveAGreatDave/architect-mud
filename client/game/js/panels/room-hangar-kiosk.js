@@ -76,6 +76,15 @@ export function deskActs(it, kiosk) {
   const rest = move ? [move] : [];
   return kiosk?.fly ? [{ id: 'fly', label: 'FLY', main: true, cmd: `hangaract launch ${it.id}` }, ...rest, service] : [{ ...service, main: true }, ...rest];
 }
+/**
+ * And one of an open deck's (`from: 'deck'`, a ship's pad): nothing under it and no lift, so whichever's stood on it can be
+ * flown from here, and another takes its place once it's moved off. `lf` is what's on the pad now.
+ */
+export function padActs(it, lf) {
+  const service = { id: 'service', label: 'SERVICE' };
+  if (lf && String(lf.id) === String(it.id) && lf.mine) return [{ id: 'fly', label: 'FLY', main: true, cmd: `hangaract launch ${it.id}` }, { id: 'down', label: 'MOVE HER OFF', cmd: 'callup back' }, service];
+  return lf ? [{ ...service, main: true }] : [{ id: 'up', label: 'ONTO THE PAD', main: true, cmd: `callup ${it.id}` }, service];
+}
 /** What the page a sale ends on offers: away from the screen first, then the way to it (`acts`: what's offered for that one). */
 export const soldActs = (acts) => [{ id: 'done', label: 'DONE', main: true }, ...acts.filter((a) => a.cmd).map((a) => ({ ...a, main: false }))];
 /** Where one of yours is, on that display. */
@@ -140,8 +149,10 @@ export function createHangarKiosk({ host, project, send, walker, onUse = null })
     return mineActs(it);
   }
   function mineActs(it) {
-    if (V?.desk) return deskActs(it, K);
+    // (a car park's are down there on a ticket, and go up and down by its own verb and never by `callup`)
+    if (V?.desk || it.ticket) return deskActs(it, K);
     const lf = V?.lift || null;
+    if (V?.from === 'deck') return padActs(it, lf);
     const service = { id: 'service', label: 'SERVICE' };
     const out = lf && String(lf.id) === String(it.id), deck = V?.from === 'below';   // (a tug brings one out where there's no floor lift)
     if (out && lf.down == null && lf.mine) return [{ id: 'down', label: deck ? 'SEND HER DOWN' : 'SEND HER BACK', main: true, cmd: 'callup back' }, service];
@@ -150,14 +161,15 @@ export function createHangarKiosk({ host, project, send, walker, onUse = null })
   // where one of yours is, in the page's words
   function whereIs(it) {
     const lf = V?.lift || null;
-    if (V?.desk) return deskWhere(it, K);
+    if (V?.desk || it.ticket) return deskWhere(it, K);
+    if (V?.from === 'deck') return lf && String(lf.id) === String(it.id) ? 'On the pad' : 'Lashed down beside the pad';
     const deck = V?.from === 'below';
     if (lf && String(lf.id) === String(it.id)) return lf.down != null ? (deck ? 'Going down' : 'Going back') : 'On the floor';
     return lf ? (deck ? 'The lift is in use' : 'There\'s one on the floor') : deck ? 'Parked below' : 'In the far bay';
   }
 
   // and how to get to it from here: the server's words, or what's at this display
-  const wayTo = (it) => it.how || (V?.desk ? (K?.fly ? 'It\'s here on the pad. FLY puts you in the seat.' : '') : V?.lift ? 'Send back the one on the floor, and this one can come out.' : V?.from === 'below' ? 'BRING HER UP raises it onto this floor.' : 'BRING HER OUT has it towed onto this floor.');
+  const wayTo = (it) => it.how || (V?.desk || (it.ticket && !it.below) ? (K?.fly ? 'It\'s here on the pad. FLY puts you in the seat.' : '') : V?.from === 'deck' ? (!V.lift ? 'ONTO THE PAD puts it out to fly.' : String(V.lift.id) === String(it.id) ? 'FLY puts you in the seat.' : 'Move the one on the pad off, and this one can go out.') : V?.lift ? 'Send back the one on the floor, and this one can come out.' : V?.from === 'below' ? 'BRING HER UP raises it onto this floor.' : 'BRING HER OUT has it towed onto this floor.');
 
   function back() { if (svc.back()) light(null); else svc.shut(); }
   function press(id) {

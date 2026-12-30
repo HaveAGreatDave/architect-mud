@@ -354,7 +354,7 @@ export function createRenderer(canvas, W0, ice, { cam: from = null } = {}) {
     const c = P(x, y, z + 0.08); if (!c) return;
     const e = P(x + 0.42, y, z + 0.08), f = P(x, y + 0.42, z + 0.08);
     if (!e || !f) return;
-    const rx = Math.max(1.6, Math.abs(e.x - c.x)), ry = Math.max(0.9, Math.abs(f.y - c.y));
+    const rx = Math.max(1.6, Math.abs(e.x - c.x)), ry = Math.max(0.9, Math.abs(f.y - c.y) * Math.max(0.25, Math.abs(Math.cos(pk.tilt || 0))) + rx * 0.7 * Math.abs(Math.sin(pk.tilt || 0)));
     const spd = Math.hypot(pk.vx, pk.vy);
     const T = pk.tail, gt = api.glow ? glowTail(W) : null;
     const rgba = (col, a) => `rgba(${col.map((v) => Math.round(v * 255)).join(',')},${a.toFixed(3)})`;

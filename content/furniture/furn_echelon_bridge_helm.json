@@ -1,9 +1,28 @@
 {
-  "description": "The helm: a single slab of dark glass canted toward the forward window, the Basin thrown across it in cold navigational vectors. One worn brass throttle stands proud of it, the only analogue thing aboard. A slow blue pulse breathes under the surface, holding station, waiting for a course.",
+  "description": "The helm wraps round you under the windscreen: five dark displays, a leather-rimmed wheel, and two brass telegraphs worn bright where hands go. The brass is older than the ship. Take the wheel and the ship goes where you point it, about ten seconds after you'd like.",
   "flags": {
+    "aliases": [
+      "helm",
+      "wheel",
+      "console",
+      "helm console",
+      "telegraphs",
+      "telegraph"
+    ],
     "interactions": [
       "examine"
-    ]
+    ],
+    "look": {
+      "arche": "surface",
+      "form": "shiphelm"
+    },
+    "spot": {
+      "at": [
+        0,
+        1.275
+      ],
+      "turn": 180
+    }
   },
   "hp": null,
   "hp_max": null,

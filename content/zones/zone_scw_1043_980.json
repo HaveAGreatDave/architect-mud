@@ -1,14 +1,13 @@
 {
+  "ambient_events": [],
   "ambient_theme": "wasteland",
-  "description": "Growing beds under stretched mesh, sloped to shed the rain off sideways. The soil in them was carried here. All of it, by hand, from somewhere else.",
-  "exits": {
-    "east": "zone_scw_1044_980",
-    "north": "zone_scw_1043_979",
-    "south": "zone_scw_1043_981",
-    "west": "zone_scw_1042_980"
-  },
+  "description": "Crushed cars stacked ten deep with a room dug out of the middle. A skull hangs over the way in, and a pair of very small boots stands under it.",
+  "exits": {},
   "flags": {
-    "ambient_pool": "scarletwastes_tank_row",
+    "building_name": "Scrap Shanty",
+    "building_type": "ruins",
+    "entrance": "east",
+    "floors": 2,
     "no_spawn": true,
     "radiation": 12,
     "region_id": "region_scarletwastes",
@@ -19,6 +18,6 @@
   "grid_z": 0,
   "id": "zone_scw_1043_980",
   "map_id": "map_world",
-  "name": "The Beds",
+  "name": "Scrap Shanty",
   "parent_zone": null
 }

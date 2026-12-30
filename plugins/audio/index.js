@@ -1443,7 +1443,7 @@ function cityBedFor(outdoorZoneId, wet) {
   if (!z) return null;
   const hour = getGameHour();
   if (!CITY_THEMES.has(z.ambient_theme)) {
-    const def = wet ? null : LAND_BEDS[landBedKeyFor(z.ambient_theme, hour, getSeason())];
+    const def = wet ? null : LAND_BEDS[landBedKeyFor(z.ambient_theme, hour, getSeason(), z.flags)];
     return def ? { def, gain: LAND_GAIN } : null;
   }
   return { def: wet ? CITY_BEDS.city_wet : CITY_BEDS[cityBedKeyFor(hour)], gain: CITY_GAIN * cityGainFor(hour) };
@@ -1632,7 +1632,7 @@ function reconcilePlayerWeatherAmbient(playerId, zoneId) {
   if (!playerId || !zoneId) return;
   const desired = outsideBedsFor(zoneId);
   const desiredIds = new Set(desired.map(x => x.def.id));
-  // (one message: there are 39 of these beds now, and this is every step you take)
+  // (one message: there are 57 of these beds now, and this is every step you take)
   sendToPlayer(playerId, { type: 'audio_stop', scope: 'beds', ids: [...knownWeatherAmbientIds()].filter((id) => !desiredIds.has(id)) });
   for (const bed of desired) {
     sendToPlayer(playerId, { type: 'audio_ambience', def: bed.def });

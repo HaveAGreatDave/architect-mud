@@ -3,7 +3,6 @@
   "description": "The red ground here is heavily tracked by people and dogs, back and forth along two lines. A dark line lies across the southern horizon.",
   "exits": {
     "east": "zone_scw_1048_967",
-    "north": "zone_scw_1047_966",
     "west": "zone_scw_1046_967"
   },
   "flags": {

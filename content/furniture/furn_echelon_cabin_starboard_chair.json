@@ -1,0 +1,37 @@
+{
+  "description": "A walnut chair with a red seat.",
+  "flags": {
+    "aliases": [
+      "chair",
+      "cabin chair"
+    ],
+    "interactions": [
+      "sit"
+    ],
+    "look": {
+      "arche": "seat",
+      "dress": "dining",
+      "fabric": "#8a332e",
+      "form": "chair",
+      "wear": 0.04,
+      "wood": "#4a3020"
+    },
+    "spot": {
+      "at": [
+        1.35,
+        0.92
+      ],
+      "turn": 0
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_echelon_cabin_starboard_chair",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "the cabin chair",
+  "object_type": "furniture",
+  "power_draw_kw": null,
+  "price": null,
+  "zone_id": "zone_echelon_cabin_starboard"
+}

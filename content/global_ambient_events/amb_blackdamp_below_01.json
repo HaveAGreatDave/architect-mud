@@ -1,0 +1,8 @@
+{
+  "enabled": 1,
+  "id": "amb_blackdamp_below_01",
+  "loudness": 1,
+  "message": "Somewhere below you the engine says chuff, and a second later says it again.",
+  "theme": "blackdamp_below",
+  "weight": 100
+}

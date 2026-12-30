@@ -1,14 +1,13 @@
 {
+  "ambient_events": [],
   "ambient_theme": "wasteland",
-  "description": "Where the town's water goes when it has been used: open channels running to a reed bed, the reeds looking better than anything else growing for sixty miles.",
-  "exits": {
-    "east": "zone_scw_1051_981",
-    "north": "zone_scw_1050_980",
-    "south": "zone_scw_1050_982",
-    "west": "zone_scw_1049_981"
-  },
+  "description": "A tower of poles and salvaged planking over a freight box, lashed with cable. It creaks all day. Somebody up there is singing to a baby and doesn't mind who hears.",
+  "exits": {},
   "flags": {
-    "ambient_pool": "scarletwastes_tank_row",
+    "building_name": "Scrap Shanty",
+    "building_type": "ruins",
+    "entrance": "east",
+    "floors": 2,
     "no_spawn": true,
     "radiation": 12,
     "region_id": "region_scarletwastes",
@@ -19,6 +18,6 @@
   "grid_z": 0,
   "id": "zone_scw_1050_981",
   "map_id": "map_world",
-  "name": "Tank Row",
+  "name": "Scrap Shanty",
   "parent_zone": null
 }

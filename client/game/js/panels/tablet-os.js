@@ -2384,6 +2384,10 @@ const TOS_OPT_GROUPS = [
   { key: 'mouselook', label: 'Mouse Look', desktopOnly: true, opts: [
     { v: 'on', t: 'On: the mouse turns your head, left click is F, Escape frees the cursor', g: '⌖' },
     { v: 'off', t: 'Off: drag to look, the cursor stays', g: '↔' } ] },
+  // Names over people's heads in the 3-D view, in rooms and on the street (settings.js nameTagsOn).
+  { key: 'nameTags', label: 'Name Tags', opts: [
+    { v: 'on', t: 'On: names over the people near you', g: '🏷️' },
+    { v: 'off', t: 'Off: no names over heads', g: '🚫' } ] },
   // Ctrl+R screen recording (recorder.js, dev on this machine only): the MP4's height.
   { key: 'recordRes', page: 'Graphics', label: 'Recording', desktopOnly: true, opts: [
     { v: '720', t: '720p: small files', g: '720p', s: 'font-size:0.6875rem' },
@@ -2729,7 +2733,7 @@ const BENCH_KNOBS = [
     ['glSsao', 'SSAO', [[0.5, 'On'], [0, 'Off']]], ['glAO', 'Baked AO knob', ONOFF], ['glCluster', 'Clustered lights', ONOFF],
     ['glShadow', 'Sun shadows', [[0.55, 'On'], [0, 'Off']]], ['glPropShadow', 'Prop shadows', ONOFF], ['glGroundSun', 'Building shadows', [[1.25, 'On'], [0, 'Off']]], ['glVolFog', 'Volume fog', ONOFF]]],
   ['Surfaces', [['glMat', 'Materials', ONOFF], ['glSpec', 'Specular', ONOFF], ['glBump', 'Bump', ONOFF], ['glGGX', 'GGX', ONOFF],
-    ['glDetail', 'Detail', ONOFF], ['glDetailHex', 'Hex detail', ONOFF], ['kitTex', 'Street surfaces', ONOFF], ['glGroundKit', 'Grass and stones', ONOFF], ['treeTex', 'Bark and leaves', ONOFF], ['glGrime', 'Grime', ONOFF], ['glTrim', 'Lit trim', ONOFF], ['glBevel', 'Bevel', [[0.02, 'On'], [0, 'Off']]]]],
+    ['wallSharp', 'Sharp walls', ONOFF], ['glDetail', 'Detail', ONOFF], ['glDetailHex', 'Hex detail', ONOFF], ['kitTex', 'Street surfaces', ONOFF], ['glGroundKit', 'Grass and stones', ONOFF], ['treeTex', 'Bark and leaves', ONOFF], ['glGrime', 'Grime', ONOFF], ['glTrim', 'Lit trim', ONOFF], ['glBevel', 'Bevel', [[0.02, 'On'], [0, 'Off']]]]],
   ['Sky & reflections', [['glEnvCube', 'Env cube', ONOFF], ['glEnvPrefilter', 'Env prefilter', ONOFF], ['glSkySH', 'Sky SH', ONOFF],
     ['glMirror', 'Mirror', [[32, 'On'], [0, 'Off']]], ['glBlueNoise', 'Blue noise', ONOFF], ['cloudBank', 'Cloud bank', ONOFF], ['cloudBillow', 'Cloud lumps', ONOFF], ['cloudVolForm', 'Cloud shapes', ONOFF]]],
   ['Pipeline', [['glAtlasArray', 'Atlas array', ONOFF], ['glPackVert', 'Packed vertices', ONOFF], ['glMultiDraw', 'Multi-draw', ONOFF], ['glNoiseTex', 'Noise texture', ONOFF],

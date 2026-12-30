@@ -11,12 +11,16 @@
 // Walking in and out (`came` and `gone` on `room_people`) is noteMoves: from the doorway to their spot, or their spot
 // to the doorway, at the Stage's pace (room-stage.js noteMoves, MOVE_SPEED) on the street body's walk.
 // Lying down is lyingBodies': the street's body has no lying clip, so roomPeopleRecords leaves them out.
-import { crowdSpot, crowdSeed, lineSpots, linePoints, roomYaw, seatsClash, roomPath, roomNearFree, dancersWay, pathAt, pathLength, openingInside, facing } from '../../../shared/room-layout.js';
+import { crowdSpot, crowdSeed, lineSpots, linePoints, roomYaw, seatsClash, roomPath, roomNearFree, dancersWay, pathAt, pathLength, openingInside, roomFree, facing } from '../../../shared/room-layout.js';
 import { SEAT } from './actor-seat.js';
+import { CHAIR, chairPlan, pullAt, hitch, edgeHold } from './room-chairs.js';
+import { stoolPlan } from './room-stools.js';
+import { STOOL, spinTime, spinAt } from './actor-stool.js';
 import { turnTime } from './actor-turn.js';
 import { FT_M } from '../../../shared/world-scale.js';
 import { token } from '../../../shared/person-token.js';
 import { playerFigure } from '../../../shared/player-figure.js';
+import { STAIRS, stairPlan, climbPlace, stairCadence, planTime, planSpeed, planEnd, sideOf } from './actor-stairs.js';
 import { figureWorn } from '../../../shared/paper-doll.js';
 
 // layout -> { spots: Map id -> { at, yaw }, lines: [{ spots, ids }] }, held while they're in the room
@@ -114,7 +118,12 @@ const roomPt = (M, p) => [M[0] * p[0] + M[4] * p[1] + M[8] * p[2] + M[12], M[1] 
 // The clip the street's body plays for somebody placed: sat, its sit; stood, a clip the server gave them where the body
 // has it (`p.clip`, eating and the like map to sitting), else idle.
 const STREET_CLIPS = new Set(['idle', 'talk', 'listen', 'wait', 'phone', 'smoke', 'sit', 'cheer', 'leanSmoke', 'leanWall', 'wave']);
-const clipOf = (q) => (q.pose === 'down' ? 'sprawl' : q.pose === 'sit' ? 'sit' : STREET_CLIPS.has(q.p.clip) ? q.p.clip : q.p.manner === 'talk' ? 'talk' : 'idle');
+// ⚠ A dancer dances here too. This body stands in while the close-up figures load, and it's all you ever see of somebody in
+// the next room: on 'idle', the whole of the Cherry Pit's floor stood still with their arms down.
+const DANCES = /^(floor|pole)/, BEATS = 16;
+const clipOf = (q) => (q.pose === 'down' ? 'sprawl' : q.pose === 'sit' ? 'sit' : STREET_CLIPS.has(q.p.clip) ? q.p.clip : q.p.manner === 'talk' ? 'talk' : DANCES.test(q.p.manner || '') ? 'crowdDance' : 'idle');
+// (each starts at a beat of their own: all on the beat, and no two alike)
+const phaseOf = (t, clip) => { const r = (parseInt(t, 36) % 1000) / 1000; return clip === 'crowdDance' ? Math.floor(r * BEATS) / BEATS : r; };
 
 // ── WALKING IN AND OUT (room-stage.js noteMoves) ──
 const MOVE_SPEED = 1.3, PAST = 1.0;
@@ -123,7 +132,7 @@ function wayTo(L, to) {
   const o = (L.spec?.openings || []).find((x) => x.to === to);
   if (!o) return null;
   const inside = openingInside(L, o).at;
-  if (o.kind === 'stair') return { inside, outside: null };
+  if (o.kind === 'stair') return { inside, outside: null, flight: o };
   const n = o.wall === 'front' ? [0, -1] : o.wall === 'back' ? [0, 1] : o.wall === 'left' ? [-1, 0] : [1, 0];
   return { inside, outside: [inside[0] + n[0] * PAST, inside[1] + n[1] * PAST], stairs: o.kind === 'stairwell' };   // `stairs`: its leaf opens for them (freelook-view.js owStairsOpen)
 }
@@ -148,10 +157,104 @@ function safePath(L, a, b, others = null) {
   return a2 && b2 ? roomPath(L, a2, b2) : null;
 }
 const walkOf = (path, now) => { const len = pathLength(path); return { path, len, ms: Math.max(500, len / MOVE_SPEED * 1000), t0: now }; };
+// ── UP AND DOWN A FLIGHT (actor-stairs.js) ──
+// A walk by a stair has the flight in it: to its foot (or its head) over the floor, then up it a tread a step, or the
+// flight and then the floor. The room you're in plays the whole of it, both ends of it being in the one flight, and the
+// room at the other end waits for that (syncWalks), so there's one body on it. `flight`: { o, up, cad, x, E, ms, len },
+// plain numbers, since a body's go to the street's worker.
+const SLOW_M = 0.9;   // metres of floor over which a walk slows to a stair, or picks up again off one
+const flightNums = (o) => ({ foot: [...o.foot], climb: [...o.climb], w: o.w, rise: o.rise, n: o.n, going: o.going, len: o.len, y0: o.y0 || 0, to: o.to, wall: o.wall, ...(o.form ? { form: o.form } : {}), ...(o.spiral ? { spiral: o.spiral, r: o.r } : {}) });
+const stairTo = (L, zone) => (zone && (L?.spec?.openings || []).find((q) => q.kind === 'stair' && q.to === zone)) || null;
+const stairOK = (L, o) => STAIRS.on && L.spec?.unit !== 'ft' && Array.isArray(o?.foot) && Array.isArray(o.climb) && o.n > 1 && o.rise > 0;
+// The floor's part of it, brought round to the flight in a curve, so they come to it already facing up it (or down it)
+// rather than turning on the bottom step. `path` ends at `end`, going `dir` there; a curve that would go through
+// something is tightened, and then left out.
+function curveOn(L, path, end, dir) {
+  const full = [...path, end], len = pathLength(full);
+  for (const R of [1.3, 0.8]) {
+    const r = Math.min(R, len), a = pathAt(full, len - r), l = Math.hypot(a.du, a.dv) || 1, d0 = [a.du / l * r, a.dv / l * r], d1 = [dir[0] * r, dir[1] * r], pts = [];
+    if (r < 0.1) break;
+    for (let i = 0; i <= 14; i++) {
+      const t = i / 14, t2 = t * t, t3 = t2 * t, h = [2 * t3 - 3 * t2 + 1, t3 - 2 * t2 + t, 3 * t2 - 2 * t3, t3 - t2];
+      pts.push([0, 1].map((k) => h[0] * a.at[k] + h[1] * d0[k] + h[2] * end[k] + h[3] * d1[k]));
+    }
+    if (pts.some((p) => Math.hypot(p[0] - end[0], p[1] - end[1]) > 0.55 && !roomFree(L, p[0], p[1]))) continue;
+    const keep = []; let s = 0;
+    for (let i = 0; i < full.length; i++) { if (i) s += Math.hypot(full[i][0] - full[i - 1][0], full[i][1] - full[i - 1][1]); if (s < len - r - 0.02) keep.push(full[i]); }
+    return [...keep, ...pts];
+  }
+  return full;
+}
+// `own`: this room plays the flight itself. Without it, the floor's part only, from or to the same place.
+function flightWalk(L, o0, up, floor, out, id, now, own = true) {
+  const o = flightNums(o0), p = stairPlan(o, up), cad = stairCadence(o, up, (crowdSeed(id + '|stair') & 0xffff) / 0x10000), x = sideOf(o, up), end = planEnd(o, up, !out), len = Math.abs(p.S[p.E] - p.S[0]);
+  const w = climbPlace({ o, up, tau: out ? 0 : p.E, x }).dir, path = !floor ? [end, end] : out ? curveOn(L, floor, end, w) : curveOn(L, [...floor].reverse(), end, [-w[0], -w[1]]).reverse(), fl = pathLength(path), climbS = own ? planTime(p, cad) : 0;
+  // the floor's own time: at the walk's pace, but for its last (or first) stretch, slowing to the stair's
+  const v = Math.min(MOVE_SPEED, planSpeed(p, cad, !out)), R = Math.min(SLOW_M, fl), tR = 2 * R / (MOVE_SPEED + v), tf = (fl - R) / MOVE_SPEED + tR;
+  return { path, len: fl + (own ? len : 0), floor: fl, floorMs: tf * 1000, ramp: { R, tR, v }, ms: (tf + climbS) * 1000, t0: now, flight: { o, up, cad, x, E: p.E, ms: climbS * 1000, len: own ? len : 0, way: w } };
+}
+// how far along the floor `t` seconds before its slow end (or after its slow start) somebody is
+const rampBack = (w, t) => { const { R, tR, v } = w.ramp; return t >= tR ? R + (t - tR) * MOVE_SPEED : v * t + 0.5 * (MOVE_SPEED - v) / (tR || 1) * t * t; };
+// Where a walk has somebody at `now`: { at, du, dv, gone (metres walked), climb, ground, tread, toClimb }, the last four
+// only on a flight or on the way to one.
+export function walkAt(w, now) {
+  const t = Math.max(0, Math.min(w.ms, now - w.t0)), F = w.flight;
+  if (!F) { const gone = t / w.ms * w.len, a = pathAt(w.path, gone); return { at: a.at, du: a.du, dv: a.dv, gone }; }
+  const onFloor = !F.ms || (w.out ? t < w.floorMs : t > F.ms);
+  if (onFloor) {
+    const d = w.out ? Math.max(0, w.floor - rampBack(w, (w.floorMs - t) / 1000)) : Math.min(w.floor, rampBack(w, (t - F.ms) / 1000)), a = pathAt(w.path, d);
+    // (facing along the flight by the time they're on it, whatever way the floor brought them)
+    const l = Math.hypot(a.du, a.dv) || 1, left = w.out ? w.floor - d : d, k0 = Math.max(0, 1 - left / 0.7), k = k0 * k0 * (3 - 2 * k0), dot = (a.du * F.way[0] + a.dv * F.way[1]) / l, cr = (a.du * F.way[1] - a.dv * F.way[0]) / l, th = Math.atan2(cr, dot) * k, c0 = Math.cos(th), s0 = Math.sin(th);
+    return { at: a.at, du: (a.du * c0 - a.dv * s0) / l, dv: (a.du * s0 + a.dv * c0) / l, gone: w.out ? d : F.len + d, ...(w.out ? { toClimb: w.floor - d } : {}) };
+  }
+  const c = { o: F.o, up: F.up, tau: Math.max(0, Math.min(F.E, (w.out ? t - w.floorMs : t) / 1000 * F.cad)), x: F.x }, q = climbPlace(c);
+  return { at: q.at, du: q.dir[0], dv: q.dir[1], gone: (w.out ? w.floor : 0) + Math.abs(q.s - stairPlan(F.o, F.up).S[0]), climb: c, ground: q.ground, tread: q.tread };
+}
+const climbing = (w, now) => !!w?.flight?.ms && !w.held && !!walkAt(w, now).climb;
+// ONE BODY ON A FLIGHT. The room you're in and the ones you can see into each hear of somebody going by a stair, one that
+// they've gone and the other that they've come. Whichever has them leaving plays first; the other's walk in is held, and
+// they're not drawn there, till it's done. `rooms` is every one's walks, [{ zone, walks }]. A walk in with nobody seen
+// leaving starts after a moment (HOLD_MS), in case the two messages came the other way round.
+// Somebody coming down to a room you've just left by the same stair: their climb is the other room's to play now, so
+// what's left of the walk here is the floor's part, waiting for it.
+export const floorOnly = (w, now) => ({ ...w, ms: w.ms - w.flight.ms, len: w.floor, flight: { ...w.flight, ms: 0, len: 0 }, held: true, met: true, since: now, t0: now });
+const HOLD_MS = 250;
+export function syncWalks(rooms, now) {
+  const seen = new Set(rooms.map((r) => r.zone));
+  for (const r of rooms) for (const [id, w] of r.walks || []) {
+    if (w.out || !w.stair) continue;
+    const other = rooms.some((q) => { const z = q !== r && q.walks?.get(id); return !!z && z.out && z.stair && now < z.t0 + z.ms; });
+    const hold = other || (!w.met && seen.has(w.from) && now - w.since < HOLD_MS);
+    if (other) w.met = true;
+    if (hold || w.held) w.t0 = now;
+    w.held = hold;
+  }
+}
+// YOU CROSS A STAIR WITH SOMEBODY ON IT: they carry on up it in the room you've come into, from the same tread. `walks` is
+// the room's you were in (`zone`), `L2` and `zone2` the one you're in now and `people` who's in it, null till the server's
+// said. Returns that room's walks.
+export function carryFlights(walks, zone, zone2, L2, people, you, now) {
+  const out = new Map();
+  for (const [id, w] of walks || []) {
+    // (the same room sent again: whoever's on the floor on their way to the stair or off it, or waiting on the climb,
+    // goes on doing it)
+    if (zone === zone2 && w.stair && !climbing(w, now) && now - w.t0 < w.ms && w.out !== !!people?.some((q) => q.id === id)) { out.set(id, w); continue; }
+    if (!climbing(w, now) || id === you) continue;
+    const F = w.flight, o = stairTo(L2, zone === zone2 ? F.o.to : F.o.to === zone2 ? zone : null);
+    if (!o || o.n !== F.o.n) continue;
+    const here = F.up === (o.wall === 'floor'), end = here && people ? placePeople(L2, people, you).find((q) => q.p.id === id && q.pose === 'stand') : null;
+    if (!here && people?.some((q) => q.id === id)) continue;
+    const floor = end ? safePath(L2, openingInside(L2, o).at, end.at) : null, n = flightWalk(L2, o, F.up, floor, !here, id, now);
+    n.t0 = now - walkAt(w, now).climb.tau / n.flight.cad * 1000 - (here ? 0 : n.floorMs);
+    out.set(id, { out: !here, stair: true, met: true, since: now, from: here ? o.to : null, p: end?.p || w.p, ...n });
+  }
+  return out;
+}
 // `walks` is the caller's Map, kept with the room: id -> { out, p, path, len, ms, t0 }. `before` is who was in the room.
 // `routes` is what they were on before this message (routesOf): a route's own `at` is where it began, so whoever has come
 // to the end of one would otherwise be walked the whole of it a second time.
-export function noteMoves(walks, L, msg, before, people, you, now, routes = null) {
+// `flights` (zone, out) says whether this room plays the flight itself for somebody going to (`out`) or coming from `zone`.
+export function noteMoves(walks, L, msg, before, people, you, now, routes = null, flights = () => true) {
   if (!L) return;
   const was = placePeople(L, before, you), nowAt = placePeople(L, people, you);
   // everybody else where they're stood now, or going to: what a walk goes round
@@ -161,6 +264,15 @@ export function noteMoves(walks, L, msg, before, people, you, now, routes = null
     const from = was.find((q) => q.p.id === g.id), w = from && wayTo(L, g.to), path = w && safePath(L, from.at, w.inside, othersOf(g.id));
     if (!path) continue;
     if (w.outside) path.push(w.outside);
+    if (w.flight) {
+      const p = { ...from.p, posture: 'standing', on: null }, was0 = walks.get(g.id);
+      // (gone again before they were off the stair they came by: they turn round on it)
+      const back = climbing(was0, now) && was0.flight.o.to === g.to ? walkAt(was0, now).climb.tau : null, up = w.flight.wall === 'ceiling';
+      const n = stairOK(L, w.flight) ? flightWalk(L, w.flight, up, path, true, g.id, now, flights(g.to, true)) : walkOf(path, now);
+      if (back != null && n.flight?.ms) n.t0 = now - n.floorMs - (n.flight.E - Math.min(n.flight.E, back)) / n.flight.cad * 1000;
+      walks.set(g.id, { out: true, stair: true, p, ...n });
+      continue;
+    }
     walks.set(g.id, { out: true, stairs: !!w.stairs, p: { ...from.p, posture: 'standing', on: null }, ...walkOf(path, now) });
   }
   for (const c of msg.came || []) {
@@ -169,6 +281,13 @@ export function noteMoves(walks, L, msg, before, people, you, now, routes = null
     if (!w || end.pose !== 'stand') continue;
     const inPath = safePath(L, w.inside, end.at, othersOf(c.id));
     if (!inPath) continue;
+    if (w.flight) {
+      const was0 = walks.get(c.id), back = was0?.out && climbing(was0, now) && was0.flight.o.to === c.from ? walkAt(was0, now).climb.tau : null, up = w.flight.wall === 'floor';
+      const n = stairOK(L, w.flight) ? flightWalk(L, w.flight, up, inPath, false, c.id, now, flights(c.from, false)) : walkOf(inPath, now);
+      if (back != null && n.flight?.ms) n.t0 = now - (n.flight.E - Math.min(n.flight.E, back)) / n.flight.cad * 1000;
+      walks.set(c.id, { out: false, stair: true, from: c.from, since: now, met: back != null, p: end.p, ...n });
+      continue;
+    }
     walks.set(c.id, { out: false, stairs: !!w.stairs, p: end.p, ...walkOf([...(w.outside ? [w.outside] : []), ...inPath], now) });
   }
   for (const [id, q] of walks) if (q.out && people.some((x) => x.id === id)) walks.delete(id);   // back before they were through
@@ -180,8 +299,16 @@ export function noteMoves(walks, L, msg, before, people, you, now, routes = null
     if (id === you || end.pose !== 'stand' || end.p.route || msg.came?.some((c) => c.id === id)) continue;
     const from = was.find((q) => q.p.id === id);
     if (!from || from.pose !== 'stand') continue;
-    const cur = walks.get(id), k = cur ? Math.min(1, (now - cur.t0) / cur.ms) : 1, rt = routes?.get(id),
-      start = cur && k < 1 ? pathAt(cur.path, k * cur.len).at : rt ? pathAt(rt.path, Math.min(1, (now - rt.t0) / rt.ms) * rt.len).at : from.at;
+    const cur = walks.get(id), k = cur ? Math.min(1, (now - cur.t0) / cur.ms) : 1, rt = routes?.get(id);
+    // (still on the stair, or waiting to be: the rest of it, then to the new place)
+    if (cur?.flight && !cur.out && k < 1 && (cur.held || climbing(cur, now))) {
+      const o = stairTo(L, cur.flight.o.to);
+      if (!o) continue;
+      const floor = safePath(L, openingInside(L, o).at, end.at, othersOf(id));
+      if (floor) { const n = flightWalk(L, o, cur.flight.up, floor, false, id, now, cur.flight.ms > 0); walks.set(id, { ...cur, ...n, p: end.p, t0: cur.t0 }); }
+      continue;
+    }
+    const start = cur && k < 1 ? walkAt(cur, now).at : rt ? pathAt(rt.path, Math.min(1, (now - rt.t0) / rt.ms) * rt.len).at : from.at;
     if (Math.hypot(end.at[0] - start[0], end.at[1] - start[1]) < MOVED) continue;
     // a dancer to or from her pole walks over the stages to it
     const dancer = /^pole/.test(end.p.manner || '') || /^pole/.test(from.p.manner || '');
@@ -204,41 +331,57 @@ export function routesOf(people, now) {
 // Whether anybody's still walking, so the caller works the records out again each frame until they've stopped.
 export const walking = (walks, now) => [...walks.values()].some((q) => now - q.t0 < q.ms);
 
+// Everybody on the move at `now`: id -> where they are ({ p, at, yaw, pose, lift, walk, gone }, with `climb`, `ground` and
+// `tread` on a flight and `toClimb` on the way to one), or null for somebody not to be drawn yet (syncWalks). Whoever's
+// walking in or out is where their walk has them, facing along it; whoever's on a route is along it, and stood at its end
+// once they're there, till the server says what they did. A route that came while they were still on a stair starts once
+// they're off it, from there.
+function movingNow(L, people, you, walks, routes, now) {
+  const moving = new Map();
+  if (walks) for (const [id, w] of walks) {
+    if (w.held) { moving.set(id, null); continue; }
+    if (now - w.t0 >= w.ms) continue;
+    const q = walkAt(w, now), r = w.flight && !w.out ? routes?.get(id) : null;
+    if (r) r.off = { at: w.path[w.path.length - 1], until: w.t0 + w.ms };
+    moving.set(id, { p: w.p, at: q.at, yaw: roomYaw(L, q.du, q.dv), pose: 'stand', lift: 0, walk: true, gone: q.gone, ...(q.climb ? { climb: q.climb, ground: q.ground, tread: q.tread } : {}), ...(q.toClimb != null ? { toClimb: q.toClimb } : {}) });
+  }
+  if (routes) for (const [id, r] of routes) {
+    const who = (people || []).find((x) => x.id === id);
+    if (!who || moving.has(id) || id === you || who.annex) continue;
+    if (r.off) {
+      const a = r.off.at, b = r.path[0], far = Math.hypot(a[0] - b[0], a[1] - b[1]) > 0.06;
+      if (far) r.path = [...(safePath(L, a, b) || [a, b]), ...r.path.slice(1)];
+      r.len = pathLength(r.path); r.ms = Math.max(r.ms, r.len / WALK_MAX * 1000); r.t0 = Math.max(r.t0, r.off.until); r.off = null;
+    }
+    const k = Math.max(0, Math.min(1, (now - r.t0) / r.ms)), at = pathAt(r.path, k * r.len);
+    if (k >= 1 && who.posture === 'lying') continue;   // (there, and the server has already said they've lain down)
+    moving.set(id, { p: who, at: at.at, yaw: roomYaw(L, at.du, at.dv), pose: 'stand', lift: 0, walk: k < 1, gone: k * r.len });
+  }
+  return moving;
+}
 // The room's people as the street's figure takes them: { t, x, y, z, hd, clip, ph, s, g } in absolute tiles, `hd` the
 // way they face as atan2 of the tile step (windshield.js streetActorPose's sense). `room` is a room-interiors.js entry.
 export function roomPeopleRecords(room, people, you = null, walks = null, now = 0, routes = null) {
   if (!room?.L || !room.M) return [];
   const L = room.L, out = [];
-  // whoever's walking in or out is where their walk has them, on the walk clip, facing along it
-  const moving = new Map();
-  if (walks) for (const [id, w] of walks) {
-    const k = Math.min(1, (now - w.t0) / w.ms);
-    if (k >= 1) { walks.delete(id); continue; }
-    const at = pathAt(w.path, k * w.len);
-    moving.set(id, { p: w.p, at: at.at, yaw: roomYaw(L, at.du, at.dv), pose: 'stand', lift: 0, walk: true, gone: k * w.len });
-  }
-  // and whoever's on a route is along it, and stood at its end once they're there, till the server says what they did
-  if (routes) for (const [id, r] of routes) {
-    const who = (people || []).find((x) => x.id === id);
-    if (!who || moving.has(id) || id === you || who.annex) continue;
-    const k = Math.min(1, (now - r.t0) / r.ms), at = pathAt(r.path, k * r.len);
-    moving.set(id, { p: who, at: at.at, yaw: roomYaw(L, at.du, at.dv), pose: 'stand', lift: 0, walk: k < 1, gone: k * r.len });
-  }
+  const moving = movingNow(L, people, you, walks, routes, now);
+  if (walks) for (const [id, w] of walks) if (!w.held && now - w.t0 >= w.ms) walks.delete(id);
   const placed = placePeople(L, people, you).filter((q) => !moving.has(q.p.id));
   for (const q of [...placed, ...moving.values()]) {
+    if (!q) continue;
     if (q.pose === 'lie') continue;
     // somebody drawn close up even standing (flags.figure.closeup: the In Between's attendant) is closeupBodies'
     // (an escort never, walking or not: he's printed into each room, and drawn whole on his way in he flashed first)
-    if (((q.p.figure?.closeup || closeupAlso.has(q.p.id)) && !q.walk) || q.p.escort) continue;
+    if (((q.p.figure?.closeup || alsoClose(q.p)) && !q.walk) || q.p.escort) continue;
     // where their feet go (`baseAt`: the floor, a stair's tread, a pit), as the Room Stage's placeOf has it; never
     // groundAt, which is a walker's floor and takes the top of a piece's climb, so somebody sat on a sofa or a chair (their
     // seat spot is inside it) was raised by the whole seat and sat at standing height. A stool's raise is `lift`
-    const g0 = (L.baseAt || L.groundAt) ? (L.baseAt || L.groundAt)(q.at[0], q.at[1]) || 0 : 0;
+    const g0 = q.ground != null ? q.ground : (L.baseAt || L.groundAt) ? (L.baseAt || L.groundAt)(q.at[0], q.at[1]) || 0 : 0;
     const W = L.world(q.at[0], q.at[1], g0 + (q.lift || 0)), P = roomPt(room.M, W);
     const Q = roomPt(room.M, [W[0] + Math.sin(q.yaw), W[1], W[2] + Math.cos(q.yaw)]);
     const p = q.p, g = figOf(p) || null;
     const t = token(p.id);
-    out.push({ t, x: room.gx + P[0], y: room.gy + P[1], z: P[2], hd: Math.atan2(Q[1] - P[1], Q[0] - P[0]), clip: q.walk ? 'walk' : clipOf(q), ...(q.walk ? { gd: q.gone * Math.abs(room.M[6] || 1) } : {}), ph: (parseInt(t, 36) % 1000) / 1000, s: p.sex === 'female' ? 1 : 0, ...(g ? { g } : {}) });
+    out.push({ t, x: room.gx + P[0], y: room.gy + P[1], z: P[2], hd: Math.atan2(Q[1] - P[1], Q[0] - P[0]), clip: q.walk ? 'walk' : clipOf(q), ...(q.walk ? { gd: q.gone * Math.abs(room.M[6] || 1) } : {}), ph: phaseOf(t, q.walk ? 'walk' : clipOf(q)), s: p.sex === 'female' ? 1 : 0, ...(g ? { g } : {}) });
   }
   return out;
 }
@@ -247,9 +390,11 @@ const restOf = (p) => (p.asleep ? 'sleep' : p.out ? 'out' : p.away ? 'away' : un
 // THE ROOM'S PEOPLE LYING DOWN, as the Room Stage poses them (room-stage.js bodiesNow): on the bed's own seat, its head
 // and its top, asleep or out cold, as close-up bodies for figurePeople in the room's frame. The street's crowd body can't
 // lie down, so roomPeopleRecords leaves them out and the room draws them close up instead (gl/interiors.js liveDraw).
-export function lyingBodies(L, people, you = null) {
+// Somebody still on their way there (`walks`, `routes`, as roomBodies takes them) is roomBodies' till they've arrived.
+export function lyingBodies(L, people, you = null, walks = null, now = 0, routes = null) {
   if (!L) return [];
-  return placePeople(L, people, you).filter((q) => q.pose === 'lie' && q.seat).map((q) => {
+  const moving = movingNow(L, people, you, walks, routes, now);
+  return placePeople(L, people, you).filter((q) => q.pose === 'lie' && q.seat && !moving.has(q.p.id)).map((q) => {
     const p = q.p, s = q.seat;
     return { id: p.id, seat: s, at: q.at, yaw: q.yaw, pose: 'lie', head: s.head, top: s.top, sculpt: true, sex: p.sex,
       figure: figOf(p), wear: p.wear, feel: p.feel,
@@ -259,13 +404,18 @@ export function lyingBodies(L, people, you = null) {
 
 // THE ROOM'S PEOPLE DRAWN CLOSE UP STANDING (flags.figure.closeup, docs/proposals/the-inbetween.md): a figure the
 // street's crowd body can't be, a 2.3 m attendant in mirror chrome, posed by figurePeople in the room's frame like the
-// people lying down. Somebody walking a route stays in the crowd till they've stopped.
-// Who else is drawn close up for now, by id, whatever their figure says: somebody playing at a chessboard in the room,
-// whose hands move the men (freelook-view.js owChessTick fills it).
+// people lying down. Somebody walking a route stays in the crowd till they've stopped (`walks`, `routes`: as roomBodies).
+// Who's playing at a chessboard in the room, by id (freelook-view.js owChessTick fills it). They're roomBodies' like
+// anybody else, so they pull their chair out and sit down in it; only with ROOM_FIGURES off are they drawn close up from
+// here, since their hands move the men and the crowd's body has none to do it with.
 export const closeupAlso = new Set();
-export function closeupBodies(L, people, you = null) {
+const alsoClose = (p) => !ROOM_FIGURES.on && closeupAlso.has(p.id);
+// walking, or held at a stair (null) till it's their turn on it. An escort is never anybody's but closeupBodies'
+const onTheMove = (moving, p) => { const m = moving.get(p.id); return !p.escort && m !== undefined && (m === null || !!m.walk); };
+export function closeupBodies(L, people, you = null, walks = null, now = 0, routes = null) {
   if (!L) return [];
-  return placePeople(L, people, you).filter((q) => (q.p.figure?.closeup || closeupAlso.has(q.p.id)) && q.pose !== 'lie' && q.pose !== 'down').map((q) => {
+  const moving = movingNow(L, people, you, walks, routes, now);
+  return placePeople(L, people, you).filter((q) => (q.p.figure?.closeup || alsoClose(q.p)) && q.pose !== 'lie' && q.pose !== 'down' && !onTheMove(moving, q.p)).map((q) => {
     const p = q.p;
     return { id: p.id, at: q.at, yaw: q.yaw, pose: q.pose === 'sit' ? 'sit' : 'stand', attitude: true, sculpt: true, sex: p.sex, figure: p.figure, wear: p.wear, feel: p.feel,
       manner: p.manner, mood: p.mood, ...(q.seat ? { seat: q.seat } : {}), ...(p.clip ? { clip: p.clip } : {}) };
@@ -276,7 +426,12 @@ export function closeupBodies(L, people, you = null) {
 // speak with and stood in every room walked in GLASS; now whoever's standing, sitting or walking is a close-up body for
 // figurePeople, as the Stage's bodiesNow makes them, and the crowd keeps only whoever's figure isn't built yet
 // (freelook-view.js owFigTick, `figTok`). `ROOM_FIGURES.on` false (`__roomFigures(false)`) puts the crowd back.
-// Lying down and flags.figure.closeup stay with lyingBodies and closeupBodies, so nobody is drawn twice.
+// Lying down and flags.figure.closeup stay with lyingBodies and closeupBodies.
+// ⚠ ONE BODY EACH. The three share everybody out between them: whoever's on the move is roomBodies' whatever they're going
+// to do when they get there, and the crowd leaves out whoever any of the three has (gl/room-people.js drawnClose, the one
+// rule for the page and the street's worker). Until 2026-12-29 a chess player was closeupBodies' and the crowd only left
+// out roomBodies' people, so once somebody sat down to a game their crowd body stood through their close-up one, with
+// another face and another coat, till the next message about the room (scripts/client/one-body.mjs holds it).
 export const ROOM_FIGURES = { on: true };
 // THE FRIDGE A RESIDENT HAS OPEN (freelook-view.js owFridgeTick): whose it is (`by`) and the door that swings for them
 // (`part`, gl/room-mesh.js swingParts: `pt` its hinge in the room's frame). fridgeOpen and fridgeLook hold the door in
@@ -315,8 +470,11 @@ function figOf(p) {
 //              back to it (actor-turn.js, feet and all: `square`), then the sit-down itself, the seated body's `settle`
 //   getting up the stand-up on the seat, then on their feet in front of it; a route the server gave them waits until
 //              they're up and starts from there, and with no route they walk to where they're stood
-// A seat with something in the way of the floor in front of it (a chair pulled up to a table, a stool at a bar) has no
-// room for it and they settle where they are, as before. Kept by layout, like the spots: id -> what they were last
+// A chair pulled up to a table is drawn out first and hitched in after, and the other way round getting up
+// (room-chairs.js `chairPlan`): beside it, the pull, a step round into the gap, the sit-down with the chair still out,
+// and in under them. A stool is got onto from beside it and swivelled round on (room-stools.js `stoolPlan`). A seat with
+// something else in the way of the floor in front of it (a bench at a table) has no room for any of it and they settle
+// where they are. Kept by layout, like the spots: id -> what they were last
 // asked to be and where they were last drawn, and id -> the sequence they're in.
 const settles = new WeakMap();
 const SEAT_WALK = 1.1, FT = FT_M;   // metres a second for the steps to a seat
@@ -358,48 +516,215 @@ function seatPath(L, a, b) {
 // sitting down or getting up, or null. `routes` is the caller's, whose entry for somebody getting up is held back.
 function settleOf(ST, L, q, now, routes) {
   const id = q.p.id, prev = ST.last.get(id), sitting = q.pose === 'sit' && !!q.seat, k = perMetre(L);
-  let s = ST.seq.get(id);
-  if (s && ((s.kind === 'sit') !== sitting || (sitting && s.seat !== q.seat))) { ST.seq.delete(id); s = null; }
+  let s = ST.seq.get(id), cut = null;
+  if (s && ((s.kind === 'sit') !== sitting || (sitting && s.seat !== q.seat))) { ST.seq.delete(id); cut = s; s = null; }
   if (!s && prev && SEAT.on) {
-    if (sitting && prev.pose === 'stand' && prev.at) {
-      const sb = standBy(L, q.seat);
-      if (sb) {
+    if (cut?.plan && prev.at) s = chairTurn(L, q, prev, cut, sitting, now);
+    else if (cut?.stool && prev.at) s = stoolTurn(L, q, prev, cut, sitting, now);
+    if (s) { /* on from where they were */ }
+    else if (sitting && prev.pose === 'stand' && prev.at) {
+      const stool = stoolPlan(L, q.seat, prev.at, othersAt(ST, id)), sb = stool ? null : standBy(L, q.seat), plan = sb || stool ? null : chairPlan(L, q.seat, prev.at, othersAt(ST, id));
+      if (stool) s = stoolSit(L, q, prev, stool, now);
+      else if (plan) s = chairSit(L, q, prev, plan, now);
+      else if (sb) {
         const by = sb.at, far = Math.hypot(by[0] - prev.at[0], by[1] - prev.at[1]) > 0.06 * k, path = far ? seatPath(L, prev.at, by) : null, len = path ? pathLength(path) : 0;
         const end = path ? pathAt(path, len) : null, walkYaw = end ? roomYaw(L, end.du, end.dv) : prev.yaw ?? q.yaw;
         s = { kind: 'sit', seat: q.seat, t0: now, by, z: sb.z, path, len, walk: far ? Math.max(0.3, len / k / SEAT_WALK) : 0, turn: turnTime(q.yaw - walkYaw, { stopped: far, square: true }) + 0.12 };
       }
     } else if (!sitting && q.pose === 'stand' && prev.pose === 'sit' && prev.seat) {
-      const sb = standBy(L, prev.seat);
-      if (sb) s = { kind: 'rise', seat: prev.seat, t0: now, by: sb.at, z: sb.z, yaw: prev.seat.yaw || 0, lift: prev.lift || 0 };
+      const stool = stoolPlan(L, prev.seat, q.at, othersAt(ST, id)), sb = stool ? null : standBy(L, prev.seat), plan = sb || stool ? null : chairPlan(L, prev.seat, q.at, othersAt(ST, id));
+      if (stool) s = stoolRise(L, prev, stool, now);
+      else if (plan) s = chairRise(L, prev, plan, now);
+      else if (sb) s = { kind: 'rise', seat: prev.seat, t0: now, by: sb.at, z: sb.z, yaw: prev.seat.yaw || 0, lift: prev.lift || 0 };
+    } else if (!sitting && q.pose === 'stand' && prev.foot && prev.at) {
+      // (called off before they'd got there: nothing to get up from, they walk to where they're wanted from where they are)
+      s = { kind: 'rise', seat: prev.seat, t0: now - SEAT.rise * 1000, by: prev.at };
     }
     if (s) ST.seq.set(id, s);
   }
   if (!s) return null;
   const t = (now - s.t0) / 1000;
+  if (s.plan) return chairNow(ST, L, q, s, t, now, routes);
+  if (s.stool) return stoolNow(ST, L, q, s, t, now, routes);
   if (s.kind === 'sit') {
-    if (t < s.walk) { const gone = (t / s.walk) * s.len, a = pathAt(s.path, gone); return { pose: 'stand', at: a.at, yaw: roomYaw(L, a.du, a.dv), walk: true, gone, seat: undefined, lift: 0 }; }
-    if (t < s.walk + s.turn) return { pose: 'stand', at: s.by, yaw: q.yaw, square: true, seat: undefined, lift: 0 };
+    if (t < s.walk) { const gone = (t / s.walk) * s.len, a = pathAt(s.path, gone); return { pose: 'stand', at: a.at, yaw: roomYaw(L, a.du, a.dv), walk: true, gone, seat: undefined, lift: 0, foot: true }; }
+    if (t < s.walk + s.turn) return { pose: 'stand', at: s.by, yaw: q.yaw, square: true, seat: undefined, lift: 0, foot: true };
     const p = (t - s.walk - s.turn) / SEAT.sit;
     if (p < 1) return { settle: { p, up: false, z: s.z } };
     ST.seq.delete(id);
     return null;
   }
   // getting up: their route waits for them to be on their feet, and starts in front of the seat
-  const r = routes?.get(id), upMs = SEAT.rise * 1000;
-  if (r && !r.rose && r.path?.length) {
-    r.rose = true; r.path = [s.by, ...r.path]; r.len = pathLength(r.path);
-    const end = r.t0 + r.ms; r.t0 = Math.max(r.t0, s.t0 + upMs); r.ms = Math.max(end - r.t0, r.len / k / WALK_MAX * 1000);
-  }
+  const r = holdRoute(L, routes, id, s.by, s.t0 + SEAT.rise * 1000);
   if (t < SEAT.rise) return { pose: 'sit', at: [s.seat.u, s.seat.v], yaw: s.yaw, seat: s.seat, lift: s.lift, walk: false, settle: { p: t / SEAT.rise, up: true, z: s.z } };
-  if (!r && !q.walk) {
-    // nowhere they were sent: the steps from in front of the seat to where they're stood
-    if (!s.off) { const far = Math.hypot(q.at[0] - s.by[0], q.at[1] - s.by[1]) > 0.06 * k, path = far ? seatPath(L, s.by, q.at) : null, len = path ? pathLength(path) : 0; s.off = { path, len, walk: far ? Math.max(0.3, len / k / SEAT_WALK) : 0 }; }
-    const u = s.off.walk ? (t - SEAT.rise) / s.off.walk : 1;
-    if (u < 1) { const gone = u * s.off.len, a = pathAt(s.off.path, gone); return { pose: 'stand', at: a.at, yaw: roomYaw(L, a.du, a.dv), walk: true, gone }; }
-  }
+  // nowhere they were sent: the steps from in front of the seat to where they're stood
+  const off = !r && !q.walk ? stepsOff(L, s, s.by, q.at, t - SEAT.rise) : null;
+  if (off) return off;
   ST.seq.delete(id);
   return null;
 }
+// somebody getting up who's been sent somewhere: their route waits till `till` (ms), and starts from where they are then
+function holdRoute(L, routes, id, from, till) {
+  const r = routes?.get(id);
+  if (r && !r.rose && r.path?.length) {
+    r.rose = true; r.path = [from, ...r.path]; r.len = pathLength(r.path);
+    const end = r.t0 + r.ms; r.t0 = Math.max(r.t0, till); r.ms = Math.max(end - r.t0, r.len / perMetre(L) / WALK_MAX * 1000);
+  }
+  return r;
+}
+// the walk from `from` to where they're stood, `t` seconds into it, or null once they're there (kept on `s`)
+function stepsOff(L, s, from, to, t) {
+  const k = perMetre(L);
+  if (!s.off) { const far = Math.hypot(to[0] - from[0], to[1] - from[1]) > 0.06 * k, path = far ? seatPath(L, from, to) : null, len = path ? pathLength(path) : 0; s.off = { path, len, walk: far ? Math.max(0.3, len / k / SEAT_WALK) : 0 }; }
+  const u = s.off.walk ? t / s.off.walk : 1;
+  if (!(u < 1)) return null;
+  const gone = Math.max(0, u) * s.off.len, a = pathAt(s.off.path, gone);
+  return { pose: 'stand', at: a.at, yaw: roomYaw(L, a.du, a.dv), walk: true, gone };
+}
+// ── sitting down at a table and getting up from it (room-chairs.js) ──
+const othersAt = (ST, id) => [...ST.last].filter(([k, v]) => k !== id && v.at).map(([, v]) => v.at);
+// a walk from one place to another: where it goes, how long it takes, and the way they face at the end of it
+function legOf(L, a, b, yaw, path = null, speed = SEAT_WALK) {
+  const k = perMetre(L), far = Math.hypot(b[0] - a[0], b[1] - a[1]) > 0.06 * k, p = far ? path || seatPath(L, a, b) : null, len = p ? pathLength(p) : 0, end = p ? pathAt(p, len) : null;
+  return { path: p, len, s: far ? Math.max(0.3, len / k / speed) : 0, yaw: end ? roomYaw(L, end.du, end.dv) : yaw, at: b };
+}
+const onLeg = (L, g, t, base) => { const gone = Math.min(1, t / g.s) * g.len, a = pathAt(g.path, gone); return { pose: 'stand', at: a.at, yaw: roomYaw(L, a.du, a.dv), walk: true, gone: base + gone, seat: undefined, lift: 0 }; };
+const turnOf = (to, from, stopped) => turnTime(to - from, { stopped, square: true }) + 0.1;
+// Facing the table all through it: they turn to it once, at the back of the chair, and sidestep in and out of the gap
+const SIDLE = 0.85;   // metres a second, round the corner of a chair
+const chairIn = (r) => [['round', r.s], ['square', 0.15], ['sit', SEAT.sit], ['in', CHAIR.in]], chairOut = (r) => [['round', r.s], ['put', CHAIR.put]];
+const legIn = (L, plan, yaw, from = plan.stand) => legOf(L, from, plan.by, yaw, from === plan.stand ? [from, plan.round, plan.by] : [from, plan.by], SIDLE);
+const legOut = (L, plan, yaw, from = plan.by) => legOf(L, from, plan.stand, yaw, from === plan.by ? [from, plan.round, plan.stand] : [from, plan.stand], SIDLE);
+function chairSit(L, q, prev, plan, now) {
+  const yaw = q.yaw ?? q.seat.yaw ?? 0, to = legOf(L, prev.at, plan.stand, prev.yaw ?? yaw), round = legIn(L, plan, yaw);
+  return { kind: 'sit', seat: q.seat, t0: now, plan, yaw, to, round, steps: [['walk', to.s], ['face', turnOf(yaw, to.yaw, to.s > 0)], ['pull', CHAIR.pull], ...chairIn(round)] };
+}
+function chairRise(L, prev, plan, now) {
+  const yaw = prev.yaw ?? prev.seat.yaw ?? 0, round = legOut(L, plan, yaw);
+  return { kind: 'rise', seat: prev.seat, t0: now, plan, yaw, round, steps: [['out', CHAIR.out], ['rise', SEAT.rise], ...chairOut(round)] };
+}
+// told the other thing part of the way through one (`cut`, as last drawn): on from where they and the chair are, or null
+// when they've not got to the chair yet or have done with it
+function chairTurn(L, q, prev, cut, sitting, now) {
+  const { plan, name, p, yaw } = cut, back = (fn, e) => { for (let x = 0; x < 1; x += 0.01) if (fn(x) >= e) return x; return 1; };
+  const go = (kind, steps, more = {}, done = 0) => ({ kind, seat: cut.seat, t0: now - done * steps[0][1] * 1000, plan, yaw, from: p, steps, ...more });
+  if (sitting) {
+    if (cut.kind !== 'rise' || cut.seat !== q.seat) return null;
+    if (name === 'out') return go('sit', [['in', CHAIR.in]], {}, back((x) => hitch(x).e, 1 - hitch(p, true).e));
+    if (name === 'rise') return go('sit', [['up', (1 - p) * SEAT.rise], ['sit', SEAT.sit], ['in', CHAIR.in]]);
+    if (name === 'round') { const round = legIn(L, plan, yaw, prev.at); return go('sit', chairIn(round), { round }); }
+    if (name === 'put') { const round = legIn(L, plan, yaw); return go('sit', [['pull', CHAIR.pull], ...chairIn(round)], { round }, back((x) => pullAt(x).e, pullAt(p, true).e)); }
+    return null;
+  }
+  if (cut.kind !== 'sit') return null;
+  if (name === 'pull') return go('rise', [['put', CHAIR.put]], {}, back((x) => 1 - pullAt(x, true).e, 1 - pullAt(p).e));
+  if (name === 'round' || name === 'square') { const round = legOut(L, plan, yaw, prev.at); return go('rise', chairOut(round), { round }); }
+  const round = legOut(L, plan, yaw);
+  if (name === 'sit' || name === 'up') return go('rise', [[name === 'sit' ? 'down' : 'up', (1 - p) * (name === 'sit' ? SEAT.sit : SEAT.rise)], ...(name === 'sit' ? [['rise', SEAT.rise]] : []), ...chairOut(round)], { round });
+  if (name === 'in') return go('rise', [['out', CHAIR.out], ['rise', SEAT.rise], ...chairOut(round)], { round }, back((x) => hitch(x, true).e, 1 - hitch(p).e));
+  return null;
+}
+function chairNow(ST, L, q, s, t, now, routes) {
+  const id = q.p.id, P = s.plan, up = s.kind === 'rise', all = s.steps.reduce((x, [, d]) => x + d, 0);
+  const r = up ? holdRoute(L, routes, id, P.stand, s.t0 + all * 1000) : null;
+  let name = null, u = t, len = 0;
+  for (const [n, d] of s.steps) { if (u < d) { name = n; len = d; break; } u -= d; }
+  const p = len ? u / len : 1, chair = (e, turn = 0) => ST.chairs.set(P.id, { plan: P, e, turn, t: now }), stood = { pose: 'stand', yaw: s.yaw, square: true, seat: undefined, lift: 0, foot: true, tabled: true };
+  const sat = (e, more) => ({ pose: 'sit', at: P.seatAt(e), yaw: s.yaw, seat: s.seat, lift: 0, walk: false, tabled: true, ...more });
+  const settle = (x, rising) => { chair(1, rising ? 0 : P.swing * Math.max(0, 1 - 1.8 * x)); return sat(1, { settle: { p: x, up: rising, z: P.z } }); };
+  s.name = name; s.p = p;
+  switch (name) {
+    case 'walk': return { ...onLeg(L, s.to, u, 0), foot: true };
+    case 'face': return { ...stood, at: P.stand };
+    case 'pull': case 'put': { const h = pullAt(p, name === 'put'); chair(h.e, P.swing * h.e); return { ...stood, at: P.stand, hold: { side: P.hand, w: P.gripAt(h.e), k: h.k, shape: 'clasp' }, lean: h.lean }; }
+    // (`dir`: the way they're stepping off the way they face, the corner of the chair taken in a curve)
+    case 'round': {
+      chair(1, P.swing * (up ? p : 1));
+      const g = s.round, d = p * g.len, a = pathAt(g.path, Math.max(0, d - 0.26 * perMetre(L))), b = pathAt(g.path, Math.min(g.len, d + 0.26 * perMetre(L))), w = roomYaw(L, b.at[0] - a.at[0], b.at[1] - a.at[1]) - s.yaw;
+      return { ...onLeg(L, g, u, up ? 0 : s.to?.len || 0), yaw: s.yaw, dir: w - 2 * Math.PI * Math.round(w / (2 * Math.PI)), foot: true };
+    }
+    case 'square': chair(1, P.swing); return { ...stood, at: P.by };
+    // (squared up under them as they come down on to it; `down` and `up` are the rest of one they were told out of)
+    case 'sit': return settle(p, false);
+    case 'down': return settle(s.from + (1 - s.from) * p, false);
+    case 'rise': return settle(p, true);
+    case 'up': return settle(s.from + (1 - s.from) * p, true);
+    case 'in': case 'out': {
+      const h = hitch(p, up), e = up ? h.e : 1 - h.e, own = P.hand === 'R' ? 'L' : 'R';
+      chair(e);
+      return sat(e, { scoot: { p, d: P.S.d / perMetre(L), up }, hold: { side: own, w: P.edgeAt((own === 'L' ? 1 : -1) * P.nL), k: edgeHold(p), shape: 'clasp' } });
+    }
+  }
+  const off = up && !r && !q.walk ? stepsOff(L, s, P.stand, q.at, t - all) : null;
+  if (off) return off;
+  ST.seq.delete(id);
+  return null;
+}
+// ── getting on and off a stool (room-stools.js, actor-stool.js) ──
+// beside it with their back to it, up onto it, and round to the bar; the same backwards to get off. `yaw` is the way they
+// face getting on, `from` and `d` where a turn starts and how far it goes
+const spinStep = (name, d) => (spinTime(d) ? [[name, spinTime(d)]] : []);
+const shortYaw = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+function stoolSit(L, q, prev, P, now) {
+  const to = legOf(L, prev.at, P.by, prev.yaw ?? P.yaw);
+  return { kind: 'sit', seat: q.seat, t0: now, stool: P, lift: q.lift || 0, to, from: P.yaw, d: P.d, steps: [['walk', to.s], ['face', turnOf(P.yaw, to.yaw, to.s > 0)], ['sit', SEAT.sit], ...spinStep('on', P.d)] };
+}
+function stoolRise(L, prev, P, now, from = prev.yaw ?? P.seatYaw) {
+  const d = shortYaw(P.yaw - from);
+  return { kind: 'rise', seat: prev.seat, t0: now, stool: P, lift: prev.lift || 0, from, d, steps: [...spinStep('off', d), ['rise', SEAT.rise]] };
+}
+// told the other thing part of the way through (`cut`, as last drawn): on from where they are, or null when they aren't on
+// the stool yet or are off it
+function stoolTurn(L, q, prev, cut, sitting, now) {
+  const { stool: P, name, p, lift } = cut, go = (kind, from, d, steps) => ({ kind, seat: cut.seat, t0: now, stool: P, lift, half: p, from, d, steps });
+  const back = shortYaw(P.seatYaw - (prev.yaw ?? P.yaw)), out = shortYaw(P.yaw - (prev.yaw ?? P.yaw));
+  if (sitting) {
+    if (cut.kind !== 'rise' || cut.seat !== q.seat) return null;
+    if (name === 'off') return go('sit', prev.yaw, back, spinStep('on', back));
+    return name === 'rise' ? go('sit', P.yaw, P.d, [['up', (1 - p) * SEAT.rise], ['sit', SEAT.sit], ...spinStep('on', P.d)]) : null;
+  }
+  if (cut.kind !== 'sit') return null;
+  if (name === 'on') return go('rise', prev.yaw, out, [...spinStep('off', out), ['rise', SEAT.rise]]);
+  return name === 'sit' ? go('rise', P.yaw, 0, [['down', (1 - p) * SEAT.sit], ['rise', SEAT.rise]]) : null;
+}
+function stoolNow(ST, L, q, s, t, now, routes) {
+  const id = q.p.id, P = s.stool, up = s.kind === 'rise', all = s.steps.reduce((x, [, d]) => x + d, 0);
+  const r = up ? holdRoute(L, routes, id, P.by, s.t0 + all * 1000) : null;
+  let name = null, u = t, len = 0;
+  for (const [n, d] of s.steps) { if (u < d) { name = n; len = d; break; } u -= d; }
+  const p = len ? u / len : 1, sat = (yaw, more) => ({ pose: 'sit', at: [s.seat.u, s.seat.v], yaw, seat: s.seat, lift: s.lift, walk: false, tabled: true, ...more });
+  const settle = (x, rising) => sat(P.yaw, { settle: { p: x, up: rising, z: STOOL.z } });
+  s.name = name; s.p = p;
+  switch (name) {
+    case 'walk': return { ...onLeg(L, s.to, u, 0), foot: true };
+    case 'face': return { pose: 'stand', at: P.by, yaw: P.yaw, square: true, seat: undefined, lift: 0, foot: true, tabled: true };
+    case 'sit': return settle(p, false);
+    case 'down': return settle(s.half + (1 - s.half) * p, false);
+    case 'rise': return settle(p, true);
+    case 'up': return settle(s.half + (1 - s.half) * p, true);
+    // (the hand on the bar pulls them round, and lets go as they get there)
+    case 'on': case 'off': return sat(s.from + s.d * spinAt(p, s.d).e, { spin: { p, d: s.d }, ...(P.hold ? { hold: { side: P.hand, w: P.hold, k: smoothOf(0, 0.2, p) * (1 - smoothOf(0.74, 1, p)), shape: 'clasp' } } : {}) });
+  }
+  const off = up && !r && !q.walk ? stepsOff(L, s, P.by, q.at, t - all) : null;
+  if (off) return off;
+  ST.seq.delete(id);
+  return null;
+}
+const smoothOf = (a, b, x) => { const u = Math.max(0, Math.min(1, (x - a) / (b - a))); return u * u * (3 - 2 * u); };
+// The chairs that are out from their tables now ([{ plan, e, turn }], room-chairs.js chairRows makes them rows for the
+// shader). One nobody has hold of any more (they left the room, or were sent off half way) goes back on its own.
+export function chairsOut(L, now = 0) {
+  const ST = L && settles.get(L);
+  if (!ST?.chairs?.size) return NO_CHAIRS;
+  const out = [];
+  for (const [id, c] of ST.chairs) {
+    const stale = now - c.t > 60, left = stale ? Math.max(0, c.e - (now - c.t) / 700) : c.e;
+    if (left <= 0.001) { if (stale) ST.chairs.delete(id); continue; }
+    out.push({ plan: c.plan, e: left, turn: c.turn * left / c.e });
+  }
+  return out;
+}
+const NO_CHAIRS = [];
 // `walks` and `routes` as roomPeopleRecords takes them; a walker's `walked` is how far they've come, for their step.
 // `face` ({ name, at: [u, v] }): who you're talking to turns to face you where you stand, stood still, as the Stage's
 // room-talk.js faceYou has them
@@ -435,26 +760,13 @@ function downNow(ST, q, now) {
 }
 export function roomBodies(L, people, you = null, walks = null, now = 0, routes = null, face = null) {
   if (!L) return [];
-  const moving = new Map();
-  if (walks) for (const [id, w] of walks) {
-    const k = Math.min(1, (now - w.t0) / w.ms);
-    if (k >= 1) continue;
-    const at = pathAt(w.path, k * w.len);
-    moving.set(id, { p: w.p, at: at.at, yaw: roomYaw(L, at.du, at.dv), pose: 'stand', walk: true, gone: k * w.len });
-  }
-  if (routes) for (const [id, r] of routes) {
-    const who = (people || []).find((x) => x.id === id);
-    if (!who || moving.has(id) || id === you || who.annex) continue;
-    const k = Math.min(1, (now - r.t0) / r.ms), at = pathAt(r.path, k * r.len);
-    moving.set(id, { p: who, at: at.at, yaw: roomYaw(L, at.du, at.dv), pose: 'stand', walk: k < 1, gone: k * r.len });
-  }
-  const out = [];
+  const moving = movingNow(L, people, you, walks, routes, now), out = [];
   let ST = settles.get(L);
-  if (!ST) settles.set(L, (ST = { last: new Map(), seq: new Map(), down: new Map() }));
+  if (!ST) settles.set(L, (ST = { last: new Map(), seq: new Map(), down: new Map(), chairs: new Map() }));
   const seen = new Set();
   for (const q0 of [...placePeople(L, people, you).filter((x) => !moving.has(x.p.id)), ...moving.values()]) {
-    const p = q0.p;
-    if (!p || q0.pose === 'lie' || p.escort || ((p.figure?.closeup || closeupAlso.has(p.id)) && !q0.walk && q0.pose !== 'down')) continue;
+    const p = q0?.p;
+    if (!p || q0.pose === 'lie' || p.escort || ((p.figure?.closeup || alsoClose(p)) && !q0.walk && q0.pose !== 'down')) continue;
     // on the floor, on the way down to it, or getting up off it
     const dn = downNow(ST, q0, now);
     if (dn) {
@@ -465,13 +777,17 @@ export function roomBodies(L, people, you = null, walks = null, now = 0, routes 
     // sitting down or getting up, they're drawn where that has them (settleOf)
     const sq = settleOf(ST, L, q0, now, routes), q = sq ? { ...q0, ...sq } : q0;
     seen.add(p.id);
-    ST.last.set(p.id, { pose: q0.pose, seat: q0.seat || null, lift: q0.lift || 0, at: q.at, yaw: q.yaw });
+    // (`foot`: told they're sat but still on their feet on the way to it, so there's nothing to get up from)
+    const foot = !!q.foot && q0.pose === 'sit';
+    ST.last.set(p.id, { pose: foot ? 'stand' : q0.pose, ...(foot ? { foot } : {}), seat: q0.seat || null, lift: q0.lift || 0, at: q.at, yaw: q.yaw });
     const turn = face?.at && !sq && !q.walk && q.pose !== 'sit' && String(p.name || '').toLowerCase() === String(face.name || '').toLowerCase();
     // (on their way to a seat, or getting up off one, what they'll do sat or did sat isn't played stood)
     const told = sq ? {} : p.clip ? { clip: fridgeHand(L, p, q.at, turn ? null : q.yaw, p.clip), ...(p.clipAge != null ? { clipAge: clipAgeOf(p, now) } : {}), ...(Array.isArray(p.toss) ? { toss: L.world(p.toss[0], p.toss[1], p.toss[2]) } : {}) } : {};
     out.push({ id: p.id, name: p.name, at: q.at, yaw: turn ? roomYaw(L, face.at[0] - q.at[0], face.at[1] - q.at[1]) : q.yaw, pose: q.pose === 'sit' ? 'sit' : 'stand', ...(q.seat ? { seat: q.seat } : {}), ...(q.lift ? { lift: q.lift } : {}),
-      ...(q.settle ? { settle: q.settle } : {}), ...(q.square ? { square: true } : {}), attitude: true,
-      ...(q.walk ? { clip: 'walk', walked: q.gone } : told), sculpt: true, sex: p.sex, figure: figOf(p), wear: p.wear, feel: p.feel,
+      ...(q.settle ? { settle: q.settle } : {}), ...(q.scoot ? { scoot: q.scoot } : {}), ...(q.spin ? { spin: q.spin } : {}), ...(q.tabled ? { tabled: true } : {}), ...(q.hold ? { reach: q.hold } : {}), ...(q.lean ? { lean: q.lean } : {}), ...(q.dir != null ? { dir: q.dir } : {}), ...(q.square ? { square: true } : {}), attitude: true,
+      ...(q.walk ? { clip: 'walk', walked: q.gone } : told), ...(q.climb ? { climb: q.climb, ground: q.ground, tread: q.tread } : {}), ...(q.toClimb != null ? { toClimb: q.toClimb } : {}), sculpt: true, sex: p.sex, figure: figOf(p), wear: p.wear, feel: p.feel,
+      // (a small thing done on cue, `npc.moment`, and whether it's a player, who nobody has chatting on their own)
+      ...(p.moment ? { moment: p.moment } : {}), ...(p.look ? { player: true } : {}),
       ...(p.gait ? { gait: p.gait } : {}), rest: restOf(p), manner: p.manner, mood: p.mood, meal: p.meal, order: p.order, ...(p.bar ? { bar: p.bar } : {}),
       // a dancer's clothes as the tips have them (plugins/roomstage `undress`), and who she's looking at (`watch`, [u, v, h])
       ...(p.undress ? { undress: p.undress } : {}), ...(p.fav ? { fav: p.fav } : {}), ...(p.tipBy ? { tipBy: p.tipBy } : {}), ...(Array.isArray(p.watch) ? { watch: L.world(p.watch[0], p.watch[1], p.watch[2]) } : {}) });

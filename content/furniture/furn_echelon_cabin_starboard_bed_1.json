@@ -1,0 +1,42 @@
+{
+  "description": "A single bed with a red blanket, made up tight.",
+  "flags": {
+    "aliases": [
+      "bed",
+      "forward bed",
+      "single bed"
+    ],
+    "interactions": [
+      "lie",
+      "sit",
+      "sleep"
+    ],
+    "look": {
+      "arche": "bed",
+      "dims": [
+        0.9,
+        1.86,
+        0.56
+      ],
+      "dress": "berth",
+      "fabric": "#8a332e",
+      "form": "platform",
+      "wear": 0.04,
+      "wood": "#4a3020"
+    },
+    "spot": {
+      "along": 0.6,
+      "wall": "left"
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_echelon_cabin_starboard_bed_1",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "the forward bed",
+  "object_type": "furniture",
+  "power_draw_kw": null,
+  "price": null,
+  "zone_id": "zone_echelon_cabin_starboard"
+}

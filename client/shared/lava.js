@@ -23,7 +23,7 @@ export function lavaTopZ(x, y, ms) {
     const r = Math.hypot(x - l.x, y - l.y), lake = (l.craterFloor ?? 0.7) * l.peakTiers * BAND_Z;
     const level = Math.min(ground, lake) + e.lake * (1 - ss(l.crater, l.crater * LAKE_SPREAD, r));
     if (level > ground + 0.02 && (z != null || r < l.crater)) z = level;   // past the crater only the river carries it
-    if (e.power > 0.3 && r < FOUNTAIN_R) z = lake + (6 + 24 * (1 - r / FOUNTAIN_R)) * e.power;
+    if (e.fire > 0.3 && r < FOUNTAIN_R) z = lake + (6 + 24 * (1 - r / FOUNTAIN_R)) * e.fire;
   }
   return z;
 }

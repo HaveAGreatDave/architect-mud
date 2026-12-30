@@ -14,7 +14,11 @@
       "item_drink_embassy_reserve",
       "item_drink_rust_whiskey",
       "item_drink_glow_cocktail"
-    ]
+    ],
+    "spot": {
+      "along": 8.1,
+      "wall": "left"
+    }
   },
   "hp": null,
   "hp_max": null,

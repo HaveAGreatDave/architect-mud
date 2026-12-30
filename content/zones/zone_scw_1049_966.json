@@ -2,10 +2,8 @@
   "ambient_theme": "wasteland",
   "description": "Something has crossed this red ground many times: feet, dogs, all going two ways. South, a dark line runs along the horizon.",
   "exits": {
-    "east": "zone_scw_1050_966",
     "north": "zone_scw_1049_965",
-    "south": "zone_scw_1049_967",
-    "west": "zone_scw_1048_966"
+    "south": "zone_scw_1049_967"
   },
   "flags": {
     "ambient_pool": "scarletwastes_hardpan",

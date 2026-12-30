@@ -7,10 +7,12 @@
   "ambient_theme": "indoors",
   "bg_color": "#1a1620",
   "color": "#efe6ff",
-  "description": "The landing on the owner's deck, hushed and carpeted in something deep enough to lose a coin in. Smoked glass runs down both sides. The staircase goes DOWN to the foyer and on UP to the bridge. You can LOOK EAST or WEST out across the Basin.",
+  "description": "The landing on the upper deck, hushed and carpeted in something deep enough to lose a coin in. Smoked glass runs down both sides. The main saloon is FORWARD (NORTH) and the dining room AFT (SOUTH). The staircase goes DOWN to the foyer and UP to the sky lounge. You can LOOK EAST or WEST out across the Basin.",
   "exits": {
     "down": "zone_echelon_foyer",
-    "up": "zone_echelon_bridge"
+    "north": "zone_echelon_saloon",
+    "south": "zone_echelon_dining",
+    "up": "zone_echelon_sky"
   },
   "flags": {
     "always_lit": true,
@@ -20,14 +22,65 @@
     "floor": "linoleum",
     "is_building": true,
     "is_interior": true,
+    "needs_power": true,
+    "open_house": "way",
     "room": {
       "balcony": false,
+      "cover": {
+        "wall": "cloth"
+      },
       "d": 4,
       "decor": {
-        "downlights": true,
+        "art": [
+          {
+            "at": -2.2,
+            "h": 0.9,
+            "lamp": true,
+            "seed": 12,
+            "w": 1.5,
+            "wall": "back",
+            "y": 1.4
+          },
+          {
+            "at": 2.62,
+            "h": 0.8,
+            "lamp": true,
+            "seed": 58,
+            "w": 1.2,
+            "wall": "front",
+            "y": 1.5
+          }
+        ],
+        "downlights": [
+          [
+            0,
+            3.4,
+            0.45
+          ],
+          [
+            0,
+            0.55,
+            0.4
+          ],
+          [
+            2.6,
+            0.6,
+            0.5
+          ],
+          [
+            -2.7,
+            3.2,
+            0.5
+          ],
+          [
+            2.6,
+            3.2,
+            0.5
+          ]
+        ],
         "edgelight": {
           "hex": "#cfe6ff",
-          "k": 1.6
+          "k": 1.3
         },
         "holos": [
           {
@@ -35,17 +88,17 @@
               -2.7,
               2.1
             ],
-            "show": "ship",
             "r": 0.38,
-            "y": 1.15,
-            "turn": 90
+            "show": "ship",
+            "turn": 90,
+            "y": 1.15
           }
         ],
         "runner": {
           "hex": "#2a1f2e"
         },
         "walls": {
-          "hex": "#3b2a1e",
+          "hex": "#6e4c34",
           "kind": "walnut",
           "on": [
             "back",
@@ -55,8 +108,8 @@
       },
       "doors": {
         "down": [
-          -0.24,
-          3.15
+          -0.14,
+          2.67
         ]
       },
       "face": 0,
@@ -81,10 +134,16 @@
           ]
         ]
       },
+      "mood": {
+        "air": 0.2,
+        "bounce": 1.2,
+        "fill": 1.26,
+        "gain": 1.55
+      },
       "stair": {
         "at": [
           1.2,
-          1.21
+          1.46
         ],
         "climb": "back",
         "form": "companion",
@@ -98,7 +157,7 @@
       "studio": false,
       "tone": {
         "accent": "#b8913e",
-        "ceiling": "#141414",
+        "ceiling": "#e2d8c6",
         "trim": "#0b0b0b",
         "wall": "#1a1820"
       },
@@ -112,6 +171,6 @@
   "grid_z": 2,
   "id": "zone_echelon_landing",
   "map_id": "map_echelon",
-  "name": "Echelon — Stair Landing",
+  "name": "Echelon: Stair Landing",
   "parent_zone": "zone_echelon_exterior"
 }

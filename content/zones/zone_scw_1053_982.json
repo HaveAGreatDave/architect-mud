@@ -3,8 +3,7 @@
   "description": "Grey water, soap, and the smell of wet stone. Two people are unblocking a channel with a rod and are enjoying it far more than the job warrants.",
   "exits": {
     "north": "zone_scw_1053_981",
-    "south": "zone_scw_1053_983",
-    "west": "zone_scw_1052_982"
+    "south": "zone_scw_1053_983"
   },
   "flags": {
     "ambient_pool": "scarletwastes_tank_row",

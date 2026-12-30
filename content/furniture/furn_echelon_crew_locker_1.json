@@ -1,0 +1,38 @@
+{
+  "description": "A steel locker with a name on tape across the door, gone over twice in different pens.",
+  "flags": {
+    "aliases": [
+      "locker",
+      "lockers",
+      "first locker"
+    ],
+    "container": 15000,
+    "interactions": [
+      "open"
+    ],
+    "look": {
+      "arche": "store",
+      "dims": [
+        0.6,
+        0.48,
+        1.8
+      ],
+      "form": "locker",
+      "wear": 0.04
+    },
+    "spot": {
+      "along": -2.3,
+      "wall": "back"
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_echelon_crew_locker_1",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "the first crew locker",
+  "object_type": "container",
+  "power_draw_kw": null,
+  "price": null,
+  "zone_id": "zone_echelon_crew"
+}

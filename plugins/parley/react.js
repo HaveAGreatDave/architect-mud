@@ -7,6 +7,7 @@
 import { getRelation, relationTier, adjustRelation, relationAtLeast } from '../../server/engine/relations.js';
 import { setNpcMood } from '../../server/engine/npc-mood.js';
 import { setFlag } from '../../server/engine/flags.js';
+import { gatherHookSync } from '../../server/engine/plugins.js';
 import { genericLines } from './generic.js';
 import { getZoneNpcs, templateOf } from '../../server/engine/world.js';
 import { sportsMention, sportsLine } from './sports.js';
@@ -126,6 +127,19 @@ function pickFresh(pool, used) {
   const line = from[Math.floor(Math.random() * from.length)];
   used.add(line);
   return line;
+}
+
+// A line that asks for something another plugin does: `npc.request` (sync) → { line, key?, ended? } or null. A chess
+// regular asked for a game (plugins/gametable) is the first. It comes before anything they'd say about the words;
+// `parsed.act` says when they came as an insult, which is the plugin's to turn down.
+export function requested(npc, player, parsed) {
+  if (!npc) return null;
+  const r = gatherHookSync('npc.request', { npc, player, parsed })[0];
+  if (!r?.line) return null;
+  const talk = talkOf(player.id, npc.id), rel = getRelation(player, npc.id);
+  talk.asked = null;
+  adjustRelation(player, npc.id, { familiarity: 1, reason: 'parley:request' });
+  return { line: splitLine(r.line), key: r.key || 'request', tier: relationTier(rel), ended: !!r.ended, generic: false };
 }
 
 // → { line: { act, say }, key, tier, ended, generic }. Anybody can answer: an NPC's own

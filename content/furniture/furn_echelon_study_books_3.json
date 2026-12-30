@@ -1,0 +1,39 @@
+{
+  "description": "Two shelves of swollen paperbacks with the covers coming off. Thrillers, mostly.",
+  "flags": {
+    "aliases": [
+      "paperbacks",
+      "thrillers",
+      "books",
+      "bookcase"
+    ],
+    "interactions": [
+      "examine"
+    ],
+    "look": {
+      "arche": "store",
+      "dims": [
+        1.5,
+        0.34,
+        2.2
+      ],
+      "form": "bookcase",
+      "wear": 0.04,
+      "wood": "#4a3020"
+    },
+    "spot": {
+      "along": 4.1,
+      "wall": "right"
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_echelon_study_books_3",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "the paperbacks",
+  "object_type": "furniture",
+  "power_draw_kw": null,
+  "price": null,
+  "zone_id": "zone_echelon_study"
+}

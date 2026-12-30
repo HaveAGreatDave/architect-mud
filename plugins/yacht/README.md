@@ -1,7 +1,7 @@
 # yacht
 
-**Purpose** — The Echelon, the invite-only admin superyacht in Coldwater Basin. This plugin owns
-the vessel's access control and (in later slices) its movement and emergency broadcast. The rooms,
+**Purpose** — The Echelon, the private superyacht in Coldwater Basin. This plugin owns
+who may board her, who may steer her, how she moves and what her crew do. The rooms,
 furniture, and NPCs are plain world content flagged `flags.yacht`; the plugin is the law that keeps
 the wrong people off the deck.
 
@@ -20,27 +20,78 @@ None (specialized actions). Registers a lock type and a move gate imperatively:
 
 - `invite <player>` — add a player to the invite list (admin only).
 - `uninvite <player>` — remove a player from the invite list (admin only).
-- `invites` — list the invite list (admin only). Admins operate the console but are NOT approved
+- `invite everyone` opens her to visitors and `uninvite everyone` shuts her again ([open house](#open-house)).
+- `con <player>` lets somebody steer her and run her engines, and `con back` takes it back. `con` says who has it (Cyd and admins).
+- `invites` — list the invite list (admin only), with whether she's open and who has the con. Admins operate the console but are NOT approved
   to board until they add themselves; only the owner (Cyd) and listed players have access.
-- `sail <n|s|e|w>` / `helm` — steer the Echelon one water tile from her bridge (admin only). Each
-  move starts a 5-minute cooldown. `helm` (or `sail` with no direction) shows position / cooldown /
-  dock status. Only the exterior tile's `grid_x/grid_y` change; the interior map never moves. Coming
-  to rest beside a `flags.pier` tile auto-lowers the gangway.
-- `dock` — manually lower/retract the gangway to an adjacent pier (admin only).
+- `helm` takes the wheel on her bridge, and lets go of it. `helm chase` opens the view of her from astern. The console's
+  controls can all be typed too: `helm half ahead`, `helm port 15`, `helm auto`, `helm berth` ([the list](../../docs/systems-helm.md#verbs-pluginsyachtindexjs-admin-only-from-her-bridge)).
+- `sail` with no direction says where she is and what she's doing.
+- `sail <direction or bearing> [bell]` brings her round to that heading and holds it (from her bridge, for Cyd, an admin or whoever has the con, as every order to her is).
+- `sailto <x> <y> [bell]` lays in a passage to a water tile, and alongside if there's a pier there.
+- `engine` below says how her engines and generators are. `engine start|stop|trip|reset [port|starboard|both|one|two|generators|all]`
+  works them, and `engine board` stands you at the control room's board (looking is anybody's, working them takes the con).
+- `stop` is the ordinary stop verb, and from her bridge it takes the way off her.
+- `dock` lowers the gangway to the pier she's lying beside, or brings it in.
 
 ## Movement & docking notes
 
-The exterior tile shares a coordinate with the underlying Basin water tile; the yacht "floats over"
-it. The gangway is a runtime `zone_exit_overrides` exit (`source='yacht_dock'`) wired both ways
-between the exterior tile and the pier, guarded by the `yacht:board` gate — so only invitees walk
-aboard, while anyone already aboard may step ashore. Getting underway tears every gangway exit down
-first. The vessel's position lives in the content column `zones.grid_x/grid_y`, so a `content:import`
-(deploy) resets her to her home tile — intended.
+How she moves is in [systems-helm.md](../../docs/systems-helm.md#how-she-moves). In this folder, `ship.js` is the ship on
+the real Basin (planning, rehearsing and running a passage, with no server in it), `wheel.js` is who has the wheel and what
+their hands are asking for, `engines.js` is the engine room and the watch who keep it
+([how it works](../../docs/systems-helm.md#the-engine-room)), and `index.js` is the orders and what follows from them.
+
+- **Her exterior zone's `grid_x`/`grid_y` follow her tile by tile, in RAM**, and `vessel.moved` is emitted each time. The
+  interior map never moves. Where she lies is written to the world flag `yacht_echelon_pos` when she stops and read back at
+  boot, so a deploy doesn't bring her home.
+- **She floats over the water tile under her.** Open water to her is `isNavigable`: water by its terrain, with no pier or
+  building on it.
+- **The gangway is two `zone_exit_overrides` rows** (`source='yacht_dock'`), one each way between her exterior and the pier,
+  guarded by `yacht:board`: only guests walk aboard, and anybody aboard may step ashore. It goes down when she comes to rest
+  alongside, starboard-to, and comes in the moment she gets under way.
+- **Nobody steps off her while she's under way**: the free camera's `footstep` refuses, since the next tile is water.
+- `regress.js` gives her real orders and runs her clock forward (`hurry`), then puts her back where she lay (`putBack`).
+
+## Open house
+
+`house.js` is who's a visitor and where they may go, with no server in it. While she's open, anybody may walk aboard while
+she's alongside, and everybody sees her on the map. It's one world flag, `yacht_open_house`, so she stays open through a restart.
+
+- **A room is open because its zone says so:** `flags.open_house`, `'room'` for somewhere to visit and `'way'` for a hall, stair
+  or side deck on the way there. `scripts/content/echelon-dress.mjs` writes it (`OPEN_HOUSE`). Every open room can be reached
+  through the others, or `regress.js` fails.
+- **The gate says no, and the door says it first.** `yacht:board` refuses a visitor anywhere else, and the `room.barred` hook has
+  plugins/roomstage show them that door shut, locked and with nothing to hack. It's an ordinary door to everybody else.
+- **A visitor is never smitten.** One who turns up somewhere private (teleported, or logged in there) is walked back up to the
+  foyer. That includes anybody who flies in on an open day.
+- **Shutting her** doesn't put anybody in the water. Visitors are told once she's alongside, have two minutes, and then they're
+  walked to the pier. One who logged out aboard while she was open counts as a visitor when they're back, so the same happens to them.
+- Being on the invite list is as it was: the whole ship but Cyd's suite.
+
+## Her crew
+
+Five people, written by `scripts/content/echelon-crew.mjs` with their shifts, bunks, rounds and talk (`--check` fails a spot
+nobody can walk to, a round outside its shift, or an hour with nobody on watch). `crew.js` runs them.
+
+| | Post | Shift | What they do for you |
+|---|---|---|---|
+| Beatriz Solano, captain | bridge | 06 to 18 | Takes the wheel when you let go, and answers orders |
+| Oskar Lund, engineer | control room | 08 to 20 | Starts the engines when the bridge rings, as fast as they can walk there |
+| Dewi Haldane, chief steward | saloon | 09 to 21 | Meets visitors in the foyer |
+| Linh Tran, chef | galley | 05 to 14, 16 to 20 | Sends lunch up in the dining room lift at 13:00 and supper at 19:00 |
+| Wim Sorrell, deckhand | bridge | 18 to 06 | The night watch, the lines and the gangway |
+
+- **They use the ordinary NPC engine**: shifts, home life and sleep. `flags.no_outing` keeps them aboard, and `flags.bunk` says
+  which bed is whose. `flags.ship_crew` says what somebody does (`does`), their `rounds` and their `spots` in each room.
+- **Where they stand is a spot in their room**, off its furniture (`spots.js`), and it changes every 50 seconds. The Room text says
+  the same thing you'd see (`describe`), so the text game has it too.
+- **They can be sent for** (`call`). With nobody on shift the ship runs herself, as she did before there was a crew: an engine is
+  still started, and it says the watch below did it.
 
 ## Minimap visibility
 
 Registers a `registerMinimapNodeFilter` predicate (engine seam in `world.js`) so the Echelon's
-exterior tile renders as a boat **only** for invitees/admins; everyone else sees the open water tile
+exterior tile renders as a boat **only** for invitees/admins, or everybody while she's open; everyone else sees the open water tile
 underneath it (the yacht floats over a real Basin water tile, and `applyMinimapVisibility` resolves
 the overlap per viewer). The filter is backed by an in-memory `invitedIds` cache (the DB stays the
 security source of truth; the cache only feeds the sync display path). Applies to the sidebar minimap
@@ -82,7 +133,7 @@ mechanism is never disclosed. Furniture: `furn_echelon_closet_embassy` / `furn_e
 
 ## Access model
 
-Three layers, in the order a body gets aboard: `yachtlock` (interior doors) → `yacht:board` (the
+Three layers, in the order a body gets aboard (a visitor on an open day passes the second as far as the open rooms, and the third never touches them): `yachtlock` (interior doors) → `yacht:board` (the
 gangway) → `zone.entered` smite (the backstop). Owner: Cyd (an admin).
 
 ### The waterline

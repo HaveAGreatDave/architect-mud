@@ -93,17 +93,26 @@ function vn3h(a, b, c) {
 }
 
 let DATA3 = null;
+function planes3(out, from, to) {
+  const N = VNOISE3_N;
+  for (let z = from; z < to; z++) for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) out[(z * N + y) * N + x] = vn3h(x, y, z);
+  return out;
+}
+// The cube worked out a few planes at a time, for a page that knows it will want it (tv-stage.js warmTvPictures): in
+// one go it was 0.16 s of the frame a TV's first person was drawn in.
+export async function readyValueNoise3(step = 4) {
+  if (DATA3) return;
+  const N = VNOISE3_N, out = new Float32Array(N * N * N);
+  for (let z = 0; z < N && !DATA3; z += step) { planes3(out, z, Math.min(N, z + step)); await new Promise((r) => setTimeout(r, 0)); }
+  DATA3 ??= out;
+}
 const TEX3 = new WeakMap();
 export function valueNoise3Texture(ctx) {
   const gl = ctx.__raw || ctx;
   let t = TEX3.get(gl);
   if (t && !gl.isContextLost()) return t;
   if (typeof gl.createTexture !== 'function') return null; // a gate's fake GL: nothing to sample
-  if (!DATA3) {
-    const N = VNOISE3_N;
-    DATA3 = new Float32Array(N * N * N);
-    for (let z = 0; z < N; z++) for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) DATA3[(z * N + y) * N + x] = vn3h(x, y, z);
-  }
+  if (!DATA3) DATA3 = planes3(new Float32Array(VNOISE3_N ** 3), 0, VNOISE3_N);
   t = gl.createTexture();
   gl.bindTexture(gl.TEXTURE_3D, t);
   gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);

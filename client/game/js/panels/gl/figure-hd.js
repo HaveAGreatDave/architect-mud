@@ -27,12 +27,13 @@ import { FACE, HAIRLINE_GLSL, eyeAdjust } from '../actor-head.js';
 import { PORTRAIT, portraitOk, portraitPath } from '../face-portrait.js';
 import { MARKS, paintMarks } from '../face-marks.js';
 const NO_EYE = [0, 1, 1, 0];
-import { createFaceAtlasFeed } from './face-atlas.js';
+import { createFaceAtlasFeed, offPageImage } from './face-atlas.js';
 import { clubOf, clubsRev, paintCrest } from '../club-crest.js';
 import { declareProgram, layerProgramAsync, holdCompile } from './programs.js';
 import { VNOISE3_N, bindValueNoise3 } from './core/valuenoise.js';
 import { THIGH_AT, KNEE_Y, WAIST_Y } from '../figure-proportion.js';
 import { ROOM_LIGHT_GLSL } from './room-light.js';
+import { SUN_HEAD_GLSL, SUN_PANE_GLSL, SUN_MAPS_GLSL, FIG_SUN_GLSL, SUN_LIVE_UNITS } from './room-sun.js';
 import { occlusionOf } from '../figure-occlusion.js';
 import { HOUSE, dimCol } from './house-style.js';
 import { handsOfGrip, FINGER_GLSL, HAND_WRIST, handKOf } from './figure-hands.js';
@@ -163,6 +164,7 @@ function marksTexture(gl, m) {
   M.set(m.key, t);
   return t;
 }
+const WOUNDS = new Float32Array(16);
 const NO_EXPR = new Float32Array(4);   // no mood: uExpr all zero
 const NO_KEY = new Float32Array(4);    // no key light of their own: uKeyP's w 0
 const DEF_FACEV = [1, 1, 0.8, 0], NO_BEARD_A = new Float32Array(4), NO_BEARD_B = new Float32Array(3);
@@ -775,6 +777,8 @@ layout(location = 7) in vec3 aNorF0;
 layout(location = 8) in float aAo;     // how shut in the vertex is (figure-occlusion.js): 1 open, 0 shut
 #define FLEX_TILT
 ${SKIN_VS_GLSL}
+${SUN_HEAD_GLSL}${SUN_PANE_GLSL}
+out vec3 vSun;   // the window the sun comes to it by (gl/room-sun.js sunPane)
 uniform mat4 uVP;
 uniform vec3 uEye;
 out vec3 vPos; out vec3 vNor; out vec3 vNorF; out vec3 vRest; out vec3 vMouthP; out vec2 vUv; out float vAux; out float vAo; flat out float vSlot;
@@ -790,6 +794,7 @@ ${FACELESS_GLSL}void main() {
   vMouthP = mouthMorph(psdBend(flexPush(capRound(holdPush(hR * aPosC + hO, aPosC, aAux), aPosC, sN, sNF), aPosC, aNor), aPosC), aSlot, aUv);
   sN += gFlexN; sNF += gFlexN;
   vec3 p = polePress(hairSway(drape(skinPos(faceLift(vMouthP, aSlot), aPosC), aPosC, aSlot, aAux), aPosC, aSlot, aAux, aUv));
+  vSun = uSunTo.w > 0.5 ? sunPane(p) : vec3(0.0);
   vPos = p; vNor = skinAll(vec4(hR * sN, 0.0)); vNorF = skinAll(vec4(hR * sNF, 0.0)); vRest = aPosC;
   if (gLap > 0.0) { vNor = mix(vNor, vec4(sN, 0.0) * gLapM, gLap); vNorF = mix(vNorF, vec4(sNF, 0.0) * gLapM, gLap); }
   vUv = aUv; vAux = aAux; vAo = aAo; vSlot = aSlot;
@@ -981,6 +986,7 @@ uniform sampler2D uBadgeTex; // a club's crest for a cap (uBadge 9), painted fro
 uniform vec3 uScarf;         // a scarf's own colour (flags.figure.scarf_col), x below 0 for the shirt slot's
 uniform vec3 uHatF;          // a cap's front panels (flags.figure.hat_front), x below 0 for the hat's own colour
 uniform vec3 uHatU;          // the underside of its brim (hat_under), x below 0 for the hat's own colour
+uniform vec4 uWound[4]; uniform float uWounds;   // blood through the clothes: where in the rest pose, and how far it's spread (0 of them is none)
 uniform float uGrit;         // how hard a life shows: 0 clean, 0.5 worn, 1 hardened (scars, grime and stubble on the face; grime, scuffs and chips on the clothes)
 uniform float uSmile;        // a settled grin, painted over the mouth: 0 none, 1 all of it
 uniform vec4 uExpr;          // their mood (client/shared/expressions.js): inner brows knit, inner brows lifted, lid (-1 narrow, +1 wide), mouth's corners down
@@ -1004,6 +1010,8 @@ uniform float uAnat;         // 1 on the fitted body (figure.js fittedBody): its
 uniform vec3 uSoma;          // what a body's weight shows on bare skin: muscle, ribs, fat (figure.js somaOf)
 out vec4 outColor;
 ${ROOM_LIGHT_GLSL}
+${SUN_HEAD_GLSL}${SUN_MAPS_GLSL}${FIG_SUN_GLSL}
+in vec3 vSun;
 ${FACE_GLSL}
 ${HAIRLINE_GLSL}
 float hh(float x) { return fract(sin(x * 127.1 + 311.7) * 43758.5453); }
@@ -2199,6 +2207,13 @@ float mutPaint(int s, int piece, vec3 r, vec2 uv, inout vec3 base, inout float m
   } else if (piece == ${FIG_PIECE.blade}) {
     base = mix(base * 1.1, accL, 0.2);
     mat = 3.0;
+  } else if (piece >= ${FIG_PIECE.vine} && piece <= ${FIG_PIECE.pistil}) {
+    // living thorn (figure-vine.js): near-black stems with a green in them, dark leaves, dark red flowers
+    float n = vn3(r * 150.0);
+    if (piece == ${FIG_PIECE.vine}) { base = mix(vec3(0.040, 0.032, 0.022), vec3(0.092, 0.086, 0.044), n); mat = 1.0; }
+    else if (piece == ${FIG_PIECE.leaf}) { base = mix(vec3(0.045, 0.095, 0.040), vec3(0.085, 0.150, 0.055), n); mat = 1.0; }
+    else if (piece == ${FIG_PIECE.petal}) { base = mix(vec3(0.20, 0.006, 0.014), vec3(0.40, 0.016, 0.026), n); mat = 1.0; }
+    else { base = vec3(0.62, 0.36, 0.08); mat = 1.0; }
   }
   if (flesh && (uMut & 16384) != 0) {
     // one colour over all the skin, keeping its light and dark: blue, red, violet, as the comics colour them
@@ -3355,6 +3370,18 @@ void main() {
 #if FIG_HEAD == 0 && FIG_BARE
   ink = max(ink, propPaint(s, piece, vUv, base, mat, glow));
 #endif
+  // blood soaking through from a hit (a film's, client/shared/stage-action.js): a dark patch with a broken edge that
+  // has run down, wetter in its middle
+  if (uWounds > 0.5) {
+    float bn = vn3(vRest * 31.0) * 0.62 + vn3(vRest * 88.0) * 0.38, bl = 0.0, wet = 0.0;
+    for (int i = 0; i < 4; i++) {
+      if (float(i) > uWounds - 0.5) break;
+      vec3 dw = vRest - uWound[i].xyz; dw.y *= dw.y < 0.0 ? 0.52 : 1.2; dw.z *= 0.8;
+      float rad = 0.02 + 0.115 * uWound[i].w, dd = length(dw) + (bn - 0.5) * 0.085 * (0.35 + uWound[i].w);
+      bl = max(bl, 1.0 - smoothstep(rad - 0.006, rad + 0.004, dd)); wet = max(wet, 1.0 - smoothstep(rad * 0.45, rad * 0.55, dd));
+    }
+    base = mix(base, mix(vec3(0.21, 0.008, 0.014), vec3(0.1, 0.004, 0.008), wet), 0.94 * bl);
+  }
   // shut-in places darker: the baked occlusion (figure-occlusion.js), softly over the whole body, and the
   // light kept a little lower down, where the room's light doesn't reach
   // (bare skin above the armpit takes no crease shade beside the arm: baked where the arm lies against the body, it
@@ -3371,6 +3398,8 @@ void main() {
   vec3 dFull, sFull, diff, spec;
   roomLight(vPos, key, v, mat, dFull, sFull);
   roomLight(vPos, n, v, mat, diff, spec);
+  float sunK = uSunTo.w > 0.5 ? sunPast(vPos + uSunTo.xyz * 0.012, vSun) : 0.0;
+  if (sunK > 0.0) { key = normalize(mix(key, uSunTo.xyz, sunK) + vec3(0.0, 1e-3, 0.0)); dFull += uSunC * sunK; }
   float lit;
   // the scalp under the hair's edge is painted on the face but lights as hair, or it shows through on dark skin
   bool bald = uFace.z > 4.5 && skulletHair(vRest) < 0.5;
@@ -4220,12 +4249,15 @@ export function createFigureLayer(gl,{ half = false, panels = false, quick = fal
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
   gl.bindTexture(gl.TEXTURE_2D, null);
-  const feed = createFaceAtlasFeed({ half, ink: true });
+  const feed = createFaceAtlasFeed({ half, ink: true, Img: offPageImage() });
+  let early = null;
+  try { early = feed.poll(); } catch { early = null; }   // on its way before anybody's drawn
   // whether the faces are in yet: until then every face is the stand-in (a one-frame shot waits on it, card-photo.js)
   let atlasIn = false;
   function pollAtlas() {
     let img = null;
-    try { img = feed.poll(); } catch { img = null; }
+    try { img = early || feed.poll(); } catch { img = null; }
+    early = null;
     if (!img) return;
     // ⚠ FLIPPED, NOT PREMULTIPLIED AND NOT COLOUR-CONVERTED: the four channels are masks
     // (actor-faces.js), as gl/actors.js uploads them
@@ -4420,6 +4452,9 @@ export function createFigureLayer(gl,{ half = false, panels = false, quick = fal
       for (const LIT of LITS) {
       gl.useProgram(LIT.p);
       gl.uniformMatrix4fv(LIT.u('uVP'), false, vp);
+      // no sun on them but in a room whose light sets it (gl/room-light-uniforms.js env.sun). In it the sun is their key,
+      // so the form's shadow, its hatching and its shine all turn to the window with it
+      gl.uniform1i(LIT.u('uSunMap'), SUN_LIVE_UNITS[0]); gl.uniform1i(LIT.u('uSunCity'), SUN_LIVE_UNITS[1]); gl.uniform4f(LIT.u('uSunTo'), 0, 0, 0, 0);
       light(LIT);
       gl.activeTexture(gl.TEXTURE1);
       gl.bindTexture(gl.TEXTURE_2D, atlas);
@@ -4515,6 +4550,7 @@ export function createFigureLayer(gl,{ half = false, panels = false, quick = fal
         { const fv = r.faceV || DEF_FACEV; gl.uniform4f(LIT.u('uFaceV'), portOn ? 0 : fv[0], fv[1], fv[2], fv[3]); }
         gl.uniform1f(LIT.u('uAge'), r.age || 0); gl.uniform1f(LIT.u('uSlack'), framedPose(r.key?.frame)?.slack || 0);
         gl.uniform1f(LIT.u('uGrit'), r.grit || 0);
+        { const W = r.wounds; s1(LIT, 'uWounds', W ? Math.min(4, W.length) : 0); if (W?.length) { WOUNDS.fill(0); W.slice(0, 4).forEach((w, i) => WOUNDS.set(w, i * 4)); gl.uniform4fv(LIT.u('uWound'), WOUNDS); } }
         gl.uniform1f(LIT.u('uSmile'), r.smile || 0);
         gl.uniform4fv(LIT.u('uExpr'), r.expr || NO_EXPR);
         gl.uniform1f(LIT.u('uSneer'), r.sneer || 0);

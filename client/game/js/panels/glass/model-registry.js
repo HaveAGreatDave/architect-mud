@@ -82,6 +82,7 @@ export const NAMED_MODELS = {
   thedeadpigeon:                  { type: 'divebar',   pal: 'ty_bar_b',    neon: '#5fd0ff', perch: true },
   thecherrypit:                   { type: 'strip',     pal: 'ty_club',     neon: '#ff4a9a' },
   rationnine:                     { type: 'market',    pal: 'ty_r9_cream', neon: '#ffe6b0', trade: 'grocery', noKit: true, mark: ['Ration', '9'] },   // glass/models/ration.js; `mark` is the roundel's ribbon word and its numeral, both neon. 'Ration', not 'RATION': deadNeon rolls a dead letter on the capitals
+  nicosnoodlebar:                 { type: 'noodle_counter', pal: 'ty_px_brick', neon: '#ff6a24', trade: 'noodlebar', noKit: true },   // glass/models/noodle-counter.js; any other noodle_bar still draws the plain `noodlebar` arm
   ohmsweetohm:           { type: 'techstall', pal: 'ty_tech',     neon: '#5fd0ff' },
   deadspaceinteriors:             { type: 'showroom',  pal: 'ty_showroom', neon: '#7dff6a' },
   secondskin:                     { type: 'boutique',  pal: 'ty_boutique', neon: '#ff4a9a' },
@@ -96,7 +97,28 @@ export const NAMED_MODELS = {
   // standing in for a rampart, a hedge and a dam. Named, because one building_type has to cover
   // three structures that have nothing in common but being long.
   thewall:                        { type: 'trm_wall',  pal: 'ty_trm_wall' },
-  thethornwall:                   { type: 'thornwall', pal: 'ty_thorn' },
+  thethornwall:                  { type: 'thornwall', pal: 'ty_sw_scorch', bare: 1, fine: 1 },
+  // The Thornwarren's towers, its landmark and what stands between (docs/proposals/scarletwastes-rebuild.md). `side` is
+  // which way along the tower's own front the road lies, so each gate tower draws its half of the face over it.
+  // `fine` keeps a building's small faces at any range a walker can be (gl/world.js lodTile): here they're the fangs, the
+  // bones and the bars, where in the city they're window trim.
+  thorntower:                    { type: 'sw_tower', pal: 'ty_sw_scorch', bare: 1, sm: 1, fine: 1 },
+  northgatewesttower:            { type: 'sw_gatetower', pal: 'ty_sw_scorch', bare: 1, sm: 1, side: -1, fine: 1 },
+  northgateeasttower:            { type: 'sw_gatetower', pal: 'ty_sw_scorch', bare: 1, sm: 1, side: 1, fine: 1 },
+  sallygatewesttower:            { type: 'sw_gatetower', pal: 'ty_sw_scorch', bare: 1, sm: 1, side: 1, fine: 1 },
+  sallygateeasttower:            { type: 'sw_gatetower', pal: 'ty_sw_scorch', bare: 1, sm: 1, side: -1, fine: 1 },
+  thefallenairliner:             { type: 'sw_plane', pal: 'ty_sw_hull', bare: 1, sm: 1, fine: 1 },
+  thecages:                      { type: 'sw_cages', pal: 'ty_sw_rust', bare: 1, fine: 1 },
+  scrapshanty:                   { type: 'sw_shanty', pal: 'ty_sw_rust', bare: 1, fine: 1 },
+  bonehall:                      { type: 'sw_wreck', pal: 'ty_sw_scorch', bare: 1, v: 0, fine: 1 },
+  roadgibbets:                   { type: 'sw_wreck', pal: 'ty_sw_scorch', bare: 1, v: 1, fine: 1 },
+  buriedlorry:                   { type: 'sw_wreck', pal: 'ty_sw_scorch', bare: 1, v: 2, fine: 1 },
+  skulltotem:                    { type: 'sw_wreck', pal: 'ty_sw_scorch', bare: 1, v: 3, fine: 1 },
+  standingwing:                  { type: 'sw_wreck', pal: 'ty_sw_scorch', bare: 1, v: 4, fine: 1 },
+  // Blackdamp, the Null's hideout under Mount Cinder (docs/proposals/blackdamp.md; glass/models/blackdamp.js)
+  thelookout:                    { type: 'bd_lookout', pal: 'ty_ot_dark', bare: 1, sm: 1, fine: 1 },
+  themasthouse:                  { type: 'bd_mast_house', pal: 'ty_ot_dark', bare: 1, sm: 1, fine: 1 },
+  thevent:                       { type: 'bd_vent', pal: 'ty_ot_dark', bare: 1, sm: 1, fine: 1 },
   thedam:                         { type: 'damwall',   pal: 'ty_dam' },
   // ── The seven civics ───────────────────────────────────────────────────────
   // All seven carried building_type 'civic', which TYPE_MODEL aliased to the police model. Named
@@ -108,10 +130,10 @@ export const NAMED_MODELS = {
   thecreche:                      { type: 'trm_creche', pal: 'ty_trm_creche' },
   thewakinghall:                  { type: 'trm_hall',   pal: 'ty_trm_hall' },
   thegatehouse:                   { type: 'trm_gate',   pal: 'ty_trm_gate' },
-  thethorngate:                   { type: 'sw_gate',    pal: 'ty_sw_gate' },
-  thechorusden:                   { type: 'sw_den',     pal: 'ty_sw_den' },
-  theroofwalk:                    { type: 'sw_roofwalk', pal: 'ty_sw_walk' },
-  thewhelpingroom:                { type: 'sw_whelp',   pal: 'ty_sw_whelp' },
+  thethorngate:                  { type: 'sw_gate', pal: 'ty_sw_rust', bare: 1, fine: 1 },
+  thechorusden:                  { type: 'sw_den', pal: 'ty_sw_rust', bare: 1, sm: 1, fine: 1 },
+  theroofwalk:                   { type: 'sw_roofwalk', pal: 'ty_sw_rust', bare: 1, fine: 1 },
+  thewhelpingroom:               { type: 'sw_whelp', pal: 'ty_sw_rust', bare: 1, fine: 1 },
   // ── Terminus, the rest ─────────────────────────────────────────────────────
   // ⚠ 'Glasshouse' and 'The Glasshouse' are two different buildings that were sharing one mesh and
   // reading as a copy-paste from the air. They are the OLD one and the NEW one, and they now say so.
@@ -130,18 +152,18 @@ export const NAMED_MODELS = {
   thewashhouse:                   { type: 'trm_wash',    pal: 'ty_trm_wash' },
   lastrequisition:                { type: 'trm_depot',   pal: 'ty_trm_depot' },
   // ── The Thornwarren, the rest ──────────────────────────────────────────────
-  thephysic:                      { type: 'sw_physic',  pal: 'ty_sw_physic' },
-  thekept:                        { type: 'sw_kept',    pal: 'ty_sw_kept' },
-  thefleshery:                    { type: 'sw_flesh',   pal: 'ty_sw_flesh' },
-  themilkhouse:                   { type: 'sw_milk',    pal: 'ty_sw_milk' },
-  thelongfire:                    { type: 'sw_fire',    pal: 'ty_sw_fire' },
-  thefoundry:                     { type: 'sw_foundry', pal: 'ty_sw_foundry' },
-  thekiln:                        { type: 'sw_kiln',    pal: 'ty_sw_kiln' },
-  thesweetwater:                  { type: 'sw_water',   pal: 'ty_sw_water' },
-  thehoundyard:                   { type: 'sw_hound',   pal: 'ty_sw_hound' },
-  rindles:                        { type: 'sw_merc',    pal: 'ty_sw_merc' },
-  thebathhouse:                   { type: 'sw_bath',    pal: 'ty_sw_bath' },
-  thedeadleg:                     { type: 'sw_depot',   pal: 'ty_sw_depot' },
+  thephysic:                     { type: 'sw_physic', pal: 'ty_sw_rust', bare: 1, fine: 1 },
+  thekept:                       { type: 'sw_kept', pal: 'ty_sw_rust', bare: 1, fine: 1 },
+  thefleshery:                   { type: 'sw_flesh', pal: 'ty_sw_rust', bare: 1, sm: 1, fine: 1 },
+  themilkhouse:                  { type: 'sw_milk', pal: 'ty_sw_rust', bare: 1, fine: 1 },
+  thelongfire:                   { type: 'sw_fire', pal: 'ty_sw_rust', bare: 1, sm: 1, fine: 1 },
+  thefoundry:                    { type: 'sw_foundry', pal: 'ty_sw_rust', bare: 1, sm: 1, fine: 1 },
+  thekiln:                       { type: 'sw_kiln', pal: 'ty_sw_rust', bare: 1, sm: 1, fine: 1 },
+  thesweetwater:                 { type: 'sw_water', pal: 'ty_sw_rust', bare: 1, fine: 1 },
+  thehoundyard:                  { type: 'sw_hound', pal: 'ty_sw_rust', bare: 1, fine: 1 },
+  rindles:                       { type: 'sw_merc', pal: 'ty_sw_rust', bare: 1, fine: 1 },
+  thebathhouse:                  { type: 'sw_bath', pal: 'ty_sw_rust', bare: 1, sm: 1, fine: 1 },
+  thedeadleg:                    { type: 'sw_depot', pal: 'ty_sw_rust', bare: 1 },
   // ── Deadwater ──────────────────────────────────────────────────────────────
   theturbinehall:                 { type: 'dw_turbine', pal: 'ty_dw_turbine' },
   thedryrun:                      { type: 'dw_depot',   pal: 'ty_dw_depot' },
@@ -270,16 +292,16 @@ export const NAMED_MODELS = {
   bondedbothered:            { type: 'bonded',     pal: 'ty_wh_metal',   neon: '#6affa8' },
   // Promoted off the generic `casino` type model so a future casino still has one.
   theluckybastard:                { type: 'neonvig',    pal: 'ty_vig',        neon: '#ff3e8a', noKit: true },   // ⚠ `noKit`: the arm draws its own signs (lucky-bastard.md); the kit's billboard stood behind the pylon
-  buzzardfield:                   { type: 'buzzard',   pal: 'ty_reach_hangar', neon: '#ffb14a' },
+  buzzardfield:                   { type: 'buzzard',   pal: 'ty_reach_hangar', neon: '#ffb14a', noKit: true },
   thecoyotesrest:                 { type: 'saloon',    pal: 'ty_reach_saloon', neon: '#ff6a3a', noKit: true },   // ⚠ `noKit`: the arm draws every window, rail and light itself (reach-rebuild.md), and the kit's trim landed across its bays
-  thedynamo:                      { type: 'dynamo',    pal: 'ty_reach_dynamo', neon: '#6cf0ff' },
-  thelayover:                     { type: 'layover',   pal: 'ty_reach_motel',  neon: '#ff5a86' },
+  thedynamo:                      { type: 'dynamo',    pal: 'ty_reach_dynamo', neon: '#6cf0ff', noKit: true },   // ⚠ `noKit`, as every rebuilt Reach front is: the arm draws its own windows, lamps and cables
+  thelayover:                     { type: 'layover',   pal: 'ty_reach_motel',  neon: '#ff5a86', noKit: true },
   // Main Street, second pass. Four false fronts in an unbroken row plus the freight shed at the
   // south end, so the Reach reads as a STREET from the air and not four landmarks in a field.
-  thedrygoods:                    { type: 'mercantile', pal: 'ty_reach_merc',  neon: '#ffd07a' },
+  thedrygoods:                    { type: 'mercantile', pal: 'ty_reach_merc',  neon: '#ffd07a', noKit: true },
   theassay:                       { type: 'assay',      pal: 'ty_reach_assay', neon: '#9fe8ff' },
   thequiettrade:                  { type: 'undertaker', pal: 'ty_reach_grey' },
-  thelongsoak:                    { type: 'bathhouse',  pal: 'ty_reach_bath',  neon: '#7affd6' },
+  thelongsoak:                    { type: 'bathhouse',  pal: 'ty_reach_bath',  neon: '#7affd6', noKit: true },
   thelastload:                    { type: 'lastload',   pal: 'ty_reach_skin',  neon: '#ffb14a' },
   // ── HALCYON FIELDS, THE FOURTH CAMPAIGN — one silhouette per plot. Sixty-nine buildings stood
   // on fourteen types, so forty-two of them were drawing a building one of their neighbours was
@@ -465,6 +487,7 @@ export const TYPE_MODEL = {
   mercantile:       { type: 'mercantile', pal: 'ty_reach_merc',  neon: '#ffd07a' },
   assay:            { type: 'assay',      pal: 'ty_reach_assay', neon: '#9fe8ff' },
   undertaker:       { type: 'undertaker', pal: 'ty_reach_grey' },
+  cages:            { type: 'sw_cages', pal: 'ty_sw_rust', bare: 1, fine: 1 },
   bathhouse:        { type: 'bathhouse',  pal: 'ty_reach_bath',  neon: '#7affd6' },
   // The Yards — semi-industrial freight district (see docs/proposals/yards.md).
   warehouse:         { type: 'warehouse',         pal: 'ty_wh_metal' },
@@ -670,7 +693,7 @@ export const TYPE_MODEL = {
   // Coldwater's reason rather than a new one: a weighbridge and a pound are municipal, and the only
   // light on either is there so somebody can read a windscreen or watch a fence.
   weigh_station:     { type: 'weigh_station',     pal: 'ty_guard' },
-  vehicle_pound:     { type: 'vehicle_pound',     pal: 'ty_bond_fence' },
+  vehicle_pound:     { type: 'vehicle_pound',     pal: 'ty_bond_fence', noKit: true, noBloom: true },   // models/vehicle-pound.js draws all of it
   // The Ascendant Stronghold (docs/proposals/ascendant-stronghold.md).
   asc_spire:  { type: 'asc_spire',  pal: 'ty_asc_spire' },
   asc_gate:   { type: 'asc_gate',   pal: 'ty_asc_gate' },

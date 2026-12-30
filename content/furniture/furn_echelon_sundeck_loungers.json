@@ -1,11 +1,28 @@
 {
-  "description": "A long curved run of deep, cushioned sun loungers in cream canvas, angled to take the sun and the view at once. A folded stack of white towels waits at one end.",
+  "description": "A long run of deep, cushioned sun loungers in cream canvas along the port rail. A folded stack of white towels waits at one end.",
   "flags": {
     "interactions": [
       "lie",
       "sit",
       "lean"
-    ]
+    ],
+    "look": {
+      "arche": "sofa",
+      "dims": [
+        3.4,
+        1.6,
+        0.6
+      ],
+      "form": "sunpad",
+      "wear": 0.02
+    },
+    "spot": {
+      "at": [
+        -2.65,
+        4.4
+      ],
+      "turn": 90
+    }
   },
   "hp": null,
   "hp_max": null,

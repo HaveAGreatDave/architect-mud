@@ -19,8 +19,8 @@
     "is_building": true,
     "world_exit_zone": "zone_seam_914_908",
     "room": {
-      "w": 10,
-      "d": 5.5,
+      "w": 13.1,
+      "d": 10.65,
       "h": 3.4,
       "face": 180,
       "finish": "plain",
@@ -29,7 +29,7 @@
       "balcony": false,
       "doors": {
         "south": 0,
-        "in": 0
+        "in": 5.35
       },
       "street_door": {
         "kind": "sliding",

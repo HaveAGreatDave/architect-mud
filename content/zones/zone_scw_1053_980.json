@@ -3,8 +3,7 @@
   "description": "A bank of catchment tanks on stone footings, lidded and numbered, with the run of guttering coming off six roofs into the top of them.",
   "exits": {
     "north": "zone_scw_1053_979",
-    "south": "zone_scw_1053_981",
-    "west": "zone_scw_1052_980"
+    "south": "zone_scw_1053_981"
   },
   "flags": {
     "ambient_pool": "scarletwastes_tank_row",

@@ -138,10 +138,14 @@ async function maybeSitAtPoker(target, player, broadcast) {
 			games.find((f) => (f.name || "").toLowerCase().includes(name));
 		if (!seat) return undefined; // not one of its seats — let posture logic try
 		const seatIdx = seat.flags?.seat_idx;
+		// typed by name, every chair at that table with the same one: the table picks one that's free
+		const alike = String(seat.id).toLowerCase() === name ? null : games
+			.filter((f) => f.name === seat.name && f.flags?.seat_idx != null && f.flags.game_table_id === seat.flags.game_table_id)
+			.map((f) => f.flags.seat_idx);
 		return dispatchAction({
 			type: "gametable.take_seat",
 			actor: player,
-			params: { seatIdx, chair: seat.name },
+			params: { seatIdx, chair: seat.name, ...(alike?.length > 1 ? { alike } : {}) },
 			context: { broadcast },
 		});
 	}

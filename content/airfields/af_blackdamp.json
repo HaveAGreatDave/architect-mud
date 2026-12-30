@@ -1,0 +1,16 @@
+{
+  "charter": false,
+  "charter_vtol_only": false,
+  "dealer": false,
+  "fuels": [
+    "charge"
+  ],
+  "id": "af_blackdamp",
+  "lawless": true,
+  "name": "Blackdamp",
+  "rental": false,
+  "residents_only": null,
+  "surface": null,
+  "theme": "wastes",
+  "vtol_only": true
+}

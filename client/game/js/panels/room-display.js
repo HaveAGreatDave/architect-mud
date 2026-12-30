@@ -12,10 +12,12 @@
 // where the walked room is drawn in their place. Here they're a batch hung on the room itself (`fixed`, drawn by
 // gl/interiors.js as an extra), seen from outside and in alike.
 //
-// The meshes are GLASS's (aircraftFaces' standFaces, liveryPalette, faceBaseRgb), loaded once on the first room that
-// shows one; until then the floor stands without them, and the batch is made again when the cars arrive.
-import { loadAircraft3d, standFaces, faceBaseRgb, liveryPalette } from './aircraft3d-lazy.js';
+// The meshes are GLASS's (aircraftFaces' standFaces, liveryPalette, and vehicle-floor.js lays them), loaded once on the
+// first room that shows one; until then the floor stands without them, and the batch is made again when the cars arrive.
+import { loadAircraft3d, standFaces, liveryPalette } from './aircraft3d-lazy.js';
+import { floorFaces, layVehicle } from './vehicle-floor.js';
 import { createBatch, vtx, lin, MAT } from './gl/ballpark-mesh.js';
+import { measureProbe } from './gl/interiors-probe.js';
 import { dealership, bayOf, carOf, hungOf } from '../../../shared/dealer-display.js';
 
 const hex = (c) => '#' + c.slice(0, 3).map((v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0')).join('');
@@ -36,10 +38,10 @@ function modelOf(car) {
   const lv = car.livery || {}, variant = lv.variant && lv.variant !== 'stock' ? lv.variant : '';
   const all = standFaces(car.cls, false, variant) || [], faces = car.clean ? all.filter((fc) => fc.role !== 'gear' && fc.role !== 'strut') : all, pal = liveryPalette(lv, car.cls, false);
   // `indoor`: how much light is on it in the room, over its paint, for a dark car in a dark hall
-  const lamp = (c) => (car.indoor ? c.map((v) => Math.min(1, v * car.indoor)) : c);
+  const lamp = car.indoor ? (c) => c.map((v) => Math.min(1, v * car.indoor)) : null;
   let f0 = Infinity, f1 = -Infinity, g0 = Infinity, g1 = -Infinity, h0 = Infinity, h1 = -Infinity;
   for (const fc of faces) for (const p of fc.p) { f0 = Math.min(f0, p[0]); f1 = Math.max(f1, p[0]); g0 = Math.min(g0, p[1]); g1 = Math.max(g1, p[1]); h0 = Math.min(h0, p[2]); h1 = Math.max(h1, p[2]); }
-  const m = faces.length ? { faces: faces.map((fc) => ({ p: fc.p, col: lamp(lin(hex(faceBaseRgb(fc, pal) || [120, 120, 120]))), glass: fc.role === 'glass' || fc.role === 'window' || fc.role === 'canopy' })),
+  const m = faces.length ? { faces: floorFaces(faces, pal, lamp),
     f0, f1, h0, c: [(f0 + f1) / 2, (g0 + g1) / 2, (h0 + h1) / 2] } : null;
   _model.set(key, m);
   return m;
@@ -66,23 +68,12 @@ function drawSet(b, L, D) {
 function standCar(b, L, car, u, v, y, F, pitch = 0, roll = 0) {
   const m = modelOf(car);
   if (!m) return;
-  const uv = [0, 0], s = (car.metres || 4.6) / Math.max(1e-6, m.f1 - m.f0), Rr = [-F[1], F[0]];
+  const s = (car.metres || 4.6) / Math.max(1e-6, m.f1 - m.f0), Rr = [-F[1], F[0]];
   const WF = sub(L.world(u + F[0], v + F[1], 0), L.world(u, v, 0)), WR = sub(L.world(u + Rr[0], v + Rr[1], 0), L.world(u, v, 0));
   const O = L.world(u, v, y);
   const cp = Math.cos(pitch), sp = Math.sin(pitch), cr = Math.cos(roll), sr = Math.sin(roll);
   const place = (p) => { let f = (p[0] - m.c[0]) * s, g = (p[1] - m.c[1]) * s, h = (p[2] - m.h0) * s; if (pitch || roll) { const g2 = g * cr + h * sr, h2 = h * cr - g * sr; g = g2; h = f * sp + h2 * cp; f = f * cp - h2 * sp; } return [O[0] + WF[0] * f + WR[0] * g, O[1] + h, O[2] + WF[2] * f + WR[2] * g]; };
-  const C = place(m.c);
-  for (const fc of m.faces) {
-    const q = fc.p.map(place);
-    if (q.length < 3) continue;
-    const a = sub(q[1], q[0]), e = sub(q[2], q[0]);
-    let n = [a[1] * e[2] - a[2] * e[1], a[2] * e[0] - a[0] * e[2], a[0] * e[1] - a[1] * e[0]];
-    const nl = Math.hypot(n[0], n[1], n[2]) || 1; n = [n[0] / nl, n[1] / nl, n[2] / nl];
-    const mid = q.reduce((acc, p) => [acc[0] + p[0] / q.length, acc[1] + p[1] / q.length, acc[2] + p[2] / q.length], [0, 0, 0]);
-    if ((mid[0] - C[0]) * n[0] + (mid[1] - C[1]) * n[1] + (mid[2] - C[2]) * n[2] < 0) n = [-n[0], -n[1], -n[2]];
-    const mat = fc.glass ? MAT.GLOSS : MAT.SATIN;
-    for (let j = 1; j + 1 < q.length; j++) for (const p of [q[0], q[j], q[j + 1]]) vtx(b, p, n, uv, fc.col, mat);
-  }
+  layVehicle(b, m, place);
 }
 
 // The show floor of room layout `L` into batch `b`: the pieces always, the cars once their meshes are loaded.
@@ -114,7 +105,10 @@ export function displayExtra(L) {
   if (had && had.gen === gen) return had.x;
   const b = createBatch(8192);   // (it grows: the cars are a few thousand faces each)
   drawDisplays(b, L);
-  const x = [{ batch: b, ver: (had?.x?.[0]?.ver || 0) + 1 }];
+  // The cars' chrome mirrors the room, and a room only has a picture to mirror where its own mesh has chrome in it, which
+  // a showroom's hasn't. So the floor says where that picture is taken from: amid the brightwork, boxed to the room.
+  const { w = 0, d = 0, h = 3 } = L.spec, ends = [L.world(-w / 2, 0, 0), L.world(w / 2, d, h)];
+  const x = [{ batch: b, ver: (had?.x?.[0]?.ver || 0) + 1, probeAt: ready ? measureProbe([b], ends) : null }];
   _made.set(L, { gen, x });
   return x;
 }

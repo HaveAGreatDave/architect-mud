@@ -1,0 +1,35 @@
+{
+  "description": "The blanket's folded into a square you could cut yourself on. There are boots under it, side by side, and a pair of field glasses on the box.",
+  "flags": {
+    "aliases": [
+      "bed",
+      "bunk",
+      "blanket",
+      "watch"
+    ],
+    "interactions": [
+      "examine",
+      "sit",
+      "lie"
+    ],
+    "look": {
+      "arche": "bed",
+      "dress": "watch",
+      "form": "ironbed"
+    },
+    "spot": {
+      "at": [
+        -1.85,
+        1.05
+      ],
+      "turn": 90
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_blackdamp_bed01",
+  "name": "a bed by the door",
+  "object_type": "fixture",
+  "price": 0,
+  "zone_id": "zone_blackdamp_bunks"
+}

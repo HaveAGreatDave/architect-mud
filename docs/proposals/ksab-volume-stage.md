@@ -92,6 +92,6 @@ All of this is new fields on a beat's `shot` (`on` becomes a list of targets tha
 ## Phases
 
 1. The volume set, the `cyc` and spots, `SCENE` with 8 environments, `PROP`/`STRIKE`, and camera targets on props with `ZOOM`, `INSERT`, `TWO_SHOT`, `OVER_SHOULDER` and speed. Script lines, server overlay, TV stage, importer, checks and docs.
-2. The rest of the camera vocabulary (`DOLLY`, `TILT`, `RACK` and focus, `DUTCH`, `ARC`, `FOLLOW`), `LIGHT`, `GIVE`/`TAKE` and `GLITCH`.
+2. (Built for action films, not yet for a live show on the volume: `LIGHT`, `GIVE`/`TAKE`, `FOCUS`, `DUTCH`, `FOLLOW`, `TILT` and `ARC`, see [bsm-format.md](../bsm-format.md#action-films-as-built).) The rest of the camera vocabulary (`DOLLY`, `TILT`, `RACK` and focus, `DUTCH`, `ARC`, `FOLLOW`), `LIGHT`, `GIVE`/`TAKE` and `GLITCH`.
 3. The Broadcast Studio editors in section 6.
 4. The other 22 environments, weather and time of day, and the hand-prop list.

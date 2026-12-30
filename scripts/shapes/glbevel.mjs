@@ -133,8 +133,10 @@ for (const { key, m } of ws.shapeModelRegistry()) {
 // geometry and that is not a regression; what would be one is the derivation collapsing.
 // (0.75 until 2026-12-23: the showrooms' cars are all curves, and with the Corvane and Castellan dealers in it's 72.0%,
 // with 118,778 faces reached, more than before them. The 25,000 below is what notices a collapse.)
+// (0.65 until 2026-12-30: Blackdamp's rocks and lapped plate are nearly all raked, and took it from 65.3% to 64.5%, with
+// 138,782 faces reached against 136,430 without them.)
 const quadShare = quads ? got / quads : 0;
-if (quadShare < 0.65) problems.push(`only ${(quadShare * 100).toFixed(1)}% of quad faces got an edge field — the bevel is reaching almost nothing`);
+if (quadShare < 0.6) problems.push(`only ${(quadShare * 100).toFixed(1)}% of quad faces got an edge field — the bevel is reaching almost nothing`);
 if (got < 25000) problems.push(`only ${got} faces carry an edge field (expected over 25,000) — faceEdges has stopped finding the city`);
 if (skew) problems.push(`${skew} faces got an edge field without being a rectangle — the filter in faceEdges is letting the bounding-box case through`);
 // The tolerance faceEdges itself accepts is 1e-4 of the area, so this is that plus a margin. A

@@ -1,12 +1,13 @@
 {
   "ambient_events": [],
   "ambient_theme": "wasteland",
-  "description": "Grey thorn twice a man's height, grown through a frame of scrap rail. The spines are long and the cuts in it have knotted closed.",
+  "description": "Boxes, plate and thorn, stacked up to a watch fire. Half of a great iron face leans out from it over the road, with a burning eye as wide as a cartwheel, and meets its other half in the middle.",
   "exits": {},
   "flags": {
-    "building_name": "The Thorn Wall",
+    "building_name": "North Gate East Tower",
     "building_type": "ruins",
-    "floors": 1,
+    "entrance": "north",
+    "floors": 6,
     "lawless": true,
     "no_spawn": true,
     "radiation": 20,
@@ -18,6 +19,6 @@
   "grid_z": 0,
   "id": "zone_scw_1047_968",
   "map_id": "map_world",
-  "name": "The Thorn Wall",
+  "name": "North Gate East Tower",
   "parent_zone": null
 }

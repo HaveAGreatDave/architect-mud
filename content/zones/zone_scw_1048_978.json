@@ -4,8 +4,7 @@
   "exits": {
     "east": "zone_scw_1049_978",
     "north": "zone_scw_1048_977",
-    "south": "zone_scw_1048_979",
-    "west": "zone_scw_1047_978"
+    "south": "zone_scw_1048_979"
   },
   "flags": {
     "ambient_pool": "scarletwastes_tank_row",

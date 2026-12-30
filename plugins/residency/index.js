@@ -6,10 +6,11 @@
  * move gate over the engine's `isResidentOf()` query (which reads the in-memory
  * apartments cache, so no DB round trip on a step).
  *
- * The shipped use is the Solenne Residences' private roof pad — a helipad the
- * tower's residents get and nobody else does. Any future amenity floor (a
- * residents' spa, a members' vault) inherits it by carrying the flag; there is
- * nothing to author but the string.
+ * It was made for the Solenne's roof pad, which is an open deck anybody may walk
+ * now (docs/proposals/solenne-roof.md); the pad's garage, fuel and launches are
+ * still the residents', by the airfield's own `residents_only`. Any amenity floor
+ * (a residents' spa, a members' vault) gets the gate by carrying the flag; there
+ * is nothing to author but the string.
  *
  * The prose is content: an optional `flags.residents_only_deny` on the same tile
  * replaces the default refusal line, so each building can be turned away in its

@@ -349,11 +349,45 @@
     },
     {
       "cx": 0,
-      "cy": 0,
+      "cy": 0.35,
+      "fd": 0.005,
       "hw": 0.355,
       "kind": "box",
       "pal": "ty_sdeck_mesh",
-      "roof": false,
+      "roof": true,
+      "z0": 0.6,
+      "z1": 0.635
+    },
+    {
+      "cx": 0,
+      "cy": -0.35,
+      "fd": 0.005,
+      "hw": 0.355,
+      "kind": "box",
+      "pal": "ty_sdeck_mesh",
+      "roof": true,
+      "z0": 0.6,
+      "z1": 0.635
+    },
+    {
+      "cx": 0.35,
+      "cy": 0,
+      "fd": 0.345,
+      "hw": 0.005,
+      "kind": "box",
+      "pal": "ty_sdeck_mesh",
+      "roof": true,
+      "z0": 0.6,
+      "z1": 0.635
+    },
+    {
+      "cx": -0.35,
+      "cy": 0,
+      "fd": 0.345,
+      "hw": 0.005,
+      "kind": "box",
+      "pal": "ty_sdeck_mesh",
+      "roof": true,
       "z0": 0.6,
       "z1": 0.635
     },

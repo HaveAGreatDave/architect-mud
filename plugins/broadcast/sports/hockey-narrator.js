@@ -408,7 +408,7 @@ export function narrate(ctx) {
     const s = (season.goalies || {})[name] || { gp: 0, sa: 0, ga: 0, w: 0 };
     return { name, team, gp: s.gp, sa: s.sa, ga: s.ga, w: s.w, tonightSv: tonight.sv.get(name) || 0, tonightSa: tonight.sa.get(name) || 0 };
   }
-  const gameday = (b, idx) => ({
+  const payloadOf = (b, idx) => ({
     ...(linesAt[idx - 1] || {}),
     sport: 'hockey',
     shooter: b.shooter || b.player || '', goalie: b.goalie || '',
@@ -525,6 +525,10 @@ export function narrate(ctx) {
     // CPhL has played a game, which the dock renders as simply absent.
     standings: ctx.standings || [],
   });
+  // Every payload that goes out is handed to `onPlay` with its beat's place in the game, for the tape
+  // the highlight show runs back (sports/highlight-reel.js): the same object, so what's put on it
+  // after this (its dice, its cues, the glass going) is on the tape too.
+  const gameday = (b, idx) => { const gd = payloadOf(b, idx); ctx.onPlay?.(idx - 1, gd); return gd; };
 
   const goalFx = (b) => ({
     overlayType: 'sportsfx', kind: 'hockeygoal',
@@ -778,10 +782,12 @@ export function narrate(ctx) {
   // the colour is about one of tonight's two clubs (its own pool, the league-wide one behind it),
   // half about the building and the league. Every club has a pool, so always reaching for one
   // first would leave the general pool unheard.
+  // (sim v12: a shot at an empty net names no goalie, so a line about him isn't for it)
+  const noGoalie = (b, l) => b.type === 'chance' && !b.goalie && /{goalie}/.test(l || '');
   const chatter = (b) => {
     const r = nrng();
     const l = r < 0.5 ? pick(clubKey(r < 0.25 ? home.name : away.name), 'chatter') : pick('chatter');
-    if (l) { say(l, tok(b), beatBug(b)); said++; }
+    if (l && !noGoalie(b, l)) { say(l, tok(b), beatBug(b)); said++; }
   };
 
   // ── the call ──────────────────────────────────────────────────────────────
@@ -1170,8 +1176,9 @@ export function narrate(ctx) {
         else if (b.kind === 'save') { if (nrng() < 0.5) call('pbp.rebound', t, null, sb, { opt: true }); }
         else if (pools[`pbp.after.${b.kind}`] && nrng() < (loud ? 0.9 : 0.6)) call(`pbp.after.${b.kind}`, t, null, sb, { opt: true });
         // The old sentence-length call, as colour: always on a near-miss, sometimes otherwise.
-        if (loud || nrng() < 0.25) { say(pick(`shot.${b.kind}`, 'shot.save'), t, sb, null, null, loud ? null : { opt: 'colour' }); said++; }
-        if (loud) colour('colour.save', t, null, sb, 0.4);
+        if (loud || nrng() < 0.25) { const l = pick(`shot.${b.kind}`, 'shot.save'); if (!noGoalie(b, l)) { say(l, t, sb, null, null, loud ? null : { opt: 'colour' }); said++; } }
+        // (nobody made a save on a post at an empty net)
+        if (loud && b.goalie) colour('colour.save', t, null, sb, 0.4);
         // a run of shots by one club gets said as a run
         if (pressEv === 'pressure') call('pbp.pressure', t, { opp: b.oppName || '' }, sb);
         if (!loud) routine++;

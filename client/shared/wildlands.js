@@ -46,6 +46,12 @@ export function decodeReliefPlanes(rf) {
   const p8 = (b64) => { const r = decode(b64), a = new Uint8Array(n); for (let i = 0; i < n; i++) a[i] = (pred(a, i) + r[i]) & 255; return a; };
   return { h, layered: p8(rf.planes.layered), flow: p8(rf.planes.flow), wet: p8(rf.planes.wet), lake: p8(rf.planes.lake) };
 }
+// A carved range's heights (scripts/content/range-carve.mjs), packed the same way: back to whole steps, 1/q of a band.
+export function decodeCarve(c) {
+  const hi = decode(c.hi), lo = decode(c.lo), n = c.w * c.h, v = new Uint16Array(n);
+  for (let i = 0; i < n; i++) { const x = i % c.w, l = x ? v[i - 1] : 0, u = i >= c.w ? v[i - c.w] : 0, ul = x && i >= c.w ? v[i - c.w - 1] : 0; v[i] = (l + u - ul + hi[i] * 256 + lo[i]) & 0xffff; }
+  return v;
+}
 // …and on into the units relief-rules.js reads.
 function decodeRelief(rf) {
   const n = rf.cw * rf.ch, p = decodeReliefPlanes(rf);
@@ -148,7 +154,7 @@ export function createWildlands(F) {
     let h = 0;
     for (const l of LANDFORMS) {
       if (l.kind === 'volcano') { const v = volcanoAt(l, x, y); if (v) h = Math.max(h, v.h); }
-      else if (l.kind === 'range') h = Math.max(h, rangeShape(l, x, y));
+      else if (l.kind === 'range') h = Math.max(h, rangeCarved(l, x, y));
     }
     return h;
   }
@@ -311,6 +317,21 @@ export function createWildlands(F) {
     }
     return best;
   }
+  // ── …AND THE RANGE AS WATER LEFT IT ──
+  // rangeShape is where a range may stand and what the ground round it goes by. What stands there is the carving of it
+  // (scripts/content/range-carve.mjs, baked into the field): the mesh, the cockpit's floor, the server's cells and the map
+  // all read this. Until a field has been carved, which is only ever inside the bake, it's rangeShape.
+  const CARVED = new Map();
+  function rangeCarved(l, x, y) {
+    const c = F.carve?.[l.id];
+    if (!c) return rangeShape(l, x, y);
+    const fx = (x - c.x0) / c.step, fy = (y - c.y0) / c.step;
+    if (!(fx >= 0 && fy >= 0 && fx < c.w - 1 && fy < c.h - 1)) return 0;
+    let v = CARVED.get(l.id);
+    if (!v) CARVED.set(l.id, (v = decodeCarve(c)));
+    const i = fx | 0, j = fy | 0, a = fx - i, b = fy - j, k = j * c.w + i;
+    return ((v[k] * (1 - a) + v[k + 1] * a) * (1 - b) + (v[k + c.w] * (1 - a) + v[k + c.w + 1] * a) * b) / (c.q * l.peakTiers);
+  }
   for (const l of LANDFORMS) if (l.ledge) { const v = coneShape(l, l.ledge.x, l.ledge.y); l.ledgeH = v ? v.h : 0; }
   // The cone at a point, in bands (unrounded), or null. The renderer draws the smooth surface off
   // this and the cockpit floors the aircraft on it; the server's map window rounds it to whole bands
@@ -320,7 +341,7 @@ export function createWildlands(F) {
     for (const l of LANDFORMS) {
       if (!l.peakTiers) continue;
       if (l.kind === 'range') {
-        const h = rangeShape(l, x, y);
+        const h = rangeCarved(l, x, y);
         if (h <= 0) continue;
         const bands = h * sstep(0, l.fade || 10, distTo('land', x, y)) * l.peakTiers;
         if (bands > 0 && (!best || bands > best.bands)) best = { bands, part: 'ridge', id: l.id, name: l.name };
@@ -580,6 +601,7 @@ export function createWildlands(F) {
   // Tiles from the bay's own water (the baked `bay` plane, on its 4-tile grid). Render only: the far
   // floor asks it where wildlandsAt can't answer, on a region's placed tiles.
   function bayDist(x, y) { return inField(x, y) ? plane('bay', x, y) : 1e9; }
+  // The uncarved range, for what lies under it: a valley floor is still the range's own ground.
   const rangeHeight = (x, y) => { let h = 0; for (const l of LANDFORMS) if (l.kind === 'range') h = Math.max(h, rangeShape(l, x, y)); return h; };
   return { driftAt, rangeHeight, flowAt, wildlandsAt, bayDist, wildlandsColour, landformHeight, landformTile, landformTier, landformBands, coneAt, landforms, routeNumber, routeType, wildlandsRect, inField, reliefAt, groundZ, highGroundAt, groundTierAt, reliefGrid, reliefShadePlanes, wildGroundAt, groundColour, reliefView: V };
 }

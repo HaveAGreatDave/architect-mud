@@ -1,0 +1,9 @@
+{
+  "a": "zone_echelon_dressing",
+  "b": "zone_echelon_side_port",
+  "blocked": true,
+  "dir": "south",
+  "id": "conn_echelon_dressing_south_side_port_wall",
+  "lockable": false,
+  "one_way": false
+}

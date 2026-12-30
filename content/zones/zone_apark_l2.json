@@ -68,7 +68,9 @@
           }
         ]
       },
-      "doors": {},
+      "doors": {
+        "in": 4.72
+      },
       "finish": "plain",
       "ground": "concrete",
       "h": 3.4,

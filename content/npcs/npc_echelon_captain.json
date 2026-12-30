@@ -1,0 +1,519 @@
+{
+  "banter": [],
+  "behaviour_graph": {
+    "_start": "start",
+    "nodes": {
+      "check_work": {
+        "action_type": "CHECK_VENDOR_WORK",
+        "endShift": "go_home",
+        "goToWork": "go_to_work",
+        "haveLife": "go_home",
+        "offWork": "off_home_check",
+        "type": "action"
+      },
+      "go_home": {
+        "action_type": "GO_HOME",
+        "next": "check_work",
+        "type": "action"
+      },
+      "go_to_work": {
+        "action_type": "GO_TO_WORK",
+        "next": "work_wait",
+        "type": "action"
+      },
+      "home_idle": {
+        "action_type": "AT_HOME_LIFE",
+        "next": "check_work",
+        "type": "action"
+      },
+      "off_home_check": {
+        "condition_type": "AT_HOME",
+        "ifFalse": "go_home",
+        "ifTrue": "home_idle",
+        "type": "condition"
+      },
+      "player_check": {
+        "condition_type": "PLAYER_IN_ZONE",
+        "ifFalse": "check_work",
+        "ifTrue": "work_say",
+        "type": "condition"
+      },
+      "start": {
+        "next": "check_work",
+        "type": "start"
+      },
+      "work_say": {
+        "action_type": "VENDOR_CHITCHAT",
+        "next": "check_work",
+        "type": "action"
+      },
+      "work_wait": {
+        "next": "player_check",
+        "seconds": 60,
+        "type": "wait"
+      }
+    }
+  },
+  "chitchat": [
+    "\"We draw two and a half metres. You have to think about that in this harbour.\"",
+    "\"The barometer's dropping a bit.\"",
+    "\"Coffee, anyone?\"",
+    "marks something on the chart and rubs it out again.",
+    "checks the depth, and then checks it again.",
+    "\"There's a barge coming out. I'll keep an eye on him.\""
+  ],
+  "description": "A broad woman in her fifties with cropped grey hair and a tan that stops at her collar. Her black uniform shirt is pressed, with four brass bars on each shoulder. She stands with her feet apart and a mug of coffee in one hand, and she looks out of the windows more than she looks at you.",
+  "dialogue_tree": {
+    "ask_1": {
+      "options": [
+        {
+          "label": "Something else.",
+          "next": "root"
+        },
+        {
+          "label": "Thanks.",
+          "next": "bye"
+        }
+      ],
+      "text": "\"That wheel, and those two levers for the engines. The little one on the left pushes the bow sideways.\" She points at each one. \"Turn early. She takes about five of her own lengths to stop.\""
+    },
+    "ask_2": {
+      "options": [
+        {
+          "label": "Something else.",
+          "next": "root"
+        },
+        {
+          "label": "Thanks.",
+          "next": "bye"
+        }
+      ],
+      "text": "\"That's up to Cyd. If he gives you the con, then sure, just take the wheel and I'll get out of the way.\""
+    },
+    "ask_3": {
+      "options": [
+        {
+          "label": "Something else.",
+          "next": "root"
+        },
+        {
+          "label": "Thanks.",
+          "next": "bye"
+        }
+      ],
+      "text": "\"Round the Basin, mostly. Cyd likes going out in the evening. We don't go far, there's not much out there to go to.\""
+    },
+    "ask_4": {
+      "options": [
+        {
+          "label": "Something else.",
+          "next": "root"
+        },
+        {
+          "label": "Thanks.",
+          "next": "bye"
+        }
+      ],
+      "text": "\"They're good. Oskar's in the engine room, Dewi runs the inside, Linh cooks and Wim does the decks and the nights. Ines flies the helicopter.\""
+    },
+    "bye": {
+      "options": [],
+      "text": "\"Okay. Mind the step on your way out.\""
+    },
+    "root": {
+      "options": [
+        {
+          "label": "How do you steer her?",
+          "next": "ask_1"
+        },
+        {
+          "label": "Could I have a go?",
+          "next": "ask_2"
+        },
+        {
+          "label": "Where do you usually take her?",
+          "next": "ask_3"
+        },
+        {
+          "label": "What are the crew like?",
+          "next": "ask_4"
+        },
+        {
+          "label": "I'll let you get on.",
+          "next": "bye"
+        }
+      ],
+      "text": "\"Hello again. What can I do for you?\"",
+      "text_by_relation": {
+        "familiar": "\"Hey, good to see you. Come and look at this view.\"",
+        "first": "\"Hello. Beatriz Solano, I'm the captain.\" She moves her coffee to the other hand to shake yours. \"Have a look round. Just don't press anything, please.\"",
+        "known": "\"Hello again. What can I do for you?\""
+      }
+    }
+  },
+  "faction": null,
+  "flags": {
+    "bunk": "furn_echelon_crew_bunk_3",
+    "clothing_layers": [
+      "a navy fleece with the zip done up",
+      "a white T-shirt",
+      "grey jeans and canvas shoes"
+    ],
+    "figure": {
+      "bottoms": false,
+      "text": true
+    },
+    "no_outing": true,
+    "parley": {
+      "circle": [
+        "npc_echelon_engineer",
+        "npc_echelon_steward",
+        "npc_echelon_chef",
+        "npc_echelon_deckhand",
+        "npc_charter_echelon"
+      ],
+      "deflect": [
+        "Sorry, I couldn't tell you.",
+        "No idea. Ask Dewi, he knows everything."
+      ],
+      "knows": {},
+      "react": {
+        "apologise": [
+          "It's fine. Forget it."
+        ],
+        "ask_about:coffee": [
+          "There's more in the galley. Ask Linh nicely."
+        ],
+        "ask_about:crew": [
+          "They're a good crew. I'm lucky."
+        ],
+        "ask_about:engines": [
+          "Ask Oskar, he's down below. I just ring and he starts them."
+        ],
+        "ask_about:food": [
+          "Linh's doing something for lunch. It'll be good."
+        ],
+        "ask_about:owner": [
+          "Cyd's good to work for. He asks before he touches anything, too."
+        ],
+        "ask_about:ship": [
+          "She's 55 metres and she handles really well, for her size."
+        ],
+        "ask_about:steering": [
+          "Take the wheel, if Cyd's given you the con. I'll stand here and worry."
+        ],
+        "ask_about:stopping": [
+          "About five lengths from full speed. So you start early."
+        ],
+        "ask_about:visitors": [
+          "Yes, look round, please. Not the engine room, though."
+        ],
+        "ask_about:weather": [
+          "It's all right out there. If it gets rough we'll stay in."
+        ],
+        "ask_feeling": [
+          "Fine, thanks. Quiet day."
+        ],
+        "ask_job": [
+          "I'm the captain. I drive the boat."
+        ],
+        "ask_name": [
+          "Beatriz. I'm the captain."
+        ],
+        "ask_news": [
+          "Nothing much. There's some weather coming, maybe."
+        ],
+        "ask_origin": [
+          "All over. My dad was on the ferries."
+        ],
+        "farewell": [
+          "See you.",
+          "Take care."
+        ],
+        "flirt": [
+          "*laughs.* I'm working."
+        ],
+        "greet": {
+          "familiar": [
+            "Hey, you.",
+            "Hi! Come on in."
+          ],
+          "hostile": [
+            "What do you want?"
+          ],
+          "stranger": [
+            "Hello.",
+            "Hi there. Welcome to the bridge."
+          ]
+        },
+        "insult": [
+          "Off my bridge, please."
+        ],
+        "joke": [
+          "*laughs into her coffee.*"
+        ],
+        "praise": [
+          "Thank you. That's nice of you."
+        ],
+        "thank": [
+          "You're welcome."
+        ],
+        "threaten": [
+          "Try it and I'll have you put ashore."
+        ]
+      },
+      "topics": {
+        "coffee": [
+          "coffee",
+          "mug"
+        ],
+        "crew": [
+          "crew",
+          "you all",
+          "captain",
+          "steward",
+          "chef",
+          "engineer",
+          "deckhand"
+        ],
+        "drink": [
+          "drink",
+          "drinks",
+          "bar",
+          "wine",
+          "beer"
+        ],
+        "engines": [
+          "engine",
+          "engines",
+          "engine room",
+          "generator",
+          "turbine",
+          "power"
+        ],
+        "food": [
+          "food",
+          "lunch",
+          "dinner",
+          "supper",
+          "eat",
+          "hungry",
+          "galley"
+        ],
+        "owner": [
+          "cyd",
+          "owner",
+          "boss"
+        ],
+        "ship": [
+          "echelon",
+          "ship",
+          "boat",
+          "yacht"
+        ],
+        "steering": [
+          "steer",
+          "helm",
+          "wheel",
+          "drive",
+          "bridge",
+          "con"
+        ],
+        "stopping": [
+          "stop",
+          "brake",
+          "crash",
+          "aground"
+        ],
+        "visitors": [
+          "visit",
+          "visitor",
+          "visitors",
+          "open house",
+          "look round",
+          "tour"
+        ],
+        "weather": [
+          "weather",
+          "storm",
+          "sea",
+          "waves",
+          "rain"
+        ]
+      }
+    },
+    "ship_crew": {
+      "does": "bridge",
+      "rounds": [
+        {
+          "from": 9,
+          "to": 10,
+          "unless": "underway",
+          "zone": "zone_echelon_sky"
+        },
+        {
+          "from": 12,
+          "to": 13,
+          "unless": "underway",
+          "zone": "zone_echelon_crew"
+        },
+        {
+          "from": 15,
+          "to": 16,
+          "unless": "underway",
+          "zone": "zone_echelon_foredeck"
+        }
+      ],
+      "spots": {
+        "zone_echelon_bridge": [
+          {
+            "clip": "idleWatch",
+            "doing": "at the wheel",
+            "stand": "furn_echelon_bridge_helm",
+            "when": "conn"
+          },
+          {
+            "clip": "sitRest",
+            "doing": "in the starboard pilot chair, watching the water",
+            "sit": "furn_echelon_bridge_chair_starboard"
+          },
+          {
+            "clip": "idleWatch",
+            "doing": "looking out over the bow with a mug of coffee",
+            "face": [
+              -0.5,
+              -0.87
+            ],
+            "xy": [
+              -2.35,
+              1.5
+            ]
+          },
+          {
+            "clip": "write",
+            "doing": "filling in the log",
+            "face": [
+              -0.35,
+              -0.94
+            ],
+            "xy": [
+              1.5,
+              4.6
+            ]
+          }
+        ],
+        "zone_echelon_crew": [
+          {
+            "clip": "sitEat",
+            "doing": "having lunch",
+            "sit": "furn_echelon_crew_chair_1"
+          }
+        ],
+        "zone_echelon_foredeck": [
+          {
+            "clip": "idleBehind",
+            "doing": "checking over the foredeck",
+            "face": [
+              0,
+              -1
+            ],
+            "xy": [
+              0.9,
+              5.2
+            ]
+          },
+          {
+            "clip": "idleLook",
+            "doing": "having a look at the anchor",
+            "face": [
+              -0.7,
+              -0.7
+            ],
+            "xy": [
+              -0.8,
+              3.4
+            ]
+          }
+        ],
+        "zone_echelon_sky": [
+          {
+            "at": "furn_echelon_sky_chart",
+            "clip": "point",
+            "doing": "going over a chart"
+          },
+          {
+            "at": "furn_echelon_sky_books",
+            "clip": "reach",
+            "doing": "looking something up in the pilot books"
+          }
+        ]
+      }
+    },
+    "trade": "office",
+    "work_layers": [
+      "a pressed black uniform shirt with four brass bars on each shoulder",
+      "black trousers with a crease in them",
+      "black deck shoes"
+    ]
+  },
+  "home_activities": [],
+  "home_zone": "zone_echelon_crew",
+  "hp": 24,
+  "hp_max": 24,
+  "id": "npc_echelon_captain",
+  "name": "Beatriz Solano",
+  "npc_type": "npc",
+  "sex": "female",
+  "studio_zone_id": null,
+  "vendor_inventory": [],
+  "vendor_restock_rate": 1,
+  "vendor_schedule": {
+    "fri": [
+      {
+        "from": 6,
+        "to": 18
+      }
+    ],
+    "mon": [
+      {
+        "from": 6,
+        "to": 18
+      }
+    ],
+    "sat": [
+      {
+        "from": 6,
+        "to": 18
+      }
+    ],
+    "sun": [
+      {
+        "from": 6,
+        "to": 18
+      }
+    ],
+    "thu": [
+      {
+        "from": 6,
+        "to": 18
+      }
+    ],
+    "tue": [
+      {
+        "from": 6,
+        "to": 18
+      }
+    ],
+    "wed": [
+      {
+        "from": 6,
+        "to": 18
+      }
+    ]
+  },
+  "vendor_shop_name": null,
+  "vendor_stock_size": 10,
+  "wander_zones": [],
+  "wanders": 0,
+  "work_zone_id": "zone_echelon_bridge"
+}

@@ -1,12 +1,13 @@
 {
   "ambient_events": [],
   "ambient_theme": "wasteland",
-  "description": "Thorn grown thicker than a man is broad and twice his height, trained through a lattice of salvage plate and rail. The spines are as long as your hand. Old cuts in it have closed over, knotted and shut.",
+  "description": "A watchtower of freight boxes stood on end, bound round with scaffold and thorn, with a ring of plate at the top and a fire burning in it. Skulls look out over the red. Somebody up there coughs, and pours something hot.",
   "exits": {},
   "flags": {
-    "building_name": "The Thorn Wall",
+    "building_name": "Thorn Tower",
     "building_type": "ruins",
-    "floors": 1,
+    "entrance": "south",
+    "floors": 6,
     "lawless": true,
     "no_spawn": true,
     "radiation": 20,
@@ -18,6 +19,6 @@
   "grid_z": 0,
   "id": "zone_scw_1038_984",
   "map_id": "map_world",
-  "name": "The Thorn Wall",
+  "name": "Thorn Tower",
   "parent_zone": null
 }

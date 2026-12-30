@@ -1,0 +1,37 @@
+{
+  "description": "A canvas armchair on a teak frame.",
+  "flags": {
+    "aliases": [
+      "canvas chair",
+      "chair",
+      "armchair"
+    ],
+    "interactions": [
+      "sit"
+    ],
+    "look": {
+      "arche": "seat",
+      "fabric": "#cfc0a2",
+      "form": "armchair",
+      "wear": 0.04,
+      "wood": "#b98a58"
+    },
+    "spot": {
+      "at": [
+        -1.45,
+        5.6
+      ],
+      "turn": -90
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_echelon_beach_chair",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "a canvas chair",
+  "object_type": "furniture",
+  "power_draw_kw": null,
+  "price": null,
+  "zone_id": "zone_echelon_beach"
+}

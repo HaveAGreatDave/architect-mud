@@ -140,7 +140,8 @@ export function layClip(fn, doc, baseMarks, K) {
   return (p) => {
     const q = W ? W.to(p) : p, P = fn(q), O = offsetsAt(doc, q);
     const was = legs.hips && legs.hold.length ? { ...P, r: P.r.slice(), root: P.root.slice() } : null;
-    for (const [n, v] of Object.entries(O.bones)) { const i = K.B[n] * 3; for (let j = 0; j < 3; j++) P.r[i + j] += v[j] * DEG; }
+    // (`gain`: how much of a bone's keys this person takes, for the ordinary walk's arms: actor-gait-style.js)
+    for (const [n, v] of Object.entries(O.bones)) { const i = K.B[n] * 3, k = K.gain ? K.gain(n) : 1; for (let j = 0; j < 3; j++) P.r[i + j] += v[j] * DEG * k; }
     for (let j = 0; j < 3; j++) P.root[j] += O.root[j];
     if (was) K.replant(P, was, legs.hold, O.feet);
     return P;

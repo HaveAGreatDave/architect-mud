@@ -33,6 +33,7 @@ import { loadClassicScript } from '../classic-script.js';
 import { fieldBed, fieldCall } from '../../../shared/field-recordings.js';
 import { comicOn } from './gl/house-style.js';
 import { loadComicFaces } from './comic-print.js';
+import { createDeck, inSlices, playKey, stills } from './replay-deck.js';
 
 function _esc(s) { return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
 // A club's crest beside its name, when the league's identities have arrived (club-crest.js).
@@ -52,7 +53,7 @@ const SFX_GAP = { stop: 0.9, turn: 1.4, boards: 0.12, glass: 0.12, receive: 0.2,
 const CONTACT = new Set(['receive', 'pass', 'tick', 'stick', 'poke', 'boards', 'glass', 'stop', 'turn', 'sweep', 'block']);
 // what a seat in the stands hears from where it happened on the ice (gameday-rink.js fromSeat):
 // within SEAT_NEAR feet it's louder than the broadcast mix, further off quieter
-const SEAT_HEARD = new Set([...CONTACT, 'shot', 'glove', 'chest', 'pad', 'post', 'wide', 'net', 'check', 'fall', 'punch',
+const SEAT_HEARD = new Set([...CONTACT, 'shot', 'glove', 'chest', 'mask', 'pad', 'post', 'wide', 'net', 'check', 'fall', 'punch',
   'knockout', 'cloth', 'gloves', 'shatter', 'drop', 'whistle', 'sever', 'scrape']);
 const SEAT_NEAR = 35, SEAT_LIFT = 1.4;
 
@@ -186,7 +187,7 @@ export function createRinkView(host, opts = {}) {
         const x = o && Number.isFinite(o.x) ? o.x : CONTACT.has(key) && W.puck ? W.puck.x : null;
         const pan = x != null && W.cam?.focus ? Math.max(-0.5, Math.min(0.5, (x - W.cam.focus[0]) / 90)) : 0;
         const near = opts.seat ? fromSeat(key, o) : null;
-        const go = () => AE.playSfx(H.variant(def, seed, 1, pick.intensity), under * (near ? near.gain : 1), { ...(pan ? { pan } : {}), ...(opts.onTv ? { tv: true } : {}) });
+        const go = () => AE.playSfx(H.variant(def, seed, 1, pick.intensity), under * (near ? near.gain : 1) * (deck ? DECK_VOL : 1), { ...(pan ? { pan } : {}), ...(opts.onTv ? { tv: true } : {}) });
         if (near && near.ms > 15) setTimeout(go, near.ms); else go();
         if (key === 'horn') loudUntil = W.t + (o && o.long ? 3.8 : 2);
         else if (key === 'whistle') loudUntil = Math.max(loudUntil, W.t + (o && o.long ? 0.5 : 0.25));
@@ -236,6 +237,7 @@ export function createRinkView(host, opts = {}) {
     switch (key) {
       case 'shot': if (!o.soft) { c.setState('shot'); crowdSettle(1.6); } break;
       case 'post': c.gasp(); crowdSettle(2); break;
+      case 'mask': c.gasp(); crowdSettle(2); break;
       case 'glove': case 'pad': case 'chest': if (!homeSide(p)) c.cheer(); crowdSettle(1.6); break;
       case 'whistle': c.duck(3, o.long ? 0.5 : 0.3); break;
       case 'horn':
@@ -504,6 +506,7 @@ export function createRinkView(host, opts = {}) {
     if (!canvas || !canvas.isConnected) { stop(); return; }
     const raw = lastFrame ? Math.min(0.1, (now - lastFrame) / 1000) : 1 / 60;
     lastFrame = now;
+    if (deck) { if (R.lost) fallback(); deckFrame(raw, now); return; }
     // VSYNC JITTER ISN'T TIME. Frames arrive a millisecond or two either side of the
     // display's steady rate; stepped as they come, a 120 Hz world alternates one step and
     // three a frame and the skating stutters. A frame within 4 ms of the running average is
@@ -676,6 +679,9 @@ export function createRinkView(host, opts = {}) {
       const RP = W.replay, start0 = RP.start, stop0 = RP.stop;
       RP.start = (...a) => { const ok = start0(...a); l3Tick(); return ok; };
       RP.stop = () => { stop0(); l3Tick(); };
+      // a play run back for a highlight show has a camera of its own for each pass
+      const frame0 = RP.frame;
+      RP.frame = () => { const s = frame0(); if (deck?.cam && s.cam.mode !== 'xray') s.cam.mode = deck.cam; return s; };
     }
     makeRenderer();
     start();
@@ -819,9 +825,110 @@ export function createRinkView(host, opts = {}) {
     fly = null;
   }
 
+  // ── a play run back for a highlight show (rink/deck.js, replay-deck.js) ─────
+  // `cue(p)` rolls the play off screen, a few ms a frame, so it's ready when it's called for; `rollBack(p, o)`
+  // shows it, `o.span` the seconds the hosts talk for, `o.loop` round and round (the monitor on the set). The
+  // rink's own world stands still under it and `deckState()` is what the graphics over it go by.
+  const DECK_VOL = 0.55;   // the ice under two people talking
+  const ARENA_WAIT = 4;    // s
+  let deck = null, cuedUp = null, shown = null;
+  function cue(p) {
+    if (!host || !p) return null;
+    const key = playKey(p);
+    for (const c of [cuedUp, shown]) if (c?.key === key) return c;
+    if (cuedUp !== shown) cuedUp?.stop?.();
+    const c = cuedUp = { key, p, roll: null, failed: false, hurry: false, stop: null };
+    Promise.all([import('./rink/deck.js'), loadMods()]).then(([{ createRoll }]) => {
+      if (cuedUp !== c && shown !== c) return;
+      mods.warmArena?.(doc);
+      c.roll = createRoll(p);
+      if (!c.roll) { c.failed = true; return; }
+      c.stop = inSlices(win, (ms) => { try { return c.roll.step(ms); } catch (err) { console.error('[rink] a replay would not roll:', err); c.failed = true; return true; } }, () => (c.hurry ? 36 : 6));
+    }).catch((err) => { c.failed = true; console.error('[rink] the replay deck failed to load:', err); });
+    return c;
+  }
+  function rollBack(p, { span = 0, loop = false } = {}) {
+    const c = cue(p);
+    if (!c) return;
+    if (shown !== c) shown?.stop?.();
+    shown = c;
+    c.hurry = true;
+    last = p;
+    const go = () => {
+      if (last !== p) return;
+      mount(); stopFly();
+      host.querySelector('.gdr-idle')?.remove();
+      deck = { c, span, loop, D: null, t: 0, i: -1, cam: null, heard: -1, s: null };
+      opts.onLive?.();
+      start();
+    };
+    if (mods) go(); else loadMods().then(go).catch((err) => console.error('[rink] failed to load:', err));
+  }
+  function deckFrame(raw, now) {
+    const K = deck, c = K.c, RP = W.replay;
+    // (one that never got where it was going is staged as any play is)
+    if (c.failed || (c.roll?.done && !c.roll.clip)) { deck = null; apply(c.p); return; }
+    // the 3-D arena, if it's a moment from ready: the title plate is up over this, and the flat rink isn't a replay
+    if (!c.roll?.done || (!K.D && (K.wait = (K.wait || 0) + raw) < ARENA_WAIT && opts.renderer !== '2d' && mods.warmArena && !mods.arenaWarm())) return;
+    const { clip, key } = c.roll;
+    if (!K.D) {
+      const lo = clip.from - key, hi = clip.to - key;
+      const list = c.roll.passes.map((q) => ({ ...q, from: Math.max(lo, q.from), to: Math.min(hi, q.to) })).filter((q) => q.to - q.from > 0.4);
+      K.D = createDeck(motionOff() ? stills(list, K.span) : list, K.span);
+      W.kits.a = c.roll.kits.a; W.kits.h = c.roll.kits.h;
+      if (c.roll.painted.dress || W.final) { W.final = c.roll.cup(); ice.dress?.(c.roll.painted.dress); }
+      if (!RP.play(clip, 1)) { deck = null; apply(c.p); return; }
+      crowdOn();
+    } else { K.t += raw * speed; if (K.loop && K.t > K.D.total + 1.2) { K.t = 0; K.i = -1; } }
+    const s = K.s = K.D.at(K.t);
+    if (s.i !== K.i) {
+      K.i = s.i; K.cam = s.pass.cam;
+      RP.follow = s.pass.on ? c.roll.follow(s.pass.on) : null;
+      RP.source.cam.cut++; RP.source.cam.since = 0;
+      K.heard = key + s.x;
+    }
+    RP.active = true; RP.speed = s.rate || 0.2; W.bare = true;
+    RP.rt = Math.min(clip.to, Math.max(clip.from, key + s.x));
+    // the first time through is heard as it was on the ice, once round
+    W.t += raw;
+    if (s.i === 0 && !K.quiet) { for (const q of c.roll.sounds) if (q.t > K.heard && q.t <= RP.rt) _sfx(q.d.key, q.d); K.heard = RP.rt; } else if (K.loop) K.quiet = true;
+    R.render(now);
+    if ((opts.present || document.fullscreenElement?.contains(canvas)) && glHost && R.out) presentTarget(glHost, R.out, canvas, { sizeDest: false });
+    opts.onFrame?.();
+    clockTick(raw);
+    govern(raw);
+  }
+  function endDeck() {
+    if (!deck) return;
+    deck = null;
+    if (W) { W.replay.stop(); W.bare = false; }
+  }
+  // Where a man in the picture is: his feet, and how tall he stands, as shares of the picture.
+  function manAt(who) {
+    const P = R?.lastP, b = who && W.replay.source.bodies().find((q) => q.seed === who.seed && q.side === who.side), J = b?._J;
+    if (!P || !J || !canvas) return null;
+    const x = b.rag ? b.rag.pts[0].x : b.x, y = b.rag ? b.rag.pts[0].y : b.y, hd = J[3], f = P(x, y, 0), h = P(hd ? hd[0] : x, hd ? hd[1] : y, (hd ? hd[2] : 5) + 0.7);
+    if (!f || !h || ![f.x, f.y, h.x, h.y].every(Number.isFinite)) return null;
+    const w = canvas.width, H = canvas.height;
+    return { x: f.x / w, y: f.y / H, hx: h.x / w, hy: h.y / H };
+  }
+  function deckState() {
+    if (!deck) return null;
+    const s = deck.s;
+    if (!s) return { ready: false };
+    // the ring's on the man it's about, or the one he did it to if he's the one in the picture
+    let spot = null;
+    for (const w of s.held && s.pass.ring ? [s.pass.ring, 'other'] : []) {
+      const who = deck.c.roll.follow(w), at = manAt(who);
+      if (at && at.x > 0.04 && at.x < 0.96 && at.y < 1.1) { spot = { ...at, name: who.name }; break; }
+    }
+    return { ready: true, t: deck.t, total: deck.D.total, i: s.i, n: deck.D.passes.length, label: s.pass.label, rate: s.pass.rate, cut: s.cut, held: s.held, over: s.over, spot };
+  }
+
   const cued = (p) => !!(p && Array.isArray(p.cues) && p.cues.length);
   function apply(p) {
     if (!host || !p) return;
+    endDeck();
     last = p;
     const go = () => {
       if (last !== p) return;
@@ -993,7 +1100,7 @@ export function createRinkView(host, opts = {}) {
   // Put aside while the other sport is on (see gameday-grandstand.js rest): the renderer stays, the
   // loop and the crowd stop. The crowd bed comes back on the next play (crowdOn).
   function rest() {
-    stop(); clearCard(); stopFly();
+    stop(); clearCard(); stopFly(); endDeck();
     if (crowdBack) { clearTimeout(crowdBack); crowdBack = null; }
     if (crowd) crowd.stop();
     crowd = null;
@@ -1005,6 +1112,7 @@ export function createRinkView(host, opts = {}) {
   function clear() {
     era++;
     stop(); clearCard(); stopFly();
+    cuedUp?.stop?.(); shown?.stop?.(); cuedUp = shown = null; deck = null;
     if (crowdBack) { clearTimeout(crowdBack); crowdBack = null; }
     if (crowd) crowd.stop();
     crowd = null;
@@ -1032,6 +1140,8 @@ export function createRinkView(host, opts = {}) {
     syncCommentary: () => syncVoice(),
     // for the demo page and the smoke gate
     get world() { return W; }, get director() { return D; }, get renderer() { return R; }, get crowd() { return crowd || null; },
+    // a play run back for a highlight show
+    cue, rollBack, deckState, endDeck, get canvas() { return canvas; },
     busy: () => !!(D && D.busy()),
     setSpeed(k) { speed = k; },
     setGlow, get glow() { return glow; },

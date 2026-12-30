@@ -1,12 +1,13 @@
 {
   "ambient_events": [],
   "ambient_theme": "wasteland",
-  "description": "Trained thorn, dense and tall, with salvage plate buried in it. Nothing about it was built. All of it was grown on purpose.",
+  "description": "A wall of wrecks, and the thorn that holds them up. You could take a lorry out and the thorn would keep the shape of it. The wrecks were piled here. The thorn was grown, on purpose, for years.",
   "exits": {},
   "flags": {
     "building_name": "The Thorn Wall",
     "building_type": "ruins",
-    "floors": 1,
+    "entrance": "east",
+    "floors": 4,
     "lawless": true,
     "no_spawn": true,
     "radiation": 20,

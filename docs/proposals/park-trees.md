@@ -1,6 +1,6 @@
 # Park trees in the wind
 
-**Status: built (parks 2026-11-28; grass, forest, city ground and the willows 2026-12-22; bark and sunlit leaves 2026-12-25).**
+**Status: built (parks 2026-11-28; grass, forest, city ground and the willows 2026-12-22; bark and sunlit leaves 2026-12-25; the wild's trees and bushes 2026-12-29).**
 Grown trees, the wind, the near and far levels, the comic line, the bark, the sun through the leaves and the gate are in; the
 phone keeps the old trees. Shadows of the moving leaves
 aren't done (see What's left). Snow settles on the crowns.
@@ -63,8 +63,30 @@ broadleaf with whips on it: a thin pole, bare spokes over the top and leaves 9 c
 It's 138,000 vertices near and 24,000 far, so the layer draws at most `WILLOW_NEAR_MAX` (5) near ones, the nearest.
 
 The wild willows (`form: 'weeping'` in [flora.json](../../content/map/flora.json), mostly on marsh) are the same tree through
-`grownWeepingGL`, and past `heroTreeFar`, on a phone and with `woodTrees` 0 they're the card in `glass/flora-draw.js`, painted to
+`grownFloraGL`, and past `heroTreeFar`, on a phone and with `woodTrees` 0 they're the card in `glass/flora-draw.js`, painted to
 match. They stand 11 to 17 m; they were 20 to 35, which no willow is.
+
+## The wild's trees and bushes
+
+Open country used to send flat cards at any distance, and most had their tops cut off square: the painter drew a crown up to
+1.36 times the plant's height on a card that allowed 1.12. Since 2026-12-29 `grownFloraGL` sends a record for each tree and bush
+near the eye, at the height and colour of the card it stands in for.
+
+| Growth form | Grown as | Out to |
+|---|---|---|
+| `weeping` (willow) | the willow | `heroTreeFar` |
+| `broadtree`: cottonwood | the lime | `heroTreeFar` |
+| `broadtree` under full size: mesquite | the plane, wide and flat-topped | `heroTreeFar` |
+| `juniper` | the juniper, `JUNIPER` in tree-kit.js: 4.6 m, leafy to the ground, several stems | `heroTreeFar` |
+| `shrub`, `feathery` (tamarisk) | the bush, `BUSH` in tree-kit.js: 1.3 m, all stems and leaf | 6 tiles (`BUSH_FAR`) |
+
+- **The scrub is cheap.** A juniper is 36,300 vertices near and 8,700 far, a bush 13,400 and 3,600. On a prairie with cottonwoods,
+  junipers and sagebrush all round, the grown plants cost 0.4 ms of GPU and 0.1 ms of CPU a frame (1280×720, RTX 2070 SUPER).
+- **The cards are the far version**, and all a phone draws. Their crowns are bunches of pointed leaves (`leafBunch` in
+  `glass/flora-draw.js`, which the park and forest cards use too), and each card is as big as its own painter reaches
+  (`plantReach`), so none can be cut off.
+- **Cacti, yucca, agave, grass and flowers are grown too**, by `gl/cactus-kit.js` ([desert-plants.md](desert-plants.md)). Dead snags
+  and thorn are still cards at any distance.
 
 ## The wind
 
@@ -77,6 +99,8 @@ first twists on its stalk about its midrib.
 A baked animation (a VAT) was the first idea, and it's the wrong tool for this: a baked loop blows
 one way at one strength. Wind changes direction and gusts, and the trees follow it:
 
+- **It blows toward its bearing**, as the windsocks fly. `treeWind` and the cards' `windBillboards` take `windFromView`'s
+  `dx` and `dy` as they are; negated, the trees and grass leaned into the wind until 2026-12-30.
 - **The wind is the server's**, through `windFromView` (gusted off the wall clock by
   [wind-gust.js](../../client/shared/wind-gust.js)), so every player sees the same gust. Strength is
   0 to 1, a gale at 60 kph.
@@ -233,7 +257,6 @@ The mirror (`noInk`) and the plain look draw the lit pass alone.
   their own; a birch would need one too.
 - **Two scatter cards are still buried** (see Outside the parks): the street person's fallback card, which would
   put low-detail people on the street, and the marquee's neon.
-- **Most of the wildlands' own trees are still cards** at any distance: mesquite and juniper (`glass/flora-draw.js`).
-  The willow is grown.
+- **The wild's snags, thorn and reeds are still cards** at any distance (`glass/flora-draw.js`). The rest of what grows there is grown.
 - **The clock wraps hourly.** The shader's time is the wall clock mod 3,600 s, so once an hour the
   swing jumps by a frame's worth.

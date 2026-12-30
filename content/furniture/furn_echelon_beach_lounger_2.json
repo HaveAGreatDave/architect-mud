@@ -1,0 +1,42 @@
+{
+  "description": "A teak lounger with a thick cream cushion. The towel on it is damp.",
+  "flags": {
+    "aliases": [
+      "lounger",
+      "sunbed",
+      "towel"
+    ],
+    "interactions": [
+      "lie",
+      "sit"
+    ],
+    "look": {
+      "arche": "sofa",
+      "dims": [
+        1,
+        1.95,
+        0.6
+      ],
+      "fabric": "#e6ddcb",
+      "form": "sunpad",
+      "wear": 0.04
+    },
+    "spot": {
+      "at": [
+        -0.35,
+        1.35
+      ],
+      "turn": 0
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_echelon_beach_lounger_2",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "a teak lounger",
+  "object_type": "furniture",
+  "power_draw_kw": null,
+  "price": null,
+  "zone_id": "zone_echelon_beach"
+}

@@ -1,12 +1,13 @@
 {
   "ambient_events": [],
   "ambient_theme": "wasteland",
-  "description": "The thorn here has been grown and trained into a barrier, thick and high. Where someone once cut it, it has healed shut.",
+  "description": "The wall is wreckage here, and the thorn in it is alive. Something hit it hard once and left a hole, and the thorn has filled the hole.",
   "exits": {},
   "flags": {
     "building_name": "The Thorn Wall",
     "building_type": "ruins",
-    "floors": 1,
+    "entrance": "south",
+    "floors": 4,
     "lawless": true,
     "no_spawn": true,
     "radiation": 20,

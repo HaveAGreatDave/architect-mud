@@ -752,7 +752,7 @@ The `MUSIC <song>` ... `MUSIC_END` block in a `.bsm` script (or a `music` card i
 
 ### Audio System Cross-Reference
 
-Music/SFX/ambience playback is owned by `plugins/audio/index.js` + `client/shared/audio-engine.js` — a fully procedural, sample-free Web Audio synthesis engine (tracker-style `audio_songs.channels` step data, not audio files). This is wholly separate from the text-based ambient "Sound" system (`server/engine/sounds.js`) — never merge the two. See the `audio_instruments` / `audio_songs` / `audio_sfx` / `audio_ambient` / `audio_event_routes` tables in `server/models/schema.js` for the full schema, and `client/game/js/panels/musicplayer.js` for the player-facing music player UI (typing `music` in-game).
+Music/SFX/ambience playback is owned by `plugins/audio/index.js` + `client/shared/audio-engine.js` — a Web Audio synthesis engine that also plays recordings (`audio_samples` and the field recordings). Songs are tracker-style `audio_songs.channels` step data, not audio files. This is wholly separate from the text-based ambient "Sound" system (`server/engine/sounds.js`) — never merge the two. See the `audio_instruments` / `audio_songs` / `audio_sfx` / `audio_ambient` / `audio_event_routes` tables in `server/models/schema.js` for the full schema, and `client/game/js/panels/musicplayer.js` for the player-facing music player UI (typing `music` in-game).
 
 ---
 
@@ -784,6 +784,9 @@ There is **no show-type registry** — a type is a `playback_mode` string branch
 - **`gameshow`** is the only broadcast type a **player can be inside**. Its variable is its **`@subject`** — what the show asks about, which owns the material, the round plan, the parsing and the scoring while [gameshow.js](../plugins/broadcast/gameshow.js) owns everything a game show has regardless (cast, guess window, purse, cooldown, relay). Two ship, both **zero-query by contract** because an episode is assembled on the broadcast tick for every set in the city. **`retail`** (The Last Lot) asks what something is worth, dealt from `items.value` via the boot-loaded item cache, so every item added later becomes a prize with no authoring: four rounds — over-or-under, closest-without-going-over, order-three-lots, and a ±20% Showcase. **`basin`** (Jackpot Protocol) asks what you know about the city, dealt from the district registry and the orders' own creeds: four multiple-choice rounds on a widening field, answered with a letter. Both go through the single `guess` verb, and an absent or unknown `@subject` resolves to `retail` — which is what every game show was before subjects existed. Subjects live in [plugins/broadcast/gameshow-subjects.js](../plugins/broadcast/gameshow-subjects.js). **Anyone standing in the channel's `studio_zone_id` when a round opens is a contestant**, and the existing studio relay televises their spoken answer citywide; with nobody there the contestants are name-only strings and the show plays out identically. Round control is a pair of *instantaneous* side-effect nodes (`gameshow_round` / `gameshow_reveal`) — **the guess window is the host's patter between them**, not a timer — and the outcome reaches air through the `{winner}`/`{verdict}`/`{guesses}` tokens rather than by graph branching (the `FLAG_SET` broadcast condition is a stub that always returns `false`). Wins pay credits gated by a 6-hour `player_flags.gameshow_win_cooldown`; the Showcase also grants the actual lot. Lives in the sibling module [plugins/broadcast/gameshow.js](../plugins/broadcast/gameshow.js). See [Game Shows](bsm-format.md#game-shows-type-gameshow).
 - **`sermon`** is the news type’s Sunday cousin: the SAME live news feed, read as scripture instead of reported. Dynamic but **not acted** — celebrants are display names, so nothing spawns and it never presence-gates. Variety comes from three axes rolled per service (which celebrant reads, a random interpretive LENS per reading, and which optional beats happen at all), which is why twelve services off identical headlines come out twelve distinct. Re-rolls per in-game DAY, not per news bucket — a 15-minute liturgy re-rolling mid-service would cut itself off. Weekly via `@airday`, which rides the playlist’s existing 7-bit day mask. See [Sermons](bsm-format.md#sermons-type-sermon).
 - **`film`** is the exception to this whole section: it is **linear**, not assembled. A feature stores an ordinary baked `broadcast_graph` like a `scripted` broadcast, and `film_meta` holds only what a chain cannot — pre-roll card copy, the display-name cast, and the `airSlots` screening block. It spawns no NPCs and never presence-gates (a film is a *recording*, so its `SPEAKER:` lines compile to pre-rendered `verbatim` says with no anchor). The one thing it needs from the runner is a **real-time seek**: daily slots elapse on the in-game clock but a picture is authored in real minutes, so the film branch divides `segElapsed` by `timeScale` before seeking — which is what lets a late viewer join the reel already running instead of restarting it. See [Films](bsm-format.md#films-type-film).
+  - **A film can carry its whole picture** (as built, `reelFor` in [sequences.js](../plugins/broadcast/sequences.js)). A sequence with `airs` set to the broadcast and `reel: true` is every shot of it, on as many sets as it likes, and the TV's 3D button plays that instead of improvising. `reelGraph` ([film-reel.js](../client/shared/film-reel.js)) puts a cue in front of each beat's line in the script's graph and drops the directions the reel already holds.
+  - **The tick is once a second and a cut can't wait for one**, so a cue goes out up to a second early with how long until it's due (`wait`). The TV plays silent shots on by itself, holds before a spoken one until its cue, and holds the first shot after a card the same way (`gate`), whose time then runs from when the cue went. A song takes no tick of its own: it goes out with the beat it starts under.
+  - **`tv_stage` sends the film once.** A set asks with `have`, the revision it holds, and gets only where the film has got to.
 - **`talkshow`** is the odd one out: it's **acted live by real cast NPCs**. A resident host + sidekick commute in on schedule, and ONE reusable guest NPC is renamed to a new persona each in-game day, appears in a random unobserved zone, walks across the map to the studio, performs, and vanishes backstage afterward (engine AI actions `TALKSHOW_APPEAR`/`TALKSHOW_HIDE`, plus `talkshowHeartbeat` for the nightly rename). The assembled graph sets `_requireHost`, so it presence-gates on any channel — no cast on-stage ⇒ camera-idle → technical difficulties. **`_requireHost` is not enough on its own, and the reason is worth carrying to any acted show:** it only fires when the studio is *empty*, so a segment built around ONE absent actor — while the rest of the cast works — degrades silently instead. The say-node room-authority rule drops that actor's lines without a trace, and what airs is a host interviewing furniture. A talk show therefore does two more things: the guest gets a **call time** (staffed a slot before airtime, since it's the only one with a journey to make), and the interview sits behind a **chair gate** — an `NPC_IN_STUDIO` condition evaluated at air time, with an authored `guest_noshow` cover on the other branch. See [the chair gate](bsm-format.md#the-chair-gate) and [Talk-Show Broadcasts](bsm-format.md#talk-show-broadcasts-type-talkshow).
 
   There are **two** such gates, and the split between them is the design: a missing GUEST is a segment, a missing HOST is not a show. The **host gate** sits right after the announcer's introduction and branches the entire episode. Its false branch is short, solo and terminal — a few `host_absent` lines, the announcer's own `host_absent_signoff`, and off the air. It does **not** run the greeting (nobody to greet), the monologue, the guest intro, the interview, or — pointedly — the show's own sign-off, which is the host's line. Without it the whole running order played regardless and the room-authority rule binned the host's every line underneath, so what aired was the sidekick hosting a show he isn't the host of. The false branch also draws **no audience beats**: `react()` deals from the laugh deck, and a crowd losing it under "I can't say his name to an empty desk" is the wrong three seconds of television.
@@ -908,11 +911,25 @@ Curtain Call at 13:00 and the Coldwater Cup at 20:00. The next season starts at 
   Bin** for Cluster Puck (Tug Brennan and Rennie Gault), back to back on the loop, the sport whose
   game finished last first. The programme name follows whichever is on (`highlightShowAt`). Each
   show runs as long as its content: the open, every finished game today (yesterday's when none has
-  finished yet) with its final card and up to four replays (the booth cuts and the play that
-  decided it, `replaysOf`), then the table, the leaders, the season's storylines and a guest in an
-  order of the day's own, the next three games of its sport with the season series and a pick,
-  and the sign-off. The guest is one of the desk reporters (`guests`), a former player
+  finished yet) with its final card and its replays, then the table, the leaders, the season's
+  storylines and a guest in an order of the day's own, the next three games of its sport with the
+  season series and a pick, and the sign-off. The loop is `SHOW_EDITIONS` (four) of each show, turn
+  about, each cut and talked over differently; every other one runs the day's best five as a
+  countdown instead of going game by game. The guest is one of the desk reporters (`guests`), a former player
   (`formers`, content only) or the day's best player on the line from the room.
+  - **The replays are the play that aired.** `candidatesOf` in
+    [sports/highlight-reel.js](../plugins/broadcast/sports/highlight-reel.js) goes through a game for
+    the plays worth running, and `finish` adds what's on the game's **tape** (`_tapeOf` in index.js):
+    the payload the broadcast sent for that beat. Deadball's payloads are a function of the game and its
+    seed. Cluster Puck's are the narrator's own (`ctx.onPlay`), kept as the game's graph is built, and a
+    server that started since builds the graph again. A long ballgame skips at-bats to finish in its
+    slot; a play from those can still make the show. The league's furniture (the table, the mound,
+    the game's own replay) is taken off a payload before it's sent again.
+  - **Nothing repeats back to back.** `cutReel` picks the best running order with no two plays of the
+    same look (`goal`, `save`, `post`, `hit`, `fight`, `death`, `homer`, `bat`, `strikeout`,
+    `doubleplay`, `catch`, `steal`) in a row, from one game to the next and one edition to the next
+    too, and at most two fights a show. No play is run twice in a loop, and a conversation comes back
+    only once every other that fits has been had.
   - **Storylines** (`seasonStorylines`) are worked out from the season's results every time, never
     stored: a winning or losing streak of three or more, a surge or a slide over the last five, a
     title race, a runaway leader, the basement, a rivalry (two or more meetings kept close or
@@ -937,26 +954,40 @@ Curtain Call at 13:00 and the Coldwater Cup at 20:00. The next season starts at 
     [booth/sin-bin.mjs](../scripts/content/booth/sin-bin.mjs), run
     [build-highlight-shows.mjs](../scripts/content/build-highlight-shows.mjs) (`--check` writes
     nothing), then `content:import`. `tidy` makes one of anything singular and capitalises each sentence.
-  - **The cards** are `sportsfx` of kind `show`, a `page` each (open, final, replay, table,
+  - **The cards** are `sportsfx` of kind `show`, a `page` each (open, final, replay, react, top, table,
     leaders, story, guest, matchup, close, and `panel`, a conversation's own graphic), drawn by
     [tv-showcard.js](../client/game/js/panels/tv-showcard.js) in the show's colour and the clubs' own
-    colours and crests, with the line along the bottom. That's the flat picture's.
+    colours and crests, with the line along the bottom. That's the flat picture's. Every page also
+    carries the **rail** (`rail`): what's on now, what's next and the day's scores, along the foot of
+    either picture until the programme changes (`_showRail` in tv.js).
   - **On the 3-D set the hosts are never covered.** `showPanels` turns a page into the sequences' own
     graphics (`panels/seq-panels.js`), and `liveGraphic` in sequence-player.js puts them beside
     whoever's talking: `planUp` gives everybody one shot that leaves the same side of the picture
     free, measured by `client/shared/seq-clear.js`, and holds those shots while the graphic's up. A
-    speaker with no such shot takes it down. A replay is still full frame, with the hosts in a box
-    in the corner where the scorebug was (`box` in tv-stage.js).
+    speaker with no such shot takes it down. A replay is full frame, with the hosts in a named box in
+    the corner (`box` in tv-stage.js). On the `react` page after it the picture's back on the set and
+    the play carries on running on the monitor beside them, and on the flat picture it's squeezed to
+    one side with its numbers. A host's name goes up on their first line that has the foot of the
+    picture free (`supers`).
   - **Who's on the set.** Each show brings its own two hosts. Its guest is sent ahead dressed and
     marked `later`, so they take the chair when they first speak; somebody on the phone is `heard`
     and never seen.
-    A replay carries the play's own gameday payload (`replay.gd`: `hockeyPlayPayload` and
-    `baseballPlayPayload` in highlight-show.js), and the TV stages it full frame in the real rink
-    or park (tv.js `_mountReplay`), the clubs in their kits, with a lower third over it. That view
-    is the set's own copy, made in the browser from the stored play: nothing reaches the server,
-    so nobody watching a game in that park sees it. A replay with no payload, or a set with no
-    3-D, draws the play diagram seeded by the man and the moment. On the `textgames` rung each
-    card is characters. `tools/sandbox/show-cards-test.html` puts every page up from a simulated game.
+  - **How a replay runs.** The page carries the payload (`replay.gd`), and the TV runs it full frame in
+    the real rink or park (`_mountReplay`): once at real speed, then slowed down from other angles, a
+    wipe between each, stopping on the moment with a ring round the man who did it. The rink's and the
+    park's views share one clock for that, [replay-deck.js](../client/game/js/panels/replay-deck.js):
+    a list of passes (`from`, `to`, `rate`, a camera), cut and stretched to the seconds the page has.
+    [rink/deck.js](../client/game/js/panels/rink/deck.js) plays the shift again off screen and keeps the
+    clip the game's own replay would have; [diamond/deck.js](../client/game/js/panels/diamond/deck.js)
+    stages the play again for each angle. Both take a second or so, so the play goes ahead of its page
+    (`cue`, about six seconds before) and is rolled a slice a frame. The first page of a show warms the
+    building it'll need. [tv-replay.js](../client/game/js/panels/tv-replay.js) draws what's over the
+    picture from the view's `deckState()`. With reduced motion a replay is one still an angle.
+    That view is the set's own copy, made in the browser: nothing reaches the server, so nobody
+    watching a game in that park sees it. A replay with no payload, or a set with no 3-D, draws the
+    play diagram seeded by the man and the moment. On the `textgames` rung each card is characters.
+    `tools/sandbox/show-cards-test.html` puts every page up from a simulated game, and
+    `show-live-test.html` airs a whole edition on the real TV.
   - **The set's cameras** on a show with no direction track are `autoShot` (client/shared/sequence.js):
     a hard cut on a change of speaker, never back onto the camera on air, only cameras that see the
     speaker's face, and the coverage rotated (medium, close, over the last speaker's shoulder, a
@@ -2507,6 +2538,20 @@ arm up, takes the benefiting goalie off for the extra attacker and brings him ba
 stoppage (`stageDelayed`, `endDelayed`); the header shows DELAYED PENALTY and the bug
 `DELAYED · ABBR`. `scripts/shapes/rink-delayed.mjs` checks the sim, the booth and the view.
 
+**The empty net (sim v12, `@sim 12` in hockey.bsm).** A side one or two behind in the last 90
+seconds pulls its goalie (`pull`). Before v12 a shot at that net rolled the ordinary table, so the
+man on the bench made saves, froze pucks and left rebounds, and Rinkside could only show them as a
+post or a miss. From v12 it ends as a goal, a post, a miss or a block (`EMPTY_NET_TABLE`), and a
+putback off the post as a goal, a post or a miss. The beat's `goalie` is empty, so a goal into an
+empty net counts as a shot for the shooter and isn't on the goalie's record. The goal weight is
+`EN_GOAL_MULT` and the shooting side's rating, without v11's cut or the goalie's rating. Over
+1,600 games about 36% of the chances go in, which is 0.34 empty-net goals a game (v11: 12% and
+0.13) and takes a game from 5.25 goals to 5.47. Both goalies are back when a period starts, as they
+are in the rink; before v12 a club that tied it with its goalie off played overtime with no goalie.
+A club that ties it before the horn still plays out the period with the net empty (one game in
+about 40), because nothing tells the rink to send him back.
+`scripts/shapes/rink-emptynet.mjs` checks the sim and the booth.
+
 **The picture comes first.** The view gets whatever box the set gives it: about 378×306 on
 a portrait phone, 536×251 on one turned sideways, 754×393 on a desktop. Its text is in rem,
 so the text grows with the Font Size setting while the box doesn't. So the text is bounded:
@@ -2533,6 +2578,9 @@ is shorter.
 | `geo.js` | The sheet in feet: 200 by 85, goal lines at 11 and 189, blue lines, dots, boards as segments, 24 far glass panels. `GEO` and `DOTS` in model units for the broadcast regress. |
 | `sim.js` | The world, stepped at 120 Hz: skaters, goalies, officials, medics, the ice crew and the nets they move, the puck, debris, severed limbs, particles, the glass, the Zamboni. Between beats it plays cosmetic hockey. |
 | `zamboni.js` | The Zamboni's pattern: the path, a driver's speed along it, and `coverage()`, the proof it covers the sheet. Pure. |
+| `puck.js` | The puck's physics: one step of its flight through the shapes of the goalies, the men, the nets, the boards and the glass. Pure. See *The shot* below. |
+| `shot.js` | The adviser: tries shots in that physics and picks one that ends the way the server said (`W.shotPlan`). |
+| `goalie.js` | How a goalie moves, by himself and on a list of timed cues, so the adviser can run him ahead. |
 | `director.js` | One payload in, choreography out. `SAVE` and `kitFor` live here. |
 | `camera.js` | The broadcast camera both renderers draw through: its modes, the easing, the projection `P`, and `matrices()`, the same camera as GL matrices. |
 | `render.js` | The 2-D renderer: Mode-7 ice, the bowl, the boards, the reflections, the overlays. The fallback when there's no WebGL2. |
@@ -2688,6 +2736,9 @@ the puck it needs, walks them through the beat and hands them back to the ambien
   puck and two defenders lean on them, and the between-plays game doesn't get it, so it
   isn't cleared up the ice. The putback, whose payload lands as its shot is called, starts
   from the crease. It waits up to fourteen seconds for a putback whose line was dropped.
+  A shot that has to leave one is picked by where the puck ends up (shot.js `restFrom`,
+  within `NEAR` of the crease), and one off the iron is struck at half to four-fifths speed.
+  If it gets away all the same, the first attacker to it skates it back to the slot.
   Before this, the putback started wherever free play had taken the puck, often the
   neutral zone, and on sim v8 4% of all shots landed two to six seconds after their
   outcome was called; timed as it airs, it's now 1 in 700.
@@ -2804,12 +2855,54 @@ off (`charging`). From a stop he counts as closing at the speed he means to go, 
 forechecker stood in front of a carrier doesn't hold him there.
 
 The director plays nothing in a rush until the man it needs actually has the puck (a
-`fetch` leg). A man early for a touch makes a play with the puck near its spot rather than
+`fetch` leg). If it's got away from him and a teammate can have it 0.9 s sooner, the teammate
+goes for it and the play is his. When the puck is so deep that he can't get it and carry it up
+in time, another man goes up by the red line (`B.outlet`) and the puck goes long to him as soon
+as it's dug out, but only up the ice: a point shot's spot is a long way from a puck beside their
+net too. Nor is it dumped in with the shot nearly due. A pass is led to where its man will be
+(`whereIn`): straight ahead that's a formula, and for one turning, slowing or drifting it's walked
+out with the same `skate` that moves him, so change how a man skates there and nowhere else. A loose puck with nobody on his way
+to it gets the attacker who can be there soonest, 0.4 s on. A man early for a touch makes a play with the puck near its spot rather than
 standing on it (see *Time on the puck* below). A dump is aimed at the next touch and bleeds speed to settle
-there (`W.settleAt`), and a shot that's a goal is aimed so its line crosses the goal line
-between the posts from wherever it's taken; one that still misses is steered in through the
-mouth rather than placed in the net. The rink smoke fails on any step of the puck over
+there (`W.settleAt`). A shot isn't steered at all (*The shot*, below). The rink smoke fails on any step of the puck over
 1.6 ft, any gain from beyond reach, and more than one rush pass in twenty going by its man.
+
+**The shot.** Once a puck leaves a stick it's a loose object and nothing on the client touches
+it. `flyPuck` (puck.js) gives it gravity, air, ice, spin and tumble, and takes it off whatever
+is drawn there that instant: the goalie's pads, blocker, glove, chest, mask, paddle and skates, a
+man's shins, skates and blade, the posts and the bar, the mesh, the boards and the glass. Each
+material in `MADE` has its bounce, its grip and how crooked it can come off. The twine gives
+where it was hit (`W.netDent`) and the drawn puck turns as the physics turned it. One that lands
+on top of the net, or on the slope of the back, slides off it: a contact with the mesh pushes the
+puck out along that face's own slope (`cageOut`), never back to where it was a step ago, which
+hung it in the air for good. One lodged on the goalie slips down off him in 0.4 s (`pk.perch`), and
+a blade in the way of a pass knocks it along the ice, never up: only a shot is tipped.
+
+The server's outcome is advice. `W.shotPlan` (shot.js) works out where the puck and everybody
+will be when it's struck, and tries shots at the speed that kind of shot goes: each one is
+flown through the same `flyPuck`, against the goalie as he'd move for it, and kept if it ends
+as the server said. So a goal is a goal because the glove was a tenth of a second late or he
+guessed wrong, and a save is the pad that got there. It tries one a step through the wind-up
+(`think`), so no frame pays for them all, then picks one of the good ones at the release (`pick`),
+off the bar and top shelf before one that squeaks over. What differs between the plan and the
+live rink (a man who turned, a stick that moved) is settled at the contact: `W.shotMeets` looks
+for a way it could come off that part of him that still ends right. It looks at the touches it
+planned too, since the man is seldom exactly where the plan had him, and for a goal it wants a
+bounce that goes straight in: one that needed the man's other leg as well went wide when he moved it. It's handed the hit itself
+(`come`, from `flyPuck`) and flies on from there, so what it looks at is what the live puck does:
+worked out again a step later, a hit on a shin came off thirty degrees away. A goalie who has lost
+his stick is still minding his net (`W.minding`); only a fight, a fall or the bench empties it.
+
+There are three last resorts, and `W.advice` counts them: a man it can't come off right is let
+through (`ghosts`), men in the lane are looked past (`cleared`), and a puck that would go in
+when the server never scored is turned back at the line (`guards`). A new shape or material is
+fine if those stay near zero, which `rink-puck.mjs` holds.
+
+A shot's look is its style, `b.shotVar`, off `W.shotStyle`: how far he loads, how hard he drives
+through it, whether he drops a knee, kicks the back leg or falls away, and how high he finishes.
+The hips open first, then the shoulders, then the stick. `strike` in it is the point the blade
+has to meet, which is how a one-timer is hit rather than touched. A shot that's running out of
+time is thrown at the net from where he is, unless it's a goal or a block.
 
 **Battles for the puck, and the booth calls them.** A rush that starts with the puck on the
 other side's stick starts with a takeaway: the man closes on the carrier, who slows and
@@ -2929,7 +3022,7 @@ crease and shoots for the far post. The goalie throws himself across after it: f
 along the ice he stacks his pads against the post (`stack`), for one off it he lays out
 headfirst with the glove or the blocker reaching (`dive`). Both lay him out in a third of a
 second and get him back up over the last 0.6 s of the action (`layOut` in rig.js), so he
-isn't stood up in one frame. The puck comes off him into the far corner, a WHAT A SAVE banner
+isn't stood up in one frame. The puck goes wherever it comes off him, a WHAT A SAVE banner
 goes up once the save has been seen, and the shooter carries on past the net with a glove
 to his helmet (`rue`). It used to be a poke check: the puck chipped back up the ice off his
 stick before he ever shot. The rink smoke fails a breakaway stopped by anything but a stack
@@ -2965,7 +3058,7 @@ once rather than waiting for his next look.
 makes a play or works it across in front of the spot (above), comes
 through it as the shot is called and keeps skating through the release; a slapshot's man
 glides into his. The one-timer man drifts off his spot and glides through it as the pass
-comes, the man waiting to tip a shot works the top of the crease and lifts the stick of the
+comes, which is never quicker there than his swing takes to come through; the man waiting to tip a shot works the top of the crease and lifts the stick of the
 man boxing him out, and a wraparound loops behind the net until it's time to come round.
 The rink smoke fails a game whose median wrist, snap or backhand is let go under 6 ft/s, or
 where more than one shot in twenty comes after a second under 3 ft/s.
@@ -3328,10 +3421,16 @@ old sport-marked Gameday toggle is still in the markup but is never shown.
 [scripts/shapes/rink-smoke.mjs](../scripts/shapes/rink-smoke.mjs) runs in `pretest:regress`, as two gates, one game each (`rink-smoke.mjs 37`, at sim v1, and `rink-smoke.mjs 289`, at v5), side by side; run bare, it plays both.
 It isn't timed as the game airs: it runs each play to the end and then the booth's lines
 for it, so free play gets the length of those lines again between one play and the next.
-[rink-onair.mjs](../scripts/shapes/rink-onair.mjs) is: one sim v8 game, every line for its
+[rink-onair.mjs](../scripts/shapes/rink-onair.mjs) is: one game at the newest sim version, every line for its
 hold and every payload as its line comes, checking that each shot lands as its outcome is
-called, that no play is replaced before it lands, and that every putback finds the puck
-still round the net.
+called, that no play is replaced before it lands, that a shot struck as a goal goes in off that
+shot, and that every putback finds the puck still round the net.
+[rink-puck.mjs](../scripts/shapes/rink-puck.mjs) holds the puck's physics and the adviser: no
+energy from nowhere, nothing through the iron, the twine or the glass, nothing left lying up on
+the net, every shot struck in the live rink ending as it was called, the last resorts almost never used, a look ahead from a contact
+seeing the hit itself and leaving it alone, a goalie with no stick still making the save, a goal
+off a man who has shifted still going in, a puck landed on the goalie coming down off him, and the
+drawn blade at the puck as it leaves. `--report` prints what each outcome came off, and `--n 45` plays more.
 It plays two real games (the sim and the narrator, slots 37 and 914, which between them
 emit every beat type) through the view over a hand-cranked DOM, clock and canvas
 ([rink-dom-stub.mjs](../scripts/shapes/rink-dom-stub.mjs)). It checks that every beat

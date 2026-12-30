@@ -5,7 +5,25 @@
       "sit",
       "lie",
       "lean"
-    ]
+    ],
+    "look": {
+      "arche": "sofa",
+      "dims": [
+        1.9,
+        0.85,
+        0.72
+      ],
+      "dress": "oxblood",
+      "form": "chesterfield",
+      "wear": 0.04
+    },
+    "spot": {
+      "at": [
+        -1.5,
+        6.9
+      ],
+      "turn": 180
+    }
   },
   "hp": null,
   "hp_max": null,

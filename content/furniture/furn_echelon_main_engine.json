@@ -1,6 +1,15 @@
 {
-  "description": "The Echelon's main engine: a vast block of turbined steel filling the compartment floor to overhead, cowlings warm and thrumming. Brass inspection plates, colour-coded fuel and coolant lines, analogue gauges trembling off their pins. Everything aboard draws from here through the junction box.",
+  "description": "A seamless black cylinder six metres tall, standing on the plates and coming up through the gallery. The cooling fins are warm. Four steam pipes come off it below, one to each turbine. It has no hatch, no gauges and no maker's plate.",
   "flags": {
+    "aliases": [
+      "power plant",
+      "plant",
+      "cylinder",
+      "core",
+      "reactor",
+      "main engine",
+      "column"
+    ],
     "destructible": true,
     "interactions": []
   },
@@ -9,7 +18,7 @@
   "id": "furn_echelon_main_engine",
   "light_type": null,
   "lumen_output": null,
-  "name": "Main Engine",
+  "name": "The Power Plant",
   "object_type": "fixture",
   "power_draw_kw": 0,
   "price": 0,

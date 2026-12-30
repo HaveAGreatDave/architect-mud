@@ -1,0 +1,23 @@
+{
+  "description": "A flight crew's locker, padlocked twice. The second padlock is newer than the first.",
+  "flags": {
+    "look": {
+      "arche": "store",
+      "form": "crate"
+    },
+    "spot": {
+      "along": 2.4,
+      "wall": "left"
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_layover_cass_locker",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "a footlocker",
+  "object_type": "furniture",
+  "power_draw_kw": null,
+  "price": 0,
+  "zone_id": "zone_bld_900_1171_cabin_cass"
+}

@@ -1,0 +1,43 @@
+{
+  "description": "A deep canvas sofa on a teak frame, lashed to a ring in the deck.",
+  "flags": {
+    "aliases": [
+      "deck sofa",
+      "sofa",
+      "couch"
+    ],
+    "interactions": [
+      "sit",
+      "lie"
+    ],
+    "look": {
+      "arche": "sofa",
+      "dims": [
+        2.2,
+        0.95,
+        0.74
+      ],
+      "fabric": "#cfc0a2",
+      "form": "sofa",
+      "wear": 0.04,
+      "wood": "#b98a58"
+    },
+    "spot": {
+      "at": [
+        -1.95,
+        2.1
+      ],
+      "turn": 90
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_echelon_terrace_sofa_port",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "the port deck sofa",
+  "object_type": "furniture",
+  "power_draw_kw": null,
+  "price": null,
+  "zone_id": "zone_echelon_terrace"
+}

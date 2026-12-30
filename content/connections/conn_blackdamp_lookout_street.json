@@ -1,0 +1,9 @@
+{
+  "a": "zone_bd_786_1029",
+  "b": "zone_blackdamp_lookout",
+  "blocked": false,
+  "dir": "north",
+  "id": "conn_blackdamp_lookout_street",
+  "lockable": false,
+  "one_way": false
+}

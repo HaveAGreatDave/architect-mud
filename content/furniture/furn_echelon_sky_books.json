@@ -1,0 +1,39 @@
+{
+  "description": "A shelf of pilot books and almanacs, every spine cracked. A brass bar across the front keeps them in.",
+  "flags": {
+    "aliases": [
+      "pilot books",
+      "books",
+      "bookcase",
+      "almanacs"
+    ],
+    "interactions": [
+      "examine"
+    ],
+    "look": {
+      "arche": "store",
+      "dims": [
+        1.6,
+        0.34,
+        2
+      ],
+      "form": "bookcase",
+      "wear": 0.04,
+      "wood": "#4a3020"
+    },
+    "spot": {
+      "along": -1.75,
+      "wall": "back"
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_echelon_sky_books",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "the pilot books",
+  "object_type": "furniture",
+  "power_draw_kw": null,
+  "price": null,
+  "zone_id": "zone_echelon_sky"
+}

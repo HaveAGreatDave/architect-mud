@@ -4,25 +4,15 @@
 <meta charset="utf-8">
 <title>A highlight show on the TV</title>
 <script type="importmap">{ "imports": { "/shared/": "/client/shared/", "/js/": "/client/game/js/" } }</script>
-<script>
-  // a hidden pane draws no frames: a worker's clock stands in for the browser's
-  if (/[?&]clock/.test(location.search)) {
-    let q = [], id = 0;
-    const w = new Worker(URL.createObjectURL(new Blob(['setInterval(() => postMessage(0), 33)'])));
-    w.onmessage = () => { const now = q; q = []; const t = performance.now(); for (const [, f] of now) try { f(t); } catch (e) { console.error(e); } };
-    window.requestAnimationFrame = (f) => { q.push([++id, f]); return id; };
-    // and CSS animations don't run either: they're put at their end
-    setInterval(() => { for (const a of document.getAnimations()) if (a.playState === 'running' && a.effect?.getComputedTiming().endTime !== Infinity) try { a.finish(); } catch { /* one with no end */ } }, 700);
-    window.cancelAnimationFrame = (n) => { q = q.filter(([k]) => k !== n); };
-  }
-</script>
+<script src="./show-clock.js"></script>
 <link rel="stylesheet" href="../../client/game/styles.css">
 <!--
-  A whole highlight show as a player's set airs it: the real builder (sports/highlight-show.js) over simulated games,
+  A whole highlight show as a player's set airs it: the real builder over simulated games (show-make.js),
   and the real TV (tv.js createTvView) with the 3-D stage on, line by line. show-cards-test.html is the cards alone.
-  Serve the repo's root (launch.json `repo-static`).
-  ?sport=baseball for Dead Reckoning, ?seed=, ?flat=1 with the 3-D set off, ?from=<line> to start there,
-  ?clock=1 in a hidden pane,
+  Serve client/, content/, plugins/, server/ and tools/ off localhost, never the whole repo: its root has .env in it.
+  ?sport=baseball for Dead Reckoning, ?seed=, ?edition=0..3, ?flat=1 with the 3-D set off, ?from=<line> to start there,
+  ?clock=1 in a hidden pane, ?wall=1 as the set on a room's wall paints it (on a lent context, as in GLASS; ?wall=own on its own),
+  ?tablet=1 as the tablet's TV has it,
   ?still=1 to wait at the start. __go(n) airs line n; __list() names the lines.
 -->
 <style>
@@ -35,35 +25,16 @@
 <body>
 <div id="frame"></div><div id="note"></div>
 <script type="module">
-  import { sampleGame } from '../../plugins/broadcast/sports/sample-game.js';
-  import { factsAt, boothCuts } from '../../plugins/broadcast/sports/facts.js';
-  import { buildHighlightShow } from '../../plugins/broadcast/sports/highlight-show.js';
-  import { sportsRng } from '../../plugins/broadcast/rng.js';
+  import { makeShows, docOf as doc } from './show-make.js';
   import { resolveSet } from '../../client/shared/sequence.js';
   import { npcFigure } from '../../client/shared/figure-text.js';
   import { setClubs } from '../../client/game/js/panels/club-crest.js';
   import { createTvView } from '../../client/game/js/panels/tv.js';
 
   const Q = new URLSearchParams(location.search), sport = Q.get('sport') === 'baseball' ? 'baseball' : 'hockey', seed = +(Q.get('seed') || 3);
-  const get = (p) => fetch(`../../${p}`).then((r) => r.json()), doc = async (id) => JSON.parse((await get(`content/media_graphics/${id}.json`)).content);
-  const other = sport === 'hockey' ? 'bc_1783289744953' : 'bc_cluster_puck';
-  const [row, row2, def] = await Promise.all([get(`content/media_broadcasts/${sport === 'hockey' ? 'bc_cluster_puck' : 'bc_1783289744953'}.json`), get(`content/media_broadcasts/${other}.json`), doc(sport === 'hockey' ? 'mag_sin_bin' : 'mag_dead_reckoning')]);
-  const P = row.sports_pools;
-  setClubs(sport, 'sandbox', P.clubs); setClubs(sport === 'hockey' ? 'baseball' : 'hockey', 'sandbox', row2.sports_pools.clubs);
-
-  // the league so far: a month of scores for the table and the storylines
-  const r = sportsRng(seed * 77), teams = P.teams.map((t) => t.name || t), results = [], edge = teams.map(() => r());
-  for (let i = 0; i < 40; i++) {
-    const a = Math.floor(r() * teams.length); let h = Math.floor(r() * teams.length); if (h === a) h = (h + 1) % teams.length;
-    let as = Math.floor(r() * 4 + edge[a] * 4); const hs = Math.floor(r() * 4 + edge[h] * 4); if (as === hs) as++;
-    results.push({ a: teams[a], h: teams[h], as, hs });
-  }
-  const rows = teams.map((team) => { const f = results.filter((x) => x.a === team || x.h === team), wins = f.filter((x) => (x.a === team ? x.as > x.hs : x.hs > x.as)).length; return { team, wins, losses: f.length - wins, points: wins * 2 }; }).sort((a, b) => b.wins - a.wins || a.losses - b.losses);
-  const games = [0, 1].map((i) => sampleGame(P, seed * 10 + i)), ctxOf = new Map(games.map((g) => [g.game, g.ctx]));
-  const show = buildHighlightShow({
-    def, sport, cast: { host: P.announcer, cohost: P.analyst }, day: { results: games.map((g) => ({ game: g.game, venue: P.venue?.said || P.venue?.name || '' })), label: 'today' }, rows, results,
-    extras: games[0].ctx.season, upcoming: [{ away: teams[1], home: teams[4], when: 'tonight at 21:00' }], cutsOf: (g) => boothCuts(sport, g), factsOf: (g) => factsAt(sport, g, 'end', ctxOf.get(g)), clubs: P.clubs || {}, key: String(seed),
-  });
+  const get = (p) => fetch(`../../${p}`).then((r) => r.json());
+  const { def, P, other, clubs2, shows } = await makeShows(sport, seed), show = shows[+(Q.get('edition') || 0)];
+  setClubs(sport, 'sandbox', P.clubs); setClubs(other, 'sandbox', clubs2);
 
   // KSAB5's desk (index.js stageFor), with the callers dressed as their own booth has them
   const set = resolveSet(await doc('set_ksab5_desk'), () => null), looks = (await doc(sport === 'hockey' ? 'set_slush_booth' : 'set_hughson_booth')).looks || {};
@@ -78,11 +49,37 @@
   panel.style.display = 'flex';
   document.getElementById('frame').appendChild(document.importNode(panel, true));
   localStorage.setItem('tv.stage', Q.get('flat') ? '0' : '1');
-  const view = createTvView(document.getElementById('tv-panel'), { key: 'panel', chassis: 'crt' });
-  view.init?.();
+  let view, wall = null;
+  if (Q.get('wall')) {
+    const { createWallTv } = await import('../../client/game/js/panels/room-tv.js'), { presentTarget } = await import('../../client/game/js/panels/gl/core/present.js');
+    const gl = Q.get('wall') === 'own' ? null : new OffscreenCanvas(960, 540).getContext('webgl2', { antialias: true, alpha: false });
+    const off = document.createElement('div'); off.style.cssText = 'position:fixed;left:-3000px;top:0'; document.body.appendChild(off);
+    wall = createWallTv(off, { gl }); view = wall.view;
+    panel.remove(); document.getElementById('frame').replaceChildren();
+    // the page it paints, with the 3-D put in, on a canvas you can look at
+    const see = document.createElement('canvas'); see.width = wall.canvas.width; see.height = wall.canvas.height; see.style.cssText = 'width:960px;display:block';
+    const flat = see.cloneNode(); see.style.transform = 'scaleY(-1)'; /* (the composite has its top row first) */ document.getElementById('frame').append(see, flat); flat.style.display = see.style.display = 'none';
+    const look = () => { requestAnimationFrame(look); wall.paint(performance.now()); const T = wall.screen(); see.style.display = T ? 'block' : 'none'; flat.style.display = T ? 'none' : 'block';
+      if (T) presentTarget(gl, { tex: T.tex || T, w: see.width, h: see.height }, see, { sizeDest: false }); else flat.getContext('2d').drawImage(wall.canvas, 0, 0); };
+    look();
+  } else if (Q.get('tablet')) {
+    // the tablet's own markup, as far as the picture goes (tablet-os.js renderTv)
+    const css = document.createElement('link'); css.rel = 'stylesheet'; css.href = '../../client/game/js/panels/tablet-os.css'; document.head.appendChild(css);
+    const part = (n) => `<div data-tv="${n}"></div>`;
+    document.getElementById('frame').innerHTML = `<div id="tablet-os-overlay" style="position:absolute;inset:0;width:620px;display:block;background:none"><div class="tos-tv"><div class="tos-tv-set" data-tv="window" style="position:relative !important;height:auto !important">
+      <div class="tos-tv-bar" data-tv="header"><span class="tos-tv-station" data-tv="station-name"></span><span class="tos-tv-ch" data-tv="channel-num"></span><span class="tos-tv-prog" data-tv="program-name"></span><span class="tos-tv-live" data-tv="live-badge">LIVE</span></div>
+      <div class="tos-tv-screen"><div data-tv="content"><div data-tv="messages"></div></div>${['static', 'overlay-container', 'schedule', 'standings-panel', 'gameday', 'scorebug', 'standings'].map(part).join('')}<div class="tv-fx-host" data-tv="fx"></div></div>
+      <div class="tos-tv-ticker" data-tv="ticker-track"><span data-tv="ticker-inner"></span></div></div></div></div>`;
+    await new Promise((r) => { css.onload = r; });
+    view = createTvView(document.querySelector('.tos-tv-set'), { key: 'tablet', chassis: 'tablet' });
+    view.init?.();
+  } else {
+    view = createTvView(document.getElementById('tv-panel'), { key: 'panel', chassis: 'crt' });
+    view.init?.();
+  }
   view.open({ channelId: 'sandbox', channelNumber: 5, stationName: 'KSAB5', channelList: [] });
   view.setProgramName(def.name);
-  if (!Q.get('flat')) view.applyStage({ channel: 'sandbox', set, people, programName: def.name });
+  if (!Q.get('flat')) view.applyStage({ channel: 'sandbox', set, people, programName: def.name, supers: true });
 
   // the game serves its assets from the root; this server doesn't
   new MutationObserver(() => { for (const i of document.querySelectorAll('img[src^="/assets/"], image[href^="/assets/"]')) { const k = i.tagName === 'IMG' ? 'src' : 'href'; i.setAttribute(k, `/client/game${i.getAttribute(k)}`); } }).observe(document.body, { subtree: true, childList: true });
@@ -100,7 +97,7 @@
   }
   window.__go = (n, run = false) => { clearTimeout(timer); air(n); if (run) timer = setTimeout(() => window.__go(n + 1, true), show.lines[n]?.hold || 3000); return show.lines[n]?.text; };
   window.__list = () => show.lines.map((l, i) => `${i} ${l.graphic ? `[${l.graphic.page} ${l.graphic.gfx?.[0]?.kind || ''}] ` : ''}${l.speaker.split(' ')[0]}: ${l.text}`);
-  window.__view = view; window.__show = show;
+  window.__view = view; window.__wall = wall; window.__show = show;
   if (!Q.get('still')) setTimeout(() => window.__go(+(Q.get('from') || 0), true), 4500);
 </script>
 </body>

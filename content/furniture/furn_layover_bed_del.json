@@ -7,6 +7,10 @@
     "look": {
       "arche": "bed",
       "form": "bed"
+    },
+    "spot": {
+      "along": 0.72,
+      "wall": "back"
     }
   },
   "hp": null,

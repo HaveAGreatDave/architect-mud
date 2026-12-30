@@ -1,12 +1,13 @@
 {
   "ambient_events": [],
   "ambient_theme": "wasteland",
-  "description": "Grey thorn twice a man's height, grown through a frame of scrap rail. The spines are long and the cuts in it have knotted closed.",
+  "description": "Half an airliner's hull laid along the top of a row of crushed cars, with grey thorn grown in at one window and out at the next. Skulls hang off the front of it, facing out.",
   "exits": {},
   "flags": {
     "building_name": "The Thorn Wall",
     "building_type": "ruins",
-    "floors": 1,
+    "entrance": "west",
+    "floors": 4,
     "lawless": true,
     "no_spawn": true,
     "radiation": 20,

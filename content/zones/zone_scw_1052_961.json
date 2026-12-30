@@ -3,7 +3,6 @@
   "description": "Scrub grows thick over a shallow drainage pan. The channels are dry now, but the plants along them are greener than the rest.",
   "exits": {
     "east": "zone_scw_1053_961",
-    "north": "zone_scw_1052_960",
     "south": "zone_scw_1052_962",
     "west": "zone_scw_1051_961"
   },

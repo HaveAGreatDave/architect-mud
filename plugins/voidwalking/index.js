@@ -392,6 +392,9 @@ function landLine(x, y) {
   else if (d > 0.3) out.push('Dust lifts in the wind now and then.');
   return out.join(' ');
 }
+// The district every road room reads as. It has no region to take one from, so without this it falls
+// through to Coldwater's default and a day's walk from anywhere says Nine Elms in the header.
+const VOID_DISTRICT = 'wilds';
 function mkRoom(id, voidKey, window, salt, exits, extraFlags = {}, pt = null, wayside = false) {
   const rng = mulberry32(hashSeed(`${voidKey}|${window}|${salt}`));
   // ⚠ THE ROLL IS STILL DRAWN FIRST, so the stream under the name and the description doesn't move;
@@ -431,7 +434,7 @@ function mkRoom(id, voidKey, window, salt, exits, extraFlags = {}, pt = null, wa
     grid_y: pt ? Math.round(pt.y) : null,
     grid_z: pt ? 0 : null,
     flags: {
-      terrain, void_crossing: true, lawless: true, void_salt: salt,
+      terrain, district: VOID_DISTRICT, void_crossing: true, lawless: true, void_salt: salt,
       // Readers wire off the KIND, never off the name (see flavour.js). `void_feature` is the id and
       // is for traces and debugging; `void_feature_kind` is the mechanical contract.
       ...(feat ? { void_feature: feat.id, void_feature_kind: feat.kind } : {}),
@@ -461,7 +464,7 @@ function mkDetour(id, voidKey, window, salt, spineRoomId, pt = null) {
     grid_x: pt ? Math.round(pt.x) : null,
     grid_y: pt ? Math.round(pt.y) : null,
     grid_z: pt ? 0 : null,
-    flags: { terrain, void_crossing: true, void_detour: true, lawless: true, void_salt: `d_${salt}`,
+    flags: { terrain, district: VOID_DISTRICT, void_crossing: true, void_detour: true, lawless: true, void_salt: `d_${salt}`,
       void_feature: feat.id, void_feature_kind: 'salvage' },
     exits: { east: spineRoomId }, // the only way out is back the way you came in
   };
@@ -1564,13 +1567,14 @@ async function cmdLoot(args, raw, player, broadcast) {
 // Respawn is an in-memory move (gameLoop), NOT a cmdMove, so zone.entered never
 // fires on death — this is where a void crossing gets torn down. deathZone is still
 // the void room here (teardown runs after), so its void_salt is available.
-async function onVoidDeath({ player, deathZone, cause }) {
+// (`custody`: somebody carried them off, so there's no body and nothing for the road to remember)
+async function onVoidDeath({ player, deathZone, cause, custody }) {
   try {
     const live = player?._crossing;
     if (!live) return;
     const c = crossings.get(live.instanceId);
     const salt = getZone(deathZone)?.flags?.void_salt;
-    if (c && salt) {
+    if (c && salt && !custody) {
       const pack = await captureCorpsePack(player.id, deathZone);
       await addTrace(c.voidKey, c.window, salt, 'corpse', player.handle, (cause?.label || 'killed by the waste').slice(0, 40), pack.length ? pack : null);
       emit('void.died', {
@@ -1832,7 +1836,7 @@ export const _test = {
   crossings, VOIDS, totalLength, MIN_ROOMS, TRUNK_FRACTION, TRUNK_MIN, TRUNK_MAX, trunkTilesFor,
   // The window, so the suite can drive it deliberately rather than inferring it from where a fake
   // player happens to be standing.
-  planFor, materialise, refreshWindow, windowAround, WINDOW_R, describeVoidRoom,
+  planFor, materialise, mkDetour, refreshWindow, windowAround, WINDOW_R, describeVoidRoom,
   beacons, beaconsNear, clearBeacon, activeBeacons,
   // ⚠ FOR TESTS THAT ARE NOT ABOUT THE WINDOW. Salvage, the minimap payload and the braid's shape
   // all want the whole route standing at once, and making them model the window instead would turn

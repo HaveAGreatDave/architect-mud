@@ -1,0 +1,14 @@
+{
+  "description": "Two sealed floods under the lip of the terrace, aimed at the windlass.",
+  "flags": {},
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_light_zone_echelon_foredeck",
+  "light_type": "overhead",
+  "lumen_output": 1200,
+  "name": "the foredeck floods",
+  "object_type": "light",
+  "power_draw_kw": 2,
+  "price": 0,
+  "zone_id": "zone_echelon_foredeck"
+}

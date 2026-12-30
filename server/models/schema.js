@@ -181,6 +181,9 @@ export const SCHEMA_SQL = `
   -- The neighbourhood's class: 'rich', 'middle' or 'poor'. A shop here sells furniture of its
   -- own class (flags.wealth on the item); see wealthOfZone in server/engine/furniture-shop.js.
   ALTER TABLE districts ADD COLUMN IF NOT EXISTS wealth TEXT;
+  -- Region ids this district is the default for: what a tile out there reads as when nothing
+  -- else places it. NULL on every Coldwater district (districtFor, server/engine/districts.js).
+  ALTER TABLE districts ADD COLUMN IF NOT EXISTS regions JSONB;
   -- The street kit's condition across a region: { west, east, south }. 0 core at the west column to
   -- 4 dirt at the east one, in five equal bands of columns; a road past south has left the city.
   -- NULL draws no kit (docs/proposals/coldwater-streets.md).
@@ -193,6 +196,9 @@ export const SCHEMA_SQL = `
   -- The words on photo mode's greeting card (client/game/js/photo-mode.js): { greeting, from }.
   -- A player is sent their region's card at login, or the first region that has one. NULL: no card.
   ALTER TABLE regions ADD COLUMN IF NOT EXISTS photo_card JSONB;
+  -- What the sliding doors of its buildings are made of: { style, districts: { <district id>: style } }, the
+  -- styles being DOOR_STYLES in client/shared/door-styles.js. A zone's flags.door_style wins. NULL is steel.
+  ALTER TABLE regions ADD COLUMN IF NOT EXISTS doors JSONB;
 
   -- EVERYTHING THE BUILD RESOLVED, one row per zone. TRUNCATEd and rebuilt by the
   -- derive pass of content:import (docs/proposals/map-pipeline-spec.md §2.1) —

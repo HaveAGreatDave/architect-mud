@@ -139,7 +139,7 @@ export const CURTAIN_FRAG = FRAG;
 
 // A segment is `{ ax, ay, bx, by, h, alpha, red }` — the wall's two ground points in the same
 // camera-relative tile frame the lights use, its world-z height, and the fade the world pass
-// already computed for it.
+// already computed for it. `z0` lifts its foot off the ground: the field in the South Gate's arch.
 export function createCurtainLayer(gl) {
   const CAP = handCaptureId('curtain', gl);
   const prog = layerProgram(gl, VERT, FRAG, 'curtain');
@@ -176,7 +176,7 @@ export function createCurtainLayer(gl) {
       o += STRIDE;
     };
     for (const s of segs) {
-      const a = s.alpha == null ? 1 : s.alpha, h = s.h;
+      const a = s.alpha == null ? 1 : s.alpha, h = s.h, z0 = s.z0 || 0;
       r = s.red ? 1 : 0;
       // a flat quad (`q`, four [x, y, z] corners in order, `rgb` 0-255): windshield.js litQuad
       if (s.q) {
@@ -189,8 +189,8 @@ export function createCurtainLayer(gl) {
       nb = s.bands == null ? 10 : s.bands; nr = s.rain == null ? 5 : s.rain; hot = s.hot == null ? -1 : s.hot ? 1 : 0;
       cr = cg = cb = -1;
       // top-left, top-right, bottom-right / top-left, bottom-right, bottom-left
-      put(s.ax, s.ay, h, 0, 0, a); put(s.bx, s.by, h, 1, 0, a); put(s.bx, s.by, 0, 1, 1, a);
-      put(s.ax, s.ay, h, 0, 0, a); put(s.bx, s.by, 0, 1, 1, a); put(s.ax, s.ay, 0, 0, 1, a);
+      put(s.ax, s.ay, h, 0, 0, a); put(s.bx, s.by, h, 1, 0, a); put(s.bx, s.by, z0, 1, 1, a);
+      put(s.ax, s.ay, h, 0, 0, a); put(s.bx, s.by, z0, 1, 1, a); put(s.ax, s.ay, z0, 0, 1, a);
     }
     stream.write(data, count * STRIDE);
     return segs.length;

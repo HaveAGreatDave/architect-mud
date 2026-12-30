@@ -107,7 +107,8 @@ export function vehicleExitOf(player) {
 }
 
 // ── The index ────────────────────────────────────────────────────────────────
-// zoneId → Map('kind:id' → { kind, id, name, ownerId, locked, cmd })
+// zoneId → Map('kind:id' → { kind, id, name, ownerId, locked, cmd, since })
+// `since` is when it was left there, or when the server came up; a second note on the same tile keeps it.
 const byZone = new Map();
 const where = new Map();   // 'kind:id' → zoneId
 
@@ -117,10 +118,11 @@ const where = new Map();   // 'kind:id' → zoneId
 export function noteParked(zoneId, v) {
   const key = v.kind + ':' + v.id, was = where.get(key) === zoneId ? byZone.get(zoneId)?.get(key) : null;
   if (was?.seen && !v.seen) v = { ...v, at: v.at || was.at, seen: was.seen };
+  const since = was?.since ?? Date.now();
   noteGone(v.kind, v.id);
   if (!isOpenTile(zoneId)) return;
   if (!byZone.has(zoneId)) byZone.set(zoneId, new Map());
-  byZone.get(zoneId).set(key, { ...v, zoneId, locked: v.locked !== false });
+  byZone.get(zoneId).set(key, { ...v, zoneId, since, locked: v.locked !== false });
   where.set(key, zoneId);
 }
 export function noteGone(kind, id) {
@@ -139,6 +141,13 @@ export function noteLock(kind, id, locked) {
 }
 /** Everything parked on this tile, from RAM. */
 export function parkedIn(zoneId) { return [...(byZone.get(zoneId)?.values() || [])]; }
+/** Everything parked in the open anywhere, from RAM. The entries themselves: only this file writes them. */
+export function allParked() { return [...byZone.values()].flatMap((m) => [...m.values()]); }
+/** Its owner is with it, so the time it has been left starts again from `at`. */
+export function notePresent(kind, id, at = Date.now()) {
+  const v = byZone.get(where.get(kind + ':' + id))?.get(kind + ':' + id);
+  if (v) v.since = at;
+}
 /** Everything parked within `range` tiles (Chebyshev) of (x, y) that said where it stands (`at`: { x, y, ... }), for
  *  a view that draws them: the street on foot (plugins/freelook). Walks the index, which holds only what's parked. */
 export function parkedNear(x, y, range) {
@@ -204,6 +213,26 @@ export function parkedLine(zoneId, player) {
 const lockers = new Map();
 /** `setLocked(id, ownerId, locked)` writes the row; resolves true when it did. */
 export function registerVehicleLock(kind, setLocked) { lockers.set(kind, setLocked); }
+
+// ── towed away ───────────────────────────────────────────────────────────────
+// What's left in the open too long goes to the pound (plugins/towing owns the clock, the bill and the verb). How a
+// vehicle's row is moved belongs to its plugin, which registers it here. A kind with no entry is never towed.
+//   kept(zoneId)                 whether this open tile is a parking place for the kind (a field, a depot's yard)
+//   busy(id)                     somebody's sitting in it (sync, RAM)
+//   tow(v, lotId, bill)          move it from v.zoneId to the pound, guarded on it still standing there. `bill(price)` is
+//                                the fee for one worth that; put it on the row. { fee }, or null when it had gone
+//   held(playerId, lotId)        what the pound holds of theirs: [{ id, name, fee, collect }], `collect` false for one
+//                                that can't leave under its own power
+//   places(player, id)           where it can be delivered: [{ id, name, zone }], `zone` where that is, for the distance
+//   deliver(player, id, lotId, placeId)   put it there and clear the bill. False when it couldn't
+//   collect(player, id, lotId, streetId)  clear the bill and hand it over. What to do next, as a line, or null
+const tows = new Map();
+export function registerVehicleTow(kind, def) { tows.set(kind, def); }
+export const vehicleTow = (kind) => tows.get(kind) || null;
+export const vehicleTows = () => [...tows.entries()];
+/** What the pound wants for a row that carries its own bill (`custom_data.towed`), or 0 when it isn't there. */
+export const towedFee = (cd) => (cd?.towed ? Math.max(0, Math.round(Number(cd.towed.fee) || 0)) : 0);
+export const IN_POUND = 'It\'s in the pound. <b>impound</b> shows what they want for it.';
 
 /** What the player owns parked where they stand, matching `word` (a name, an id, a kind). */
 export function ownParkedHere(player, word = '') {

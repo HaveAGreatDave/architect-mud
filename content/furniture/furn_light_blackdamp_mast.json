@@ -1,0 +1,18 @@
+{
+  "description": "One bulb, a long way from the coils. The last one that wasn't is still in the wall.",
+  "flags": {
+    "interactions": [
+      "switch"
+    ]
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_light_blackdamp_mast",
+  "light_type": "overhead",
+  "lumen_output": 360,
+  "name": "the bulb",
+  "object_type": "light",
+  "power_draw_kw": 0.05,
+  "price": 0,
+  "zone_id": "zone_blackdamp_mast"
+}

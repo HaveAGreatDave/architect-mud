@@ -19,15 +19,19 @@ import { hobRings } from '../room-cook.js';   // a hob's rings, which the kitche
 import { createBatch, MAT, STRIDE } from './ballpark-mesh.js';
 import { pieceNo } from './room-chunk.js';
 import { cachetWing, cachetInner, cachetPad } from '../../../../shared/room-layout.js';
-import { facing, COUNTER_H, doorwaysOf, liftButtons, liftPanelAt, hallOf, stairsOf, wellBoxes, spiralCut, flightAt, flightDir, STAIR, cutRects } from '../../../../shared/room-layout.js';
+import { facing, COUNTER_H, doorwaysOf, liftButtons, liftPanelAt, hallOf, stairsOf, wellBoxes, wellOf, spiralCut, flightAt, flightDir, STAIR, cutRects } from '../../../../shared/room-layout.js';
 import { drawStadiumForm } from './room-stadium.js';
 import { drawCasinoForm, paintDecoCarpet, CARPET_M } from './room-casino.js';
 import { drawDepotShed } from './room-depot.js';
+import { drawOpenWell } from './room-engine.js';
 import { hullWalls, hullFloor, drawHullShell } from './room-hull.js';   // a room that isn't a box (spec.hull)
 import { hullHalf } from '../../../../shared/room-layout.js';
+import { drawCave } from './room-cave.js';   // a room cut in rock (spec.cave)
+import { paintRock, ROCK_PICTURES } from './room-rock-paint.js';
 import { paintCupRoll } from './room-cup.js';
 import { drawDecor, drawDecorForm, liftPortal, stairDoor, stairDoorLeaf, STAIR_DARK, runsClear, drawBalconyDress, drawVatTubes } from './room-decor.js';
 import { legend, legendWidth } from '../../../../shared/legend-font.js';
+import { doorFrameOf } from '../../../../shared/door-styles.js';
 import { drawFitting, baseRun, STONE, stockOf, shelfKeep, STOCK } from './room-fittings.js';
 import { stagesRig, drawFins } from './room-club.js';
 import { paintDesktop, paintOvenClock } from './room-screens.js';
@@ -40,34 +44,53 @@ import { createRelief, NO_RELIEF } from './room-relief.js';
 
 // How many metres one repeat of each painted material covers (paintRoomTexture). A rug is mapped
 // once across itself, so it has no repeat.
-export const ROOM_TEXTURES = Object.freeze({ roomPlant: 2.4, roomPlantCeiling: 2.4, roomPanel: 2.4, roomBoards: 1.8, roomPlaster: 3.6, roomCeiling: 2.4, roomWeave: 0.45, roomSteel: 0.9,
+export const ROOM_TEXTURES = Object.freeze({ roomChequer: 1.2, roomPlant: 2.4, roomPlantCeiling: 2.4, roomPanel: 2.4, roomBoards: 1.8, roomPlaster: 3.6, roomCeiling: 2.4, roomWeave: 0.45, roomSteel: 0.9,
   roomWood: 1.1, roomConcrete: 1.6, roomTile: 0.9, roomCanvas: 0.8, roomTicking: 0.6, roomOak: 1.15, roomPlasterFine: 3.0, roomStone: 2.0, roomMarble: 2.4, roomTerrazzo: 1.4, roomWool: 0.7, roomFacade: 3.4, roomBrick: 1.3,
-  roomLaminate: 0.9, roomButcher: 0.7, roomEpoxy: 0.8, roomSubway: 0.6, roomBrushed: 0.5, roomPowder: 0.7, roomTeak: 1.2, roomCorrugate: 1.2, roomNoir: 2.0, roomTufted: 1.2, roomCoffer: 1.6, roomDecoCarpet: CARPET_M });
+  roomLaminate: 0.9, roomButcher: 0.7, roomEpoxy: 0.8, roomSubway: 0.6, roomBrushed: 0.5, roomPowder: 0.7, roomTeak: 1.2, roomCorrugate: 1.2, roomNoir: 2.0, roomTufted: 1.2, roomCoffer: 1.6, roomDecoCarpet: CARPET_M, roomVelvet: 0.6,
+  roomBasalt: 2.6, roomRopy: 2.2, roomHandPlate: 1.6, roomLava: 1.15 });
 export const ROOM_RUG = 'roomRug';
+// how thick each rug lies, metres
+export const RUG_Y = Object.freeze({ persian: 0.012, wool: 0.018, flat: 0.008 });
 // Each painted material's detail family (gl/core/detail/families.js DETAIL_FAMILIES), the grain gl/interiors.js lays
 // over its picture up close (docs/proposals/material-detail.md phase 4), or null for none. Every ROOM_TEXTURES key needs
 // an entry, null on purpose where it has none; scripts/gl/detail-smoke.mjs fails a key that's missing.
-//   cloth (weave, canvas, ticking, wool, tufted, carpet, a rug): there's no fabric family yet
+//   tufted: leather, buttoned; its joints are its look
 //   marble, black terrazzo, epoxy, laminate: polished or plastic, so their look is the picture
 //   the facade: mostly glass; the coffer: lacquer
 export const ROOM_DETAIL = Object.freeze({
   roomPlant: 'concrete', roomPlantCeiling: 'concrete', roomConcrete: 'concrete',
   roomPlaster: 'render', roomPlasterFine: 'render', roomCeiling: 'render',
   roomBoards: 'timber', roomWood: 'timber', roomOak: 'timber', roomTeak: 'timber', roomButcher: 'timber',
-  roomSteel: 'metal', roomBrushed: 'metal', roomPowder: 'metal', roomPanel: 'plate', roomCorrugate: 'plate',
+  roomBasalt: 'stone', roomRopy: 'stone', roomHandPlate: 'metal', roomLava: 'stone',
+  roomSteel: 'metal', roomBrushed: 'metal', roomPowder: 'metal', roomPanel: 'plate', roomCorrugate: 'plate', roomChequer: 'metal',
   roomTile: 'tile', roomSubway: 'tile', roomTerrazzo: 'tile', roomStone: 'stone', roomBrick: 'brick',
-  roomWeave: null, roomCanvas: null, roomTicking: null, roomWool: null, roomTufted: null, roomDecoCarpet: null,
+  roomWeave: 'weave', roomCanvas: 'weave', roomTicking: 'weave', roomWool: 'pile', roomDecoCarpet: 'pile', roomVelvet: 'pile', roomTufted: null,
   roomMarble: null, roomNoir: null, roomEpoxy: null, roomLaminate: null, roomFacade: null, roomCoffer: null,
 });
 // The pictures whose grain runs along u, across the canvas (roomWood); every other board picture runs it down v, as the
 // timber layer does, so these take the layer turned a quarter.
 const DETAIL_TURNED = new Set(['roomWood']);
+// WHAT KIND OF SOFT a cloth is (docs/proposals/soft-materials.md), which gl/interiors.js lights it by:
+//   1 woven      fuzz at a glancing angle
+//   2 carpet     a pile with depth, brushed in lanes by the hoover
+//   3 velvet     a short nap: dark face on, bright where it turns away
+//   4 rug        a pile with depth, brushed in patches
+//   5 flat rug   woven, no pile
+// 2, 4 and 5 are laid in the room's metres and not in the picture's UVs: a rug's picture is mapped once across it, so its
+// UVs say nothing of its size. The two rugs aren't ROOM_TEXTURES keys, so their families are here.
+export const ROOM_SOFT = Object.freeze({ roomWeave: 1, roomCanvas: 1, roomTicking: 1, roomWool: 2, roomVelvet: 3, roomDecoCarpet: 4, roomPersian: 4, [ROOM_RUG]: 5 });
+const RUG_DETAIL = { roomPersian: 'pile', [ROOM_RUG]: 'weave' };
+const KNOT = 0.7;         // a rug's knots against a fitted carpet's tufts, across
+const VELVET_M = 0.11;   // metres a repeat of the pile's layer as velvet's nap
 // A material's detail as gl/interiors.js takes it, laid in the picture's own UVs so its grain follows the picture's:
-// the layer, the layer's repeats over one of the picture's, and 1 if it's turned. Null for none.
+// the layer, the layer's repeats over one of the picture's (or a metre, for a soft kind 2, 4 or 5), 1 if it's turned, and
+// its soft kind (0 for a hard one). Null for none.
 export function roomDetailOf(key) {
-  const fam = ROOM_DETAIL[key], layer = fam ? DETAIL_FAMILIES.indexOf(fam) : -1;
-  if (layer < 0 || !(ROOM_TEXTURES[key] > 0)) return null;
-  return { layer, rep: ROOM_TEXTURES[key] / (DETAIL_METRES[fam] || 1.5), turn: DETAIL_TURNED.has(key) ? 1 : 0 };
+  const fam = ROOM_DETAIL[key] || RUG_DETAIL[key], layer = fam ? DETAIL_FAMILIES.indexOf(fam) : -1, soft = ROOM_SOFT[key] || 0;
+  if (layer < 0) return null;
+  if (soft === 2 || soft >= 4) return { layer, rep: 1 / (DETAIL_METRES[fam] * (soft === 4 ? KNOT : 1)), turn: 0, soft };
+  if (!(ROOM_TEXTURES[key] > 0)) return null;
+  return { layer, rep: ROOM_TEXTURES[key] / (soft === 3 ? VELVET_M : DETAIL_METRES[fam] || 1.5), turn: DETAIL_TURNED.has(key) ? 1 : 0, soft };
 }
 
 const { GLOSS, METAL, LEATHER, SATIN, CLOTH, MATTE, EMISSIVE } = MAT;
@@ -112,11 +135,20 @@ export function frontHeadOf(spec, o) {
   return glass.reduce((m, q) => Math.max(m, Number(q.y1) || 0), fanOf(o, DH, H)?.y1 || DH);
 }
 
+// ...and the head its LEAVES stop under from inside: the frame's, or the fanlight's top where the door draws one. In a wall
+// of glass frontHeadOf is the glass's, and leaves drawn up to that stood in the transom over their own frame.
+export function frontLeafOf(spec, o) {
+  const H = Number(spec.h) || 3, DH = carDoorH(H);
+  return o.whole ? H : fanOf(o, DH, H)?.y1 || DH;
+}
+
 export function rng(seed) {
   let a = seed >>> 0;
   return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 }
 const pick = (r, list) => list[Math.floor(r() * list.length) % list.length];
+// a light's tint off a colour: its hue at a strength of about one, a little paler than the paint
+const tintOfHex = (hex) => { const v = /^#[0-9a-f]{6}$/i.test(hex || '') ? [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255) : [1, 0.86, 0.64], m = (v[0] + v[1] + v[2]) / 3 || 1; return v.map((x) => +(0.15 + 0.85 * x / m).toFixed(3)); };
 const sstep = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
 // ── the occlusion ───────────────────────────────────────────────────────────────────────────────
@@ -229,7 +261,7 @@ export function buildRoom(L, { seed = 1, lampOn = true, doorShut = false, turnin
   const tone = spec.tone || {}, accent = tone.accent || null;
   const wallC = tone.wall || (club ? '#3a2830' : wall0), trim = tone.trim || (club ? '#141216' : trim0);
   const win = spec.window || [-0.8, 0.8, 0.9, 2.2], door = spec.door || [hu - 1.3, hu - 0.4], DH = carDoorH(H); // one height for every room, or a fine room's doorway shows its plain neighbour's wall above the other's
-  const plaster = { t: spec.cover?.wall === 'tufted' ? 'roomTufted' : spec.ground === 'plant' ? 'roomPanel' : fine ? 'roomPlasterFine' : 'roomPlaster', c: wallC };
+  const plaster = { t: spec.cave ? 'roomHandPlate' : { tufted: 'roomTufted', cloth: 'roomWeave', steel: 'roomSteel', plate: 'roomHandPlate', copper: 'roomSteel' }[spec.cover?.wall] || (spec.ground === 'plant' ? 'roomPanel' : fine ? 'roomPlasterFine' : 'roomPlaster'), c: wallC };
   // the building's outside, where a balcony shows it (outsideOf)
   const balOut = spec.balcony ? outsideOf(facade, fine) : null;
   // a copy: a door's glass transom is added to it below, and the spec is built from again and again
@@ -239,20 +271,22 @@ export function buildRoom(L, { seed = 1, lampOn = true, doorShut = false, turnin
   const annex = spec.annex || null;
   // a room that isn't a box (room-layout.js hullSpecOf): its sides, and a raked front or a deck's ends, are drawn by
   // gl/room-hull.js, so no pane goes in them here and no upright wall stands there
-  const hullS = spec.hull && !spec.bay ? spec.hull : null, hullOwn = hullS ? hullWalls(hullS) : null;
+  // (a room cut in rock is gl/room-cave.js's: its sides, floor and roof, with buildRoom's walls closing its two ends)
+  const hullS = spec.hull && !spec.bay ? spec.hull : null, cave = spec.cave || null, hullOwn = hullS ? hullWalls(hullS) : cave ? new Set(['left', 'right']) : null;
   if (hullOwn) for (let i = panes.length - 1; i >= 0; i--) if (hullOwn.has(panes[i].wall || 'front')) panes.splice(i, 1);
 
   // a truck shed is GLASS's shed (gl/room-depot.js): its own floor, walls and roof, drawn below once the holes are known
   const bay = spec.bay === 'truck';
   // the floor: boards, run from the window to the door, or stone; cut round a pit when there's one
-  if (!bay) {
+  if (cave) K.lay = () => {};
+  else if (!bay) {
     // (a fitted carpet and a linoleum are tinted by the room's `tone.floor`)
     const lino = spec.ground === 'linoleum' || spec.ground === 'lino';
-    const pit = spec.pit, key = spec.ground === 'plant' ? 'roomPlant' : spec.ground === 'marble' ? 'roomMarble' : spec.ground === 'noir' ? 'roomNoir' : spec.ground === 'terrazzo' ? 'roomTerrazzo' : spec.ground === 'tile' ? 'roomTile' : spec.ground === 'concrete' ? 'roomConcrete' : spec.ground === 'teak' ? 'roomTeak' : spec.ground === 'stone' || spec.ground === 'rubber' ? 'roomStone' : spec.ground === 'carpet' ? 'roomWool' : lino ? 'roomLaminate' : fine ? 'roomOak' : 'roomBoards', t = ROOM_TEXTURES[key];
+    const pit = spec.pit, key = spec.ground === 'plant' ? 'roomPlant' : spec.ground === 'chequer' ? 'roomChequer' : spec.ground === 'marble' ? 'roomMarble' : spec.ground === 'noir' ? 'roomNoir' : spec.ground === 'terrazzo' ? 'roomTerrazzo' : spec.ground === 'tile' ? 'roomTile' : spec.ground === 'concrete' ? 'roomConcrete' : spec.ground === 'teak' ? 'roomTeak' : spec.ground === 'stone' || spec.ground === 'rubber' ? 'roomStone' : spec.ground === 'carpet' ? 'roomWool' : lino ? 'roomLaminate' : fine ? 'roomOak' : 'roomBoards', t = ROOM_TEXTURES[key];
     const tint = spec.ground === 'plant' ? '#ffffff' : spec.ground === 'stone' ? PALE_STONE : spec.ground === 'rubber' ? '#33363a' : spec.ground === 'concrete' ? '#8a8c8a' : spec.ground === 'tile' ? '#eef0ee' : (/^#[0-9a-f]{6}$/i.test(spec.tone?.floor || '') ? spec.tone.floor : spec.ground === 'carpet' ? '#8a4a40' : lino ? '#a8a494' : '#ffffff'), marble = spec.ground === 'marble' || spec.ground === 'terrazzo' || spec.ground === 'noir';
     // a wet floor (spec.wet) is darker by the water on it and as glossy as glaze, whatever it's made of
     const wetK = spec.wet ? 0.6 : 1;
-    const layQ = (ps) => quad(TB(key), ps, [0, 1, 0], C(tint, (spec.ground === 'stone' ? 1.15 : marble ? 1.05 : 0.95) * wetK), marble || spec.wet ? GLOSS : spec.ground === 'carpet' ? CLOTH : fine || lino ? SATIN : E, ps.map((q) => [q[1] / t, q[0] / t]));
+    const layQ = (ps) => quad(TB(key), ps, [0, 1, 0], C(tint, (spec.ground === 'stone' ? 1.15 : marble ? 1.05 : 0.95) * wetK), marble || spec.wet ? GLOSS : spec.ground === 'carpet' ? CLOTH : fine || lino ? SATIN : spec.ground === 'chequer' ? METAL : E, ps.map((q) => [q[1] / t, q[0] / t]));
     const lay = K.lay = (u0, u1, v0, v1, y = 0) => layQ([[u0, v0, y], [u1, v0, y], [u1, v1, y], [u0, v1, y]]);
     // the slab under the boards stops short of them, or the two fight over the same pixels
     if (pit?.round) {
@@ -277,7 +311,7 @@ export function buildRoom(L, { seed = 1, lampOn = true, doorShut = false, turnin
       // ⚠ AND WITH NO SLAB UNDER IT. The two rooms of a flight are drawn together, flush, and the slab hung 20 cm into
       // the room below as a black beam right across its ceiling. The room below edges the well instead (drawFlight).
       // a spiral's well is cut as its own ring (spiralCut), the rest as rectangles
-      const ups = stairsOf(spec).filter((o) => o.wall === 'floor'), wells = ups.filter((o) => !o.spiral).flatMap(wellBoxes);
+      const ups = [...stairsOf(spec).filter((o) => o.wall === 'floor'), ...wellOf(spec, 'floor')], open = wellOf(spec, 'floor'), wells = [...ups.filter((o) => o.kind && !o.spiral).flatMap(wellBoxes), ...open];
       const arcs = ups.filter((o) => o.spiral).map((o) => spiralCut(o, [-hu, hu, 0, D]));
       if (hullS && !ups.length) hullFloor(hullS, D, 0, layQ);
       else {
@@ -295,8 +329,8 @@ export function buildRoom(L, { seed = 1, lampOn = true, doorShut = false, turnin
   }
   // the ceiling, and a slab over it. A roof deck (spec.open) has neither: over it is the sky the glass shows
   // A flight up out of this room goes through it, so it's cut round the flight's well (stairsOf, `wall: 'ceiling'`).
-  if (!spec.open && !bay) {
-    const key = spec.cover?.ceiling === 'coffer' ? 'roomCoffer' : spec.ground === 'plant' ? 'roomPlantCeiling' : fine ? 'roomPlasterFine' : 'roomCeiling', t = ROOM_TEXTURES[key], downs = stairsOf(spec).filter((o) => o.wall === 'ceiling'), wells = downs.filter((o) => !o.spiral).flatMap(wellBoxes);
+  if (!spec.open && !bay && !cave) {
+    const key = spec.cover?.ceiling === 'coffer' ? 'roomCoffer' : spec.cover?.ceiling === 'plate' ? 'roomHandPlate' : spec.cover?.ceiling === 'copper' ? 'roomSteel' : spec.ground === 'plant' ? 'roomPlantCeiling' : fine ? 'roomPlasterFine' : 'roomCeiling', t = ROOM_TEXTURES[key], downs = [...stairsOf(spec).filter((o) => o.wall === 'ceiling'), ...wellOf(spec, 'ceiling')], wells = [...downs.filter((o) => o.kind && !o.spiral).flatMap(wellBoxes), ...wellOf(spec, 'ceiling')];
     const arcs = downs.filter((o) => o.spiral).map((o) => spiralCut(o, [-hu, hu, 0, D]));
     const ceil = (ps) => quad(TB(key), ps, [0, -1, 0], C(tone.ceiling || (club ? '#1c181e' : '#f2efe8'), 1), E, ps.map((q) => [q[0] / t, q[1] / t]));
     if (hullS && !downs.length) hullFloor(hullS, D, H, ceil, true);
@@ -333,12 +367,18 @@ export function buildRoom(L, { seed = 1, lampOn = true, doorShut = false, turnin
   if (PAR) {
     const UP = Math.max(0.2, Math.min(0.42, PAR - 0.3));
     for (const [wall, lo, hi] of [['front', -hu, hu], ['back', -hu, hu], ['left', 0, D], ['right', 0, D]]) {
-      const gaps = doorways.filter((o) => o.wall === wall).map((o) => [o.a, o.b]).sort((m, n) => m[0] - n[0]);
+      const gaps = [...doorways, ...(spec.rises || [])].filter((o) => o.wall === wall).map((o) => [o.a, o.b]).sort((m, n) => m[0] - n[0]);
       let s0 = lo;
       for (const [a, b] of [...gaps, [hi, hi]]) { if (a > s0 + 0.05) { panes.push({ wall, a: s0, b: a, y0: UP, y1: PAR, kind: 'curtain' }); fence.push([wall, s0, a]); } s0 = Math.max(s0, b); }
     }
   }
   const WT = PAR || H;   // how high the walls go
+  // ...but for the stretches of an open deck's walls that stand to the full height (spec.rises, room-layout.js): a lift house
+  const rises = PAR ? (spec.rises || []) : [], riseAt = (wall, at) => rises.some((q) => q.wall === wall && at > q.a && at < q.b);
+  const wallUp = (wall, a, b) => {
+    const cuts = [a, ...rises.filter((q) => q.wall === wall).flatMap((q) => [q.a, q.b]).filter((x) => x > a + 0.2 && x < b - 0.2), b].sort((m, n) => m - n);
+    for (let i = 0; i + 1 < cuts.length; i++) wallBox(wall, cuts[i], cuts[i + 1], 0, riseAt(wall, (cuts[i] + cuts[i + 1]) / 2) ? H : WT);
+  };
   for (const q of panes) holes[q.wall].push(q);
   // a Cachet in a false wall going round opens the room's wall behind its opening onto the recess it works from
   const tpw = turning && L.placed.find((p) => p.id === turning.id && cachetWing(p) > 0);
@@ -350,7 +390,7 @@ export function buildRoom(L, { seed = 1, lampOn = true, doorShut = false, turnin
   }
   const cut = doorways;
   // a pair of automatic glass doors in a glass wall (building-graph.js street_door): the opening runs up to the
-  // glass's head, an operator box over the doors and a glass transom over that, so the wall stays glass
+  // glass's head, the doors' own head (SLIDE_BOX tall) and a glass transom over that, so the wall stays glass
   const glassHead = (wall) => panes.filter((q) => q.kind === 'curtain' && q.wall === wall).reduce((m, q) => Math.max(m, q.y1), 0);
   const SLIDE_BOX = 0.24;
   // a flat's front door on a corridor is at the end of a hall beside its en-suite: the back wall opens on the hall
@@ -377,7 +417,9 @@ export function buildRoom(L, { seed = 1, lampOn = true, doorShut = false, turnin
     if (fan) panes.push({ wall: o.wall, a: o.a, b: o.b, y0: fan.y0, y1: fan.y1, kind: 'fan' });
     if (over) panes.push({ wall: o.wall, a: o.a, b: o.b, y0: fan.y1 + 0.1, y1: over, kind: 'curtain' });
   }
-  for (const o of cut) if (o.slide && !fanOf(o, DH, H) && glassHead(o.wall) > DH + SLIDE_BOX + 0.3) panes.push({ wall: o.wall, a: o.a, b: o.b, y0: DH + SLIDE_BOX, y1: glassHead(o.wall), kind: 'curtain' });
+  // (`bare` beside bare windows: its frame stood two rods and a rail across the Carriage House's fanlight)
+  const bareWall = (wall) => panes.some((q) => q.kind === 'curtain' && q.wall === wall) && panes.every((q) => q.kind !== 'curtain' || q.wall !== wall || q.bare);
+  for (const o of cut) if (o.slide && !fanOf(o, DH, H) && glassHead(o.wall) > DH + SLIDE_BOX + 0.3) panes.push({ wall: o.wall, a: o.a, b: o.b, y0: DH + SLIDE_BOX, y1: glassHead(o.wall), kind: 'curtain', ...(bareWall(o.wall) ? { bare: true } : {}) });
   const solidRuns = {};
   if (bay) drawDepotShed(K, L, { holes, lamps: K.bayLamps = [], lampOn, plate: shell, lampMat: LAMP });
   else for (const [wall, lo, hi] of [['front', -hu, hu], ['back', -hu, hu], ['left', -T, D + T], ['right', -T, D + T]]
@@ -392,12 +434,26 @@ export function buildRoom(L, { seed = 1, lampOn = true, doorShut = false, turnin
       return out;
     }, []);
     for (const q of holes[wall]) {
-      if (q.a > s) { wallBox(wall, s, q.a, 0, WT); runs.push([s, q.a]); }
+      if (q.a > s) { wallUp(wall, s, q.a); runs.push([s, q.a]); }
+      const top = riseAt(wall, (q.a + q.b) / 2) ? H : WT;
       if (q.y0 > 0) wallBox(wall, q.a, q.b, 0, q.y0);
-      if (q.y1 < WT) wallBox(wall, q.a, q.b, q.y1, WT);
+      if (q.y1 < top) wallBox(wall, q.a, q.b, q.y1, top);
       s = q.b;
     }
-    if (s < hi) { wallBox(wall, s, hi, 0, WT); runs.push([s, hi]); }
+    if (s < hi) { wallUp(wall, s, hi); runs.push([s, hi]); }
+  }
+  // the coping along the top of each, in the rail's metal, and the porch over a lift's doors: a thin canopy with a warm
+  // strip let into its underside
+  for (const q of rises) {
+    const M = tone.metal || '#9a7a44', o = 0.05, side = q.wall === 'left' || q.wall === 'right';
+    const a = side && q.a < 0.05 ? -T : q.a, b = side && q.b > D - 0.05 ? D + T : q.b;
+    // [u0, u1, v0, v1] of a slab from p0 to p1 out from the wall's inner face into the room
+    const at = (m, n, p0, p1) => q.wall === 'front' ? [m, n, p0, p1] : q.wall === 'back' ? [m, n, D - p1, D - p0] : q.wall === 'left' ? [-hu + p0, -hu + p1, m, n] : [hu - p1, hu - p0, m, n];
+    box(...at(a, b, -T, o), H, H + 0.08, M, 1.05, null, METAL);
+    if (!q.porch) continue;
+    const y = Math.min(H - 0.12, DH + 0.42);
+    box(...at(a + 0.02, b - 0.02, 0, q.porch), y, y + 0.09, M, 1, null, METAL);
+    box(...at(a + 0.25, b - 0.25, 0.25, q.porch - 0.2), y - 0.012, y, '#ffe2b0', lampOn ? 2 : 1.2, null, lampOn ? GLOW : MATTE);
   }
   // the fence's handrail, bronze or the room's own metal (tone.metal), along the top of each run of glass
   for (const [wall, a, b] of fence) {
@@ -413,7 +469,7 @@ export function buildRoom(L, { seed = 1, lampOn = true, doorShut = false, turnin
     box(u0, u1, v0, v1, 0, 0.11, trim, 0.95, null, SATIN);
     box(u0, u1, v0, v1, 0.11, 0.125, trim, 0.9, null, SATIN);
   }
-  if (!fine && !bay && !hullS) for (const [u0, u1, v0, v1] of [[-hu, -hu + 0.05, 0, D], [hu - 0.05, hu, 0, D], [-hu, hu, 0, 0.05], [-hu, hu, D - 0.05, D]]) box(u0, u1, v0, v1, H - 0.07, H, trim, 1);
+  if (!fine && !bay && !hullS && !cave) for (const [u0, u1, v0, v1] of [[-hu, -hu + 0.05, 0, D], [hu - 0.05, hu, 0, D], [-hu, hu, 0, 0.05], [-hu, hu, D - 0.05, D]]) box(u0, u1, v0, v1, H - 0.07, H, trim, 1);
   // the accent: a gold skirting cap, a thin band at the door heads and a shadow line and band at the
   // ceiling, round every solid run. Each stands 1 cm or more proud of the wall, so none fights it
   // (a room clad in stone or walnut has its own trim, and these would be inside the cladding)
@@ -431,9 +487,10 @@ export function buildRoom(L, { seed = 1, lampOn = true, doorShut = false, turnin
   if (spec.club === 'neo') drawFins(K, L, hangRuns, { hu, D, H, lampOn });
 
   // (an opening onto a rink, `kind: 'open'`, is only the hole: the ice under the room shows through it, and it lets in
-  // no daylight, since what's past it is a lit building; nor does a glazed one, a press box's)
-  const windows = panes.filter((q) => q.kind !== 'open').map((q) => drawPane(K, q, { hu, D, H, trim, fine })).filter((w) => w && !spec.rink);
-  if (hullS) windows.push(...drawHullShell(K, L, { H, D, wallC, plaster, trim, accent, glass: hullS.glass || [] }));
+  // no daylight, since what's past it is a lit building; nor does a glazed one, a press box's. In any other room it's
+  // the open side of a walk, and lets in the day as a window does)
+  const windows = panes.filter((q) => q.kind !== 'open' || !spec.rink).map((q) => drawPane(K, q, { hu, D, H, trim, fine })).filter((w) => w && !spec.rink);
+  if (hullS) windows.push(...drawHullShell(K, L, { H, D, wallC, plaster, trim, accent, glass: hullS.glass || [], holes }));
   // the world: a box well clear of the flat, seen wherever the walls don't stop you seeing it
   {
     const R0 = 55, c = D / 2, a = [-R0, c - R0, -R0], b = [R0, c + R0, R0];
@@ -457,8 +514,8 @@ export function buildRoom(L, { seed = 1, lampOn = true, doorShut = false, turnin
     // one floor runs on into the next room: no threshold, the room's own boards laid on through its wall's depth
     if (o.whole && joined.has(o.to)) { const [a, b] = wholeSpan(o); K.lay(...span(a, b, 0, T)); continue; }
     if (joined.has(o.to)) { box(...span(o.a, o.b, 0, T), -0.02, 0, '#3a3634', 1); continue; }
-    // automatic doors: a dark sill, aluminium jambs, and the operator box across the head, as wide as the leaves
-    // slide; the leaves themselves are drawn apart (slideLeaves) so they can open as you come up to them
+    // automatic doors: a dark sill, jambs and a slim head, below; the leaves themselves are drawn apart (slideLeaves) so
+    // they can open as you come up to them
     // hinged hotel doors (street_door kind 'swing'): a bronze threshold, fluted bronze jambs, a lintel and over it a
     // fanlight of glass in bronze glazing bars; the leaves are drawn apart (slideLeaves) and swing in as you come up
     // The Embassy's glass hololock (crest 'embassy') is framed the same: its bronze pair slides under the hotel's
@@ -502,12 +559,26 @@ export function buildRoom(L, { seed = 1, lampOn = true, doorShut = false, turnin
       box(...span(o.a - 0.09, o.b + 0.09, -0.046, -0.04), DH + 0.07, DH + 0.086, GD, 1.15, null, METAL);
       continue;
     }
+    // every other sliding street door: jambs and a slim head in the door's own style (client/shared/door-styles.js), over
+    // the opening and no wider.
+    // ⚠ NO TRACK ALONG THE WALL. The operator box here ran half the door's width past it either side, 16 cm deep, and from
+    // inside it was a long grey bar across the plaster and over the windows (David, 2026-12-30). The leaves gather in
+    // the jambs (glass/street-doors.js), so there's nothing out there for a box to hold.
     if (o.kind === 'front' && o.slide && o.door !== 'single') {
-      const w = o.b - o.a, AL = '#9aa0a6';
-      box(...span(o.a, o.b, 0, T), -0.02, 0.004, '#202224', 1, null, METAL);
-      for (const [a, b] of [[o.a - 0.06, o.a], [o.b, o.b + 0.06]]) box(...span(a, b, -0.02, T), 0, DH + SLIDE_BOX, AL, 1.05, null, METAL);
-      box(...span(o.a - w / 2 - 0.08, o.b + w / 2 + 0.08, -0.16, -0.02), DH, DH + SLIDE_BOX, AL, 1.05, null, METAL);
-      box(...span(o.a - w / 2 - 0.08, o.b + w / 2 + 0.08, -0.164, -0.158), DH + 0.03, DH + SLIDE_BOX - 0.03, '#2a2d31', 1, null, METAL);
+      const FR = doorFrameOf(spec.door_style), hh = glassHead(o.wall) > DH + SLIDE_BOX + 0.3 ? SLIDE_BOX : 0.13, e = 0.075;
+      box(...span(o.a, o.b, 0, T), -0.02, 0.006, '#202224', 1, null, METAL);
+      for (const [a, b] of [[o.a - e, o.a], [o.b, o.b + e]]) box(...span(a, b, -0.03, T), 0, DH, FR.jamb, 1.05, null, SATIN);
+      box(...span(o.a - e, o.b + e, -0.036, T), DH, DH + hh, FR.head, 1.05, null, SATIN);
+      box(...span(o.a - e, o.b + e, -0.042, -0.036), DH + hh * 0.42, DH + hh * 0.42 + 0.018, FR.line, 1.1, null, METAL);
+      continue;
+    }
+    // a steel, plank or plate pair's street door, in a style of its own: the same frame, no glass over it
+    if (o.kind === 'front' && spec.door_style) {
+      const FR = doorFrameOf(spec.door_style), e = 0.075;
+      box(...span(o.a, o.b, 0, T), -0.02, 0, '#3a3634', 1);
+      for (const [a, b] of [[o.a - e, o.a], [o.b, o.b + e]]) box(...span(a, b, -0.03, T), 0, DH, FR.jamb, 1, null, SATIN);
+      box(...span(o.a - e, o.b + e, -0.036, T), DH, DH + 0.13, FR.head, 1, null, SATIN);
+      box(...span(o.a - e, o.b + e, -0.042, -0.036), DH + 0.055, DH + 0.073, FR.line, 1.1, null, METAL);
       continue;
     }
     // the street door: a threshold, and past it the street the window shows
@@ -561,6 +632,10 @@ export function buildRoom(L, { seed = 1, lampOn = true, doorShut = false, turnin
   const lamps = [];
   // a decor object sent as a piece (plugins/roomstage/decor-pieces.js) still lights the room: a standard lamp, a picture light
   K.lamps = lamps;
+  // and what every other fitting throws, a sconce or a cove or a picture light: only the light baked into a room takes
+  // them (spec.mood, gl/room-bake.js), so they never have one of the six. `o` { k, r, shape, tint, near }
+  const fits = [];
+  K.fit = (u, v, y, o) => { if (lampOn) fits.push({ p: L.world(u, v, y), ...o }); };
   let selfLit = false;
   if (club === 'vip') vipRig(K, L, { H, D, hu, lamps, lampOn });
   else if (club) clubRig(K, L, { H, D, hu, lamps, lampOn });
@@ -578,6 +653,19 @@ export function buildRoom(L, { seed = 1, lampOn = true, doorShut = false, turnin
     // (its fittings are drawn below, by drawDecor; if none of them gave a lamp, sconces and coves only, the
     // spread ones go in after it, or the room is black whatever the switch says)
     selfLit = true;
+  } else if (Array.isArray(spec.decor?.downlights)) {
+    // spots the room places itself (`downlights: [[u, v, k?], ...]`), over a table or a picture: each a pool of its own
+    // under a baked light, and a few of them the live lamps' too
+    const spots = spec.decor.downlights.filter((q) => Array.isArray(q) && Number.isFinite(q[0]) && Number.isFinite(q[1])).slice(0, 24), each = Math.max(1, Math.ceil(spots.length / 4));
+    // (flush with what's under the ceiling there: a cove's soffit round the edge, or a headliner's panels, gl/room-decor.js)
+    const top = spec.decor.ceiling, band = top ? Math.max(0.2, Number(top.band) || 0.55) : 0, soffit = top ? Math.max(0.1, Number(top.drop) || 0.3) : 0;
+    spots.forEach(([u, v, k], i) => {
+      const y = H - (top && Math.min(hu - Math.abs(u), v, D - v) < band ? soffit : top?.kind === 'panels' ? 0.014 : 0);
+      lathe(u, v, [[0.036, y - 0.002], [0.052, y - 0.002], [0.052, y - 0.0005], [0.036, y - 0.0005]], '#2a2c30', 1, 18, METAL);
+      lathe(u, v, [[0, y - 0.0015], [0.036, y - 0.0015]], lampOn ? '#fff0d0' : '#c8c4b8', lampOn ? 2.2 : 0.8, 16, lampOn ? LAMP : undefined);
+      const q = { k: Number.isFinite(k) ? Math.max(0, Math.min(2, k)) : 0.5, r: 0.9, shape: 'down', tint: [1.12, 0.96, 0.78] };
+      if (i % each === 0 && lampOn) lamps.push({ p: L.world(u, v, y - 0.08), annex: false, ...q }); else K.fit(u, v, y - 0.08, q);
+    });
   } else if (fine) {
     const nu = Math.max(2, Math.round(L.w / 4)), nv = Math.max(2, Math.round(D / 4));
     for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) {
@@ -602,15 +690,15 @@ export function buildRoom(L, { seed = 1, lampOn = true, doorShut = false, turnin
     }
     for (const q of shade) quad(solid, q, nrmOf(0, -1, 0), C('#f1dcb4', lampOn ? 1.3 : 0.85), lampOn ? LAMP : E, null, lampOn);
     ball(lamp.u, lamp.v, lamp.y + 0.03, 0.045, lampOn ? '#fff4d8' : '#d8d4c8', lampOn ? 2.4 : 0.9, 12, lampOn ? LAMP : undefined);
-    lamps.push({ p: L.world(lamp.u, lamp.v, lamp.y), annex: false, k: 1 });
+    lamps.push({ p: L.world(lamp.u, lamp.v, lamp.y), annex: false, k: 1, shape: 'shade' });
   }
 
   // A RUG on the boards, in front of the sofa if there is one, else in the middle. A fine room's is a
   // plain wool one, sized to the room. A club has none. `decor.rug` as { at, w, d, style } lays it where
-  // the room says, at that size; style 'persian' is the Platinum Box's silk rug (booth-mesh.js)
+  // the room says, at that size; style 'persian' is the Platinum Box's silk rug (booth-mesh.js), and `hex` dyes a wool one
   const rugAt = spec.decor?.rug && typeof spec.decor.rug === 'object' ? spec.decor.rug : null;
   // a room with a runner and no rug of its own gets none: the default one showed as a pale box under the runner
-  if (!club && !bay && spec.decor?.rug !== false && (rugAt || !spec.decor?.runner)) {
+  if (!club && !bay && !cave && spec.decor?.rug !== false && (rugAt || !spec.decor?.runner)) {
     const sofa = L.placed.find((p) => p.arche === 'sofa' || p.arche === 'bench'), scr = L.placed.find((p) => p.arche === 'screen');
     const lz = spec.plan?.living;
     let cu = lz ? (lz[0] + lz[1]) / 2 : 0, cv = lz ? (lz[2] + lz[3]) / 2 : D * 0.5;
@@ -627,13 +715,11 @@ export function buildRoom(L, { seed = 1, lampOn = true, doorShut = false, turnin
       if (rugAt.d) rd = rugAt.d / 2;
     }
     if (spec.pit) K.lift(-spec.pit.depth);
-    const y = 0.008, ps = [[cu - rw, cv - rd, y], [cu + rw, cv - rd, y], [cu + rw, cv + rd, y], [cu - rw, cv + rd, y]];
-    if (rugAt?.style === 'persian') quad(TB('roomPersian'), ps, [0, 1, 0], C('#ffffff', 0.95), CLOTH, [[0, 0], [1, 0], [1, 1], [0, 1]]);
-    else if (fine) quad(TB('roomWool'), ps, [0, 1, 0], C('#cfc9bd', 0.95), CLOTH, ps.map((q) => [q[0] / ROOM_TEXTURES.roomWool, q[1] / ROOM_TEXTURES.roomWool]));
-    else quad(TB(ROOM_RUG), ps, [0, 1, 0], C('#ffffff', 0.95), CLOTH, [[0, 0], [1, 0], [1, 1], [0, 1]]);
-    const side = (a, b, n) => quad(solid, [[a[0], a[1], 0.001], [b[0], b[1], 0.001], [b[0], b[1], y], [a[0], a[1], y]], n, C('#3a2a22', 0.8), CLOTH);
-    side([cu - rw, cv - rd], [cu + rw, cv - rd], nrmOf(0, 0, -1)); side([cu + rw, cv + rd], [cu - rw, cv + rd], nrmOf(0, 0, 1));
-    side([cu + rw, cv - rd], [cu + rw, cv + rd], nrmOf(1, 0, 0)); side([cu - rw, cv + rd], [cu - rw, cv - rd], nrmOf(-1, 0, 0));
+    const ps = [[cu - rw, cv - rd], [cu + rw, cv - rd], [cu + rw, cv + rd], [cu - rw, cv + rd]], hex = /^#[0-9a-f]{6}$/i.test(rugAt?.hex || '') ? rugAt.hex : '#cfc9bd';
+    const once = (u, v) => [(u - cu + rw) / (2 * rw), (v - cv + rd) / (2 * rd)];
+    if (rugAt?.style === 'persian') K.rug(TB('roomPersian'), ps, RUG_Y.persian, C('#ffffff', 0.95), once, '#3a2a22');
+    else if (fine) K.rug(TB('roomWool'), ps, RUG_Y.wool, C(hex, 0.95), (u, v) => [u / ROOM_TEXTURES.roomWool, v / ROOM_TEXTURES.roomWool], hex);
+    else K.rug(TB(ROOM_RUG), ps, RUG_Y.flat, C('#ffffff', 0.95), once, '#3a2a22');
     K.lift(0);
   }
 
@@ -654,13 +740,26 @@ export function buildRoom(L, { seed = 1, lampOn = true, doorShut = false, turnin
     const corners = [[-hu, 0], [hu, 0], [hu, D], [-hu, D]].map(([u, v]) => { const c = L.world(u, v, 0); return [c[0], c[2]]; });
     K.voidRoom = { kind: spec.void, floor: o[1], centre: o, corners, height: H, north: [n[0] - o[0], n[2] - o[2]], pieces: L.placed.map((p) => { const c = L.world(p.u, p.v, 0); return [c[0], c[2], Math.max(0.5, Math.hypot(p.w, p.d) * 0.62)]; }) };
   }
+  // A YARD (spec.yard, room-layout.js) is drawn by its building's own model, so its shell goes the same way; the lamps
+  // are what the model's lights throw
+  if (spec.yard) {
+    for (const b of [K.solid, K.screen, K.glass, view, ...K.textured.values()]) { b.n = 0; delete b.kit; delete b.own; }
+    K.screens.length = 0; K.dials.length = 0; lamps.length = 0;
+    if (lampOn) for (const [u, v, y, k] of spec.yard.lamps) lamps.push({ p: L.world(u, v, y), annex: false, k, r: 1.4, shape: 'down', tint: [1.15, 0.9, 0.62] });
+  }
   const isCar = !!(spec.car || spec.lift);
   if (isCar) drawCar(K, L, { DH, doorways });
   if (spec.lift) drawLiftPanel(K, spec);
   if (spec.sign) drawSign(K, L);
   // the room's finish (gl/room-decor.js), and the bronze round a lift at its landing
   const lampsBefore = lamps.length;
+  if (cave) drawCave(K, L, { D, DH, holes, lamps, lampOn });
   if (spec.decor) drawDecor(K, L, { H, D, hu, T, DH, lampOn, lamps, runs: solidRuns, hang: hangRuns, fine, accent, TEX: ROOM_TEXTURES });
+  // a lit sign laid on a wall (panels/room-marks.js draws it) throws its own colour into the room
+  for (const q of spec.mood ? spec.decor?.marks || [] : []) if (q?.kind === 'marquee' && Number.isFinite(q.at)) {
+    const o = 0.45, [mu, mv] = q.wall === 'front' ? [q.at, o] : q.wall === 'back' ? [q.at, D - o] : q.wall === 'left' ? [-hu + o, q.at] : [hu - o, q.at];
+    for (const s of [-0.3, 0.3]) { const a = s * (q.w || 1); K.fit(mu + (q.wall === 'front' || q.wall === 'back' ? a : 0), mv + (q.wall === 'left' || q.wall === 'right' ? a : 0), q.y || 2.5, { k: 0.3, r: 0.8, shape: 'globe', tint: tintOfHex(q.tint) }); }
+  }
   // the door to the stairs (spec.stairwell): its frame, its sign and, but in GLASS, where it swings (stairLeaf), its leaf
   // (`noStairs`: the wall as it is behind the door, for the fitter to judge, scripts/content/fit-stair-doors.mjs)
   if (SW && !noStairs) { stairDoor(K, L, { DH, H, trim }); if (!doorsIn) stairDoorLeaf(K, L, { DH, trim }); }
@@ -672,6 +771,7 @@ export function buildRoom(L, { seed = 1, lampOn = true, doorShut = false, turnin
   if (spec.walls) drawPartitions(K, spec.walls, H, { wallC, plaster, trim, accent, clad: spec.decor?.walls || null, dark: !!club, coving: !fine && !bay && !hullS });
   if (spec.stairs) drawStairs(K, spec.stairs);
   // a flight to the next floor: drawn by the room it stands in, and the balustrade round its well by the room above
+  if (spec.well) drawOpenWell(K, spec.well, { H: L.h, hu: L.w / 2 });
   for (const o of stairsOf(spec)) { if (o.form) { if (o.wall === 'ceiling') drawLadder(K, o, { fine }); else drawHatch(K, o, { fine }); continue; } if (o.spiral) { if (o.wall === 'ceiling') drawSpiral(K, o, { fine, club, trim }); } else if (o.wall === 'ceiling') drawFlight(K, o, { H, hu, D, fine, club, trim, plaster }); else { drawWell(K, o, { hu, D, fine, club, trim }); drawFlightTop(K, o, { hu, D, fine, club, trim }); } }
   // the furniture's stretch of each batch (`b.kit`, [first, count] in vertices): gl/room-renderer.js inks it in the
   // house line whether or not the room is, as it does the people. The kitchen's units are furniture too.
@@ -738,7 +838,7 @@ export function buildRoom(L, { seed = 1, lampOn = true, doorShut = false, turnin
   const landWays = doorsIn && !isCar ? slides.filter((o) => o.lift && joined.has(o.to)) : [];
   const stairs = SW && doorsIn ? [stairLeaf(K, L, { DH, trim, way: landWays.length })] : [];
   const landDoors = landWays.length || stairs.length ? [...(landWays.length ? slideLeaves(K, L, { DH, ways: landWays }) : []), ...stairs] : null;
-  return { ...K, view, lamps: [...rest, ...kept, ...spa], windows, spin, swing, liftDoors, landDoors, slideDoors: shell || doorsIn ? null : slideDoors };
+  return { ...K, view, lamps: [...rest, ...kept, ...spa], bakeLamps: spec.mood ? [...lamps.filter((l) => !l.fire && !l.annex), ...fits] : null, windows, spin, swing, liftDoors, landDoors, slideDoors: shell || doorsIn ? null : slideDoors };
 }
 
 // THE CABINET ROUND A COLD ROOM: a back, two sides, a top and a floor, open at the front where the door hangs, so
@@ -2210,13 +2310,16 @@ function drawPane(K, q, { hu, D, trim, fine }) {
   // its uv is metres on the glass from 100: that's what tells gl/room-renderer.js a pane is out in the weather
   const glass = (z) => K.quad(K.glass, [P(-half, y0, z), P(half, y0, z), P(half, y1, z), P(-half, y1, z)], N(0, 0, 1), [0.8, 0.86, 0.9], GLOSS, [[100 - half, y0], [100 + half, y0], [100 + half, y1], [100 - half, y1]], true);
   // a fanlight over a street door: the glass alone, the door's bronze bars round and over it (buildRoomMesh)
-  if (q.kind === 'fan') glass(-0.06);
+  if (q.kind === 'open') { /* only the hole: nothing drawn, and its light below */ }
+  else if (q.kind === 'fan') glass(-0.06);
   else if (q.kind === 'twoway') {
     // a two-way mirror in an inside wall: a thin bronze frame in the reveal, and smoked glass with an inside uv (so
     // gl/room-renderer.js never takes it for a pane to the weather); `mirror`, and the piece standing in it glazes it instead
-    const bronze = '#6a5232';
+    const bronze = q.clear ? '#5b646c' : '#6a5232';
     for (const [a, b, c, e] of [[-half, -half + 0.02, y0, y1], [half - 0.02, half, y0, y1], [-half, half, y0, y0 + 0.02], [-half, half, y1 - 0.02, y1]]) pbox(a, b, c, e, -0.14, -0.01, bronze, 1, null, METAL);
-    if (!q.mirror) K.quad(K.glass, [P(-half, y0, -0.07), P(half, y0, -0.07), P(half, y1, -0.07), P(-half, y1, -0.07)], N(0, 0, 1), [0.42, 0.36, 0.4], GLOSS, null, true);
+    // (`clear` has no pane: both rooms cut the window, and whichever pane you saw the back of laid its own lamps on the
+    // view as a grey fog. Clean glass is its frame)
+    if (!q.mirror && !q.clear) K.quad(K.glass, [P(-half, y0, -0.07), P(half, y0, -0.07), P(half, y1, -0.07), P(-half, y1, -0.07)], N(0, 0, 1), [0.42, 0.36, 0.4], GLOSS, null, true);
     return null;   // an inside pane lets no daylight in: it's no window to the room's light
   }
   else if (q.kind === 'curtain' && q.bare) glass(-0.06);   // the glass alone: the room's own pieces are its joinery
@@ -3329,6 +3432,8 @@ export function paintRoomTexture(doc, key, seed = 1, relief = NO_RELIEF) {
   if (key === 'roomDecoCarpet') return paintDecoCarpet(doc);
   // a building's face round a balcony, in its own material with its windows (outsideOf)
   if (key.startsWith('roomPunched|')) return paintPunched(doc, key.slice('roomPunched|'.length));
+  // rock, and plate cut by hand (gl/room-rock-paint.js), in the seeded sequence every picture here is painted from
+  if (ROCK_PICTURES.includes(key)) { const c = doc.createElement('canvas'); c.width = c.height = 512; paintRock(c.getContext('2d'), 512, rng([...key].reduce((h, ch) => Math.imul(h ^ ch.charCodeAt(0), 16777619), 2166136261 ^ seed)), key, relief); return c; }
   if (key.startsWith('roomScreen|')) return paintDesktop(doc, key.slice('roomScreen|'.length));
   // an induction range's clock (paintOvenClock)
   if (key === 'roomOvenClock') return paintOvenClock(doc);
@@ -3424,6 +3529,11 @@ export function paintRoomTexture(doc, key, seed = 1, relief = NO_RELIEF) {
     // a deep plain wool: nothing but the pile
     g.fillStyle = '#d0d0d0'; g.fillRect(0, 0, N, N);
     specks(40000, 2, ['#bcbcbc', '#e4e4e4', '#c8c8c8'], 0.4);
+  } else if (key === 'roomVelvet') {
+    // velvet in grey, to be tinted: a plain ground, and the soft patches where the nap has been leant on
+    g.fillStyle = '#c4c4c4'; g.fillRect(0, 0, N, N);
+    specks(16000, 2, ['#b8b8b8', '#d2d2d2'], 0.3);
+    for (let i = 0; i < 9; i++) blot(r() * N, r() * N, 40 + r() * 90, r() < 0.5 ? 'rgba(120,120,120,0.2)' : 'rgba(236,236,236,0.18)');
   } else if (key === 'roomPlasterFine') {
     // fine plaster: nearly flat, the faintest trowel, and nothing has ever been hung on it
     g.fillStyle = '#f2efe9'; g.fillRect(0, 0, N, N);
@@ -3609,6 +3719,21 @@ export function paintRoomTexture(doc, key, seed = 1, relief = NO_RELIEF) {
     specks(5200, 4, ['#2a2622', '#8a3e2c', '#c49a52', '#86847e', '#f6f1e8', '#5a6452'], 0.85);
     specks(700, 9, ['#2a2622', '#a8503a', '#d2ae6a', '#9a978f', '#faf6ee'], 0.9);
     for (let i = 0; i < 12; i++) blot(r() * N, r() * N, 70 + r() * 140, `rgba(${r() < 0.5 ? '170,156,132' : '246,240,228'},0.16)`);
+  } else if (key === 'roomChequer') {
+    // steel chequer plate, two sheets to a tile: raised lozenges, each at a right angle to its neighbours, worn bright on top,
+    // with the dirt lying in between, a welded seam and countersunk bolts down each sheet's edge
+    g.fillStyle = '#7d858a'; g.fillRect(0, 0, N, N);
+    specks(26000, 1.5, ['#6a7277', '#8b9398', '#737b80', '#949ca1'], 0.5);
+    for (let i = 0; i < 16; i++) blot(r() * N, r() * N, 40 + r() * 100, `rgba(${r() < 0.6 ? '58,62,64' : '150,156,160'},0.16)`);
+    const n = 24, s = N / n;
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      const x = (i + 0.5) * s, y = (j + 0.5) * s, a = (i + j) % 2 ? Math.PI / 4 : -Math.PI / 4, dx = Math.cos(a), dy = Math.sin(a), l = s * 0.44, w = s * 0.13;
+      const loz = (o, k, c) => { g.fillStyle = c; g.beginPath(); g.moveTo(x - dx * l * k + o, y - dy * l * k + o); g.lineTo(x - dy * w * k + o, y + dx * w * k + o); g.lineTo(x + dx * l * k + o, y + dy * l * k + o); g.lineTo(x + dy * w * k + o, y - dx * w * k + o); g.fill(); };
+      loz(1.6, 1.08, 'rgba(34,38,40,0.75)'); loz(0, 1, '#a3abb0'); loz(-0.6, 0.62, '#c3cace');
+      for (let q = -2; q <= 2; q++) relief.disc(x + dx * l * q * 0.36, y + dy * l * q * 0.36, w * (1.1 - Math.abs(q) * 0.25), 4);
+    }
+    g.fillStyle = '#2c3032'; g.fillRect(0, 0, N, 3); g.fillRect(0, 0, 3, N); g.fillRect(0, N / 2 - 1.5, N, 3); relief.rect(0, 0, N, 3, -5); relief.rect(0, 0, 3, N, -5); relief.rect(0, N / 2 - 1.5, N, 3, -5);
+    for (const y of [N * 0.03, N * 0.47, N * 0.53, N * 0.97]) for (let i = 0; i < 4; i++) { const x = (i + 0.5) * N / 4; blot(x, y, 9, 'rgba(120,62,30,0.4)'); g.fillStyle = '#5a6165'; g.beginPath(); g.arc(x, y, 5, 0, Math.PI * 2); g.fill(); g.fillStyle = '#24282a'; g.fillRect(x - 3.5, y - 0.8, 7, 1.6); relief.disc(x, y, 5, -3); }
   } else if (key === 'roomPlant') {
     // a plant room's floor: sealed concrete slabs, four to a tile, cut apart by saw joints that have filled with
     // grime; a steel drain channel with its slotted lid along one edge; a bolted steel plate; the green of spilt
@@ -4090,7 +4215,7 @@ function slideLeaves(K, L, { DH: DH0, ways, keep = false }) {
         // The Solenne's (crest 'solenne') is black lacquer and gold, with no lock light down the tongues and no green
         // edge on the glass: a gold hairline in each tongue, and the sunrise etched on the pair shows clear through
         // The Embassy's (crest 'embassy') is the Solenne's pair in dark bronze, its gilt hairlines brighter
-        const emb = o.crest === 'embassy', sol = o.crest === 'solenne' || emb, GD = emb ? '#d2ab5a' : accent || '#c9a14a';
+        const emb = o.crest === 'embassy', sol = o.crest === 'solenne' || emb, GD = emb ? '#d2ab5a' : L.spec.tone?.accent || '#c9a14a';
         const ST = emb ? '#5e4428' : sol ? '#121215' : '#3a414c', DK = emb ? '#2e2214' : sol ? '#08080a' : '#1c2026', d0 = -0.1, d1 = -0.06, tw = Math.min(0.2, half * 0.2), stl = Math.min(0.16, half * 0.13);
         const jamb = side < 0 ? o.a - 0.01 : o.b + 0.01, inner = side < 0 ? o.a + stl : o.b - stl;
         const w = (u0, u1, y0, y1, hex, k = 1.05, surf = MATTE, p0 = d0, p1 = d1) => onWall(K, L, o.wall, Math.min(u0, u1), Math.max(u0, u1), p0, p1, y0, y1, hex, k, null, surf);
@@ -4175,6 +4300,16 @@ function slideLeaves(K, L, { DH: DH0, ways, keep = false }) {
 // (the lift's read-out).
 // A secure pair's bolts (gl/room-lock.js vaultLeaves) carry `bolt`, how far they draw back: `bolts[way]` is 1 shot,
 // 0 drawn back, and with none they're shot while the door's shut.
+// A leaf with `hold` ({ at, dir, go, end }, gl/room-lock.js styledLeaves) goes `go` metres along `dir`, which may be up or
+// down as well as along the wall, and no vertex of it passes `end` on the way: it gathers at the doorway's edge. Moved whole,
+// a shutter went up through the ceiling and showed in the room upstairs.
+function holdLeaf(out, at, l, open) {
+  const { at: p, dir: d, go, end } = l.hold;
+  for (let i = at; i < at + l.rest.length; i += STRIDE) {
+    const t = (out[i] - p[0]) * d[0] + (out[i + 1] - p[1]) * d[1] + (out[i + 2] - p[2]) * d[2], m = Math.max(0, Math.min(go * open, end - t));
+    out[i] += d[0] * m; out[i + 1] += d[1] * m; out[i + 2] += d[2] * m;
+  }
+}
 export function liftDoorBatch(leaves, shut, extra = null, bolts = null) {
   const n = leaves.reduce((s, l) => s + l.rest.length, 0) + (extra?.length || 0), out = new Float32Array(n);
   if (extra) out.set(extra, n - extra.length);
@@ -4193,6 +4328,7 @@ export function liftDoorBatch(leaves, shut, extra = null, bolts = null) {
       at += l.rest.length;
       continue;
     }
+    if (l.hold) { holdLeaf(out, at, l, open); at += l.rest.length; continue; }
     const back = l.bolt ? l.bolt * (1 - Math.max(0, Math.min(1, bolts?.[l.way] ?? (open > 0 ? 0 : 1)))) : 0;
     const dx = l.dir[0] * (l.slide * open + back), dz = l.dir[1] * (l.slide * open + back);
     for (let i = at; i < at + l.rest.length; i += STRIDE) { out[i] += dx; out[i + 2] += dz; }

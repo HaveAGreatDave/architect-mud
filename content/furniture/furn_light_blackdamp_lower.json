@@ -1,0 +1,18 @@
+{
+  "description": "Carbon-filament bulbs on cloth flex, blown here. The light's the colour of tea.",
+  "flags": {
+    "interactions": [
+      "switch"
+    ]
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_light_blackdamp_lower",
+  "light_type": "overhead",
+  "lumen_output": 620,
+  "name": "the carbon bulbs",
+  "object_type": "light",
+  "power_draw_kw": 0.05,
+  "price": 0,
+  "zone_id": "zone_blackdamp_lower"
+}

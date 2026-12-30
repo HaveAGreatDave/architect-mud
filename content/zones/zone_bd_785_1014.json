@@ -1,0 +1,22 @@
+{
+  "ambient_theme": "wasteland",
+  "description": "The slabs have gaps between them here, and warm air comes up out of the gaps. The cable runs on from pin to pin, with a rag tied to it wherever there's a long step.",
+  "exits": {
+    "north": "zone_bd_785_1013",
+    "south": "zone_bd_785_1015"
+  },
+  "flags": {
+    "ambient_pool": "blackdamp_trail",
+    "emp_shadow": true,
+    "lawless": true,
+    "no_spawn": true,
+    "region_id": "region_blackdamp",
+    "terrain": "basalt"
+  },
+  "grid_x": 785,
+  "grid_y": 1014,
+  "grid_z": 0,
+  "id": "zone_bd_785_1014",
+  "map_id": "map_world",
+  "parent_zone": null
+}

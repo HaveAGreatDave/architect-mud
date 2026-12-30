@@ -4,13 +4,6 @@
     "interactions": [
       "lean"
     ],
-    "spot": {
-      "at": [
-        2.14,
-        2.4
-      ],
-      "turn": -90
-    },
     "stove_tier": "mid"
   },
   "hp": null,

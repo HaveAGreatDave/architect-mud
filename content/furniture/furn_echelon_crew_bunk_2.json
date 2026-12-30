@@ -1,0 +1,45 @@
+{
+  "description": "A steel bunk, two berths. The top one has a photograph of a dog taped to the hull by the pillow.",
+  "flags": {
+    "aliases": [
+      "bunk",
+      "bunks",
+      "bed",
+      "photograph",
+      "dog"
+    ],
+    "interactions": [
+      "lie",
+      "sit",
+      "sleep"
+    ],
+    "look": {
+      "arche": "bed",
+      "dims": [
+        0.8,
+        2,
+        1.75
+      ],
+      "fabric": "#5a6670",
+      "form": "bunk",
+      "wear": 0.04
+    },
+    "spot": {
+      "at": [
+        -1.75,
+        4.98
+      ],
+      "turn": 180
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_echelon_crew_bunk_2",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "the aft port bunk",
+  "object_type": "furniture",
+  "power_draw_kw": null,
+  "price": null,
+  "zone_id": "zone_echelon_crew"
+}

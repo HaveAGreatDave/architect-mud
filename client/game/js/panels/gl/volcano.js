@@ -12,15 +12,17 @@
 //     the landform's `plume` bearing, orange underneath where the lake lights it, with lightning in it;
 //   - the FOUNTAIN: lava thrown up off the lake in bursts, and the glow over it after dark;
 //   - the FALLS (`falls` on a flow): the river over a rock step, in strands, with a splash and a pool;
-//   - an ERUPTION (client/shared/eruption.js): the fountain several times the height, the column wider
-//     and lit further up, and a surge of fresh lava down every flow;
-//   - the CAMP (`camp` on the landform): the Null's listening post at the foot, under a cloak. What
-//     you see is a shimmer of hex cells, a rim of refracted sky and the emitter pylons' small lights;
-//     the cloak drops for a moment every so often, and fails close up, showing the black huts inside.
+//   - an ERUPTION (client/shared/eruption.js), of four kinds: the fountain several times the height, the column wider
+//     and lit further up, and a surge of fresh lava down every flow; or an ash column that climbs and spreads out at the
+//     top; or steam. What it throws about is gl/eruption-fx.js;
+//   - the SMALL LIFE: cloud caps and blown snow round the range's summits (gl/summit-air.js), and the air wavering over the
+//     lava (gl/heat-air.js), each a program of its own;
+//   - its MOOD, the same file's: the crater brighter as it gets restless, ash on the snow after a great blast, and the
+//     flows hot or dull by how lately lava ran down them.
+// The Null's camp at its foot is a place of its own: glass/cloak.js, gl/cloak.js and glass/models/blackdamp.js.
 //
 // Render only, like everything in the wildlands: the cone's shape (and so the floor the cockpit
-// lands on, and which cells are lava) is coneAt's, which this only draws more finely. The camp is
-// scenery; nothing on the server knows it's there.
+// lands on, and which cells are lava) is coneAt's, which this only draws more finely.
 //
 // Coordinates go up in WORLD tiles and are moved into the map window's frame by uWc in the vertex
 // shader, so the mesh is built once per landform and never rebuilt as the window recentres.
@@ -28,9 +30,12 @@ import { viewProjMatrix, mat4f } from './camera.js';
 import { declareProgram, layerProgramAsync } from './programs.js';
 import { linearOut, applyLinOut } from './colour.js';
 import { LAKE_SPREAD } from '../../../../shared/lava.js';
-import { GROUND_HEIGHT_GLSL, bindGroundHeight, uploadGroundHeight } from './ground-height.js';
+import { createEruptionFx } from './eruption-fx.js';
+import { createSummitAir } from './summit-air.js';
+import { createHeatAir } from './heat-air.js';
+import { MOUNTAIN_LIGHT_GLSL, MOUNTAIN_LIGHT_UNIFORMS, bindMountainLight } from './mountain-light.js';
 
-const PUFFS = 210, BOMBS = 120, BIG_BOMBS = 640;   // the big ones only fly in an eruption
+const PUFFS = 210, ASH_PUFFS = 170, BOMBS = 120, BIG_BOMBS = 640;   // the big ones only fly in an eruption
 // The lake in an eruption, risen uErupt.w tiles and easing back to its level over the breach, short of
 // the first fall. client/shared/lava.js has the same sums, and they're what kills.
 const LAKE_LIFT_GLSL = `float lakeLift(vec2 xy) { return uErupt.w * (1.0 - smoothstep(uCrater, uCrater * ${LAKE_SPREAD.toFixed(2)}, length(xy - uTop.xy))); }
@@ -38,7 +43,7 @@ const LAKE_LIFT_GLSL = `float lakeLift(vec2 xy) { return uErupt.w * (1.0 - smoot
 const VERT = `#version 300 es
 in vec3 aPos;      // world tiles (x, y) and world z; for a puff, the puff's index and its corner
 in vec3 aNormal;
-in vec4 aMat;      // x lava (on the range, the height 0..1), y heat (how near a flow), z hollow (-) or ridge (+), w part: -1 ledge, 0 flank, 1 crater, 3 camp hut, 4 pylon, 5 puff, 6 range, 7 bomb, 8 glow, 9 a live flow and 10 a cold one (buildFlows), 11 a block off a front, 12 a splash and 13 the light at the foot of a fall
+in vec4 aMat;      // x lava (on the range, the height 0..1), y heat (how near a flow; on the range, the water that runs there), z hollow (-) or ridge (+), w part: -1 ledge, 0 flank, 1 crater, 5 puff, 6 range, 7 bomb, 8 glow, 9 a live flow and 10 a cold one (buildFlows), 11 a block off a front, 12 a splash and 13 the light at the foot of a fall
 uniform mat4 uViewProj;
 uniform vec2 uWc;
 uniform vec3 uTop;          // the summit: x, y world tiles, z its height
@@ -46,11 +51,9 @@ uniform vec4 uPlume;        // the plume's lean (x, y unit), its height, its spr
 uniform vec2 uCam;          // the camera's heading (sinh, cosh), for the puffs to face it
 uniform float uTime;
 uniform float uLake;        // the lava lake's height
-uniform vec4 uErupt;        // an eruption: how hard, seconds since the lava came over the lip (-1: it hasn't), its size, how far the lake has risen
+uniform vec4 uMood;         // ash in the column, steam in it, how restless, how much ash lies on the snow. For the flows: how hot, how long a surge's tail is, -, how hot the old ones are inside
+uniform vec4 uErupt;        // an eruption: its fire, seconds since the lava came over the lip (-1: it hasn't), its size, how far the lake has risen
 uniform float uCrater;
-uniform float uGzOn;
-uniform vec2 uGzWc;
-${GROUND_HEIGHT_GLSL}
 out vec3 vW;       // world position (absolute x, y)
 out vec3 vN;
 out vec4 vMat;
@@ -118,13 +121,14 @@ ${LAKE_LIFT_GLSL}void main() {
     float hgt = life * uPlume.z;
     vec2 jit = vec2(h1(i + 1.0) - 0.5, h1(i + 2.0) - 0.5) * (2.2 + life * uPlume.w * 1.6);
     vec2 c = uTop.xy + uPlume.xy * hgt * hgt / max(uPlume.z, 1.0) * 1.1 + jit;
-    float size = (2.0 + pow(life, 0.75) * uPlume.w * 1.5) * (1.0 + 0.55 * uErupt.x * (1.0 - 0.6 * life));
+    float size = (2.0 + pow(life, 0.75) * uPlume.w * 1.5) * (1.0 + 0.55 * uErupt.x * (1.0 - 0.6 * life)) * (1.0 + 0.45 * uMood.x);
+    // A blast's column stops where the air's as light as it is, and spreads out flat.
+    float flat_ = uMood.x * smoothstep(0.55, 1.0, life);
+    c += normalize(jit + 1e-3) * flat_ * uPlume.z * 0.24 * (0.4 + 0.6 * h1(i + 6.0)); hgt -= flat_ * uPlume.z * 0.15;
+    if (i > ${PUFFS}.0 - 0.5) size *= smoothstep(0.02, 0.3, uMood.x);   // (the rest of the puffs are only for that)
     p = vec3(c + right * aPos.y * size, uLake + 0.6 + hgt + aPos.z * size);
     nn = vec3(right * aPos.y, aPos.z);
     vUv = aPos.yz; vLife = life;
-  } else if (aMat.w > 2.5 && uGzOn > 0.5) {
-    // The camp stands on the ground's height (the mountains are their own ground).
-    p.z += groundHeight(p.xy);
   } else if (aMat.w < 2.5) {
     // The cone. The lake climbs its crater's walls: whatever is under the level is brought up to it.
     p.z = max(p.z, min(p.z, uLake) + lakeLift(p.xy));
@@ -152,14 +156,21 @@ uniform float uDay;         // 1 by day, down to about 0.28 at night
 uniform float uNight;
 uniform float uTime;
 uniform vec3 uFogCol;
-uniform vec3 uSky;          // the sky at the horizon, for the cloak's rim
+uniform vec3 uSky;          // the sky at the horizon, for the shade and the far rock
 uniform vec3 uEye;          // the eye, world (absolute x, y; z)
 uniform vec4 uErupt;
-uniform vec3 uFog;          // near, far, amount (the camp's)
+uniform vec4 uMood;
 uniform float uCrater;
 uniform float uLake;
 uniform float uMurk;        // how fast the weather hides them, per tile
 out vec4 outColor;
+${MOUNTAIN_LIGHT_GLSL}
+// How much of the sun reaches this pixel, and how deep in a valley it is (gl/mountain-light.js): set once, at the top of main.
+float gSun = 1.0, gDeep = 0.0;
+void mountainLit() {
+  gSun = mtSun(vW);
+  if (uMtSun.w > 0.0) gDeep = textureLod(uMtTex, (vW.xy - uMtRect.xy) * uMtRect.zw, 0.0).a;
+}
 
 float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float vnoise(vec2 p) {
@@ -201,11 +212,15 @@ vec3 bumped(vec3 n, vec3 p, float fw) {
   g = g / e * 0.55 * k;
   return normalize(n - (g - n * dot(g, n)));
 }
-// Sun, sky and a little light back off the ground. 'hol' is how hollow the place is.
+// Sun, sky and a little light back off the ground. 'hol' is how hollow the place is. Shade is the sky's colour.
 vec3 daylight(vec3 n, float hol) {
   float sky = 0.5 + 0.5 * n.z;
-  vec3 amb = mix(vec3(0.22, 0.20, 0.18), mix(vec3(0.42), uSky, 0.4), sky) * (1.0 + min(hol, 0.0) * 1.6);
-  return (amb + uSunCol * 0.86 * max(0.0, dot(n, uSun)) * (1.0 + min(hol, 0.0) * 0.6)) * uDay;
+  vec3 amb = mix(vec3(0.22, 0.20, 0.18), mix(vec3(0.42), uSky, 0.4), sky) * (1.0 + min(hol, 0.0) * 1.6) * (1.0 - 0.45 * gDeep) * mix(vec3(0.72, 0.82, 1.0), vec3(1.0), gSun);
+  return (amb + uSunCol * 0.86 * max(0.0, dot(n, uSun)) * gSun * (1.0 + min(hol, 0.0) * 0.6)) * uDay;
+}
+// An eruption lights the mountain from its own summit.
+vec3 summitFire(vec3 n) {
+  return vec3(1.0, 0.34, 0.07) * uErupt.x * (0.25 + 1.5 * uNight) * exp(-max(0.0, length(vW.xy - uTop.xy) - uCrater) / 22.0) * (0.35 + 0.65 * max(0.0, n.z)) * (1.0 + 0.8 * uNight);
 }
 // The air between. ⚠ THE MOUNTAINS DON'T TAKE THE FRAME'S FOG BAND: it's drawn for a street and is full
 // by 34 tiles in any weather, and a mountain is what you see past that. They go pale toward the sky over
@@ -226,20 +241,6 @@ vec3 ember(float t) {
 `;
 
 const FRAG = linearOut(COMMON + `${LAKE_LIFT_GLSL}float fbm(vec2 p) { float s = 0.0, a = 0.5; for (int i = 0; i < 5; i++) { s += a * vnoise(p); p = p * 2.03 + 17.1; a *= 0.5; } return s; }
-// Cells, for the cloak: the distance to the nearest of a jittered grid of points, and to the second.
-vec2 cells(vec2 p) {
-  vec2 i = floor(p), f = fract(p); float d1 = 8.0, d2 = 8.0;
-  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
-    vec2 g = vec2(float(x), float(y)), o = vec2(hash(i + g), hash(i + g + 31.7));
-    float d = length(g + o - f);
-    if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) d2 = d;
-  }
-  return vec2(d1, d2);
-}
-vec3 fogged(vec3 c) {
-  float k = clamp((vDepth - uFog.x) / max(1e-3, uFog.y - uFog.x), 0.0, 1.0);
-  return mix(c, uFogCol, k * k * uFog.z);
-}
 void main() {
   float part = vMat.w;
   bool range = part > 5.5 && part < 6.5;
@@ -262,7 +263,7 @@ void main() {
     if (part > 7.5 && part < 8.5) {
       // The glow over the lake: light only, so it adds.
       float g = max(0.0, 1.0 - length(vUv)); g *= g;
-      vec3 c = vec3(1.0, 0.36, 0.09) * g * (0.10 + 0.62 * uNight) * (0.88 + 0.12 * sin(uTime * 2.3)) * (1.0 + 1.5 * uErupt.x);
+      vec3 c = vec3(1.0, 0.36, 0.09) * g * (0.10 + 0.62 * uNight) * (0.88 + 0.12 * sin(uTime * 2.3)) * (1.0 + 1.5 * uErupt.x + 0.9 * uMood.z);
       outColor = vec4(c * exp(-vDepth * uMurk), 0.0);
       return;
     }
@@ -278,16 +279,16 @@ void main() {
     float r = length(vUv);
     float n = fbm(vUv * 2.1 + vec2(vLife * 7.0, vLife * 3.0) + vMat.x * 13.0);
     float a = smoothstep(1.0, 0.35, r + (n - 0.5) * 0.9);
-    a *= smoothstep(0.0, 0.05, vLife) * (1.0 - smoothstep(0.55, 1.0, vLife)) * 0.86;
+    a *= smoothstep(0.0, 0.05, vLife) * (1.0 - smoothstep(0.55 + 0.25 * uMood.x, 1.0, vLife)) * (0.86 + 0.08 * uMood.x);
     vec3 toEye = normalize(vec3(uEye.xy - uTop.xy, 0.0));
     vec3 pn = normalize(vN * (0.8 + 0.7 * n) + toEye * sqrt(max(0.0, 1.0 - r * r)) + vec3(0.0, 0.0, (n - 0.5) * 1.2));
     float lit = 0.42 + 0.58 * smoothstep(-0.5, 0.9, dot(pn, uSun));
     vec3 ash = mix(vec3(0.17, 0.16, 0.165), vec3(0.60, 0.575, 0.55), smoothstep(0.25, 0.75, n) * 0.55 + vLife * 0.45) * mix(vec3(0.75, 0.8, 0.9), uSunCol, lit) * lit * (0.30 + 0.80 * uDay);
-    ash *= 1.0 - 0.35 * uErupt.x;
-    float under = smoothstep(0.30 + 0.35 * uErupt.x, 0.0, vLife) * (0.45 + 0.55 * smoothstep(0.4, -0.7, pn.z));
-    ash += vec3(1.0, 0.34, 0.07) * under * (0.30 + 1.05 * uNight) * (1.0 + 0.9 * uErupt.x);
+    ash = mix(ash * (1.0 - 0.35 * uErupt.x) * (1.0 - 0.32 * uMood.x), vec3(0.86) * mix(vec3(0.75, 0.8, 0.9), uSunCol, lit) * lit * (0.30 + 0.80 * uDay), 0.85 * max(uMood.y, 0.75 * uMood.z * (1.0 - uMood.x)));   // steam's white
+    float under = smoothstep((0.30 + (0.35 + 0.35 * uNight) * uErupt.x) / (1.0 + 0.9 * uMood.x), 0.0, vLife) * (0.45 + 0.55 * smoothstep(0.4, -0.7, pn.z));
+    ash += vec3(1.0, 0.34, 0.07) * under * (0.30 + 1.05 * uNight) * (1.0 + 0.9 * uErupt.x) * (1.0 - 0.75 * uMood.y) * (1.0 - 0.3 * uMood.x) * (1.0 + 0.8 * uMood.z) * mix(1.0, 0.45 + 1.1 * n, uMood.x);
     // One flash in a few, inside a clump of the puffs at one height, gone in a fifth of a second.
-    float tick = floor(uTime * 0.55), on = step(0.66 - 0.45 * uErupt.x, hash(vec2(tick, 4.0))), tf = fract(uTime * 0.55);
+    float tick = floor(uTime * 0.55), on = step(0.66 - 0.45 * max(uErupt.x, uMood.x) + uMood.y, hash(vec2(tick, 4.0))), tf = fract(uTime * 0.55);
     float bolt = on * exp(-tf * 11.0) * (0.6 + 0.4 * sin(uTime * 90.0)) * step(0.62, hash(vec2(tick, floor(vMat.x * 2.7027 + 0.5))))
       * exp(-pow((vLife - 0.10 - 0.4 * hash(vec2(tick, 8.0))) * 13.0, 2.0)) * smoothstep(1.0, 0.1, r);
     ash += vec3(0.62, 0.66, 1.0) * bolt * (0.5 + 1.3 * uNight) * (0.4 + n);
@@ -296,42 +297,7 @@ void main() {
     return;
   }
   vec3 n = normalize(vN);
-  if (part > 2.5 && !range) {
-    // The camp under its cloak. 'cloak' is how hidden it is: nearly whole, dropping for a beat now
-    // and again, and failing within a few tiles of the eye.
-    float near = length(vW.xy - uEye.xy);
-    float blink = smoothstep(0.0, 0.05, abs(fract(uTime * 0.09 + 0.31) - 0.5) - 0.47);   // a 0.6 s drop every ~11 s
-    float cloak = clamp(smoothstep(2.0, 6.0, near) * (1.0 - blink * 0.8), 0.0, 1.0);
-    vec3 view = normalize(uEye - vW);
-    float fres = pow(1.0 - abs(dot(n, view)), 3.0);
-    // Hex cells crawling over the shell.
-    vec2 q = vW.xy * 3.0 + vec2(vW.z * 2.0, uTime * 0.6);
-    vec2 hx = vec2(q.x + q.y * 0.577, q.y * 1.155);
-    vec2 cc = cells(hx);
-    float hex = 1.0 - smoothstep(0.02, 0.07, cc.y - cc.x);
-    float shimmer = hex * (0.5 + 0.5 * sin(uTime * 3.0 + hash(floor(hx)) * 6.28));
-    if (part > 3.5) {
-      // A pylon: the cloak's emitters. Matte black steel with a cyan light at the top that the cloak
-      // can't hide, which is how you find the place.
-      float lit = 0.25 + 0.6 * max(0.0, dot(n, uSun));
-      vec3 steel = vec3(0.07, 0.08, 0.09) * lit * uDay;
-      float lamp = smoothstep(0.82, 0.95, vMat.x) * (0.6 + 0.4 * sin(uTime * 5.0 + vMat.y * 9.0));
-      vec3 c = steel + vec3(0.25, 0.95, 1.0) * lamp * 1.6;
-      float a = mix(1.0, 0.35, cloak) + lamp;
-      c = fogged(c);
-      outColor = vec4(c * min(a, 1.0), min(a, 1.0));
-      return;
-    }
-    // A hut: black composite panels, a seam of dim cyan, seen only when the cloak is down.
-    float lit = 0.3 + 0.7 * max(0.0, dot(n, uSun));
-    vec3 hut = vec3(0.06, 0.065, 0.075) * lit * uDay + vec3(0.1, 0.55, 0.6) * smoothstep(0.96, 1.0, fract(vW.z * 6.0)) * 0.4;
-    vec3 rim = uSky * 1.15 + vec3(0.25, 0.6, 0.7) * shimmer * 0.5;
-    vec3 c = mix(hut, rim, cloak * 0.85);
-    float a = mix(1.0, 0.05 + fres * 0.45 + shimmer * 0.12, cloak);
-    c = fogged(c);
-    outColor = vec4(c * a, a);
-    return;
-  }
+  mountainLit();
   // The mountains' rock. Noise is read off the summit, not off the world's origin: a thousand tiles
   // out, a float has no digits left for the grain.
   vec2 w = vW.xy, q = w - uTop.xy;
@@ -342,18 +308,23 @@ void main() {
   if (range) {
     float up = vMat.x, slope = 1.0 - n.z, big = fbmF(q * 0.16 + 40.0, fw * 0.2);
     // Beds of old lava and tuff, tilted a little, standing out on the faces.
-    float bed = vW.z * 1.5 + q.x * 0.035 - q.y * 0.02 + big * 2.4 + rg * 0.5;
+    float bed = vW.z * 1.3 + q.x * 0.05 - q.y * 0.03 + big * 4.5 + rg * 1.1;
     float band = mix(0.5, vnoise(vec2(bed * 1.7, 3.0)), 1.0 - smoothstep(0.15, 0.6, fw * 2.5));
     float streak = fbmF(vec2(dot(q, vec2(0.8, 0.6)) * 2.2, vW.z * 0.35), fw * 2.2);
-    vec3 face = mix(vec3(0.155, 0.145, 0.15), vec3(0.345, 0.285, 0.25), smoothstep(0.3, 0.7, band)) * (0.75 + 0.5 * streak);
+    float run = vMat.y;
+    vec3 face = mix(vec3(0.20, 0.185, 0.185), vec3(0.42, 0.35, 0.305), smoothstep(0.2, 0.8, mix(band, streak, 0.35))) * (0.72 + 0.56 * streak);
     vec3 scree = mix(vec3(0.335, 0.305, 0.275), vec3(0.42, 0.385, 0.345), rg);
-    vec3 base = mix(scree, face, smoothstep(0.10, 0.30, slope + (rg - 0.5) * 0.22 + vMat.z * 0.25));
-    // Old snow, grey with ash: high up, off the steep faces, lower on the side away from the sun (north
-    // is -y) and lying in the hollows.
-    float line = 0.50 + (big - 0.5) * 0.36 + n.y * 0.22 + vMat.z * 0.35;
-    float snow = smoothstep(line, line + 0.10, up) * smoothstep(0.50, 0.68, bn.z + (rg - 0.5) * 0.35);
+    // Bare rock where it's steep; its own rubble on easier ground, down the gullies and all round the foot.
+    vec3 base = mix(scree, face, smoothstep(0.30, 0.46, slope + (rg - 0.5) * 0.22 + vMat.z * 0.5 - run * 0.20 - 0.25 * smoothstep(0.16, 0.02, up)));
+    // Old snow, grey with ash: high up, off the steepest faces, lower on the side away from the sun (north
+    // is -y), and running down the gullies in tongues.
+    float line = 0.50 + (big - 0.5) * 0.30 + n.y * 0.16 + vMat.z * 0.5 - run * 0.20;
+    float snow = smoothstep(line, line + 0.12, up) * smoothstep(0.32, 0.46, mix(n.z, bn.z, 0.35) + (rg - 0.5) * 0.22 + run * 0.18);
+    // After a great blast its ash lies on the snow, and in what's flat enough to hold it.
     base = mix(base, vec3(0.80, 0.82, 0.86) * (0.88 + 0.2 * rg), snow);
+    base = mix(base, vec3(0.285, 0.27, 0.26) * (0.85 + 0.3 * rg), uMood.w * (0.35 + 0.65 * smoothstep(0.25, 0.7, big)) * max(snow * 0.92, 0.6 * smoothstep(0.45, 0.8, n.z)));
     vec3 c = base * daylight(mix(bn, n, snow * 0.5), vMat.z) * (1.0 + max(vMat.z, 0.0) * 0.5);
+    c += base * mtFire(vW, bn);
     outColor = vec4(aired(c, 1.0), 1.0);
     return;
   }
@@ -363,7 +334,7 @@ void main() {
   if ((vMat.x + (rg - 0.5) * 0.5 > 0.42 && length(q) < uCrater) || (lift > 0.02 && length(q) < uCrater * 1.03 && vW.z < uLake + lift + 0.04)) {
     // Lava is its own light: the haze takes far less of it than of the rock, so it carries at night.
     // From where an aircraft can get to, the lake is a bright line in the breach: it needs no more than this.
-    c = aired(ember(0.80 + 0.35 * (fbmF(q * 0.8 + vec2(uTime * 0.12, -uTime * 0.09), fw) - 0.5)), 0.45);
+    c = aired(ember(0.80 + 0.14 * uMood.z + 0.35 * (fbmF(q * 0.8 + vec2(uTime * 0.12, -uTime * 0.09), fw) - 0.5)), 0.45);
     outColor = vec4(c, 1.0);
     return;
   } else {
@@ -376,12 +347,12 @@ void main() {
     base = mix(base, vec3(0.085, 0.07, 0.068) * (0.7 + 0.6 * rg), smoothstep(0.08, 0.5, vMat.y + (g - 0.5) * 0.25) * 0.85);   // scorched beside a flow
     if (part > 0.5 && part < 1.5) base = mix(vec3(0.15, 0.11, 0.10), vec3(0.42, 0.35, 0.14), smoothstep(0.5, 0.75, fbmF(q * 1.6, fw * 1.6)) * 0.7);   // sulphur in the crater
     if (part < -0.5) base = vec3(0.45, 0.42, 0.38) * (0.85 + 0.25 * rg);   // the ledge: packed ash
+    base = mix(base, vec3(0.30, 0.285, 0.275) * (0.8 + 0.4 * rg), 0.55 * uMood.w * smoothstep(0.55, 0.9, n.z));
     c = base * daylight(part < -0.5 ? n : bn, vMat.z) * (1.0 + max(vMat.z, 0.0) * 0.5);
     // Inside the crater the lake lights the walls.
     if (part > 0.5 && part < 1.5) c += vec3(1.0, 0.30, 0.06) * (0.10 + 0.42 * uNight) * (1.0 - 0.6 * smoothstep(0.6, 1.0, up));
     c = aired(c, 1.0);
-    // An eruption lights the mountain from its own summit.
-    c += vec3(1.0, 0.34, 0.07) * base * uErupt.x * (0.25 + 1.5 * uNight) * exp(-max(0.0, length(q) - uCrater) / 13.0) * (0.35 + 0.65 * max(0.0, bn.z));
+    c += base * summitFire(bn);
     // The rock beside a flow takes its light, more by night.
     c += vec3(1.0, 0.32, 0.06) * vMat.y * vMat.y * (0.22 + 0.7 * uNight);
   }
@@ -399,6 +370,7 @@ uniform mat4 uViewProj;
 uniform vec2 uWc;
 uniform float uTime;
 uniform vec4 uErupt;
+uniform vec4 uMood;
 uniform vec3 uTop;
 uniform float uLake;
 uniform float uCrater;
@@ -412,7 +384,7 @@ out float vLife;
 // over the lip. A flow's own clock starts at a multiple of 128 (buildFlows).
 float surgeAt(float phi) {
   float s = 0.5 + 0.5 * sin(phi * 0.42 - uTime * 0.42), q = uErupt.y * 1.5 - mod(phi, 128.0);
-  return s * s * s + (uErupt.y < 0.0 ? 0.0 : 2.2 * uErupt.z * smoothstep(0.0, 1.6, q) * exp(-max(q, 0.0) / 14.0));
+  return s * s * s + (uErupt.y < 0.0 ? 0.0 : 2.2 * uErupt.z * smoothstep(0.0, 1.6, q) * exp(-max(q, 0.0) / uMood.y));
 }
 ${LAKE_LIFT_GLSL}void main() {
   vec3 p = aPos;
@@ -435,7 +407,7 @@ const FLOW_FRAG = linearOut(COMMON + `
 // over the lip. A flow's own clock starts at a multiple of 128 (buildFlows).
 float surgeAt(float phi) {
   float s = 0.5 + 0.5 * sin(phi * 0.42 - uTime * 0.42), q = uErupt.y * 1.5 - mod(phi, 128.0);
-  return s * s * s + (uErupt.y < 0.0 ? 0.0 : 2.2 * uErupt.z * smoothstep(0.0, 1.6, q) * exp(-max(q, 0.0) / 14.0));
+  return s * s * s + (uErupt.y < 0.0 ? 0.0 : 2.2 * uErupt.z * smoothstep(0.0, 1.6, q) * exp(-max(q, 0.0) / uMood.y));
 }
 // Inside a slab (positive) or in a seam (negative), in pattern units; 'dir' is the way out of the slab.
 float slabs(vec2 p, float a, out vec2 dir) {
@@ -486,6 +458,7 @@ vec3 crusted(vec2 p, float a, float heat, vec2 par, vec3 n, vec2 T, vec2 B, floa
   return mix(c, mix(rock * daylight(n, 0.0), ember(hot * 0.95), clamp(0.22 + 0.75 * a + (roll - 0.5) * 0.8, 0.0, 1.0)), farK);
 }
 void main() {
+  mountainLit();
   float part = vMat.w;
   vec3 n = normalize(vN);
   // A FLOW (buildFlows). vMat: x tiles across from the middle, y the way down it in pattern units (long
@@ -505,7 +478,10 @@ void main() {
     vec2 d0; float in_ = slabs(vec2(vMat.y, x) * 0.62, 0.15, d0);
     float seam = (1.0 - smoothstep(0.0, 0.10 + px, in_)) * (1.0 - bank) * (1.0 - smoothstep(0.3, 1.0, px));
     vec3 c = mix(clink * 1.5, vec3(0.30, 0.28, 0.26) * (0.7 + 0.5 * rough), smoothstep(0.5, 0.85, rn.z * 0.6 + rough * 0.5) * 0.45) * (1.0 - 0.6 * seam);
-    outColor = vec4(aired(c * daylight(rn, 0.0), 1.0), 1.0);
+    c = c * (daylight(rn, 0.0) + summitFire(rn));
+    // Buried by an avalanche off a great blast, it's hot inside again for hours: a dull light down in the seams, in patches.
+    float hot = uMood.w * smoothstep(0.42, 0.75, vnoise(vec2(vMat.y * 0.33, x * 0.5) + 4.0));
+    outColor = vec4(aired(c, 1.0) + ember(0.16 + 0.30 * uMood.w) * hot * (seam + 0.16 * (1.0 - bank) * smoothstep(0.5, 0.9, vnoise(vec2(vMat.y * 2.4, x * 4.5)))) * (0.35 + 0.65 * uNight), 1.0);
     return;
   }
   float surge = surgeAt(vMat.y);
@@ -522,10 +498,10 @@ void main() {
     float line = hw * (0.68 + 0.34 * (vnoise(vec2(vMat.y * 0.45 + sign(x) * 30.0, 3.0)) - 0.5)), m = smoothstep(line - max(0.02, px), line + max(0.02, px), abs(x));
     float rate = mix(0.62, 0.10, step(line, abs(x)));
     vec2 p = vec2(vMat.y - uTime * rate + step(line, abs(x)) * 40.0, x);
-    float open_ = clamp(1.08 - k * 1.12 + 0.30 * surge + 0.9 * fresh, 0.0, 1.0) * mix(1.0, 0.55, m);
+    float dull = uMood.x - 0.6, open_ = clamp(1.08 - k * 1.12 + 0.30 * surge + 0.9 * fresh + 0.62 * dull * (0.4 + 0.6 * k), 0.0, 1.0) * mix(1.0, 0.55, m);
     float tear = vnoise(vec2(vMat.y * 1.1 - uTime * 0.45, sign(x) * 5.0));
     float shear = smoothstep(0.30 * tear, 0.0, abs(abs(x) - line + (rough - 0.5) * 0.3)) * smoothstep(0.30, 0.62, tear) * (1.0 - 0.8 * k);
-    float heat = (1.0 - 0.38 * k * (1.0 - 0.6 * fresh)) * (0.90 + 0.18 * min(surge, 1.4)) * mix(1.0, 0.82, m) * (0.97 + 0.03 * sin(uTime * 2.1 + vMat.y));
+    float heat = (1.0 - 0.38 * k * (1.0 - 0.6 * fresh)) * (0.90 + 0.18 * min(surge, 1.4)) * (1.0 + (0.12 + 0.34 * k) * dull) * mix(1.0, 0.82, m) * (0.97 + 0.03 * sin(uTime * 2.1 + vMat.y));
     vec3 V = normalize(uEye - vW);
     vec2 par = vec2(dot(V.xy, T), dot(V.xy, B)) / max(0.3, dot(V, n)) * -0.16;
     c = mix(crusted(p, open_, heat, par, n, T, B, px), ember(heat), clamp(shear, 0.0, 1.0) * (1.0 - smoothstep(0.5, 1.5, px) * 0.6));
@@ -560,7 +536,7 @@ void main() {
     float seams = max(smoothstep(wide, wide * 0.15, r1.x), 0.55 * smoothstep(0.10 + px, 0.0, r2.x) * smoothstep(0.5, 0.75, spot)) * smoothstep(0.05, 0.45, gape) * (0.45 + 0.55 * smoothstep(0.35, 0.75, vnoise3(q3 * 1.3 + 20.0)));
     float slough = steep * smoothstep(0.62, 0.80, spot) * step(0.55, r2.y) * smoothstep(0.02, 0.10, r2.x);      // where a piece has just come away
     float face = toe * mix(0.16 + 0.24 * steep, clamp(seams + slough, 0.0, 1.0), fine);
-    b = aired(b, 1.0);
+    b = aired(b + clink * summitFire(rn), 1.0);
     b += ember(0.24 + 0.24 * gape + 0.22 * slough) * face + vec3(1.0, 0.30, 0.05) * exp(-max(0.0, out_) / 0.32) * (1.0 - toe) * (0.20 + 0.45 * uNight) * (1.0 - 0.6 * k) + vec3(1.0, 0.24, 0.035) * toe * (0.03 + 0.16 * uNight) * (0.15 + 0.85 * gape) * (0.4 + 0.9 * rough);
     c = mix(c, b, bank);
   }
@@ -784,6 +760,33 @@ function buildRocks(fronts, ground) {
   return new Float32Array(out);
 }
 
+// Where the water runs on a range, 0..1 a grid point: every point hands its rain to the steepest way down, tallest first
+// (a counting sort on the height, so it's a pass over the grid and not a sort of it). Rubble and old snow lie in it.
+function* runoff(nx, ny, pos) {
+  const n = nx * ny, BIN = 2048, count = new Int32Array(BIN + 1), ord = new Int32Array(n), A = new Float32Array(n).fill(1);
+  let top = 1e-3; for (let k = 0; k < n; k++) top = Math.max(top, pos[k * 3 + 2]);
+  const bin = (k) => BIN - 1 - Math.max(0, Math.min(BIN - 1, (pos[k * 3 + 2] / top * BIN) | 0));
+  for (let k = 0; k < n; k++) count[bin(k) + 1]++;
+  yield;
+  for (let b = 0; b < BIN; b++) count[b + 1] += count[b];
+  for (let k = 0; k < n; k++) ord[count[bin(k)]++] = k;
+  yield;
+  for (let q = 0; q < n; q++) {
+    const k = ord[q], z = pos[k * 3 + 2], j = k % nx, i = (k / nx) | 0;
+    if (z <= 0) break;
+    let s = 0, to = -1;
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
+      if ((!a && !b) || i + a < 0 || j + b < 0 || i + a >= ny || j + b >= nx) continue;
+      const m = k + a * nx + b, g = (z - pos[m * 3 + 2]) / (a && b ? Math.SQRT2 : 1);
+      if (g > s) { s = g; to = m; }
+    }
+    if (to >= 0) A[to] += A[k];
+    if (q % 3000 === 2999) yield;
+  }
+  yield;
+  for (let k = 0; k < n; k++) A[k] = Math.max(0, Math.min(1, (Math.log2(A[k]) - 1.5) / 5));
+  return A;
+}
 // A range off coneAt: a square grid over its box, less the cells that stand on nothing.
 export function* buildRange(l, coneAt, tier, step = 0.8) {
   const B = l.box, nx = Math.ceil((B.x1 - B.x0) / step / FAR_STEP) * FAR_STEP + 1, ny = Math.ceil((B.y1 - B.y0) / step / FAR_STEP) * FAR_STEP + 1;
@@ -797,9 +800,10 @@ export function* buildRange(l, coneAt, tier, step = 0.8) {
     }
     yield;
   }
+  const run = yield* runoff(nx, ny, pos);
   const out = new Float32Array(nx * ny * STRIDE);
   yield* finish(ny, nx, pos, (i, j) => [Math.max(0, i - 1) * nx + j, Math.min(ny - 1, i + 1) * nx + j, i * nx + Math.max(0, j - 1), i * nx + Math.min(nx - 1, j + 1)],
-    (k, o, hol) => { out[o + 6] = Math.max(0, pos[k * 3 + 2]) / ((l.peakTiers || 1) * tier); out[o + 8] = hol; out[o + 9] = 6; }, out);
+    (k, o, hol) => { out[o + 6] = Math.max(0, pos[k * 3 + 2]) / ((l.peakTiers || 1) * tier); out[o + 7] = run[k]; out[o + 8] = hol * 0.5; out[o + 9] = 6; }, out);
   const quads = (s) => {
     const idx = [];
     for (let i = 0; i + s < ny; i += s) for (let j = 0; j + s < nx; j += s) {
@@ -809,49 +813,6 @@ export function* buildRange(l, coneAt, tier, step = 0.8) {
     return new Uint32Array(idx);
   };
   return { verts: out, idx: quads(1), far: quads(FAR_STEP) };
-}
-
-// The camp: three low huts with sloped roofs, a mast with a dish, and a ring of emitter pylons.
-// Triangles, flat-shaded. A pylon's aMat.x runs 0 at its foot to 1 at its tip (its lamp).
-export function buildCamp(l) {
-  const C = l.camp;
-  if (!C) return null;
-  const b = C.bearing * Math.PI / 180, cx = l.x + Math.cos(b) * C.dist, cy = l.y + Math.sin(b) * C.dist;
-  const out = [];
-  const tri = (p, q, r, kind, mx = [0, 0, 0]) => {
-    const ux = q[0] - p[0], uy = q[1] - p[1], uz = q[2] - p[2], wx = r[0] - p[0], wy = r[1] - p[1], wz = r[2] - p[2];
-    let nx = uy * wz - uz * wy, ny = uz * wx - ux * wz, nz = ux * wy - uy * wx;
-    const nl = Math.hypot(nx, ny, nz) || 1; nx /= nl; ny /= nl; nz /= nl;
-    for (let i = 0; i < 3; i++) { const v = [p, q, r][i]; out.push(v[0], v[1], v[2], nx, ny, nz, mx[i], 0, 0, kind); }
-  };
-  // A prism of `sides` faces round (x, y), from z0 to z1, its top drawn in to `top` of its radius.
-  const prism = (x, y, rad, z0, z1, sides, rot, kind, top = 1, lampTip = false) => {
-    for (let s = 0; s < sides; s++) {
-      const a0 = rot + s / sides * Math.PI * 2, a1 = rot + (s + 1) / sides * Math.PI * 2;
-      const p0 = [x + Math.cos(a0) * rad, y + Math.sin(a0) * rad, z0], p1 = [x + Math.cos(a1) * rad, y + Math.sin(a1) * rad, z0];
-      const q0 = [x + Math.cos(a0) * rad * top, y + Math.sin(a0) * rad * top, z1], q1 = [x + Math.cos(a1) * rad * top, y + Math.sin(a1) * rad * top, z1];
-      const m0 = lampTip ? [0, 0, 1] : [0, 0, 0], m1 = lampTip ? [0, 1, 1] : [0, 0, 0];
-      tri(p0, p1, q1, kind, m0); tri(p0, q1, q0, kind, m1);
-      tri(q0, q1, [x, y, z1 + (top < 1 ? rad * 0.15 : 0)], kind, lampTip ? [1, 1, 1] : [0, 0, 0]);
-    }
-  };
-  const T = 0.42;   // about a storey, in world z
-  const huts = [[0, 0, 1.1, 0.55], [2.2, -1.1, 0.8, 0.42], [-1.6, 1.7, 0.9, 0.48]];
-  for (const [dx, dy, rad, h] of huts) {
-    const x = cx + dx * Math.cos(b) - dy * Math.sin(b), y = cy + dx * Math.sin(b) + dy * Math.cos(b);
-    prism(x, y, rad, -0.05, h * T, 6, b, 3, 0.72);
-  }
-  // The mast and its dish, aimed at the summit.
-  prism(cx - 1.0, cy - 0.4, 0.09, -0.05, 4.2 * T, 5, 0, 3, 0.6);
-  const dx = Math.cos(b + Math.PI), dy = Math.sin(b + Math.PI);
-  prism(cx - 1.0 + dx * 0.1, cy - 0.4 + dy * 0.1, 0.12, 3.7 * T, 3.7 * T + 0.1, 10, 0, 3, 2.6);
-  // The cloak's emitters, round the edge.
-  const N = 7;
-  for (let i = 0; i < N; i++) {
-    const a = i / N * Math.PI * 2 + 0.3, x = cx + Math.cos(a) * C.r, y = cy + Math.sin(a) * C.r;
-    prism(x, y, 0.08, -0.05, 1.6 * T, 4, a, 4, 0.3, true);
-  }
-  return new Float32Array(out);
 }
 
 // Cards that face the eye, four corners each as two triangles: aPos.x is the card's index and the
@@ -876,10 +837,10 @@ export function volcanoPrograms(gl) {
 
 export function createVolcanoLayer(gl, { rock, flow }) {
   const locs = (prog) => { const U = (n) => gl.getUniformLocation(prog, n); return {
-    vp: U('uViewProj'), wc: U('uWc'), top: U('uTop'), plume: U('uPlume'), cam: U('uCam'), time: U('uTime'), erupt: U('uErupt'),
-    sun: U('uSun'), day: U('uDay'), night: U('uNight'), fogCol: U('uFogCol'), fog: U('uFog'), sky: U('uSky'), eye: U('uEye'),
+    vp: U('uViewProj'), wc: U('uWc'), top: U('uTop'), plume: U('uPlume'), cam: U('uCam'), time: U('uTime'), erupt: U('uErupt'), mood: U('uMood'),
+    sun: U('uSun'), day: U('uDay'), night: U('uNight'), fogCol: U('uFogCol'), sky: U('uSky'), eye: U('uEye'),
     crater: U('uCrater'), lake: U('uLake'), murk: U('uMurk'), sunCol: U('uSunCol'),
-    gzOn: U('uGzOn'), gzWc: U('uGzWc'), gzTex: U('uGZTex'), gzRect: U('uGZRect'), gzK: U('uGZK'),
+    ...Object.fromEntries(MOUNTAIN_LIGHT_UNIFORMS.map((n) => [n, U(n)])),
   }; };
   const locOf = new Map([[rock, locs(rock)], [flow, locs(flow)]]);
   const elems = (idx) => { const ib = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, idx, gl.STATIC_DRAW); return ib; };
@@ -900,21 +861,22 @@ export function createVolcanoLayer(gl, { rock, flow }) {
     if (!h) { const vao = mkVao(m.verts); h = { vao, near: elems(m.idx), n: m.idx.length, far: elems(m.far), nf: m.far.length }; hills.set(m, h); }
     return h;
   };
-  let campFor = null, camp = null, rocks = null, cards = null, gzTag = null, gzTex = null;
-  // v: { l, hills: [{ mesh: {verts, idx, far}, far: bool }], camp: Float32Array|null, top, lake, sunCol, wcx, wcy, sun: [x,y,z], day, night, sky, eye: [x,y,z], sinh, cosh, now }
+  let rocksFor = null, rocks = null, cards = null, fx = null, air = null, heat = null;
+  // v: { l, hills: [{ mesh: {verts, idx, far}, far: bool }], top, lake, sunCol, wcx, wcy, sun: [x,y,z], day, night, sky, eye: [x,y,z], sinh, cosh, now }
   function draw(cam, v, cssH, opts = {}) {
     if (!v || !v.l) return 0;
-    if (campFor !== v.l) { campFor = v.l; camp = v.camp ? { vao: mkVao(v.camp), n: v.camp.length / STRIDE } : null; rocks = null; }
+    // The camera's own eye, which from outside the aircraft isn't the aircraft. World tiles, as the shaders' vW is.
+    if (opts.eye) v = { ...v, eye: [opts.eye[0] + v.wcx, opts.eye[1] + v.wcy, opts.eye[2]] };
+    if (rocksFor !== v.l) { rocksFor = v.l; rocks = null; }
     if (!rocks && v.rocks) rocks = { vao: mkVao(v.rocks), n: v.rocks.length / STRIDE };
-    if (!cards) { const d = buildCards([[8, 1], [5, PUFFS], [7, BOMBS + BIG_BOMBS]]); cards = { vao: mkVao(d), n: d.length / STRIDE }; }
+    if (!cards) { const d = buildCards([[8, 1], [5, PUFFS + ASH_PUFFS], [7, BOMBS + BIG_BOMBS]]); cards = { vao: mkVao(d), n: d.length / STRIDE }; }
     const use = (prog) => {
       const loc = locOf.get(prog);
       gl.useProgram(prog); applyLinOut(gl, prog);
       gl.uniformMatrix4fv(loc.vp, false, mat4f(viewProjMatrix(cam, cssH)));
       gl.uniform2f(loc.wc, v.wcx, v.wcy);
       gl.uniform3f(loc.top, v.l.x, v.l.y, v.top);
-      const pl = v.l.plume || {};
-      gl.uniform4f(loc.plume, v.l.ux || 0, v.l.uy || 0, v.plumeH || 14, Math.min(9, (pl.width || 24) * 0.28));
+      gl.uniform4f(loc.plume, v.lean[0], v.lean[1], v.plumeH || 14, v.plumeW || 6);
       gl.uniform1f(loc.murk, v.murk || 0);
       gl.uniform1f(loc.lake, v.lake == null ? v.top : v.lake);
       const sc = v.sunCol || [1, 1, 1];
@@ -922,22 +884,18 @@ export function createVolcanoLayer(gl, { rock, flow }) {
       gl.uniform2f(loc.cam, cam.sinh || 0, cam.cosh || 1);
       gl.uniform1f(loc.time, v.now || 0);
       const e = v.erupt;
-      gl.uniform4f(loc.erupt, e ? e.power : 0, e ? e.surge : -1, e ? e.size : 0, e ? e.lake : 0);
+      gl.uniform4f(loc.erupt, e ? e.fire : 0, e ? e.surge : -1, e ? e.size : 0, e ? e.lake : 0);
+      const m = v.mood;
+      if (prog === flow) gl.uniform4f(loc.mood, m.heat, e ? e.tail : 14, 0, m.fall); else gl.uniform4f(loc.mood, e ? e.ash : 0, e ? e.steam : 0, m.unrest, m.fall);
       gl.uniform3f(loc.sun, v.sun[0], v.sun[1], v.sun[2]);
       gl.uniform1f(loc.day, v.day); gl.uniform1f(loc.night, v.night);
       const f = opts.fog || {}, fc = f.col || [0.6, 0.62, 0.66];
       gl.uniform3f(loc.fogCol, fc[0], fc[1], fc[2]);
-      gl.uniform3f(loc.fog, f.near == null ? 6 : f.near, f.far == null ? 400 : f.far, f.amt == null ? 1 : f.amt);
       const sk = v.sky || fc;
       gl.uniform3f(loc.sky, sk[0], sk[1], sk[2]);
       gl.uniform3f(loc.eye, v.eye[0], v.eye[1], v.eye[2]);
       gl.uniform1f(loc.crater, v.l.crater || 10);
-      if (prog !== rock) return;
-      const gz = opts.gz, gzT = gz && gz.height;
-      gl.uniform1f(loc.gzOn, gzT ? 1 : 0);
-      if (gzT && gzT !== gzTag) { gzTag = gzT; gzTex = uploadGroundHeight(gl, gzTex, gzT, 13); }
-      bindGroundHeight(gl, loc, 13, gzTex, gzT, gz && gz.gzK || { gentle: 1, cliff: 1, tier: 0.42 });
-      gl.uniform2f(loc.gzWc, 0, 0);   // the camp's positions are already world tiles
+      bindMountainLight(gl, loc, 4, v.light);
     };
 
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL);
@@ -947,7 +905,7 @@ export function createVolcanoLayer(gl, { rock, flow }) {
     for (const prog of [flow, rock]) {
       const list = v.hills.filter((q) => !!q.flow === (prog === flow));
       if (!list.length && prog === flow) continue;
-      use(prog);   // the rock last: the camp and the cards after it are its program's
+      use(prog);   // the rock last: the cards after it are its program's
       for (const q of list) {
         const h = hillOf(q.mesh), n = q.far ? h.nf : h.n;
         gl.bindVertexArray(h.vao); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, q.far ? h.far : h.near);
@@ -956,12 +914,14 @@ export function createVolcanoLayer(gl, { rock, flow }) {
     }
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.depthMask(false);
-    if (camp) { gl.bindVertexArray(camp.vao); gl.drawArrays(gl.TRIANGLES, 0, camp.n); }
     if (rocks) { gl.bindVertexArray(rocks.vao); gl.drawArrays(gl.TRIANGLES, 0, rocks.n); }
     gl.bindVertexArray(cards.vao); gl.drawArrays(gl.TRIANGLES, 0, cards.n);
+    if (v.air) tris += (air ||= createSummitAir(gl))(cam, v, cssH, (opts.fog && opts.fog.col) || [0.6, 0.62, 0.66]);
+    if (v.fx) tris += (fx ||= createEruptionFx(gl))(cam, v, cssH, (opts.fog && opts.fog.col) || [0.6, 0.62, 0.66]);
+    if (v.heat) tris += (heat ||= createHeatAir(gl))(cam, v, cssH);
     gl.depthMask(true);
     gl.bindVertexArray(null);
-    return tris + (camp ? camp.n / 3 : 0);
+    return tris;
   }
   return { draw };
 }

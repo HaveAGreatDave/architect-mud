@@ -1,0 +1,25 @@
+{
+  "ambient_theme": "wasteland",
+  "description": "The yard behind the Lookout. Somebody's tools are laid out here in order of size, and there's a gap in the order where one has been borrowed.",
+  "exits": {
+    "east": "zone_bd_786_1030",
+    "north": "zone_bd_785_1029",
+    "south": "zone_bd_785_1031",
+    "west": "zone_bd_784_1030"
+  },
+  "flags": {
+    "ambient_pool": "blackdamp_camp",
+    "emp_shadow": true,
+    "lawless": true,
+    "no_spawn": true,
+    "region_id": "region_blackdamp",
+    "terrain": "ash"
+  },
+  "grid_x": 785,
+  "grid_y": 1030,
+  "grid_z": 0,
+  "id": "zone_bd_785_1030",
+  "map_id": "map_world",
+  "name": "Blackdamp Yard",
+  "parent_zone": null
+}

@@ -79,7 +79,7 @@ const digest = (q) => {
 };
 const linesOf = (L) => { const { n, data } = L.peek(), out = new Map(); for (let k = 0; k < n; k++) { let s = ''; for (let j = 0; j < 13; j++) s += Math.round(data[k * 64 + j] * 1e5) + ','; out.set(s, (out.get(s) || 0) + 1); } return { n, out }; };
 
-const SEATS = Object.keys(SHELL_CLASS).filter((c) => c !== 'bridge').map((c) => [c, c, c === 'truck' ? { variant: 'hauler' } : {}]);
+const SEATS = Object.keys(SHELL_CLASS).map((c) => [c, c, c === 'truck' ? { variant: 'hauler' } : {}]);
 SEATS.push(['viper', 'heli', { armed: true }], ['truck 2076', 'truck', { variant: 'hauler~e2076' }], ['drake 2076', 'drake', { variant: '2076' }], ['mule 2076', 'prop', { variant: '2076' }]);
 const only = process.argv[2] ? process.argv[2].split(',') : null;
 const HOVER = new Set(['merlin', 'hornet', 'wolverine', 'regent']);

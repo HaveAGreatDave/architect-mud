@@ -3,8 +3,6 @@
   "description": "Loose rock underfoot, the cliff rising straight up beside you. Bones lie scattered in the gaps.",
   "exits": {
     "east": "zone_scw_1046_965",
-    "north": "zone_scw_1045_964",
-    "south": "zone_scw_1045_966",
     "west": "zone_scw_1044_965"
   },
   "flags": {

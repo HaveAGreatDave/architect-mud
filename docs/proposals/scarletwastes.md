@@ -2,9 +2,10 @@
 
 > **Status: BUILT, 2026-08-12; the infrastructure pass shipped 2026-08-18.** The region, its
 > weather, the walled Wildblood town and its people all ship. The second pass added what the town
-> did not have: **fifteen enterable rooms**, sixteen people, a gate that is actually shut, three
+> did not have: **fifteen enterable rooms** (sixteen since the Cages), sixteen people, a gate that is actually shut, three
 > guards on the road outside it and the things the town makes. What is still deliberately NOT built
-> is listed at the bottom.
+> is listed at the bottom. **The town was rebuilt out of wrecks on 2026-12-29**
+> ([scarletwastes-rebuild.md](scarletwastes-rebuild.md)); "How it looks" below is what stands now.
 >
 > Read alongside [systems-wildlands.md](../systems-wildlands.md) (the Curtain and the South Gate that
 > point at this place), [systems-ideologies.md](../systems-ideologies.md) (stance/path, and why the
@@ -132,25 +133,34 @@ all. **A town that irradiates its own children is not this town.**
 
 ## The Thornwarren
 
-A walled town at **x1038–1054, y968–984**: 62 wall tiles, two gates, 195 tiles inside.
+A walled town at **x1038–1054, y968–984**: 54 lengths of wall, 8 towers, two gates, and 225 tiles
+inside. 137 of those you can stand on or go into. The rest are 87 scrap shanties and the airliner.
 
-### The wall is grown, not built
+### The wall is wreckage, and the thorn in it is alive
 
-Thorn, cultivated for thirty years through a lattice of salvage plate, and where you cut it, it
-closes. The Architect's Curtain is a sheet of hard light: absolute, sterile, doing forever exactly
-what it was told. This one is a hedge that heals. Two philosophies stated as masonry, and neither
-side has to say a word about it.
+Four storeys of stacked lorries, buses, freight boxes and airliner hull, with thorn grown through all
+of it for thirty years. The wrecks were piled. The thorn was grown, it's what holds them up, and where
+you cut it, it closes. The Architect's Curtain is a sheet of hard light: absolute, sterile, doing
+forever exactly what it was told. This one is a scrapyard that heals.
 
-**Technically it is `building_type` and nothing else** — no `is_building`, no `building_name`. Read
-the comment in the generator before changing that. `bt` (what stops a truck) comes from
-`building_type` alone, while the *marker namespace* keys off `is_building` and derives the code from
-`building_name`. Sixty-two tiles called "Thornwarren Wall N" all reach for `TW`, collide with
-Terminus's wall, and spill into numbered codes. That is the exhaustion Terminus hit at **thirteen**
-tiles. A boundary is not a landmark; the town reads on the map as its own outline.
+A tile of it carries `flags.entrance` for the way out, which is how the model knows which side to
+bristle on; it isn't a door. The four corners and the four gate flanks are towers. Each gate's two
+towers lean half an iron face over the road, and the halves meet in the middle.
+
+**Technically it is `building_type` and nothing else** — no `is_building`. Read the comment in the
+generator before changing that. `bt` (what stops a truck) comes from `building_type` alone, while the
+*marker namespace* keys off `is_building` and derives the code from `building_name`. Sixty-two tiles
+called "Thornwarren Wall N" all reach for `TW`, collide with Terminus's wall, and spill into numbered
+codes. That is the exhaustion Terminus hit at **thirteen** tiles. A boundary is not a landmark; the
+town reads on the map as its own outline. The shanties, the airliner and the wrecks outside follow the
+same rule.
 
 ### The rule the whole town is written under
 
-> **The terror is on the approach. The inside is domestic, and nothing ever remarks on it.**
+> **The place is terrifying. The people are domestic, and nothing ever remarks on it.**
+
+Until 2026-12-29 the terror stopped at the wall. Now the town looks as bad inside as out, and it's the
+prose, the people and the rooms that carry the other half.
 
 **Outside** (`1046_963`–`1046_967`): the trophy road. Staked drones, skulls wired at the jaw, bone
 flutes tuned by drilled spacing, hounds that shadow and never close. All of it is a performance, and
@@ -166,39 +176,47 @@ quilted rag, stitched down flat at every edge, **so they do not chafe on a long 
 tally board of names against hours. The horror is a costume, the costume is rota'd, and somebody's
 grandmother sews the lining.
 
-### How it looks: the comic pass (2026-11-07)
+### How it looks: built out of wrecks (2026-12-29)
 
-The town is drawn in the game's Borderlands comic manner: few big shapes, two flat tones a surface,
-and dark lashings and hoops doing the line work. The rule above sets which half of the look a face
-gets.
+Everything is a wreck you could name, stood on its end or stacked on another one, in the game's comic
+manner. The parts are `client/game/js/panels/glass/scrap-kit.js` and the buildings are
+`glass/models/thornwarren.js`; the comic pass of 2026-11-07, with its dyed cloth and swings, is gone.
 
-- **Outward faces** (the wall, the gate's road side, the Houndyard's spine, the Foundry's back, the
-  Deadleg's mouth) get the menace: scavenged car and tank panels lashed on at a lean, few fat spikes
-  with bone points, and skulls in evenly spaced rows. The Deadleg's gatepost is a scrapped rig's cab
-  sunk in its ramp, with empty headlamp sockets.
-- **Inward faces and yards** get the town: dyed cloth on lines (ochre, indigo, oxblood, undyed),
-  fires in cut-down drums with a bench beside them, shared tables with no head, two children's
-  swings, and a child's lopsided pots on the Kiln's rack.
+| Building | What it is now |
+|---|---|
+| The Fallen Airliner (1045,974, sealed) | The landmark: an airliner on its nose, 43 m up to a crown of fire in the tail, cages under the wings |
+| The Thorn Gate | An armoured hull behind a row of masks |
+| The Chorus' Den | Fifteen organ pipes fanned out behind a five-metre skull |
+| The Foundry | A bucket-wheel digger's wheel over a forge |
+| The Long Fire | A locomotive with the kitchen in its firebox |
+| The Physic | A gunship, put down on a roof |
+| The Whelping Room | A gas sphere inside a ribcage |
+| The Kept | Two buses, one of them on its nose |
+| The Fleshery | Vats under a gantry of hooks |
+| The Milkhouse, The Sweetwater | Road tankers on end, collared in spikes; a tanker up on legs with a wind pump |
+| The Houndyard | A dog's skull over a run between stacks of cars |
+| The Cages (1047,970) | A crane with seven cages hung at seven heights |
 
-The parts are one kit at the top of `client/game/js/panels/glass/models/outposts.js` (`swPlate`,
-`swSpike`, `swSkull`, `swFirePot`, `swHangings`, `swTable`, `swSwing`), with their colours as
-`ty_sw_rust`, `ty_sw_iron`, `ty_sw_bone`, `ty_sw_ink` and the three dyes in `windshield.js`.
+- **The shanties** (`Scrap Shanty`) have eight forms off the tile's roll, and the script picks a tile's
+  line of prose with the same roll, so the words say what's drawn.
+- **Outside**, nineteen wrecks stand along the roads in: ribcages, gibbets, a lorry nose down in the
+  sand, skull totems with fires on, wings stood on end.
+- **The region has its own grade** (`REGION_GRADE.region_scarletwastes` in `windshield.js`): orange
+  dust, a teal sky and brown shadow. Its dirt roads are drawn red, and the town's own ground burnt.
+- **Moving something in or out** is `node scripts/content/thornwarren-rebuild.mjs --write`. It works out
+  which tiles something names, leaves those open, and won't write if a tile can't be reached.
 
-- **Fire is the only light, and the bake proves it.** Every light the sixteen buildings put in
+- **Fire is the only light, and the bake proves it.** Every light the town's buildings put in
   `client/shared/building-lights.js` is a fire colour; the greys there are smoke and steam. Three
   were not until this pass: the Fleshery's green vats (now coals under them), and cold blue pools at
   the Sweetwater and the Bathhouse (water doesn't glow). The lore now puts computers and clone vats
   under the Fleshery ([lore-wildblood.md](../lore-wildblood.md#the-machines)). They're below ground
   and unbuilt, and when they're built none of their light reaches a building above.
-- **The derived kit stays out.** All sixteen `sw_*` types are on `NO_KIT` in
+- **The derived kit stays out.** Every `sw_*` type is on `NO_KIT` in
   `client/game/js/panels/glass/derived-kit.js`. Before that the kit gave the Deadleg and the Foundry
   a blue-white street lamp, a neon run and window glows, and could have hung a name board on any of
   them.
-- **Three are ports.** The Houndyard, the Kept and the Roofwalk draw from
-  `content/building_models/*.json`, and `modeldiff --ported` holds a port to one shape. So their kit
-  parts take fixed numbers, never the tile seed. After changing one of those arms, re-port it and run
-  `npm run models:bake`.
-- **Inside, the fixtures are fire too.** The fifteen `furn_light_zone_thorn_*` lights are
+- **Inside, the fixtures are fire too.** The sixteen `furn_light_zone_thorn_*` lights are
   `light_type` `oil` or `flame` at 0 kW, the off-grid types `environment.js` never switches off.
 
 The town's proudest structure is **The Sweetwater**: rain off every roof, through settling tanks and
@@ -274,7 +292,7 @@ is dirty and nothing is broken, because these people mend. **Chaos is a look her
 
 Two open lanes cross at the Commons — the row at y976 and the run at x1046 — and **every building
 fronts one and none sits on either**. A facade is solid, so a plaza whose four neighbours are all
-doors is a cul-de-sac; the generator flood-fills the town and all 225 interior tiles stay reachable.
+doors is a cul-de-sac; every tile that isn't built on stays reachable, which `thornwarren-rebuild.mjs` proves before it writes.
 
 | Room | Who | What it is for |
 |---|---|---|
@@ -284,7 +302,7 @@ doors is a cul-de-sac; the generator flood-fills the town and all 225 interior t
 | **The Kept** | Marrow Lusk | Long-term care for the ones the Quickening took too far. Ten beds, ten different frames |
 | **The Whelping Room** | Cobble Enns | The children, and the numbers by the door, and the much longer list under them |
 | **The Chorus' Den** | The Chorus | Cushions, salvage, and a rota that is the entire government of the place |
-| **The Long Fire** | Pitch Halloway | Forty feet of fire trench. Nobody pays; there is an owing board instead |
+| **The Long Fire** | Bitters | Forty feet of fire trench, and a bar at the near end. Townspeople don't pay for food; there is an owing board instead |
 | **The Foundry** | Ferrous Bight | Eleven blades and no two alike, because eleven hands and no two alike |
 | **The Thorn Gate** | Quarrel Nine, Ossa Vurn | The mask rack, quilted and stitched flat, and the tally board |
 | **The Sweetwater** | Sill Moraine | The test bench, twice a day, for years |
@@ -293,6 +311,9 @@ doors is a cul-de-sac; the generator flood-fills the town and all 225 interior t
 | **The Kiln** | Sump Rhee | Every bowl in the Thornwarren, and the red jars the flasks live in |
 | **The Roofwalk** | — | The rain harvest, and WE BUILT THIS written under the top rail |
 | **The Houndyard** | Bracken Hale | Sixteen collars on pegs with no dogs attached, oiled on the same rota as the working ones |
+
+The sixteenth came on 2026-12-29: **the Cages** (`zone_thorn_cages`), kept by Hasp Gannow, where the convoy's
+prisoners wake up. Four cages on chains, with fresh straw and a folded blanket in each.
 
 The single highest-leverage object is still **the mask rack**, and the second is **the sign in The
 Kept**, which carries the only sentence in the town that could be called a creed and is not about
@@ -396,6 +417,8 @@ Still genuinely unbuilt, and each one is a real gap rather than a deferral:
   junction box, a power zone and a generator (`gen_region_region_scarletwastes`), and the boxes
   still say their feed "comes off the Bank". Since 2026-11-07 no light draws from it. Taking it out
   is a deletion pass of its own (run `content:import` before committing it).
+- **The Deadleg still looks like any truck depot.** It's a bay, so GLASS draws the shared depot shed over
+  it and never its own arm.
 - **The Quickening's outcomes are not modelled.** Tallow Skeen's tally board says 360 / 38 / 9 / 4,
   and the game only implements the first number.
 
@@ -405,9 +428,11 @@ Still genuinely unbuilt, and each one is a real gap rather than a deferral:
 node scripts/build-scarletwastes.mjs
 node scripts/build-thornwarren-npcs.mjs
 node scripts/build-thornwarren-people.mjs
+node scripts/content/thornwarren-rebuild.mjs --write
 npm run content:import && npm run map:derive
 ```
 
-Both generators are idempotent and carry any existing `marker` forward.
+The first lays the bare region, so on a town that's built up it refuses to run without `--bare`, and
+the last one has to follow it. All of them can be run again and carry any existing `marker` forward.
 `scripts/demote-thornwarren-shells.mjs` is the one-shot that retired the four empty Coldwater camp
 shells to a picket; it has already run.

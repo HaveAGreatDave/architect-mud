@@ -7,12 +7,18 @@
     ],
     "look": {
       "arche": "surface",
+      "dims": [
+        2.4,
+        0.7,
+        1.1
+      ],
       "form": "bar"
     },
     "spot": {
-      "along": -0.81,
-      "wall": "back"
-    }
+      "along": 0,
+      "wall": "front"
+    },
+    "spot_staff": true
   },
   "hp": null,
   "hp_max": null,

@@ -19,9 +19,9 @@
 import { MAT } from './ballpark-mesh.js';
 import { readerAlong, CARD_TOP } from './room-lock.js';
 import { fireDial } from './room-fittings.js';
-import { drawChessBoard } from './room-chess.js';
+import { drawChessBoard, SET_OUT } from './room-chess.js';
 import { legend, legendWidth } from '../../../../shared/legend-font.js';
-import { holoPodium, balconyDressOf, stairsOf, stairwellWaysOf, wellBoxes, cutRects, GEARPOD, liftCallAt } from '../../../../shared/room-layout.js';
+import { holoPodium, balconyDressOf, stairsOf, stairwellWaysOf, wellBoxes, wellOf, cutRects, GEARPOD, liftCallAt } from '../../../../shared/room-layout.js';
 import { glassLathe, liquidLathe } from './lab-mesh.js';
 import { drawCatStatue } from './cat-statue.js';
 import { drawSaloonDecor, dressCardTable, saloonCtx } from './room-saloon.js';
@@ -32,6 +32,10 @@ import { drawCasinoDecor } from './room-casino.js';
 import { drawCells, drawCellForm } from './room-cells.js';
 import { puddleEdge } from './puddle.js';
 import { drawStationForm } from './room-station.js';
+import { drawHelmForm } from './room-helm.js';
+import { drawYachtForm } from './room-yacht.js';
+import { drawEngineForm } from './room-engine.js';
+import { drawWorks, drawWorksForm } from './room-works.js';
 
 const { GLOSS, METAL, SATIN, CLOTH, MATTE, LEATHER } = MAT;
 // the codes gl/room-renderer.js reads for a light's own face, as room-mesh.js has them (GLOW, LAMP)
@@ -131,6 +135,14 @@ function clad(K, L, runs, c, { H, accent }) {
       if (kind === 'walnut') { for (const y of [num(c.rail, 0.95, 0.4, 2), top - 0.06]) alongWall(K, L, wall, a, b, 0, 0.034, y, y + 0.035, gold, 1.08, null, METAL); }
       else if (top < H - 0.02) alongWall(K, L, wall, a, b, 0, 0.032, top, top + 0.04, gold, 1.08, null, METAL);
     }
+    // `over`: the cladding runs on over each doorway, for a wall that's clad to its ceiling (the Layover's walks). Left
+    // out, what's over a door is the room's own plaster, which between two runs of planks was a bare strip to the ceiling
+    if (c.over) for (const o of L.spec.openings || []) {
+      const head = Math.min(2.05, H - 0.3) + 0.02;
+      if (o.wall !== wall || o.whole || top < head + 0.2) continue;
+      onWall(K, L, wall, o.a, o.b, 0, 0.015, head, top, hex, 1, mat, surf);
+      if (kind === 'walnut') alongWall(K, L, wall, o.a, o.b, 0, 0.034, top - 0.06, top - 0.025, gold, 1.08, null, METAL);
+    }
   }
 }
 
@@ -218,7 +230,7 @@ function brick(K, L, runs, c, { hex, top, H, accent, tex = 'roomBrick', surf = M
 
 // ── the ceiling ───────────────────────────────────────────────────────────────────────────────────
 // 'coffer': a lit cove round the edge and a grid of beams over the rest, each with a gold fillet;
-// 'slot': a long light let into the ceiling down the room's length, the cove too; 'cove': the cove alone.
+// 'panels': a ship's headliner, smooth panels `cell` across with a dark reveal round each; 'slot': a long light let into the ceiling down the room's length, the cove too; 'cove': the cove alone.
 function ceiling(K, L, c, { H, accent, lampOn }) {
   if (c.kind === 'barrel') return barrel(K, L, c, { H });
   const hu = L.w / 2, D = L.d, hex = hex6(c.hex, '#2a2522'), gold = hex6(c.trim, accent || GOLD), band = num(c.band, 0.55, 0.2, 1.5), drop = num(c.drop, 0.3, 0.1, 0.8);
@@ -227,7 +239,7 @@ function ceiling(K, L, c, { H, accent, lampOn }) {
   // the cove: a soffit round the edge, its inner lip gold, a warm light washing up out of the gap behind it
   // ⚠ ALL OF IT STOPS AT THE WELL OF A FLIGHT GOING UP, and its casing (6 cm), as the ceiling does (room-mesh.js). Uncut,
   // the soffit and its light ran across the Penthouse's stairs (2026-12-24).
-  const yS = H - drop, wells = stairsOf(L.spec || {}).filter((o) => o.wall === 'ceiling').flatMap(wellBoxes);
+  const yS = H - drop, wells = [...stairsOf(L.spec || {}).filter((o) => o.wall === 'ceiling').flatMap(wellBoxes), ...wellOf(L.spec, 'ceiling')];
   const around = (r) => (wells.length ? cutRects(r, wells.map(([a, b, p, q]) => [a - 0.06, b + 0.06, p - 0.06, q + 0.06])) : [r]);
   for (const [u0, u1, v0, v1] of [[-hu, hu, 0, band], [-hu, hu, D - band, D], [-hu, -hu + band, band, D - band], [hu - band, hu, band, D - band]].flatMap(around)) {
     K.box(u0, u1, v0, v1, yS, H - 0.001, hex, 1, null, MATTE);
@@ -236,6 +248,12 @@ function ceiling(K, L, c, { H, accent, lampOn }) {
   for (const [u0, u1, v0, v1] of ring.flatMap(around)) K.box(u0, u1, v0, v1, yS - 0.05, yS + 0.005, gold, 1.08, null, METAL);
   // the light in the cove: a strip just above the lip, inside the soffit's line
   for (const [u0, u1, v0, v1] of [[-hu + band, hu - band, band + 0.01, band + 0.05], [-hu + band, hu - band, D - band - 0.05, D - band - 0.01], [-hu + band + 0.01, -hu + band + 0.05, band, D - band], [hu - band - 0.05, hu - band - 0.01, band, D - band]].flatMap(around)) K.box(u0, u1, v0, v1, yS + 0.05, yS + 0.07, glow, gk, null, lampOn ? LAMP : undefined);
+  // ...and what it throws, up over the ceiling, a lamp a metre or so along it (`light`, 0 for a strip that's only seen)
+  if (K.fit && c.light !== 0) {
+    const hx = /^#[0-9a-f]{6}$/i.test(c.glow || '') ? [1, 3, 5].map((i) => parseInt(c.glow.slice(i, i + 2), 16) / 255) : null, m = hx ? (hx[0] + hx[1] + hx[2]) / 3 || 1 : 1, tint = hx ? hx.map((v) => v / m) : COVE_TINT;
+    const e = band + 0.08, run = (u0, v0, u1, v1) => { const n = Math.max(1, Math.round(Math.hypot(u1 - u0, v1 - v0) / 1.1)); for (let i = 0; i < n; i++) { const t = (i + 0.5) / n; K.fit(u0 + (u1 - u0) * t, v0 + (v1 - v0) * t, yS + 0.08, { k: 0.15 * num(c.light, 1, 0, 3), r: 0.6, shape: 'up', near: 0.3, tint }); } };
+    run(-hu + e, e, hu - e, e); run(-hu + e, D - e, hu - e, D - e); run(-hu + e, e, -hu + e, D - e); run(hu - e, e, hu - e, D - e);
+  }
   const kind = c.kind || 'cove';
   if (kind === 'coffer') {
     const cell = num(c.cell, 2.0, 0.8, 5), iu0 = -hu + band, iu1 = hu - band, iv0 = band, iv1 = D - band;
@@ -244,6 +262,18 @@ function ceiling(K, L, c, { H, accent, lampOn }) {
     const beam = (u0, u1, v0, v1) => { for (const q of cutRects([u0 - 0.008, u1 + 0.008, v0 - 0.008, v1 + 0.008], wells)) { const r = [Math.max(q[0], u0), Math.min(q[1], u1), Math.max(q[2], v0), Math.min(q[3], v1)]; if (r[1] > r[0] && r[3] > r[2]) K.box(...r, H - bd, H - 0.001, hex, 1, null, MATTE); K.box(...q, H - bd - 0.012, H - bd, gold, 1.05, null, METAL); } };
     for (let i = 1; i < nu; i++) { const u = iu0 + i * (iu1 - iu0) / nu; beam(u - bw, u + bw, iv0, iv1); }
     for (let j = 1; j < nv; j++) { const v = iv0 + j * (iv1 - iv0) / nv; beam(iu0, iu1, v - bw, v + bw); }
+  } else if (kind === 'panels') {
+    // a ship's headliner: smooth padded panels with a dark reveal between them
+    const cell = num(c.cell, 1.5, 0.6, 3), iu0 = -hu + band + 0.06, iu1 = hu - band - 0.06, iv0 = band + 0.06, iv1 = D - band - 0.06;
+    if (iu1 - iu0 > 0.3 && iv1 - iv0 > 0.3) {
+      for (const [a, b, p, q] of around([iu0 - 0.05, iu1 + 0.05, iv0 - 0.05, iv1 + 0.05])) K.box(a, b, p, q, H - 0.006, H - 0.001, '#1a1714', 1, null, MATTE);
+      const odd = (x) => { const n = Math.max(1, Math.round(x)); return n % 2 ? n : n + (x > n ? 1 : -1); };   // a panel down the middle, never a joint
+      const nu = odd((iu1 - iu0) / cell), nv = odd((iv1 - iv0) / cell), g = 0.007;
+      for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) {
+        const r = [iu0 + i * (iu1 - iu0) / nu + g, iu0 + (i + 1) * (iu1 - iu0) / nu - g, iv0 + j * (iv1 - iv0) / nv + g, iv0 + (j + 1) * (iv1 - iv0) / nv - g];
+        for (const [a, b, p, q] of around(r)) if (b - a > 0.05 && q - p > 0.05) K.box(a, b, p, q, H - 0.014, H - 0.005, hex, 1, null, MATTE);
+      }
+    }
   } else if (kind === 'slot') {
     const long = L.w >= L.d, half = 0.05;
     if (long) { K.box(-hu + band, hu - band, D / 2 - half - 0.03, D / 2 + half + 0.03, H - 0.012, H - 0.001, '#0c0a08', 1); K.box(-hu + band + 0.05, hu - band - 0.05, D / 2 - half, D / 2 + half, H - 0.016, H - 0.012, glow, gk + 0.2, null, lampOn ? LAMP : undefined); }
@@ -426,11 +456,14 @@ function chandelier(K, L, c, { H, lampOn, lamps }) {
   const yb = H - drop;
   for (let j = 0; j < 4; j++) { const r = R * 0.34 * (1 - j / 4), n = Math.max(6, Math.round(2 * Math.PI * r / 0.07)); for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2 + j; K.drop(u + Math.cos(a) * r, v + Math.sin(a) * r, yb + 0.32 - j * 0.09, 0.016, 0.09, dk); } }
   K.ball(u, v, yb + 0.02, 0.05, '#e8f2ff', lampOn ? 1.4 : 0.9, 12, GLOSS);
-  lamps.push({ p: L.world(u, v, H - drop * 0.55), annex: false, k: num(c.k, 1.5, 0.3, 3) });
+  lamps.push({ p: L.world(u, v, H - drop * 0.55), annex: false, k: num(c.k, 1.5, 0.3, 3), shape: 'globe', near: R + 0.35 });
 }
 
+const SCONCE_TINT = [1.28, 0.92, 0.6], COVE_TINT = [1.22, 0.95, 0.68];
 // A SCONCE on a wall: a bronze backplate, a short arm and an alabaster shade lit from inside.
-function sconce(K, L, wall, a, y, { lampOn, hex, kind }) {
+function sconce(K, L, wall, a, y, { lampOn, hex, kind, k }) {
+  // (its light a hand off the wall, so it washes up and down it: gl/room-bake.js)
+  { const [lu, lv] = wallPt(L, wall, a, 0.28); K.fit?.(lu, lv, y + 0.08, { k: num(k, 0.42, 0, 2), r: 0.72, shape: kind === 'fan' ? 'up' : 'drum', tint: SCONCE_TINT }); }
   if (kind === 'fan') return fanSconce(K, L, wall, a, y, { lampOn, hex });
   if (kind === 'twin') return twinSconce(K, L, wall, a, y, { lampOn, hex });
   onWall(K, L, wall, a - 0.045, a + 0.045, 0.016, 0.03, y - 0.17, y + 0.13, hex, 1.05, null, METAL);
@@ -444,7 +477,7 @@ function sconce(K, L, wall, a, y, { lampOn, hex, kind }) {
 function sconces(K, L, runs, c, ctx) {
   const y = num(c.y, 1.75, 1, ctx.H - 0.3), gap = num(c.gap, 2.4, 0.8, 8), hex = hex6(c.hex, BRONZE), kind = c.kind;
   if (Array.isArray(c.points)) {
-    for (const [wall, a] of c.points) if (['front', 'back', 'left', 'right'].includes(wall) && Number.isFinite(a)) sconce(K, L, wall, a, y, { lampOn: ctx.lampOn, hex, kind });
+    for (const [wall, a] of c.points) if (['front', 'back', 'left', 'right'].includes(wall) && Number.isFinite(a)) sconce(K, L, wall, a, y, { lampOn: ctx.lampOn, hex, kind, k: c.k });
     return;
   }
   for (const [wall, rs] of Object.entries(runs)) {
@@ -454,7 +487,7 @@ function sconces(K, L, runs, c, ctx) {
       const len = b - a - 0.5;
       if (len < 0.4) continue;
       const n = Math.max(1, Math.floor(len / gap) + 1), step = n > 1 ? len / (n - 1) : 0;
-      for (let i = 0; i < n; i++) sconce(K, L, wall, n > 1 ? a + 0.25 + i * step : (a + b) / 2, y, { lampOn: ctx.lampOn, hex, kind });
+      for (let i = 0; i < n; i++) sconce(K, L, wall, n > 1 ? a + 0.25 + i * step : (a + b) / 2, y, { lampOn: ctx.lampOn, hex, kind, k: c.k });
     }
   }
 }
@@ -856,7 +889,7 @@ function tieredPendant(K, L, c, { H, lampOn, lamps }) {
     K.lathe(u, v, [[r + 0.012, y1], [r + 0.012, y1 + gap], [0, y1 + gap]], hex, 1.05, 28, METAL);
   }
   K.ball(u, v, yb - 0.03, 0.03, hex, 1.05, 10, METAL);
-  lamps.push({ p: L.world(u, v, yb + (top - yb) * 0.5), annex: false, k: num(c.k, 1.3, 0.3, 3) });
+  lamps.push({ p: L.world(u, v, yb + (top - yb) * 0.5), annex: false, k: num(c.k, 1.3, 0.3, 3), shape: 'globe', near: R + 0.3 });
 }
 
 // A LIFT'S FLOOR DIAL over its doors: a half disc of bronze with a black face, gilt marks for the floors and a
@@ -943,6 +976,8 @@ export function drawDecor(K, L, ctx) {
   drawFutureDecor(K, L, dc, ctx);
   // a gaming floor's carpets (gl/room-casino.js)
   drawCasinoDecor(K, L, dc);
+  // hand-built works: cable, steam, bulbs, oil lamps, slates and tool boards (gl/room-works.js)
+  drawWorks(K, L, dc, ctx);
 }
 
 // ── A working building's dressing (a clone facility, a plant room) ───────────────────────────────────
@@ -955,7 +990,7 @@ export function drawDecor(K, L, ctx) {
 //   screens [{ wall, along, y, w, h, show }]                  a lit wall screen: 'vitals', 'ad' (with `text`), 'gauges' or 'status'
 //   signs   [{ wall, along, y, text, ... }]                  lettering on a wall: painted by panels/room-signs.js as a decal, not drawn here
 //   pumps   [[u, v, turn?]]                                   a pump on a plinth, motor and volute
-//   lamps   [{ wall, along, y, hex? }]                        a small warning lamp in a cage on a wall
+//   lamps   [{ wall, along, y, hex?, k?, tint? }]             a small lamp in a cage on a wall; with `k` it lights the room too
 const HAZ_A = '#e8b818', HAZ_B = '#1a1a1a';
 function floorBox(K, u0, u1, v0, v1, hex, k = 1, surf = MATTE, y = 0.004) { K.box(Math.min(u0, u1), Math.max(u0, u1), Math.min(v0, v1), Math.max(v0, v1), 0.001, y, hex, k, null, surf); }
 function hazardBand(K, [u0, u1, v0, v1], t = 0.12) {
@@ -1008,7 +1043,7 @@ function screenOn(K, L, s, lampOn) {
     for (let i = 0; i < 4; i++) lit(a - w / 2 + 0.04, a - w / 2 + 0.04 + (w - 0.08) * [0.8, 0.55, 0.7, 0.4][i], y + h / 2 - 0.07 - i * 0.07, y + h / 2 - 0.05 - i * 0.07, i === 0 ? '#9be7ff' : '#5fa8c0', 1.6);
   }
 }
-function facility(K, L, dc, { H, lampOn }) {
+function facility(K, L, dc, { H, lampOn, lamps }) {
   const H0 = H;
   for (const s of dc.strips || []) {
     if (!Array.isArray(s?.at)) continue;
@@ -1024,6 +1059,8 @@ function facility(K, L, dc, { H, lampOn }) {
     }
     K.box(u - hu - 0.02, u + hu + 0.02, v - hv - 0.02, v + hv + 0.02, H - 0.07, H, '#d6dade', 1.04, null, METAL);
     K.box(u - hu, u + hu, v - hv, v + hv, H - 0.075, H - 0.07, lampOn ? '#f4fbff' : '#c8ccd0', lampOn ? 2.4 : 0.8, null, lampOn ? LAMP : MATTE);
+    // what it throws in a room with baked light: one every metre or so along the tube
+    const n = Math.max(1, Math.round(len / 1.1)); for (let i = 0; i < n; i++) { const o = (i + 0.5) / n * len - len / 2; K.fit?.(U ? u + o : u, U ? v : v + o, H - 0.12, { k: 0.5, r: 1.1, shape: 'down', near: 0.25, tint: [0.95, 1, 1.06] }); }
   }
   for (const p of dc.pipes || []) {
     if (!Array.isArray(p?.from) || !Array.isArray(p?.to)) continue;
@@ -1095,6 +1132,10 @@ function facility(K, L, dc, { H, lampOn }) {
     onWall(K, L, l.wall, l.along - 0.06, l.along + 0.06, 0, 0.03, l.y - 0.06, l.y + 0.06, '#2a2d30', 1, null, METAL);
     onWall(K, L, l.wall, l.along - 0.04, l.along + 0.04, 0.03, 0.09, l.y - 0.04, l.y + 0.04, hex, lampOn ? 2.4 : 1.8, null, GLOW);
     for (const y of [-0.045, 0, 0.045]) onWall(K, L, l.wall, l.along - 0.05, l.along + 0.05, 0.09, 0.1, l.y + y - 0.004, l.y + y + 0.004, '#202224', 1, null, METAL);
+    if (l.k > 0 && lampOn && lamps) {
+      const off = 0.35, hw = L.w / 2, [u, v] = l.wall === 'front' ? [l.along, off] : l.wall === 'back' ? [l.along, L.d - off] : [l.wall === 'left' ? off - hw : hw - off, l.along];
+      lamps.push({ p: L.world(u, v, l.y), annex: false, k: l.k, ...(Array.isArray(l.tint) ? { tint: l.tint } : {}) });
+    }
   }
 }
 function mulberry(a) { return () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
@@ -1206,6 +1247,12 @@ export function drawDecorForm(K, F, p) {
   if (drawCellForm(K, F, p)) return true;
   // and the station's over it: a duty desk behind glass, a bank of desks, what's on its walls (gl/room-station.js)
   if (drawStationForm(K, F, p)) return true;
+  // a ship's helm and her pilot's chairs (gl/room-helm.js)
+  if (drawHelmForm(K, F, p)) return true;
+  // a good ship's furniture: a table laid, a chart table, a tender on her cradle (gl/room-yacht.js)
+  if (drawYachtForm(K, F, p)) return true;
+  if (drawEngineForm(K, F, p)) return true;
+  if (drawWorksForm(K, F, p)) return true;
   switch (p.form) {
     case 'reception': {
       if (p.tone === 'black') {
@@ -1504,18 +1551,13 @@ export function drawDecorForm(K, F, p) {
       return true;
     }
     case 'games': {
-      // a pedestal table with a chessboard let into its top, ebony and holly, and a game left on it
-      const [cu, cv] = P(0, 0, 0), sq = Math.min(w, d) * 0.5 / 8, b0 = -sq * 4;
+      // a pedestal table with a chessboard let into its top, walnut and maple, and a set on it
+      const [cu, cv] = P(0, 0, 0);
       K.lathe(cu, cv, [[0, 0], [0.24, 0], [0.24, 0.03], [0.07, 0.07], [0.045, 0.2], [0.045, h - 0.12], [0.1, h - 0.05], [0, h - 0.05]], WALNUT, 1, 18, SATIN);
       pbox(-hw, hw, h - 0.05, h, -hd, hd, '#5a3a26', 1, WALNUT, SATIN);
-      // a game in play (plugins/gametable through plugins/roomstage): the real position, in Staunton pieces
-      if (p.board) { drawChessBoard(K, F, h, Math.min(w, d) * 0.66, p.board); return true; }
-      pbox(b0 - 0.015, -b0 + 0.015, h, h + 0.002, b0 - 0.015, -b0 + 0.015, BRASS, 1.05, null, METAL);
-      for (let i = 0; i < 8; i++) for (let j = 0; j < 8; j++) pbox(b0 + i * sq, b0 + (i + 1) * sq, h + 0.002, h + 0.004, b0 + j * sq, b0 + (j + 1) * sq, (i + j) % 2 ? '#1a1512' : '#eadfc6', 1, null, GLOSS);
-      for (const [i, j, dark, tall] of [[4, 0, 0, 1], [3, 1, 0, 0], [5, 1, 0, 0], [2, 2, 0, 0], [6, 0, 0, 1], [4, 7, 1, 1], [4, 5, 1, 0], [3, 6, 1, 0], [1, 5, 1, 1], [6, 6, 1, 0]]) {
-        const [pu, pv] = P(b0 + (i + 0.5) * sq, 0, b0 + (j + 0.5) * sq), r0 = sq * 0.32, ph = tall ? sq * 1.7 : sq * 1.1;
-        K.lathe(pu, pv, [[r0, h + 0.004], [r0 * 0.5, h + 0.004 + ph * 0.5], [r0 * 0.7, h + 0.004 + ph * 0.8], [0, h + 0.004 + ph]], dark ? '#17120f' : '#f0e6cc', 1, 8, GLOSS);
-      }
+      // a game in play (plugins/gametable through plugins/roomstage) is its real position; with nobody playing, the set
+      // stands ready
+      drawChessBoard(K, F, h, Math.min(w, d) * 0.66, p.board || { board: SET_OUT });
       return true;
     }
     case 'poker': {
@@ -1982,6 +2024,27 @@ export function drawDecorForm(K, F, p) {
       pbox(-hw * 0.6, hw * 0.6, 0.12, 0.16, hd * 0.25, hd - 0.04, '#3a4a3a', 1, null, GLOSS);
       return true;
     }
+    case 'cage': {
+      // a cage hung off the roof: a plate floor a step up, round bars filed bright where people lean, hoops, a crown of bent
+      // bar to a ring and a truck chain up from it, straw and a folded blanket inside, and a pin through the door's hasp
+      const IRON = '#3a2f28', RUST = '#6e4128', [u, v] = P(0, 0, 0), R = Math.min(hw, hd) - 0.06, y0 = 0.34, y1 = Math.min(2.25, h - 0.6), yr = y1 + 0.34;
+      K.lathe(u, v, [[0, y0 - 0.05], [R + 0.04, y0 - 0.05], [R + 0.04, y0], [0, y0]], RUST, 0.95, 20, METAL);
+      K.lathe(u, v, [[R - 0.05, y0], [R - 0.12, y0 + 0.07], [0, y0 + 0.09]], '#b8954e', 0.95, 14, null);
+      const n = 14, spot = (i, r) => { const a = (i + 0.5) / n * Math.PI * 2; return [Math.sin(a) * r, Math.cos(a) * r]; };
+      for (let i = 0; i < n; i++) {
+        const [x, z] = spot(i, R), [xi, zi] = spot(i, 0.07);
+        cyl(K, P(x, y0, z), P(x, y1, z), 0.014, IRON, 1, METAL, 6, false);
+        cyl(K, P(x, y0 + 0.95, z), P(x, y0 + 1.35, z), 0.0148, '#9a938a', 1.05, METAL, 6, false);
+        cyl(K, P(x, y1, z), P(xi, yr, zi), 0.014, IRON, 1, METAL, 6, false);
+      }
+      for (const y of [y0 + 0.02, y0 + 0.75, y1]) torus(K, u, v, R, 0.02, y, RUST, 1);
+      torus(K, u, v, 0.08, 0.02, yr, RUST, 1.05);
+      for (let y = yr, i = 0; y < h - 0.02; y += 0.11, i++) { const d = i % 2 ? [0.03, 0] : [0, 0.03]; for (const s of [-1, 1]) cyl(K, P(d[0] * s, y, d[1] * s), P(d[0] * s, Math.min(h, y + 0.13), d[1] * s), 0.011, IRON, 1.1, METAL, 6, false); }
+      pbox(-0.26, 0.24, y0 + 0.08, y0 + 0.15, -0.2, 0.12, '#7a4a3c', 1, null, null);
+      pbox(-0.05, 0.13, y0 + 0.86, y0 + 1.0, R - 0.02, R + 0.05, IRON, 1, null, METAL);
+      cyl(K, P(0.04, y0 + 0.8, R + 0.06), P(0.04, y0 + 1.08, R + 0.06), 0.013, '#9a938a', 1.1, METAL, 8);
+      return true;
+    }
     case 'gantry': {
       // the dressing gantry: a column, a turret on its head, eight arms folded down round it like a resting spider
       const [u, v] = P(0, 0, 0), steel = '#9aa3aa', joint = '#2b3034', top = h - 0.25;
@@ -2353,13 +2416,12 @@ export function drawDecorForm(K, F, p) {
     case 'rug': {
       // a room's authored rug, sent as a piece so its owner can move it (plugins/roomstage/plants.js): flat on the
       // boards with its four edges, as room-mesh.js drew it from decor.rug
-      const y = 0.008, c = [[-hw, -hd], [hw, -hd], [hw, hd], [-hw, hd]].map(([x, z]) => { const [u, v] = P(x, 0, z); return [u, v, y]; });
-      if (p.style === 'persian') K.quad(K.TB('roomPersian'), c, [0, 1, 0], K.C('#ffffff', 0.95), CLOTH, [[0, 0], [1, 0], [1, 1], [0, 1]]);
-      else K.quad(K.TB('roomWool'), c, [0, 1, 0], K.C('#cfc9bd', 0.95), CLOTH, c.map((q) => [q[0] / 1.2, q[1] / 1.2]));
-      for (let i = 0; i < 4; i++) {
-        const a = c[i], b = c[(i + 1) % 4], nu = b[1] - a[1], nv = -(b[0] - a[0]), l = Math.hypot(nu, nv) || 1;
-        K.quad(K.solid, [[a[0], a[1], 0.001], [b[0], b[1], 0.001], [b[0], b[1], y], [a[0], a[1], y]], K.nrmOf(nu / l, 0, nv / l), K.C('#3a2a22', 0.8), CLOTH);
-      }
+      const c = [[-hw, -hd], [hw, -hd], [hw, hd], [-hw, hd]].map(([x, z]) => { const [u, v] = P(x, 0, z); return [u, v]; });
+      // (its picture once across it: how far along its own two sides a point is)
+      const ax = [c[1][0] - c[0][0], c[1][1] - c[0][1]], az = [c[3][0] - c[0][0], c[3][1] - c[0][1]], lx = ax[0] ** 2 + ax[1] ** 2 || 1, lz = az[0] ** 2 + az[1] ** 2 || 1;
+      const once = (u, v) => { const du = u - c[0][0], dv = v - c[0][1]; return [(du * ax[0] + dv * ax[1]) / lx, (du * az[0] + dv * az[1]) / lz]; };
+      if (p.style === 'persian') K.rug(K.TB('roomPersian'), c, 0.012, K.C('#ffffff', 0.95), once, '#3a2a22');
+      else K.rug(K.TB('roomWool'), c, 0.018, K.C('#cfc9bd', 0.95), (u, v) => [u / 1.2, v / 1.2], '#cfc9bd');
       return true;
     }
     case 'lantern': {

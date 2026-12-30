@@ -1,0 +1,35 @@
+{
+  "description": "Insulators. Every one is wrapped in a page of the same phone book.",
+  "flags": {
+    "aliases": [
+      "crate",
+      "insulators"
+    ],
+    "interactions": [
+      "examine"
+    ],
+    "look": {
+      "arche": "store",
+      "dims": [
+        0.72,
+        0.5,
+        0.44
+      ],
+      "form": "crate"
+    },
+    "spot": {
+      "at": [
+        -2.12,
+        17.55
+      ],
+      "turn": 96
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_blackdamp_lower_crate2",
+  "name": "a crate",
+  "object_type": "fixture",
+  "price": 0,
+  "zone_id": "zone_blackdamp_lower"
+}

@@ -1,0 +1,34 @@
+{
+  "description": "Six maps that don't quite agree, pasted edge to edge. The Curtain is red thread, and the chalk rings are what each camera on it can see. Where Blackdamp ought to be there's a small burned hole. People put their mugs down next to it.",
+  "flags": {
+    "aliases": [
+      "table",
+      "map",
+      "pins",
+      "thread",
+      "route",
+      "curtain"
+    ],
+    "interactions": [
+      "examine"
+    ],
+    "look": {
+      "arche": "table",
+      "form": "maptable"
+    },
+    "spot": {
+      "at": [
+        0,
+        4.1
+      ],
+      "turn": 90
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_blackdamp_map_table",
+  "name": "the map table",
+  "object_type": "fixture",
+  "price": 0,
+  "zone_id": "zone_blackdamp_map"
+}

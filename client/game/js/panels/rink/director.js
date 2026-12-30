@@ -26,8 +26,9 @@
 // arrive together.
 
 import { clamp, lerp, angWrap, rng, hash, hyp } from './util.js';
-import { RL, RW, MID_Y, GOAL_X, NET_HALF, NET_H, DOT_FT, BOARD_H, GLASS_H, attackDir, insideRink, panelAt, PANEL_W, PANEL_X0, PANELS } from './geo.js';
-import { SHOTS, releaseAt, bladeWorld, skaterRig, G } from './rig.js';
+import { RL, RW, MID_Y, GOAL_X, NET_HALF, DOT_FT, BOARD_H, GLASS_H, attackDir, insideRink, panelAt, PANEL_W, PANEL_X0, PANELS, BLUE_X } from './geo.js';
+import { SHOTS, releaseAt, bladeWorld, skaterRig, DT, G } from './rig.js';
+import { SPEED } from './shot.js';
 
 // A HIT THAT PUTS A MAN OUT THIS LONG (in schedule slots; INJURY_SLOTS_MAX is 16), or kills
 // him, is run back in X-ray: see `xrayBone` and the X-ray half of `hitReplays`.
@@ -263,7 +264,7 @@ export function createDirector(W, opts = {}) {
     for (const b of [...W.team.a, ...W.team.h, W.goalie.a, W.goalie.h, ...W.officials]) {
       if (!b || busyBody(b)) continue;
       b.scripted = false; b.face = null; b.guard = false; b.grab = null; b.foe = null; b.target = null; b.stance = 0; b.charging = null;
-      if (b.kind === 'goalie') { b.gloveHold = false; b.actHold = false; }
+      if (b.kind === 'goalie') { b.gloveHold = false; b.actHold = false; b.cues = b.reach = b.block = null; b.soft = null; }
     }
     W.puckScripted = false; W.frozen = false; W.allowGoal = false;
     W.cam.mode = 'broadcast';
@@ -634,40 +635,30 @@ export function createDirector(W, opts = {}) {
   }
 
   // ── the shot ──────────────────────────────────────────────────────────────
-  // Where the puck goes for each outcome, from where the goalie is standing now.
-  function aim(kind, shooter, def, type, r) {
-    const g0 = W.goalie[def], dir = -attackDir(def), gx = def === 'a' ? GOAL_X[0] : GOAL_X[1];
-    // an empty net still has a shape to aim at
-    const g = g0 && g0.active ? g0 : { x: gx - dir * 3, y: MID_Y, h: dir > 0 ? Math.PI : 0, active: false };
-    const gy = g && g.active ? g.y : MID_Y;
-    const fwd = [Math.cos(g ? g.h : 0), Math.sin(g ? g.h : 0)], left = [-fwd[1], fwd[0]];
-    const s = r() < 0.5 ? 1 : -1;
-    // a breakaway with nobody in net still has to miss: it goes wide
-    if (kind === 'breakaway' && !(g0 && g0.active)) kind = 'wide';
-    const low = type === 'slap' || type === 'snap' ? r() < 0.55 : type === 'backhand' || type === 'wrap' ? r() < 0.4 : r() < 0.35;
-    switch (kind) {
-      case 'goal': {
-        // away from where he is, and high if he's going down, low if he isn't
-        const side = Math.sign(MID_Y - gy) || s, tx = gx + dir * 1.8;
-        let ty = MID_Y + side * (1.4 + r() * 1.1);
-        // and in through the mouth from where it's shot: from a sharp angle the line to that
-        // spot would cross the goal line outside the post, so it goes to the far side instead
-        const f = (pk.x - gx) / (pk.x - tx);
-        if (f > 0 && f < 1) {
-          const yc = pk.y + (ty - pk.y) * f, lim = NET_HALF - 0.45;
-          if (Math.abs(yc - MID_Y) > lim) ty = clamp(pk.y + (MID_Y + Math.sign(yc - MID_Y) * lim - pk.y) / f, MID_Y - NET_HALF + 0.3, MID_Y + NET_HALF - 0.3);
-        }
-        return { tgt: [tx, ty, low ? 0.25 + r() * 0.5 : 2.5 + r() * 1.0], low };
+  // THE DIRECTOR ADVISES, THE PUCK DECIDES. He knows how it ends and he doesn't touch it: he has
+  // the shooter think of a release that ends that way (rink/shot.js), while he winds up, and once
+  // it's let go it's a puck, a goalie and whoever's in the way (rink/puck.js). What happens next
+  // is said when it happens: a save when it hits him, a goal when it's over the line.
+  const shotSeed = (r) => (r() * 4294967296) >>> 0;
+  // `lead` seconds until it's let go: a try or two a step until then, from where it'll be
+  function mull(B, plan, sh, lead, where = null) {
+    const rel = W.t + lead;
+    const go = () => {
+      const left = rel - W.t;
+      if (D.beat !== B || left < DT * 0.5) return;
+      const q = where ? where(left) : [pk.x + (sh.vx || 0) * left, pk.y + (sh.vy || 0) * left, 0];
+      plan.think(1, { x: q[0], y: q[1], z: q[2], t: rel });
+      // (nowhere to put it: whoever's shutting the lane, theirs or his own, steps out of it, as a
+      // defenceman does who'd sooner his goalie saw it)
+      if (plan.tried > 5 && plan.good.length < 2 && plan.lane) for (const [m, n] of plan.shut) {
+        if (n < 2 || m === sh || !m.active || m.rag) continue;
+        const dx = Math.cos(plan.lane), dy = Math.sin(plan.lane), off = -(m.x - pk.x) * dy + (m.y - pk.y) * dx, sd = off >= 0 ? 1 : -1;
+        if ((-m.vx * dy + m.vy * dx) * sd < 11) { m.vx -= dy * sd * 42 * DT; m.vy += dx * sd * 42 * DT; }
       }
-      case 'glove': { const gs = g ? 1 : s; return { tgt: [g.x + fwd[0] * 0.7 + left[0] * 1.7 * gs, g.y + fwd[1] * 0.7 + left[1] * 1.7 * gs, 3.1 + r() * 0.7], low: false }; }
-      case 'save': return { tgt: [g.x + fwd[0] * 0.8, g.y + fwd[1] * 0.8, 2.4 + r() * 0.5], low: false };
-      case 'pad': return { tgt: [g.x + fwd[0] * 1.0 + left[0] * 1.3 * s, g.y + fwd[1] * 1.0 + left[1] * 1.3 * s, 0.25], low: true, s };
-      case 'post': return { tgt: [gx, MID_Y + s * (NET_HALF - 0.1), r() < 0.25 ? NET_H - 0.15 : 0.6 + r() * 2.6], low: false, s };
-      case 'wide': return { tgt: [gx + dir * 1.5, MID_Y + s * (NET_HALF + 1.8 + r() * 3), 0.4 + r() * 1.8], low: false, s };
-      default: return { tgt: [gx, MID_Y, 1], low: true };
-    }
+      at(B, DT, go);
+    };
+    go();
   }
-  const SPEED = { slap: 108, onetimer: 102, snap: 90, wrist: 82, backhand: 66, tip: 74, wrap: 46 };
 
   // ── a possession and the shot at the end of it ────────────────────────────
   function stageRush(p) {
@@ -948,6 +939,9 @@ export function createDirector(W, opts = {}) {
           return;
         }
       }
+      // (nor put in with the shot about due: nobody gets down there, digs it out and shoots in that)
+      const shotAt = cueOf(p, 'shot');
+      if (nodes[li].ev === 'dump' && shotAt != null && want != null && W.t - B.t0 > want + 0.3 && shotAt - (W.t - B.t0) < 3.4) { li = nodes.length - 2; shotLeg(); return; }
       const nd = nodes[li], nx = nodes[li + 1];
       li++;
       const tb = touchBody(nd);
@@ -1351,7 +1345,11 @@ export function createDirector(W, opts = {}) {
         return;
       }
       if (kind === 'breakaway' && g && g.active) { breakawaySave(shooter); return; }
-      W.act(shooter, T, SHOTS[T].dur);
+      swing(shooter, T);
+    }
+    // The wind-up, and the release at the end of it.
+    function swing(shooter, T, coming = false) {
+      W.act(shooter, T, SHOTS[T].dur); W.shotStyle(shooter, T, r);
       if (T === 'slap' || T === 'onetimer') { shooter.tx = shooter.x + shooter.vx * 0.5; shooter.ty = shooter.y + shooter.vy * 0.5; shooter.maxV = 8; }
       else {
         // (and through the shot, slowing as he follows it in, not stopping to take it)
@@ -1359,23 +1357,48 @@ export function createDirector(W, opts = {}) {
         if (v > 3) { shooter.tx = shooter.x + shooter.vx * 0.7; shooter.ty = shooter.y + shooter.vy * 0.7; shooter.maxV = Math.max(6, v * 0.85); }
       }
       if (leg && leg.blocker) W.act(leg.blocker, 'block', 0.9);
-      at(B, releaseAt(T), () => {
+      const lead = releaseAt(T), plan = planOf(kind, T, shooter);
+      mull(B, plan, shooter, lead, coming ? (left) => { const bw = bladeWorld(shooter, W.t, true); return [bw[0] + shooter.vx * left, bw[1] + shooter.vy * left, 0]; } : null);
+      // (hitting it first time, his blade comes down to where the puck will be)
+      if (coming) {
+        const rel = W.t + lead, meet = () => {
+          if (pk.flight || W.t > rel + 0.15) return;
+          const l = Math.max(0, rel - W.t); if (shooter.shotVar) shooter.shotVar.strike = [pk.x + pk.vx * l, pk.y + pk.vy * l, 0.08];
+          at(B, DT, meet);
+        };
+        meet();
+      }
+      let waited = 0;
+      const go = () => {
+        const d = hyp(pk.x - shooter.x, pk.y - shooter.y);
+        // (a pass he's hitting first time that's a stride off yet: a moment more, and his weight
+        // goes back onto the other foot)
+        if (coming && pk.target === shooter && d > 3.6 && waited < 14) { waited++; at(B, DT, go); return; }
         // (lost off his stick in the wind-up, caught on the frame coming round the post, say,
         // and out of his reach: he goes and gets it and shoots then, rather than have it put on
         // his stick from feet away and shot from wherever it was)
-        if (pk.carrier !== shooter && !pk.hidden && !W.inReach(shooter, pk.x, pk.y) && hyp(pk.x - shooter.x, pk.y - shooter.y) > 1.6 && (B.shotWait || 0) < 80) {
+        if (pk.carrier !== shooter && !pk.hidden && !W.inReach(shooter, pk.x, pk.y) && d > (coming ? 4 : 1.6) && (B.shotWait || 0) < 80) {
+          B.shotWait = (B.shotWait || 0) + 1;
           W.collect(shooter); at(B, 0.1, () => shoot(shooter));
           return;
         }
-        if (pk.carrier !== shooter) W.give(shooter, true);
-        let a;
-        if (kind === 'blocked' && leg && leg.blocker) { const bl = leg.blocker; a = { tgt: [bl.x - dir * 0.8, bl.y, 0.3] }; }
-        else a = aim(kind, shooter, def, T, r);
-        if (kind === 'goal') W.allowGoal = def;
-        const tt = W.shoot(shooter, a.tgt, SPEED[T] || 80, T);
-        W.sfx('shot', { type: T });
-        react(a, tt);
-      });
+        if (pk.carrier !== shooter && !coming) W.give(shooter, true);
+        letGo(shooter, T, plan);
+      };
+      at(B, lead, go);
+    }
+    const planOf = (k, T, by, more = null) => Object.assign(W.shotPlan({ kind: k, type: T, by, def, seed: shotSeed(r), blocker: leg && leg.blocker, frozen: !!p.frozen, rebound: !!p.reboundNext, ...more }), { lane: k === 'blocked' ? null : Math.atan2(MID_Y - pk.y, netX - pk.x) || 1e-6 });
+    // He lets it go. With nothing in the rink he could do to have it end that way (it's counted:
+    // the gate holds it to nearly never) it's put by the post.
+    function letGo(sh, T, plan, k = kind) {
+      const q = plan.pick();
+      W.allowGoal = k === 'goal' ? def : false;
+      const spd = q ? q.spd : SPEED[T] || 85;
+      const tt = W.shoot(sh, q ? q.tgt : [netX + dir * 1.5, MID_Y + (r() < 0.5 ? 1 : -1) * (NET_HALF + 1.5), 0.8], spd, T, q);
+      W.sfx('shot', { type: T });
+      if (T === 'slap' || T === 'onetimer') { W.hitstop = Math.max(W.hitstop, 0.05); W.shake = Math.max(W.shake, 0.16); }
+      watch(sh, q ? q.kind : 'wide', tt, k);
+      return tt;
     }
 
     // A BREAKAWAY STOPPED IS A SAVE. In alone, he shows the forehand, the goalie comes out to
@@ -1388,39 +1411,32 @@ export function createDirector(W, opts = {}) {
     function breakawaySave(sh) {
       const gl = g, out = -dir;
       const sd = Math.sign(sh.y - MID_Y) || (r() < 0.5 ? 1 : -1);
-      const low = r() < 0.55, T = r() < 0.5 ? 'backhand' : 'wrist';
-      const tgt = [netX + out * 1.6, MID_Y - sd * (NET_HALF - 0.8), low ? 0.3 : 1.0];
+      const T = r() < 0.5 ? 'backhand' : 'wrist';
       // (his glove side is his left, as the rig has it)
       const glSide = (x, y) => Math.sign(-(x - gl.x) * Math.sin(gl.h) + (y - gl.y) * Math.cos(gl.h)) || 1;
       gl.scripted = true;
       gl.tx = netX + out * 3.2; gl.ty = lerp(MID_Y, sh.y, 0.45); gl.face = Math.atan2(sh.y - gl.y, sh.x - gl.x);
-      W.act(sh, 'deke', 0.6);
+      const wait = B.quick ? 0.04 : 0.42;
+      if (!B.quick) W.act(sh, 'deke', 0.6);
       // (across the crease at the speed he came in at, near enough: braking to 15 for the deke
       // was a stop at the top of the crease)
       sh.tx = netX + out * 5; sh.ty = MID_Y - sd * 3.5; sh.maxV = Math.max(15, hyp(sh.vx, sh.vy) * 0.85); sh.through = W.t + 0.1;
-      at(B, 0.12, () => W.act(gl, 'butterfly', 0.6, glSide(sh.x, sh.y)));
-      at(B, 0.42, () => {
-        if (D.beat !== B) return;
-        W.act(sh, T, SHOTS[T].dur);
-        // he reads it and goes: across to the far post, and down as it leaves the stick
-        gl.tx = netX + out * 1.8; gl.ty = MID_Y - sd * (NET_HALF - 1.5); gl.face = dir > 0 ? Math.PI : 0;
-        const s = glSide(tgt[0], tgt[1]);
-        at(B, Math.max(0, releaseAt(T) - 0.12), () => W.act(gl, low ? 'stack' : 'dive', 2.3, s));
+      at(B, wait * 0.3, () => W.act(gl, 'butterfly', 0.6, glSide(sh.x, sh.y)));
+      at(B, wait, () => {
+        W.act(sh, T, SHOTS[T].dur); W.shotStyle(sh, T, r);
+        // he's beaten, or he looks it: square to the net again, and what's left is to throw himself
+        gl.face = dir > 0 ? Math.PI : 0;
+        const plan = planOf('breakaway', T, sh);
+        mull(B, plan, sh, releaseAt(T));
         at(B, releaseAt(T), () => {
-          if (D.beat !== B) return;
           if (pk.carrier !== sh) W.give(sh, true);
-          const tt = W.shoot(sh, tgt, SPEED[T] || 75, T);
-          W.sfx('shot', { type: T });
-          at(B, tt, () => {
-            W.loose(out * (3 + r() * 5), -sd * (24 + r() * 12), low ? 1 : 2.5);
-            W.sfx(low ? 'pad' : 'chest'); W.sfx('roar'); W.crowd = 1; land(B);
+          B.carryOn = () => {
             // (the banner once the save's been seen: up at once, it covered him laid out)
             if (p.goalie) at(B, 0.7, () => { W.banner = { text: 'WHAT A SAVE!', sub: surname(p.goalie).toUpperCase(), t0: W.t, dur: 1.5, col: '#7fd4ff' }; });
             sh.tx = netX + dir * 6; sh.ty = MID_Y - sd * 11; sh.maxV = 12;
             at(B, 0.45, () => W.act(sh, 'rue', 1.4));
-            at(B, 2.0, () => { gl.scripted = false; gl.face = null; });
-            at(B, 2.1, () => finish(B));
-          });
+          };
+          letGo(sh, T, plan, 'breakaway');
         });
       });
     }
@@ -1431,27 +1447,25 @@ export function createDirector(W, opts = {}) {
     function putback(n) {
       if (D.beat !== B || B.scored || pk.inNet) return;
       if (pk.held) { const h = pk.held; if (h.kind === 'goalie') { h.gloveHold = false; h.gloveW = 0; h.actHold = false; } W.loose(-dir * 6, (r() - 0.5) * 10, 0.5); }
-      if (n >= 2) { B.seekNet = true; if (pk.carrier) W.loose(pk.vx, pk.vy); return; }
       const m = pk.carrier && pk.carrier.side === att && able(pk.carrier) ? pk.carrier : soonest(W.mates(att).filter(able));
-      if (!m) { B.seekNet = true; return; }
+      if (!m) { at(B, 0.3, () => putback(n)); return; }
       script(m); nameBody(m, p.shooter);
       if (pk.carrier !== m && pk.home !== m) W.collect(m);
       let tries = 0;
       const go = () => {
         if (D.beat !== B || B.scored || pk.inNet) return;
         if (pk.carrier !== m) { if (++tries < 40) { at(B, 0.1, go); return; } W.give(m, true); }
-        const behind = (netX - m.x) * dir < 0, offSide = (m.y - MID_Y) * (dir > 0 ? 1 : -1) > 0;
-        const T = behind || offSide ? 'backhand' : 'wrist';
-        if (behind) { m.tx = netX + dir * 2; m.ty = MID_Y + Math.sign(m.y - MID_Y || 1) * (NET_HALF + 1); }
-        W.act(m, T, SHOTS[T].dur);
+        // (from behind the goal line there's no way in: he brings it out in front first)
+        if ((netX - pk.x) * dir < 2 && ++tries < 60) { m.tx = netX - dir * 5; m.ty = MID_Y + Math.sign(m.y - MID_Y || 1) * (Math.abs(m.y - MID_Y) > NET_HALF + 1.5 || (netX - m.x) * dir > 0 ? NET_HALF - 1 : NET_HALF + 4); m.maxV = 18; at(B, 0.1, go); return; }
+        const offSide = (m.y - MID_Y) * (dir > 0 ? 1 : -1) > 0, T = offSide ? 'backhand' : 'wrist';
+        W.act(m, T, SHOTS[T].dur); W.shotStyle(m, T, r);
+        const plan = planOf('goal', T, m);
+        mull(B, plan, m, releaseAt(T));
         at(B, releaseAt(T), () => {
-          if (D.beat !== B || B.scored || pk.inNet) return;
+          if (B.scored || pk.inNet) return;
           if (pk.carrier !== m) W.give(m, true);
-          const a2 = aim('goal', m, def, T, r);
-          W.allowGoal = def;
-          const t2 = W.shoot(m, a2.tgt, SPEED[T] || 66, T);
-          W.sfx('shot', { type: T });
-          at(B, t2 + 0.6, () => putback(n + 1));
+          B.jam = n + 1;
+          letGo(m, T, plan, 'goal');
         });
       };
       go();
@@ -1465,14 +1479,11 @@ export function createDirector(W, opts = {}) {
     // the beat isn't busy, so the booth's next line isn't held for it. The putback comes
     // after the save's own lines and the rebound's, about seven seconds on air, so the hold
     // waits up to fourteen (a putback whose line the pacing dropped lets it go then).
-    // (and the save leaves it there: kicked out at 10 to 30 ft/s onto fast ice it glided 30 to
-    // 90 ft, up to the point, so with a putback coming it dies in the slot, `near` to `near` +
-    // 6 ft from where it came off him, beyond the few feet it flies)
+    // (and the save leaves it there: the shot was picked with a soft pad and a dead puck in mind
+    // (shot.js `rebound`), and the ice in front of a net is chewed up and deep in snow, so what
+    // comes off him digs in and stops in the slot, where on fresh ice it would glide 90 ft)
     function reboundRest(near) {
       const air = () => (Math.max(0, pk.vz) + Math.sqrt(pk.vz * pk.vz + 2 * G * Math.max(0, pk.z))) / G;
-      // (off the iron it comes away too fast to die in the slot in the air it has: this one
-      // comes off softer, and drops)
-      if (hyp(pk.vx, pk.vy) * air() > near) { pk.vx *= 0.5; pk.vy *= 0.5; pk.vz = Math.min(pk.vz, 1.5); }
       const v = hyp(pk.vx, pk.vy);
       pk.drag = clamp(v / Math.max(2, near + r() * 6 - v * air()), 0.35, 4);
     }
@@ -1485,11 +1496,33 @@ export function createDirector(W, opts = {}) {
     function scramble() {
       const H = B.rbHold;
       if (W.t > H.until) { B.rbHold = null; finish(B); return; }
-      // (the puck slides on as the save left it and settles there: nothing steers it)
+      // THEY WHACK AT IT. It lies where the save left it till somebody gets a stick on it: a jab
+      // at it in the crease every second or so, and one that's got away from the net is swept back
+      // to the slot by the first man to it. Off their blades, into pads and skates.
+      // One that's got right away from there isn't jabbed at, it's brought back: the first of theirs
+      // to it gathers it up and skates it in to the slot, and keeps it moving there.
+      const c = pk.carrier, out = hyp(netX - pk.x, MID_Y - pk.y) > 24;
+      if (!c && !pk.held && !pk.inNet && out && !H.crash.includes(pk.home)) { const m = soonest(H.crash.filter(able)); if (m) W.collect(m); }
+      if (!out && W.t > (H.jabAt ?? (H.jabAt = W.t + 0.5)) && !pk.carrier && !pk.held && hyp(pk.vx, pk.vy) < 16) {
+        const far = hyp(netX - pk.x, MID_Y - pk.y) > 17 || (netX - pk.x) * dir < 2;
+        const m = [...H.crash, ...(far ? H.tie : [])].find((q) => able(q) && !q.act && (W.inReach(q, pk.x, pk.y) || hyp(q.x - pk.x, q.y - pk.y) < 2.6));
+        if (m) {
+          H.jabAt = W.t + 0.8 + r() * 0.9;
+          const tx = netX - dir * (7 + r() * 5), ty = MID_Y + (r() - 0.5) * 10, dx = tx - pk.x, dy = ty - pk.y, d = hyp(dx, dy) || 1;
+          W.act(m, 'sweep', 0.35);
+          at(B, 0.12, () => {
+            if (pk.carrier || pk.held || !W.inReach(m, pk.x, pk.y) && hyp(m.x - pk.x, m.y - pk.y) > 3) return;
+            const v = far ? Math.min(26, 10 + d * 0.7) : 7 + r() * 6;
+            pk.from = m; pk.fromT = W.t; pk.vx = dx / d * v; pk.vy = dy / d * v; pk.vz = r() * 2; pk.drag = clamp(v / Math.max(4, d), 0.5, 3); pk.flight = null;
+            W.sfx('stick', { x: pk.x, y: pk.y });
+          });
+        }
+      }
       // ours at it, theirs on them, nobody standing still on it (a slow loop round where it is)
       H.crash.forEach((m, i) => {
         if (!free(m)) return;
         const a2 = W.t * 1.6 + m.seed + i * 2.4;
+        if (m === c) { m.tx = netX - dir * (15 + Math.cos(a2) * 3); m.ty = MID_Y + Math.sin(a2) * 6; m.maxV = 18; m.face = null; return; }
         m.tx = pk.x - dir * (1.5 + i * 3) + Math.cos(a2) * 1.6; m.ty = pk.y + (i ? 3 : -2) + Math.sin(a2) * 1.6; m.maxV = 14; m.face = null;
       });
       H.tie.forEach((m, i) => {
@@ -1507,65 +1540,80 @@ export function createDirector(W, opts = {}) {
       crash.forEach((m, i) => { script(m); m.tx = netX - dir * (4.5 + i * 2); m.ty = MID_Y + (i ? 3.2 : -3.2); m.maxV = 22; m.face = dir > 0 ? 0 : Math.PI; });
       if (g && g.active) { W.act(g, 'cover', 0.5); g.actHold = true; }
     }
-    // the goalie plays it the way the sim says he did
-    function react(a, tt) {
-      const gl = g && g.active ? g : null;
-      const lead = Math.max(0, tt - 0.28);
-      const fwd = gl ? [Math.cos(gl.h), Math.sin(gl.h)] : [1, 0];
-      const sideOf = (pt) => (gl ? Math.sign(-(pt[0] - gl.x) * fwd[1] + (pt[1] - gl.y) * fwd[0]) || 1 : 1);
-      if (gl) { gl.scripted = true; gl.tx = gl.x; gl.ty = gl.y; }
-      switch (kind) {
-        case 'goal':
-          if (gl) at(B, lead * 0.6, () => { if (a.low) { W.act(gl, 'glove', 0.6); gl.gloveTarget = [gl.x + fwd[0], gl.y + fwd[1], 3.6]; gl.gloveW = 0.8; } else { W.act(gl, 'butterfly', 1.2, sideOf(a.tgt)); } });
-          // A goal ends in the net off somebody's stick. A shot that clipped the goalie or a
-          // post is put back in by the attacker who gets to the rebound first. The puck was
-          // once steered in on its own from wherever it stopped, which looked like it bounced
-          // in out of nowhere. Only after two putbacks have failed is it steered in, and then
-          // from the last shooter's blade, close in.
-          at(B, tt + 0.5, () => putback(0));
-          at(B, tt + 7.0, () => { if (!B.scored) { B.scored = true; goal(); } });
-          break;
-        case 'glove':
-          if (gl) { gl.gloveTarget = a.tgt; gl.gloveHold = true; B.gloveRamp = { g: gl, from: W.t + lead * 0.5, dur: Math.max(0.12, tt * 0.7) }; }
-          at(B, tt, () => { if (gl) { pk.held = gl; gl.gloveW = 1; } W.sfx('glove'); W.crowd = 0.7; land(B); if (p.frozen) pressure(); });
-          // held under pressure, it's a whistle and a draw in this end; with nobody on him
-          // he looks up and plays it to a defenceman (the world's own hockey does that)
-          if (p.frozen) at(B, tt + 0.5, () => { whistle(); at(B, 0.6, () => stopPlay(B, p.nextDot)); });
-          else at(B, tt + 1.8, () => { W.amb.holdUntil = W.t + 0.6; finish(B); });
-          break;
-        case 'save':
-          if (gl) at(B, lead, () => W.act(gl, 'chest', 0.55));
-          at(B, tt, () => {
-            W.sfx('chest'); land(B);
-            if (p.frozen && gl) { pk.held = gl; gl.gloveHold = true; gl.gloveTarget = [gl.x + fwd[0] * 0.9, gl.y + fwd[1] * 0.9, 2.5]; gl.gloveW = 1; pressure(); at(B, 0.45, () => { whistle(); at(B, 0.6, () => stopPlay(B, p.nextDot)); }); }
-            else { W.loose(-dir * (10 + r() * 8), (r() - 0.5) * 24, 1.5); if (p.reboundNext) reboundRest(8); }
-          });
-          if (!(p.frozen && gl)) at(B, tt + 1.8, () => { if (p.reboundNext) { holdRebound(); return; } W.amb.holdUntil = W.t + 2; finish(B); });
-          break;
-        case 'pad':
-          if (gl) at(B, lead, () => W.act(gl, r() < 0.6 ? 'butterfly' : 'kick', 0.9, sideOf(a.tgt)));
-          at(B, tt, () => { W.sfx('pad'); land(B); W.loose(-dir * (18 + r() * 14), (a.s || 1) * (12 + r() * 16), 2); if (p.reboundNext) reboundRest(10); });
-          at(B, tt + 1.5, () => (p.reboundNext ? holdRebound() : finish(B)));
-          break;
-        case 'blocked':
-          at(B, tt, () => { W.sfx('block'); land(B); W.loose(-dir * (6 + r() * 8), (r() - 0.5) * 18, 1.2); if (leg && leg.blocker) leg.blocker.react = 0.8; });
-          at(B, tt + 1.4, () => finish(B));
-          break;
-        case 'post':
-          if (gl) at(B, lead, () => W.act(gl, 'butterfly', 0.9, sideOf(a.tgt)));
-          at(B, tt * 0.97, () => {
-            pk.vx = -pk.vx * 0.42; pk.vy = (a.s || 1) * (14 + r() * 10); pk.vz = 3 + r() * 3;
-            W.sfx('post'); W.crowd = 1; land(B); if (p.reboundNext) reboundRest(8);
-            W.burst('spray', pk.x, pk.y, pk.z, 4, 3, [0, 0, 2]);
-          });
-          at(B, tt + 1.4, () => (p.reboundNext ? holdRebound() : finish(B)));
-          break;
-        case 'wide':
-        default:
-          at(B, tt, () => { land(B); W.sfx('wide'); });
-          at(B, tt + 1.4, () => finish(B));
-          break;
+    // HOW IT TURNED OUT. It's away, and from here the rush only listens. `k` is what it was let go
+    // to be and `asked` what the server called for; the moment it happens (it hits him, it rings
+    // off the iron, it's by the post) is the moment the play lands, and what the men do about it
+    // starts there.
+    function watch(sh, k, tt, asked) {
+      const gl = g && g.active ? g : null, S = B.shot = { flight: pk.flight, k, met: false };
+      B.onPuck = (h) => {
+        if (S.met || h.flight !== S.flight) return;
+        const his = gl && h.who === gl, iron = h.cls === 'post' || h.cls === 'bar';
+        if (k === 'goal') { if (iron) { W.crowd = 1; W.hitstop = Math.max(W.hitstop, 0.06); } return; }
+        if (k === 'post' ? iron : k === 'blocked' ? h.who && h.who.side === def : k === 'wide' ? false : his) { S.met = true; met(h); }
+      };
+      if (k === 'goal') {
+        // A goal ends in the net off somebody's stick. One that's stopped after all is put back in
+        // by the attacker who gets to the rebound first, as often as it takes.
+        at(B, tt + 0.6, () => { if (!B.scored && !pk.inNet) putback(B.jam || 0); });
+        if (!B.jam) at(B, tt + 9.0, () => { if (!B.scored) { W.advice.guards++; B.scored = true; goal(); } });
+        return;
       }
+      // (by the post when it's by it; and a save that somehow never touched him still lands)
+      if (k === 'wide') at(B, tt, () => { S.met = true; met(null); });
+      else at(B, tt + 0.4, () => { if (!S.met) { S.met = true; W.advice.late++; met(null); } });
+
+      function met(h) {
+        const caught = h && h.caught;
+        land(B);
+        if (B.carryOn) B.carryOn();
+        if (k === 'breakaway') {
+          W.sfx('roar'); W.crowd = 1;
+          if (caught) draw(gl);
+          at(B, 2.1, () => finish(B));
+        } else if (k === 'wide' || k === 'blocked') {
+          // (with a putback to come, whatever this turned into, it's kept there for it)
+          if (k === 'wide') W.sfx('wide');
+          if (p.reboundNext) reboundRest(8);
+          at(B, 1.4, () => (p.reboundNext ? holdRebound() : finish(B)));
+        }
+        else if (k === 'post') {
+          W.crowd = 1; W.hitstop = Math.max(W.hitstop, 0.07);
+          if (p.reboundNext) reboundRest(8);
+          at(B, 1.4, () => (p.reboundNext ? holdRebound() : finish(B)));
+        } else if (p.frozen && gl) {
+          // held under pressure, it's a whistle and a draw in this end
+          W.crowd = Math.max(W.crowd, 0.7);
+          if (caught) pressure(); else smother(gl);
+          at(B, 0.5, () => { whistle(); at(B, 0.6, () => stopPlay(B, p.nextDot)); });
+        } else if (caught) {
+          // with nobody on him he looks up and plays it to a defenceman (the world's own hockey
+          // does that)
+          W.crowd = Math.max(W.crowd, 0.7);
+          draw(gl);
+          at(B, 1.8, () => { W.amb.holdUntil = W.t + 0.6; finish(B); });
+        } else {
+          if (p.reboundNext) reboundRest(k === 'pad' ? 10 : 8);
+          at(B, k === 'pad' ? 1.5 : 1.8, () => { if (p.reboundNext) { holdRebound(); return; } if (k === 'save') W.amb.holdUntil = W.t + 2; finish(B); });
+        }
+      }
+    }
+    // snagged: held out there a beat, so everybody sees it, then in to his chest
+    function draw(gl) {
+      at(B, 0.4, () => { if (pk.held === gl) gl.gloveTarget = [gl.x + Math.cos(gl.h) * 1.2 - Math.sin(gl.h) * 0.5, gl.y + Math.sin(gl.h) * 1.2 + Math.cos(gl.h) * 0.5, 2.6]; });
+    }
+    // It's dropped off him and he falls on it: the glove down on top of it as soon as it's near
+    // enough to him, and slow enough, to be covered.
+    function smother(gl) {
+      const t0 = W.t;
+      const go = () => {
+        if (pk.held === gl || pk.inNet) return;
+        const d = hyp(pk.x - gl.x, pk.y - gl.y), v = hyp(pk.vx, pk.vy);
+        if ((d < 3.6 && v < 14) || W.t - t0 > 0.34) { W.loose(0, 0); pk.held = gl; gl.gloveHold = true; gl.gloveW = 1; pressure(); return; }
+        gl.cues = null; gl.reach = { at: [pk.x + pk.vx * 0.06, pk.y + pk.vy * 0.06, 0.4], t0: W.t - 0.05, dur: 0.14, hold: 0.3 };
+        at(B, DT * 2, go);
+      };
+      at(B, 0.06, go);
     }
 
     function goal() {
@@ -1581,7 +1629,7 @@ export function createDirector(W, opts = {}) {
       }
       W.frozen = true;
       for (const m of W.mates(att)) if (m !== sh) { script(m); m.maxV = 18; B.hug = true; }
-      if (g && g.active) { g.scripted = true; at(B, 0.3, () => { W.act(g, 'slump', 2.4); }); }
+      if (g && g.active) { g.scripted = true; at(B, 0.3, () => { g.cues = g.reach = g.block = null; }); at(B, 0.3, () => { W.act(g, 'slump', 2.4); }); }
       at(B, 0.6, () => { W.cam.mode = 'push'; });
       B.celebrate = sh;
       // then back to centre for the draw, the linesman fishing the puck out of the net (a
@@ -1645,7 +1693,10 @@ export function createDirector(W, opts = {}) {
       }
     }
 
-    B.onEvent = (name) => { if (name === 'goalIn' && kind === 'goal' && !B.scored) { B.scored = true; goal(); } };
+    B.onEvent = (name, h) => {
+      if (name === 'goalIn' && kind === 'goal' && !B.scored) { B.scored = true; goal(); }
+      else if (name === 'puckHit' && B.onPuck) B.onPuck(h);
+    };
 
     B.update = (dt) => {
       if (B.stopped) return;
@@ -1657,16 +1708,6 @@ export function createDirector(W, opts = {}) {
         const nb = W.nearestOf(W.mates(att).filter(able), pk.x, pk.y);
         if (nb) { cur = script(nb); if (leg.kind === 'approach' && leg.shooter && !able(leg.shooter)) leg.shooter = nb; if (pk.carrier !== cur) { if (pk.target !== cur && pk.home !== cur) W.collect(cur); leg = { kind: 'fetch', t: 0 }; } }
       }
-      if (B.seekNet && !pk.inNet) {
-        // to a point in front of the mouth first if it's wide or behind, then in (and once it's
-        // been in front it keeps going in, unless it's gone back behind the goal line: deciding
-        // afresh every step held it on the line between the two)
-        if ((netX - pk.x) * dir > 1.5 && Math.abs(pk.y - MID_Y) < NET_HALF - 0.6) B.seekFront = true;
-        else if ((netX - pk.x) * dir < -0.3) B.seekFront = false;
-        const tx = B.seekFront ? netX + dir * 1.6 : netX - dir * 4, ty = MID_Y;
-        const dx = tx - pk.x, dy = ty - pk.y, d = hyp(dx, dy) || 1, k = 1 - Math.exp(-dt * 8);
-        pk.vx += (dx / d * 45 - pk.vx) * k; pk.vy += (dy / d * 45 - pk.vy) * k; pk.vz = Math.min(pk.vz, 0);
-      }
       if (B.celebrate) {
         const sh = B.celebrate;
         W.cam.focus = [sh.x, sh.y];
@@ -1676,7 +1717,6 @@ export function createDirector(W, opts = {}) {
           if (d < 4 && m.act !== 'hug') { m.target = sh; W.act(m, 'hug', 1.6); }
         }
       }
-      if (B.gloveRamp) { const gr = B.gloveRamp; gr.g.gloveW = clamp((W.t - gr.from) / gr.dur, 0, 1); }
       if (!leg) return;
       leg.t += dt;
       // The shot is called as he lets it go, never before: he winds up ahead of the shot
@@ -1686,6 +1726,33 @@ export function createDirector(W, opts = {}) {
       // wrap or a scramble takes seconds to go in, and the goal call can wait on it, not run ahead).
       const rel = W.t - B.t0, callCue = cueOf(p, 'shot'), outCue = cueOf(p, 'out');
       const shotCue = callCue != null ? Math.max(0, callCue - releaseAt(type), outCue != null ? outCue - releaseAt(type) - (p.type === 'goal' ? 2 : 0.35) : 0) : null;
+      // SOMEBODY GOES UP THE ICE. With the puck run down at the wrong end and the shot not far off, one
+      // man goes back for it and another gets up by the red line, and as soon as it's dug out it goes to
+      // him, long. (All five went back, and the man who got it skated it the length of the ice and
+      // shot from the red line after the save had been called.)
+      if (shotCue != null && !ba && kind !== 'breakaway' && !p.breakaway && type !== 'onetimer' && type !== 'tip' && type !== 'wrap'
+        && !['approach', 'shooting', 'wrapIn', 'feed', 'pass'].includes(leg.kind)) {
+        const sn = nodes[nodes.length - 2], has = pk.carrier === cur, q = has ? [cur.x, cur.y] : W.intercept(cur, 24);
+        const far = hyp(sn.x - q[0], sn.y - q[1]), left = shotCue - rel - (has ? 0 : hyp(q[0] - cur.x, q[1] - cur.y) / 24);
+        const o = B.outlet;
+        // (up the ice from the puck, that is: a point shot's spot can be as far from a puck down beside
+        // their net, and nobody goes long for that)
+        const up = (sn.x - q[0]) * dir > 50;
+        if (!o && up && far > 24 * Math.max(0, left) + 50 && far > 75) {
+          const m = W.nearestOf(W.mates(att).filter((x) => x !== cur && able(x) && !x.scripted), sn.x, sn.y);
+          if (m) B.outlet = script(m);
+        } else if (o && (o === cur || !able(o))) B.outlet = null;
+        else if (o) {
+          // (on the move, a slow loop short of their line, so he's onside and going when it comes)
+          const a = W.t * 1.3 + o.seed, hx = (dir > 0 ? BLUE_X[1] : BLUE_X[0]) - dir * 20, hy = lerp(sn.y, MID_Y, 0.4), there = hyp(hx - o.x, hy - o.y) < 12;
+          o.tx = hx + Math.cos(a) * (there ? 6 : 0); o.ty = hy + Math.sin(a) * (there ? 8 : 0); o.maxV = there ? 11 : 26; o.through = W.t + 0.1;
+          if (has && up && leg.kind !== 'fetch' && far > 24 * Math.max(0, left) + 60 && (o.x - cur.x) * dir > 40 && W.t - (leg.hadAt ??= W.t) > 0.25) {
+            cur.face = null; cur.protect = 0; if (leg.gg) endGiveGo(leg);
+            li = nodes.length - 2; leg = null; shotLeg();
+            return;
+          }
+        }
+      }
       // Running behind the booth: the rush catches up rather than letting the words get
       // ahead of the picture. Short of the wind-up, it goes straight to the shot; past the
       // next touch's line, the touch in progress finishes now.
@@ -1720,10 +1787,24 @@ export function createDirector(W, opts = {}) {
         leg = null; nextLeg();
         return;
       }
+      // NOBODY'S PUCK. Loose with no one on his way to it, whichever of his side is nearest in time goes.
+      // (A play that opened with a pass already in the air waited on the man it was for: when it got by
+      // him he let it go, and it slid to a stop and lay there with ten men on the ice.)
+      if (leg.kind !== 'shooting' && !leg.gg && !pk.carrier && !pk.held && !pk.home && !pk.target && !pk.inNet && !(pk.flight && pk.flight.plan)) {
+        B.loneAt ??= W.t;
+        if (W.t - B.loneAt > 0.4) {
+          const o = soonest(W.mates(att).filter(able));
+          B.loneAt = null;
+          if (o) { if (leg.kind === 'fetch' && o !== cur) { cur.scripted = false; cur.face = null; cur = script(o); } W.collect(o); }
+        }
+      } else B.loneAt = null;
       if (leg.kind === 'clear') {
         // their man gets it (off ours with a poke, out of his goalie's glove, off the ice) and
         // fires it down the ice; ours waits on it up there, and gathers it
         const c = leg.by;
+        // (one already sliding down there on its own needs nobody to clear it: he chased it the
+        // length of the ice to clear it from where it was going)
+        if (!leg.away && !pk.carrier && !pk.held && !pk.target && !pk.inNet && pk.vx * dir < 0 && (leg.gx - pk.x - pk.vx / (pk.drag || 0.35)) * dir > -15) leg.away = true;
         if (!leg.away) {
           cur.tx = leg.gx; cur.ty = leg.gy; cur.maxV = 18;
           if (pk.carrier === c) {
@@ -1749,6 +1830,14 @@ export function createDirector(W, opts = {}) {
           const rv = leg.rival;
           if (rv && tk != null && !B.battled && free(rv)) { cur.tx = nodes[li].x; cur.ty = nodes[li].y; cur.maxV = 14; leg = { kind: 'challenge', t: 0, rival: script(rv) }; return; }
           leg = null; nextLeg();
+          return;
+        }
+        // (it got by him: whoever of his can get to it well before he can goes for it instead, as
+        // the play's first man was picked. The one it missed used to chase it the length of the
+        // ice past a teammate it had slid right by)
+        if (!leg.swapped && leg.t > 0.3 && pk.home === cur && !pk.inNet) {
+          const t0 = etaOf(cur), o = t0 > 1.3 ? soonest(W.mates(att).filter((m) => m !== cur && able(m) && !m.scripted)) : null;
+          if (o && etaOf(o) < t0 - 0.9) { leg.swapped = true; cur.scripted = false; cur.face = null; cur = script(o); W.collect(cur); }
         }
         return;
       }
@@ -1956,14 +2045,18 @@ export function createDirector(W, opts = {}) {
         // THE PUCK CAN GET THERE WHEN HE CAN'T. With it in his own corner and the shot about to be
         // called, he used to skate the length of the ice alone and shoot from the red line seconds
         // late. A man much nearer the spot gets a stretch pass and takes the shot instead.
-        if (has && shotCue != null && !leg.stretch && !ba && !leg.breakaway && kind !== 'breakaway' && !p.breakaway && d > 24 * Math.max(0, shotCue - rel) + 60) {
-          const mate = W.nearestOf(W.mates(att).filter((m) => m !== sh && able(m)), leg.sx, leg.sy);
+        // (once he's out from behind his own net: played from there it caught on the back of it)
+        const own = GOAL_X[att === 'a' ? 0 : 1], clear = (sh.x - own) * dir > 3 || Math.abs(sh.y - MID_Y) > 9;
+        if (has && clear && shotCue != null && !leg.stretch && !ba && !leg.breakaway && kind !== 'breakaway' && !p.breakaway && (leg.sx - sh.x) * dir > 40 && d > 24 * Math.max(0, shotCue - rel) + 60) {
+          const mate = B.outlet && B.outlet !== sh && able(B.outlet) ? B.outlet : W.nearestOf(W.mates(att).filter((m) => m !== sh && able(m)), leg.sx, leg.sy);
           if (mate && hyp(mate.x - leg.sx, mate.y - leg.sy) < d - 40) {
             const play = passPlay(sh, mate, 'stretch', r), pkind = play.pose, spd = play.spd(), mine = leg;
             leg.stretch = true;
             script(mate); mate.tx = leg.sx; mate.ty = leg.sy; mate.maxV = 22;
             W.act(sh, pkind, SHOTS[pkind].dur); sh.look = [mate.x, mate.y, 1];
             at(B, releaseAt(pkind), () => {
+              // (lost off his stick as he wound up: he can try it again)
+              if (leg === mine && pk.carrier !== sh) leg.stretch = false;
               if (leg !== mine || pk.carrier !== sh) return;
               W.give(sh); W.pass(sh, mate, spd);
               mate.meetPass = W.t + 3;
@@ -2000,11 +2093,16 @@ export function createDirector(W, opts = {}) {
           if (has && alone) sh.maxV = clamp(d / Math.max(0.3, left - lead), 6, 24);
           if (has && !(left <= 0 && !inRange) && !alone) runUp(sh, leg, left, type);
           // (and if he's there anyway, he doesn't stop to wait for it)
-          const there = alone && d < 5 && (kind !== 'goal' || inFront);
+          // (but not so early the save's over before it's called: he glides on that moment longer)
+          const there = alone && d < 5 && (kind !== 'goal' ? outCue == null || rel > outCue - 1.6 : inFront);
           // (nor from behind the goal line, however late: a man who ran a dump-in down round the
           // back of the net let it go from against the end boards, out of the picture, at a net
           // he couldn't see)
           const ahead = (netX - sh.x) * dir > 2 || -left > 6;
+          // (and out of time, the outcome about to be called, he lets it go from where he is: in alone
+          // there's no deke left in it, he just shoots)
+          const overdue = kind !== 'goal' && kind !== 'blocked' && outCue != null && rel > outCue - 0.45 && hyp(netX - sh.x, MID_Y - sh.y) < (rel > outCue + 0.3 ? 80 : 48);
+          if (has && ahead && overdue) { B.quick = true; leg.kind = 'shooting'; shoot(sh); return; }
           if (has && ahead && (there || (left <= lead && inRange && (kind !== 'goal' || (d < 14 && inFront) || -left > 2.0) && (kind !== 'breakaway' || d < 12 || -left > 2.5)))) { leg.kind = 'shooting'; shoot(sh); }
         } else if (has && (d < 5 || leg.t > 1.7)) { leg.kind = 'shooting'; shoot(sh); }
       } else if (leg.kind === 'wrapIn') {
@@ -2032,7 +2130,9 @@ export function createDirector(W, opts = {}) {
         }
         // (and never from behind the goal line: let go from there, it went into the side of the net
         // and round the boards, and the goal came off a shot from the far end of the ice)
-        const round = (netX - cur.x) * dir > 0.8 || leg.t > 3.6;
+        // (a save or a miss that's overdue he throws at it from level with the post)
+        const due = kind !== 'goal' && outCue != null && rel > outCue - 0.3;
+        const round = (netX - cur.x) * dir > (due ? -0.3 : 0.8) || leg.t > 3.6;
         if (leg.round && !leg.wide && round && (hyp(cur.tx - cur.x, cur.ty - cur.y) < 2 || leg.t > 2.2 || (late && leg.t - leg.roundAt > 0.5)) && (shotCue == null || rel >= shotCue)) { leg.kind = 'shooting'; shoot(cur); }
       } else if (leg.kind === 'feed') {
         const sh = leg.shooter;
@@ -2051,6 +2151,12 @@ export function createDirector(W, opts = {}) {
         } else if (type === 'onetimer' && pk.carrier !== sh) {
           if (!leg.drive) { const dd = hyp(leg.sx - sh.x, leg.sy - sh.y) || 1; leg.drive = [(leg.sx - sh.x) / dd, (leg.sy - sh.y) / dd]; }
           sh.tx = leg.sx + leg.drive[0] * 6; sh.ty = leg.sy + leg.drive[1] * 6; sh.maxV = 10; sh.through = W.t + 0.1;
+          // (once it's on its way he steps onto its line, wherever that is, so his blade's on it as it comes by)
+          if (pk.target === sh && !pk.carrier) {
+            const v2 = pk.vx * pk.vx + pk.vy * pk.vy || 1, bw = bladeWorld(sh, W.t, true), k = clamp(((bw[0] - pk.x) * pk.vx + (bw[1] - pk.y) * pk.vy) / v2, 0, 2);
+            const ox = pk.x + pk.vx * k - bw[0], oy = pk.y + pk.vy * k - bw[1], off = hyp(ox, oy);
+            if (off > 0.8) { sh.tx = sh.x + ox * 1.6; sh.ty = sh.y + oy * 1.6; sh.maxV = clamp(off / Math.max(0.12, k), 8, 20); }
+          }
         } else if (type === 'tip' && !leg.fed && hyp(leg.sx - sh.x, leg.sy - sh.y) < 6) {
           // (once he's there: on his way, he gets there flat out) He works the top of the crease,
           // a slow loop across the goalie's eyes and back, sideways on to the point, and lifts
@@ -2080,23 +2186,44 @@ export function createDirector(W, opts = {}) {
               // (led along his line, no farther than his spot: he can still be getting there)
               const sv = hyp(sh.vx, sh.vy) || 1, left = hyp(sh.tx - sh.x, sh.ty - sh.y);
               const ahead = (tt) => { const bw = bladeWorld(sh, W.t + tt, true), s = Math.min(sv * tt, left); return [bw[0] + sh.vx / sv * s, bw[1] + sh.vy / sv * s]; };
+              const PT = 92;
               let bw = ahead(0);
-              for (let i = 0; i < 3; i++) bw = ahead(hyp(bw[0] - pk.x, bw[1] - pk.y) / 75);
-              W.shoot(from, [bw[0], bw[1], 0.4], 75, 'wrist'); W.sfx('shot', { type: 'wrist' });
-              leg.tipBy = W.t + hyp(bw[0] - pk.x, bw[1] - pk.y) / 75 + 0.5;
-            } else W.pass(from, sh, 78);
+              for (let i = 0; i < 3; i++) bw = ahead(hyp(bw[0] - pk.x, bw[1] - pk.y) / PT);
+              const tt = hyp(bw[0] - pk.x, bw[1] - pk.y) / PT;
+              W.shoot(from, [bw[0], bw[1], 0.4], PT, 'wrist'); W.sfx('shot', { type: 'wrist' });
+              // (it's meant for his blade and it gets there, between whoever's in front of him)
+              pk.flight.thru = true;
+              leg.tipBy = W.t + tt + 0.5;
+              // he has the length of its flight to think where he'll turn it
+              leg.tip = planOf(kind, 'tip', sh, { from: [pk.vx, pk.vy] });
+              const rel = W.t + tt;
+              mull(B, leg.tip, sh, tt, () => { const l = Math.max(0, rel - W.t), k = (1 - Math.exp(-0.05 * l)) / 0.05; return [pk.x + pk.vx * k, pk.y + pk.vy * k, 0.3]; });
+              at(B, Math.max(0, tt - 0.1), () => { if (leg && leg.kind === 'feed') { W.act(sh, 'tip', SHOTS.tip.dur); W.shotStyle(sh, 'tip', r); sh.shotVar.strike = [bw[0], bw[1], 0.4]; } });
+            } else {
+              // (never quicker there than he can bring his stick through: one fed from 15 ft was by him
+              // before the swing was, and he had to go and get it)
+              const bw = bladeWorld(sh, W.t, true);
+              W.pass(from, sh, clamp(hyp(bw[0] - pk.x, bw[1] - pk.y) / (releaseAt('onetimer') + 0.06), 36, 78));
+            }
           });
         }
-        // (ready for it as it comes, and struck as it gets to his stick: shooting while it was
-        // still on its way made him go and get it, and the pass went by him)
-        if (leg.fed && type === 'onetimer' && pk.carrier === sh) { leg.kind = 'shooting'; shoot(sh); }
+        // STRUCK ON THE MOVE. He starts down on it before it gets there, so the blade and the puck
+        // meet: the swing takes as long as the pass has left. (He used to take the pass, and then
+        // swing.)
+        if (leg.fed && type === 'onetimer') {
+          const near = pk.target === sh && !pk.carrier, bw = near ? bladeWorld(sh, W.t, true) : null;
+          const eta = near ? hyp(bw[0] - pk.x, bw[1] - pk.y) / Math.max(20, hyp(pk.vx - sh.vx, pk.vy - sh.vy)) : 0;
+          if (pk.carrier === sh || (near && eta <= releaseAt('onetimer') + DT)) { leg.kind = 'shooting'; swing(sh, 'onetimer', near); }
+        }
         if (leg.fed && type === 'tip' && leg.tipBy) {
           const bw = bladeWorld(sh, W.t, true), db = hyp(bw[0] - pk.x, bw[1] - pk.y);
-          if (db < 3 && pk.z < 2.5) {
+          // (as near his blade as it's going to get: a deflection off where it is, not a puck put on
+          // his stick)
+          const closing = db < (leg.tipD ?? 1e9) - 1e-4; leg.tipD = db;
+          if (pk.z < 2.5 && (db < 0.7 || (db < 3 && !closing))) {
             leg.kind = 'shooting';
-            W.give(sh, true);
-            W.act(sh, 'tip', SHOTS.tip.dur);
-            W.schedule(0.02, () => { if (D.beat !== B) return; const a = aim(kind, sh, def, 'tip', r); if (kind === 'goal') W.allowGoal = def; const tt = W.shoot(sh, a.tgt, SPEED.tip, 'tip'); W.sfx('stick'); react(a, tt); });
+            if (sh.act !== 'tip') W.act(sh, 'tip', SHOTS.tip.dur);
+            letGo(sh, 'tip', leg.tip);
           } else if (W.t > leg.tipBy) { leg.kind = 'shooting'; shoot(sh); }   // (it missed his blade: he gathers it and shoots)
         }
         if (leg && leg.t > 3 && (shotCue == null || rel > shotCue + 1)) { leg.kind = 'shooting'; shoot(sh); }
@@ -2669,7 +2796,7 @@ export function createDirector(W, opts = {}) {
     const cover = () => { if (!g || !g.active || pk.held === g) return; W.loose(0, 0); pk.held = g; W.act(g, 'cover', 0.5); g.actHold = true; if (taker) taker.react = 0.4; };
     at(B, Math.min(0.4, wh), () => land(B));
     // a man still carrying it in as the whistle comes jams it at the pads
-    at(B, Math.max(0.3, wh - 1.0), () => { if (pk.held !== g && g && g.active && pk.carrier && hyp(pk.x - g.x, pk.y - g.y) < 30) { const c = pk.carrier; W.act(c, 'wrist', SHOTS.wrist.dur); at(B, releaseAt('wrist'), () => { if (pk.carrier === c) W.shoot(c, [g.x + dir * 1.2, g.y, 0.3], 45, 'wrist'); }); } });
+    at(B, Math.max(0.3, wh - 1.0), () => { if (pk.held !== g && g && g.active && pk.carrier && hyp(pk.x - g.x, pk.y - g.y) < 30) { const c = pk.carrier; W.act(c, 'wrist', SHOTS.wrist.dur); at(B, releaseAt('wrist'), () => { if (pk.carrier === c) { g.soft = 0.9; W.shoot(c, [g.x + dir * 1.2, g.y, 0.3], 45, 'wrist'); } }); } });
     at(B, wh, () => whistle());
     let next = 0.6;
     B.update = (dt, rel) => {

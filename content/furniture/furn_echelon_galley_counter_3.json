@@ -1,0 +1,40 @@
+{
+  "description": "A steel counter between the range and the lift, with a heat lamp over it. Plates wait here.",
+  "flags": {
+    "aliases": [
+      "pass",
+      "counter",
+      "heat lamp",
+      "plates"
+    ],
+    "interactions": [
+      "lean",
+      "examine"
+    ],
+    "look": {
+      "arche": "surface",
+      "dims": [
+        1.1,
+        0.6,
+        0.92
+      ],
+      "dress": "pass",
+      "form": "counter",
+      "wear": 0.04
+    },
+    "spot": {
+      "along": 0,
+      "wall": "back"
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_echelon_galley_counter_3",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "the pass",
+  "object_type": "furniture",
+  "power_draw_kw": null,
+  "price": null,
+  "zone_id": "zone_echelon_galley"
+}

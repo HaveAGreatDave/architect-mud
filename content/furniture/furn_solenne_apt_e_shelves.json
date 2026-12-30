@@ -5,6 +5,11 @@
     "container": 20000,
     "look": {
       "arche": "cabinet",
+      "dims": [
+        0.8,
+        0.38,
+        1
+      ],
       "form": "vitrine"
     }
   },

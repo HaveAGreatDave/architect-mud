@@ -1040,10 +1040,10 @@ export default async function regress({ run, check, getPlayer }) {
 
     const src = await import('node:fs').then(m => m.readFileSync('plugins/yacht/index.js', 'utf8'));
     check('the yacht hands `helm` on off her bridge', /BOAT_HELM/.test(src));
-    // ⚠ AND BEFORE ITS ADMIN GATE. `helm` is admin-only on the Echelon, so a delegation placed
-    // under that check reaches nobody who owns a boat — which looks exactly like this bug again.
-    check('…before the admin gate, not after',
-      src.indexOf('BOAT_HELM') < src.indexOf("player.role !== 'admin') return ADMIN_ONLY", src.indexOf('cmdHelmConsole')));
+    // ⚠ AND BEFORE ITS PERMISSION GATE. Only the Echelon's own people may take her helm, so a delegation
+    // placed under that check reaches nobody who owns a boat — which looks exactly like this bug again.
+    const helmFn = src.indexOf('async function cmdHelmConsole'), handsOn = src.indexOf("type: 'BOAT_HELM'", helmFn), gate = src.indexOf('if (!mayRun(player))', helmFn);
+    check('…before the permission gate, not after', helmFn >= 0 && handsOn > helmFn && gate > handsOn);
   }
 
   // ── THE TANK ──────────────────────────────────────────────────────────────────────────────────

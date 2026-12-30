@@ -2,7 +2,6 @@
   "ambient_theme": "wasteland",
   "description": "Rubble at the cliff foot, hard going unless you find the flat stones. There are bones in it.",
   "exits": {
-    "east": "zone_scw_1045_964",
     "north": "zone_scw_1044_963",
     "south": "zone_scw_1044_965",
     "west": "zone_scw_1043_964"

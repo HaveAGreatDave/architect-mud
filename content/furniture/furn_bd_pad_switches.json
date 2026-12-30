@@ -1,0 +1,27 @@
+{
+  "description": "An iron box let into the ground under a flat stone at the edge of the pad. There are two brass switches in it, one for down and one for up, and one of them is worn bright. Neither does anything for a stranger.",
+  "flags": {
+    "click_cmd": "garage",
+    "garage_say": {
+      "no": "You press the worn switch, then the other one. Neither of them does anything. A brass eye in the lid of the box has turned to look at you.",
+      "pull": "You kneel and press the up switch. The ash splits, two black leaves slide apart, and \"{name}\" comes up out of the lamplight on the platform. The leaves close under her. She's ready to fly.",
+      "reach": "The switches are in the ground, out of reach from the seat. <b>disembark</b> first.",
+      "store": "You kneel and press the down switch. The ash splits along a line you couldn't see and two black leaves slide apart under \"{name}\". She goes down into lamplight, and the leaves close over her and leave bare ground.",
+      "terms": "There's nothing to pay.",
+      "title": "THE PAD"
+    },
+    "needs": {
+      "flag": "null_q6_done",
+      "min": 200,
+      "org": "ideology_null"
+    },
+    "sky_garage": 3
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_bd_pad_switches",
+  "name": "switch box",
+  "object_type": "terminal",
+  "price": 0,
+  "zone_id": "zone_bd_788_1031"
+}

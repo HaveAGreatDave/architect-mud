@@ -1,0 +1,24 @@
+{
+  "ambient_theme": "wasteland",
+  "description": "The side of the Lookout. From here it's a heap of black plate lying on the ground, and from the air it's meant to be nothing at all.",
+  "exits": {
+    "north": "zone_bd_785_1028",
+    "south": "zone_bd_785_1030",
+    "west": "zone_bd_784_1029"
+  },
+  "flags": {
+    "ambient_pool": "blackdamp_camp",
+    "emp_shadow": true,
+    "lawless": true,
+    "no_spawn": true,
+    "region_id": "region_blackdamp",
+    "terrain": "ash"
+  },
+  "grid_x": 785,
+  "grid_y": 1029,
+  "grid_z": 0,
+  "id": "zone_bd_785_1029",
+  "map_id": "map_world",
+  "name": "Beside the Lookout",
+  "parent_zone": null
+}

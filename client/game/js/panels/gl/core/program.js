@@ -113,10 +113,11 @@ export function prewarmPrograms(gl, scene = 'glass') {
 // True once every program prewarmed on `gl` (of `scene`, when it's given) and not yet taken has finished compiling,
 // so a scene can build without its first LINK_STATUS query holding the page; true at once without the extension or
 // with nothing prewarmed, where there's nothing to wait for.
-export function prewarmDone(gl, scene = null) {
+// `late: false` leaves out the scene's huge ones, which are polled where they're drawn and never waited on.
+export function prewarmDone(gl, scene = null, { late = true } = {}) {
   const warm = WARM.get(rawOf(gl));
   if (!warm) return true;
-  const progs = scene ? [...warm].filter(([key]) => DECLARED.get(key)?.scenes.has(scene)).map(([, p]) => p) : warm.values();
+  const progs = scene ? [...warm].filter(([key]) => { const d = DECLARED.get(key); return d?.scenes.has(scene) && (late || !d.late); }).map(([, p]) => p) : warm.values();
   return programsSettled(gl, progs);
 }
 

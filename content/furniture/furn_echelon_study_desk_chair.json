@@ -1,0 +1,35 @@
+{
+  "description": "A high-backed leather chair on brass casters, with a lock on them for bad weather.",
+  "flags": {
+    "aliases": [
+      "desk chair",
+      "chair"
+    ],
+    "interactions": [
+      "sit"
+    ],
+    "look": {
+      "arche": "seat",
+      "fabric": "#2a1712",
+      "form": "office",
+      "wear": 0.04
+    },
+    "spot": {
+      "at": [
+        0,
+        0.72
+      ],
+      "turn": 180
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_echelon_study_desk_chair",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "the desk chair",
+  "object_type": "furniture",
+  "power_draw_kw": null,
+  "price": null,
+  "zone_id": "zone_echelon_study"
+}

@@ -1,0 +1,22 @@
+{
+  "ambient_theme": "wasteland",
+  "description": "Deep, soft ash. The prints are widely spaced, the way they are when people hurry.",
+  "exits": {
+    "south": "zone_bd_786_1017",
+    "west": "zone_bd_785_1016"
+  },
+  "flags": {
+    "ambient_pool": "blackdamp_trail",
+    "emp_shadow": true,
+    "lawless": true,
+    "no_spawn": true,
+    "region_id": "region_blackdamp",
+    "terrain": "ash"
+  },
+  "grid_x": 786,
+  "grid_y": 1016,
+  "grid_z": 0,
+  "id": "zone_bd_786_1016",
+  "map_id": "map_world",
+  "parent_zone": null
+}

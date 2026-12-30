@@ -1,0 +1,37 @@
+{
+  "description": "A club chair in cognac leather, facing the sofa across the table.",
+  "flags": {
+    "aliases": [
+      "club chair",
+      "chair",
+      "armchair"
+    ],
+    "interactions": [
+      "sit"
+    ],
+    "look": {
+      "arche": "seat",
+      "dress": "club",
+      "fabric": "#8a5530",
+      "form": "armchair",
+      "wear": 0.04
+    },
+    "spot": {
+      "at": [
+        1.3,
+        1.75
+      ],
+      "turn": 90
+    }
+  },
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_echelon_stern_chair_starboard",
+  "light_type": null,
+  "lumen_output": null,
+  "name": "a leather club chair",
+  "object_type": "furniture",
+  "power_draw_kw": null,
+  "price": null,
+  "zone_id": "zone_echelon_stern"
+}

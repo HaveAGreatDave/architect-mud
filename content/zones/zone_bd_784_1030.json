@@ -1,0 +1,23 @@
+{
+  "ambient_theme": "wasteland",
+  "description": "Black rock shows through the ash here and steam comes up through the cracks in it. It smells of hot pennies.",
+  "exits": {
+    "east": "zone_bd_785_1030",
+    "north": "zone_bd_784_1029"
+  },
+  "flags": {
+    "ambient_pool": "blackdamp_camp",
+    "emp_shadow": true,
+    "lawless": true,
+    "no_spawn": true,
+    "region_id": "region_blackdamp",
+    "terrain": "ash"
+  },
+  "grid_x": 784,
+  "grid_y": 1030,
+  "grid_z": 0,
+  "id": "zone_bd_784_1030",
+  "map_id": "map_world",
+  "name": "Blackdamp, West Side",
+  "parent_zone": null
+}

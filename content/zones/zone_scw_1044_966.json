@@ -2,7 +2,6 @@
   "ambient_theme": "wasteland",
   "description": "A wall of banded red stone, straight up. Nothing on it would do as a handhold.",
   "exits": {
-    "east": "zone_scw_1045_966",
     "north": "zone_scw_1044_965",
     "south": "zone_scw_1044_967",
     "west": "zone_scw_1043_966"

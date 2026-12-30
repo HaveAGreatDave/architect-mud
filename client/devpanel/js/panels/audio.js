@@ -1594,22 +1594,40 @@ function _sfxDefaultLayer() {
   };
 }
 
+// A struck layer: `modes` and no waveform. The engine reads only its gain, delay and pan, and given
+// a waveform it plays that and never rings, so it gets neither the defaults nor the full form.
+const _sfxStruck = (l) => !!l?.modes && !l.waveform;
+
 function _sfxInitLayers(config) {
+  const fill = (l) => (_sfxStruck(l) ? { ...l } : { ..._sfxDefaultLayer(), ...l });
   if (Array.isArray(config?.layers) && config.layers.length) {
-    _sfxLayers = config.layers.map(l => ({ ..._sfxDefaultLayer(), ...l }));
+    _sfxLayers = config.layers.map(fill);
   } else {
-    _sfxLayers = [{ ..._sfxDefaultLayer(), ...(config || {}) }];
+    _sfxLayers = [fill(config || {})];
   }
 }
 
 function _sfxLayerSummary(layer) {
   const parts = [];
-  if ((layer.noiseMix || 0) > 0) parts.push(`noise×${layer.noiseMix}`);
-  else parts.push(layer.waveform || 'square');
-  parts.push(`${layer.freq ?? 440}Hz`);
+  if (_sfxStruck(layer)) parts.push('struck', (layer.modes.partials || []).map(q => Math.round(q.freq)).join('/') + 'Hz');
+  else {
+    if ((layer.noiseMix || 0) > 0) parts.push(`noise×${layer.noiseMix}`);
+    else parts.push(layer.waveform || 'square');
+    parts.push(`${layer.freq ?? 440}Hz`);
+  }
   if ((layer.delay || 0) > 0) parts.push(`+${layer.delay}s`);
   parts.push(`gain:${layer.gain ?? 1}`);
   return parts.join(' · ');
+}
+
+// The fields of a struck layer: the three the engine reads.
+function _sfxStruckFields(layer, p) {
+  return `<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-bottom:8px">
+      <div class="field"><label>Gain</label><input id="${p}-gain" type="number" step="0.05" min="0" value="${layer.gain ?? 1}"></div>
+      <div class="field"><label>Delay (s)</label><input id="${p}-delay" type="number" step="0.01" min="0" value="${layer.delay ?? 0}"></div>
+      <div class="field"><label>Pan (-1 to 1)</label><input id="${p}-pan" type="number" step="0.05" min="-1" max="1" value="${layer.pan ?? 0}"></div>
+    </div>
+    <div style="font-size:11px;color:var(--text-dim)">A struck object, ringing at its own partials. It has no waveform, envelope or filter, and its partials aren't edited here.</div>`;
 }
 
 function _sfxRenderLayers() {
@@ -1625,7 +1643,7 @@ function _sfxRenderLayers() {
         <button class="action-btn danger" style="font-size:9px;padding:2px 7px" onclick="event.stopPropagation();_sfxRemoveLayer(${li})">✕</button>
       </div>
       <div id="${p}-body" style="padding:10px;display:none">
-        <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-bottom:10px">
+        ${_sfxStruck(layer) ? _sfxStruckFields(layer, p) : `<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-bottom:10px">
           <div class="field"><label>Waveform</label><select id="${p}-wave">${WAVEFORMS.map(w => `<option value="${w}" ${(layer.waveform || 'square') === w ? 'selected' : ''}>${w}</option>`).join('')}</select></div>
           <div class="field"><label>Frequency (Hz)</label><input id="${p}-freq" type="number" min="20" value="${layer.freq ?? 440}"></div>
           <div class="field"><label>Delay (s) <span style="color:var(--text-dim);font-weight:400" title="Seconds before this layer starts, relative to when the SFX plays">⏱</span></label>
@@ -1635,7 +1653,7 @@ function _sfxRenderLayers() {
             <select id="${p}-curve"><option value="linear" ${layer.adsr?.curve === 'exp' ? '' : 'selected'}>linear</option><option value="exp" ${layer.adsr?.curve === 'exp' ? 'selected' : ''}>exponential</option></select>
           </div>
         </div>
-        ${instrumentLikeConfigFields(layer, p)}
+        ${instrumentLikeConfigFields(layer, p)}`}
       </div>
     </div>`;
   }).join('');
@@ -1677,6 +1695,13 @@ function _sfxSaveOpenLayers() {
     const p = `sfxl${li}`;
     const body = document.getElementById(`${p}-body`);
     if (!body || body.style.display === 'none') return;
+    if (_sfxStruck(layer)) {
+      layer.gain = num(`${p}-gain`, layer.gain ?? 1);
+      layer.delay = num(`${p}-delay`, 0);
+      const pan = Math.max(-1, Math.min(1, num(`${p}-pan`, 0)));
+      if (pan) layer.pan = pan; else delete layer.pan;
+      return;
+    }
     layer.waveform = document.getElementById(`${p}-wave`)?.value || 'square';
     layer.freq = num(`${p}-freq`, 440);
     layer.delay = num(`${p}-delay`, 0);

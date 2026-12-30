@@ -1,0 +1,14 @@
+{
+  "description": "Small warm lights along the foot of the rail.",
+  "flags": {},
+  "hp": null,
+  "hp_max": null,
+  "id": "furn_light_zone_echelon_terrace",
+  "light_type": "overhead",
+  "lumen_output": 600,
+  "name": "the terrace courtesy lights",
+  "object_type": "light",
+  "power_draw_kw": 2,
+  "price": 0,
+  "zone_id": "zone_echelon_terrace"
+}

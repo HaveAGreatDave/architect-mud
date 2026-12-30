@@ -1,10 +1,10 @@
-// PLAYING ON A ROOM'S CHESSBOARD with the mouse, in the Room Stage and in a room walked in GLASS alike. The board
-// and its men are the room's own mesh (gl/room-chess.js, off the position the server sends on the piece as `board`);
-// this is only the hand: which square is under the pointer, the man you've picked up, and the move it makes.
+// PLAYING ON A ROOM'S CHESSBOARD with the mouse, in a room walked in GLASS. The board is the room's own mesh
+// (gl/room-chess.js); the men on it are drawn here off the position the server sends on the piece as `board`
+// (chessMenProps), and so is the hand: which square is under the pointer, the man you've picked up, and the move.
 //
 // Two ways to move, both ending in the typed `chessmove e2e4`: press on one of your men and drag it to its square
 // and let go, or click it (it lifts) and click where it goes. Clicking it again, or off the board, or Escape puts it
-// back. The man you're holding is taken off the board in the mesh (`lift`), drawn in your hand over the square
+// back. The man you're holding is taken off the board (`lift`), drawn in your hand over the square
 // under the pointer, and the server's answer (room_board) puts the real position back either way.
 //
 // ⚠ IT DECIDES NOTHING. The squares a man may go to are the server's own list (`legal` on the board, { e2: [...] }):
@@ -13,13 +13,12 @@
 // board's frame (gl/room-decor.js `games`: the board is 0.66 of the top, a1 at +x +z, White at the front) and
 // nothing about any table or any person.
 
-import { vtx, lin, MAT } from './ballpark-mesh.js';
+import { createBatch, vtx, lin, MAT, STRIDE } from './ballpark-mesh.js';
 import { facing } from '../../../../shared/room-layout.js';
-import { PROFILE, chessManFaces, takenSpot } from './room-chess.js';
+import { TALL, chessManFaces, manPaint, takenSpot, turnedOut } from './room-chess.js';
 
 const FILES = 'abcdefgh';
-const BOX = lin('#e6cf9f'), EBONY = lin('#1d1713'), FROM = [1.8, 1.4, 0.5], OVER = [0.6, 1.6, 0.9], MAY = [0.25, 0.8, 0.5], TAKE = [1.9, 0.45, 0.25], CHECK = [2.2, 0.25, 0.2];
-const MAN_TALL = Object.fromEntries(Object.entries(PROFILE).map(([t, pr]) => [t, t === 'n' ? 1.14 : Math.max(...pr.map((q) => q[1]))]));   // how tall each man is, in squares
+const FROM = [1.8, 1.4, 0.5], OVER = [0.6, 1.6, 0.9], MAY = [0.25, 0.8, 0.5], TAKE = [1.9, 0.45, 0.25], CHECK = [2.2, 0.25, 0.2];
 const LIFT = 0.05;   // how high a held man is carried over the board, metres
 
 // The board's frame on a `games` piece: x across, z out of its front, y up from the board's face. `sq` a square's
@@ -56,7 +55,7 @@ export function chessSquareAt(L, pieces, project, x, y, w, h, pick = null) {
   for (const { p, st } of all) {
     const B = boardFrame(L, p, st.turned), men = [];
     for (let f = 0; f < 8; f++) for (let R = 0; R < 8; R++) {
-      const ch = charAt(st.board, f, R), tall = MAN_TALL[ch.toLowerCase()];
+      const ch = charAt(st.board, f, R), tall = TALL[ch.toLowerCase()];
       if (!tall) continue;
       const [mx, mz] = mid(B, f, R), foot = project(B.W(mx, 0, mz), w, h), head = project(B.W(mx, tall * B.sq, mz), w, h), side = project(B.W(mx + B.sq * 0.3, 0, mz), w, h);
       if (!foot || !head || !side) continue;
@@ -94,6 +93,11 @@ export function chessPlaying(pieces, you) {
   return (pieces || []).some((q) => q.board?.board && !q.board.over && you != null && (q.board.white === you || q.board.black === you));
 }
 
+// The board you're at, on or just over, or sat waiting for somebody to play (boardOf `waiting`): the strip's. Or null.
+export function chessAt(pieces, you) {
+  return you == null ? null : (pieces || []).find((q) => q.board?.board && (q.board.white === you || q.board.black === you || q.board.waiting?.includes(you)))?.board || null;
+}
+
 // What a press or a drop at the board is after, for chessSquareAt's `pick`: your own men, or with one in your hand a
 // square he may go to.
 export function chessWants(hand, you) {
@@ -107,15 +111,19 @@ export function chessWants(hand, you) {
 
 // ── the hand ─────────────────────────────────────────────────────────────────────────────────────────────────────
 // `send(cmd)` sends a typed verb; `lift(pieceId, boardString|null)` shows that table with this board (null: the
-// server's own) by building the room again; `flash(text)` says something short. Returns the hand: press/move/up take
+// server's own); `flash(text)` says something short; `choose()` whether you can be asked what
+// a pawn becomes (you're sat with the strip up), or he's a queen without asking. Returns the hand: press/move/up take
 // the square under the pointer (chessSquareAt) and say whether they took the event; `hold` is what's held, for the
 // props (chessHandProps).
 const ANSWER_MS = 4000;   // how long the board waits for the server on a move you've made
-export function createChessHand({ send, lift, flash = () => {} }) {
+export function createChessHand({ send, lift, flash = () => {}, choose = () => false }) {
   const H = {
-    hold: null, sent: null,
+    // `promo`: a pawn of yours stood on the last rank, waiting to be told what he becomes ({ piece, move, board, end, white })
+    hold: null, sent: null, promo: null,
     // a press: true when the hand took it (the view doesn't turn or click on it)
     press(hit, you, x, y) {
+      // reaching for the board instead of choosing takes the pawn back
+      if (H.promo) { H.unpromote(); return true; }
       if (H.hold) { H.hold.press = { hit, x, y }; return true; }
       if (!hit || you == null) return false;
       const st = hit.st, mine = st.white === you ? 'w' : st.black === you ? 'b' : null;
@@ -159,16 +167,35 @@ export function createChessHand({ send, lift, flash = () => {} }) {
       const h = H.hold;
       if (h.may && !h.may.includes(to.sq)) { H.cancel(); flash("He can't go there."); return; }
       H.hold = null;
-      // a pawn on the last rank becomes a queen; the typed verb takes the letter for anything else
-      const promo = (h.ch === 'P' && to.R === 7) || (h.ch === 'p' && to.R === 0) ? 'q' : '';
       // the board as it will be, till the server's own comes (settle), so he doesn't jump back to his square first
-      const b = [...h.board], end = (7 - to.R) * 8 + to.f;
-      b[(7 - h.R) * 8 + h.f] = '.';
-      b[end] = promo ? (h.ch === 'P' ? 'Q' : 'q') : h.ch;
-      H.sent = { piece: h.piece, at: performance.now() };
+      const b = [...h.board], end = at8(to.f, to.R), kind = h.ch.toLowerCase();
+      b[at8(h.f, h.R)] = '.';
+      // a pawn who goes slantwise to an empty square takes the one he passed; a king who goes two squares brings his rook
+      if (kind === 'p' && to.f !== h.f && b[end] === '.') b[at8(to.f, h.R)] = '.';
+      if (kind === 'k' && Math.abs(to.f - h.f) === 2) { const [a, z] = to.f > h.f ? [7, 5] : [0, 3]; b[at8(z, h.R)] = b[at8(a, h.R)]; b[at8(a, h.R)] = '.'; }
+      b[end] = h.ch;
+      // a pawn on the last rank stands there till you've said what he becomes (promote, off the strip)
+      if (kind === 'p' && (to.R === 7 || to.R === 0)) {
+        H.promo = { piece: h.piece, move: h.from + to.sq, board: b, end, white: h.ch === 'P' };
+        if (choose()) lift(h.piece, b.join('')); else H.promote('q');
+        return;
+      }
       lift(h.piece, b.join(''));
-      send(`chessmove ${h.from}${to.sq}${promo}`);
+      H.sent = { piece: h.piece, at: performance.now() };
+      send(`chessmove ${h.from}${to.sq}`);
     },
+    // what he becomes: q, r, b or n
+    promote(t) {
+      const p = H.promo;
+      if (!p || !/^[qrbn]$/.test(t)) return false;
+      H.promo = null;
+      p.board[p.end] = p.white ? t.toUpperCase() : t;
+      H.sent = { piece: p.piece, at: performance.now() };
+      lift(p.piece, p.board.join(''));
+      send(`chessmove ${p.move}${t}`);
+      return true;
+    },
+    unpromote() { const p = H.promo; H.promo = null; if (p) lift(p.piece, null); },
     // a move the server never answered: its board goes back up
     tick(now) { if (H.sent && now - H.sent.at > ANSWER_MS) { const p = H.sent.piece; H.sent = null; lift(p, null); } },
     cancel() {
@@ -204,6 +231,27 @@ export function chessHandProps(b, L, hand, t = 0) {
   return b;
 }
 
+// THE MEN ON THE BOARDS, off the position each table's showing (`pieces`, with whoever's in a hand off his square), and
+// the ones taken beside them. A new batch, or null with no game in the room.
+// ⚠ NOT IN THE ROOM'S MESH, which only has the bare board while there's a game (freelook-view.js owRepiece). They were
+// in it until 2026-12-28, and a mesh takes up to half a second to make again: a man you picked up stood on his square
+// and in your hand both, and one you put down was nowhere till it was done. Laid out as room-chess.js drawChessBoard
+// does, which still lays a set nobody's playing with (room-chess-smoke.mjs holds the two together).
+export function chessMenProps(L, pieces) {
+  const men = [];
+  for (const { p, st } of tables(L, pieces)) {
+    const B = boardFrame(L, p, st.turned), down = st.fallen === 'w' ? 'K' : st.fallen === 'b' ? 'k' : null;
+    for (let i = 0; i < 64; i++) if (st.board[i] !== '.') men.push([B, st.board[i], mid(B, i % 8, 7 - (i >> 3)), 0, st.board[i] === down]);
+    for (const c of ['w', 'b']) [...String(st.taken?.[c] || '')].forEach((t, i) => {
+      men.push([B, c === 'w' ? t : t.toUpperCase(), takenSpot(c, i).map((v) => v * B.sq), -0.005, false]);
+    });
+  }
+  if (!men.length) return null;
+  const b = createBatch(men.reduce((n, [B, ch, , , down]) => n + cast(B, ch, down).length / STRIDE, 0));
+  for (const [B, ch, [x, z], y, down] of men) man(b, B, ch, x, y, z, down);
+  return b;
+}
+
 // Into `b`: a ring round the king who's in check, at every table in the room.
 export function chessCheckProps(b, L, pieces) {
   for (const { p, st } of tables(L, pieces)) {
@@ -214,9 +262,9 @@ export function chessCheckProps(b, L, pieces) {
   return b;
 }
 
-// ── somebody else's hand: a man moved by a player the server runs ───────────────────────────────────────────────────
-// When a position comes in whose last move was made by somebody the server runs (`mover`, their id: their move against
-// you, or either side of a game they're playing alone), it's played out by their hand before the board shows it. One
+// ── somebody else's hand: a man moved by anybody but you ────────────────────────────────────────────────────────────
+// When a position comes in whose last move was somebody else's (`mover`, their id: whoever's playing you, either side
+// of a game you're watching, or one a regular plays alone), it's played out by their hand before the board shows it. One
 // move is one or two carries (chessSteps): a man taken is lifted off and stood beside the board before theirs moves
 // up; castling is the king, then the rook. For each the arm goes out (REACH, or HOP from the last one), the fingers
 // close on him and he comes off his square, he's carried over in a low arc (CARRY) and set down, and after the last
@@ -289,7 +337,7 @@ export function createChessActs({ show }) {
         const p = (L?.placed || []).find((q) => String(q.id) === String(id));
         if (!p) { A.settle(id); continue; }
         const B = boardFrame(L, p, a.turned), put2 = (patch) => { if (a.shown !== patch) { a.shown = patch; show(id, patch); } };
-        const crown = (ch) => { const f = PROFILE[ch.toLowerCase()]; return (f ? f[f.length - 1][1] : 1) * B.sq * 0.85; };
+        const crown = (ch) => (TALL[ch.toLowerCase()] || 1) * B.sq * 0.85;
         let t = (now - a.t0) / 1000, i = 0, at = null, k = 1, done = false;
         for (; ; i++) {
           const s = a.steps[i], was = a.steps[i - 1], lead = i ? HOP : REACH;
@@ -350,13 +398,34 @@ function spot(b, B, f, R, col) {
   const at = (i) => B.W(x + Math.cos(i / 12 * Math.PI * 2) * r, y, z + Math.sin(i / 12 * Math.PI * 2) * r);
   for (let i = 0; i < 12; i++) tri(b, c, at(i), at(i + 1), up, col, MAT.EMISSIVE);
 }
-// a man off the board, his foot at (x, y, z) in the board's frame: the same man as the mesh's (room-chess.js)
-function man(b, B, ch, x, y, z) {
-  const white = ch === ch.toUpperCase(), col = white ? BOX : EBONY, o = B.W(0, 0, 0);
-  chessManFaces(ch.toLowerCase(), white, (ps, n, k) => {
-    const [p0, p1, p2, p3] = ps.map((q) => B.W(x + q[0] * B.sq, y + q[1] * B.sq, z + q[2] * B.sq)), l = Math.hypot(...n) || 1;
-    quad(b, p0, p1, p2, p3, sub(B.W(n[0] / l, n[1] / l, n[2] / l), o), k === 1 ? col : col.map((v) => v * k), white ? MAT.SATIN : MAT.GLOSS);
-  });
+// a man, his foot at (x, y, z) in the board's frame, stood up or (`down`, the king who's lost) on his side
+function man(b, B, ch, x, y, z, down = false) {
+  const d = cast(B, ch, down), o = B.W(x, y, z), at = b.n * STRIDE;
+  if (at + d.length > b.data.length) { const more = new Float32Array(Math.max(at + d.length, b.data.length * 2)); more.set(b.data.subarray(0, at)); b.data = more; }
+  b.data.set(d, at);
+  for (let i = at; i < at + d.length; i += STRIDE) for (let j = 0; j < 3; j++) b.data[i + j] += o[j];
+  b.n += d.length / STRIDE;
+}
+// His triangles about his own foot, worked out once for each man, size of board and way it's turned: a set is sixty
+// thousand vertices, and it's laid out again at every move.
+const casts = new Map();
+function cast(B, ch, down) {
+  const o = B.W(0, 0, 0), W = (x, y, z) => sub(B.W(x, y, z), o);
+  const key = [ch, down, B.sq, ...W(1, 0, 0), ...W(0, 0, 1)].map((v) => (typeof v === 'number' ? Math.round(v * 1e5) : v)).join();
+  let d = casts.get(key);
+  if (d) return d;
+  const white = ch === ch.toUpperCase(), t = ch.toLowerCase(), s = white ? -1 : 1, b = createBatch(4096);
+  // lying, he's a quarter turn about z and across his square, his head to his own right
+  const at = down ? ([x, y, z]) => W(s * (y - 0.6) * B.sq, (0.38 - s * x) * B.sq, z * B.sq) : ([x, y, z]) => W(x * B.sq, y * B.sq, z * B.sq);
+  const lean = down ? ([x, y, z]) => [s * y, -s * x, z] : (n) => n;
+  chessManFaces(t, white, (ps, ns, k, part) => {
+    const q = ps.map(at), n = ns.map((v) => { const l = Math.hypot(...v) || 1; return W(...lean(v).map((c) => c / l)); });
+    const [hex, mat] = manPaint(white, part), col = lin(hex).map((v) => v * k);
+    for (const i of turnedOut(q, n) ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2]) vtx(b, q[i], n[i], [0, 0], col, mat);
+  }, t === 'p' ? 12 : 16);
+  if (casts.size > 96) casts.clear();   // a room or two's worth: another room's boards are another size or way round
+  casts.set(key, d = b.data.slice(0, b.n * STRIDE));
+  return d;
 }
 
 const sub = (a, c) => [a[0] - c[0], a[1] - c[1], a[2] - c[2]];
