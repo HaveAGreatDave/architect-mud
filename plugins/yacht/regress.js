@@ -185,6 +185,18 @@ async function suite({ run, check, getPlayer }) {
         moveNpcToZone(eng.id, 'zone_echelon_plates');
         const ms = C.eta('engines', 'zone_echelon_control'); check('crew: …and from the plates it\'s a walk', ms > 0 && ms < 12000, String(ms));
         check('crew: sent for, they come', C.call('engines', 'zone_echelon_control')?.id === eng.id && C.called(eng.id));
+        // …through a shut door, with nobody wired up to announce it, which is how this suite runs
+        const { getBroadcast, setBroadcast } = await import('../../server/engine/messaging.js'), { getDoorForEdge, setDoorCache } = await import('../../server/engine/world.js');
+        const next = 'zone_echelon_engineering', door = getDoorForEdge(next, 'zone_echelon_control'), open0 = door?.is_open, cast = getBroadcast(), wait = globalThis.setTimeout;
+        let step = null, threw = null;
+        C.release(eng.id); moveNpcToZone(eng.id, next);
+        try {
+          setBroadcast(null); if (door) { door.is_open = 0; setDoorCache(door.id, door); }
+          globalThis.setTimeout = (fn) => { step = fn; return { unref() {} }; };
+          C.call('engines', 'zone_echelon_control');
+          for (let i = 0; i < 12 && step; i++) { const go = step; step = null; go(); }
+        } catch (e) { threw = e.message; } finally { globalThis.setTimeout = wait; setBroadcast(cast); if (door) { door.is_open = open0; setDoorCache(door.id, door); } }
+        check('crew: …and walk it through a shut door with no broadcaster', !!door && !threw && eng.zone_id === 'zone_echelon_control', threw || eng.zone_id);
         C.release(eng.id); moveNpcToZone(eng.id, 'zone_echelon_control');
         const now = Date.now(), saw = new Set(Array.from({ length: 12 }, (_, i) => C.describe(getZone('zone_echelon_control'), now + i * 50_000)));
         check('crew: the room says what they\'re at, and it changes', saw.size > 2 && [...saw].every((s) => s?.includes(eng.name + ' is ')), [...saw].join(' | '));

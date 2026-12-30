@@ -113,7 +113,7 @@ export function createCrew({ is = {}, now = () => Date.now() } = {}) {
     const step = () => {
       c.timer = null;
       if (calls.get(n.id) !== c) return;
-      const r = about(n) ? walkNpcToward(n, zone, getBroadcast(), query, 1) : 'stuck';
+      const r = about(n) ? walkNpcToward(n, zone, getBroadcast() || (() => {}), query, 1) : 'stuck';
       if (r === 'stuck') { release(n.id); return; }
       if (r === 'moving') { c.timer = setTimeout(step, STEP_MS); c.timer.unref?.(); return; }
       c.until = now() + hold;
